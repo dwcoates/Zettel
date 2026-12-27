@@ -178,7 +178,7 @@ sidebar's walk" and the create-landing rule above. Not yet implemented.
   present. Calling the user's expectation otherwise is operator error, not a
   defect.
 - **Fork-to-master prefix text:** approved as drafted (new template in
-  `prompts/`, origin name filled by the daemon).
+  `harness/prompts/`, origin name filled by the daemon).
 - **Named versions** start exactly as `SPC TAB N` does today: idle, no prompt.
 - **Scope:** the ordering work and the create-command rework both land in
   this workspace.

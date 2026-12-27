@@ -477,7 +477,7 @@ Every landing (a child's placement and changelog line go on its own
     or `production-check dispatch -summary TEXT` (children as JSON on standard
     input) and folds one child into another with
     `production-check fold -folded WS -surviving WS`; both checking leads'
-    duties are the one lead prescription, `metaprompt-lead.md`.
+    duties are the one lead prescription, `harness/metaprompt/lead.md`.
   - Any agent starts an on-demand production run with
     `production-check run -repository here|DIR`, as the `run` row of the
     topbar's production-checks chip does: the repository's lead reviews everything the

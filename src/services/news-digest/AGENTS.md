@@ -53,7 +53,7 @@ is ERROR and `no_source_read`. The real sources' fetches ask the vendor guard
 
 **Condensing.** Sonnet (`headless.ModelSonnet`, through `src/shared/headless`,
 billed to `--default-config-dir`), from the brief
-`prompts/news-digest-from-sources.md`. The answer is JSON validated HARD: an
+`harness/prompts/news-digest-from-sources.md`. The answer is JSON validated HARD: an
 unknown field or kind, a repeated kind, an empty section, an item without a
 title, summary or link, a blank effective date, or a link that is not one of
 the URLs the sources gave each refuse the whole answer as `model_failed`
@@ -70,7 +70,7 @@ end and mark, pruning rows older than 14 days in the same transaction. The
 weekly section is the marked items of the runs that ended in the past 7 days
 plus this run's. Items of ONE run come from one answer that already merged
 them, so they are told as is; items spanning runs go to a second Sonnet call
-(`prompts/news-digest-week-risks.md`, site `news_digest_week`) that groups
+(`harness/prompts/news-digest-week-risks.md`, site `news_digest_week`) that groups
 them by story: every item in exactly one group, a dated member's date kept
 verbatim, links composed by the daemon as the members' union, all validated
 HARD as `model_failed`. No marked item is the `quiet` arm, whose text names
@@ -78,7 +78,7 @@ the history's start (`news_digest.history_since` in the service's file) when it 
 week. A failed merge fails the run as a condensing failure does.
 
 **IPO outlook** (`ipo.go`, `NewsDigestOverlay.ipo`). Every digest-making run
-asks a third Sonnet call (`prompts/news-digest-ipo-outlook.md`, site
+asks a third Sonnet call (`harness/prompts/news-digest-ipo-outlook.md`, site
 `news_digest_ipo`) for the current best guess at when Anthropic and OpenAI go
 public. It is the one headless call given a tool (`headless.KindToolCalls`): `headless.Request.Tools`
 makes `WebSearch` alone available and pre-approved, because the watched

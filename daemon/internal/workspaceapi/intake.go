@@ -32,7 +32,7 @@ type IntakeSpec struct {
 	Name string
 	// Model is the model its session starts under.
 	Model string
-	// Brief names the prompt file it is handed (prompts/<Brief>.md), and
+	// Brief names the prompt file it is handed (harness/prompts/<Brief>.md), and
 	// Values fills that brief's placeholders.
 	Brief  string
 	Values map[string]string

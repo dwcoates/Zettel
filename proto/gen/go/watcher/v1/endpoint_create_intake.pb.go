@@ -39,7 +39,7 @@ type CreateIntakeRequest struct {
 	Repository *Repository `protobuf:"bytes,2,opt,name=repository,proto3" json:"repository,omitempty"`
 	// The workspace's name, unique per trigger.
 	Name string `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
-	// The brief the intake is handed (prompts/<brief>.md), which the daemon
+	// The brief the intake is handed (harness/prompts/<brief>.md), which the daemon
 	// composes at use time.
 	Brief string `protobuf:"bytes,4,opt,name=brief,proto3" json:"brief,omitempty"`
 	// The brief's placeholders, by name.

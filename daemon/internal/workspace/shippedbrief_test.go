@@ -13,7 +13,7 @@ import (
 
 // shippedPromptsDir is the module's own brief corpus, as seen from this
 // package's directory.
-var shippedPromptsDir = filepath.Join("..", "..", "..", "prompts")
+var shippedPromptsDir = filepath.Join("..", "..", "..", "harness", "prompts")
 
 // loadShippedBrief loads the brief named name from the shipped corpus, failing
 // the test when it cannot be read.

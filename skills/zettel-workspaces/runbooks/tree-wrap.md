@@ -13,7 +13,7 @@
     bubble's own measured width (`webapp/src/bubble/body.ts`); the width reaches
     only the agent, through the note below.
   - THE AGENT IS TOLD. While a width is set, every prompt that carries a
-    workspace note opens with a note stating it (`prompts/tree-wrap-width.md`),
+    workspace note opens with a note stating it (`harness/prompts/tree-wrap-width.md`),
     so an agent controlled from a phone writes short bullets and subbullets for
     that width. It still never wraps its own lines: the viewer wraps them.
   - Set it when the user says they are on a phone, or asks for narrower trees,

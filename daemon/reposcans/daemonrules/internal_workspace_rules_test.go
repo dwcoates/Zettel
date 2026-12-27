@@ -800,7 +800,7 @@ func TestEveryShippedBriefLoadGoesThroughLoadShippedBrief(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Glob: %v", err)
 	}
-	handRolled := `filepath.Join("..", "..", "..", "prompts")`
+	handRolled := `filepath.Join("..", "..", "..", "harness", "prompts")`
 
 	for _, file := range files {
 		t.Run(file, func(t *testing.T) {

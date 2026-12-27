@@ -20,7 +20,7 @@ func TestLayInCheckoutPutsEveryArtifactWhereTheLayoutNamesIt(t *testing.T) {
 		{name: "daemon", got: in.Binary, rel: "daemon/bin/zettel"},
 		{name: "shim", got: in.ShimMain, rel: "agent-shim/claude/shim/dist/main.js"},
 		{name: "webapp", got: in.WebappDist, rel: "webapp/dist"},
-		{name: "prompts", got: in.Prompts, rel: "prompts"},
+		{name: "prompts", got: in.Prompts, rel: "harness/prompts"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

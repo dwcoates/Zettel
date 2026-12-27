@@ -477,7 +477,7 @@ export const SessionProfileAgentLandingBypassingQueueSchema: GenMessage<SessionP
  * says which kind), lands nothing itself, and does its work through the
  * workspaces it creates, whose merges go through the merge queue. Its
  * system prompt's landing section is the one lead prescription
- * (metaprompt-lead.md): the part every lead shares, then its space's own
+ * (harness/metaprompt/lead.md): the part every lead shares, then its space's own
  * section. A lead holding its repository's queue bypass mode lands as
  * `bypassing_queue` instead, its standing still naming it a lead.
  *

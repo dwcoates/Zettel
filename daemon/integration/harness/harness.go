@@ -598,7 +598,7 @@ func moduleRoot() (string, error) {
 }
 
 // RepoRoot is the Zettel module directory (the daemon module's parent),
-// from which prompts/ and the other shipped assets are copied. A suite's is
+// from which harness/prompts/ and the other shipped assets are copied. A suite's is
 // the one MainAt pinned, whatever module and depth the suite's package sits
 // at; a process no suite runs (the harness's own tests, inside the daemon
 // module) finds it by walking up.

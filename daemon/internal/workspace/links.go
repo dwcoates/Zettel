@@ -175,7 +175,7 @@ func within(dir, path string) bool {
 }
 
 // BriefLinkUnresolved is the question a feed link that resolved to no file
-// sends its workspace (prompts/feed-link-unresolved.md).
+// sends its workspace (harness/prompts/feed-link-unresolved.md).
 const BriefLinkUnresolved = "feed-link-unresolved"
 
 // FaultKindUnknownFile is the fault an unresolved feed link is recorded as: a

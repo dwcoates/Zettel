@@ -145,7 +145,7 @@ type options struct {
 	// popups' samples and the restart windows go to. This flag BEATS
 	// $ZETTEL_RESOURCES_SOCKET, which in turn beats the default.
 	resourcesSocket string
-	// promptsDir is the prompts/ directory the briefs are read from at use
+	// promptsDir is the harness/prompts/ directory the briefs are read from at use
 	// time.
 	promptsDir string
 	// features are the optional features the user turned on

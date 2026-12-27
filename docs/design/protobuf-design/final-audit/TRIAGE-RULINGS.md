@@ -138,7 +138,7 @@ owed before landing.
 29. pprof — DOC: opt-in local-only pprof surface, opened before
     dependency boot (daemon.md + store.md).
 30. CLI subcommands — DEAD.
-31. Prompt files — DOC: briefs read from prompts/ at use time,
+31. Prompt files — DOC: briefs read from harness/prompts/ at use time,
     customizable, loud on absence.
 32. Resume guards — DOC: both — vanished-transcript typed refusal before
     spawn + resumed-identity verification (mismatch errors).
@@ -276,7 +276,7 @@ owed before landing.
 1. --fake + scripted vendor — LANDS (with daemon #45 and the vetting #2
    capture carve-out: mock rebuilt from captures, wide prompt array).
 2. System prompt — DOC: claude_code preset + harness metaprompt append
-   (file-based metaprompt.md survives) + settingSources
+   (file-based harness/metaprompt/base.md survives) + settingSources
    user/project/local, named load-bearing for the permission gate.
 3. Kernel locks — shim holds both (daemon #9).
 4. Build sha — PROTO: SessionStarted (or WatchSession hello) carries the

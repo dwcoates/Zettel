@@ -24,7 +24,7 @@ message CreateIntakeRequest {
   Repository repository = 2;
   // The workspace's name, unique per trigger.
   string name = 3;
-  // The brief the intake is handed (prompts/<brief>.md), which the daemon
+  // The brief the intake is handed (harness/prompts/<brief>.md), which the daemon
   // composes at use time.
   string brief = 4;
   // The brief's placeholders, by name.

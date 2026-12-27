@@ -1259,7 +1259,7 @@ async function runScenario(sdk, scenario, opts, auth, world) {
   // The metaprompt append is production behavior; a capture without it is a
   // capture of a different system prompt. Only Zettel's own rules ride it, from
   // this script's own module: a user's rules never reach a recording.
-  const append = readFileSync(new URL("../../../../../metaprompt.md", import.meta.url), "utf8").trim();
+  const append = readFileSync(new URL("../../../../../harness/metaprompt/base.md", import.meta.url), "utf8").trim();
   options.systemPrompt = { ...options.systemPrompt, append };
 
   const turns = promptTurnsOf(scenario);

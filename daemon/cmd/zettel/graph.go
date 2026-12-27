@@ -2533,7 +2533,7 @@ func homeRepositoryCheckout(checkout string, getenv func(string) string) string 
 }
 
 // envPromptsDir is the prompts directory's operator contract; the flag beats
-// it, and it beats the checkout's own prompts/.
+// it, and it beats the checkout's own harness/prompts/.
 const envPromptsDir = "ZETTEL_PROMPTS_DIR"
 
 // deployConfigFiles is how the daemon reads deploy configs. A binary that

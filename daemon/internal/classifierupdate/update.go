@@ -3,7 +3,7 @@
 // control.
 //
 // The user states a change in their own words; a headless model rewrites
-// `prompts/queue-routing-classifier.md` to carry it; the daemon checks the
+// `harness/prompts/queue-routing-classifier.md` to carry it; the daemon checks the
 // rewrite is still a usable brief, writes it, and COMMITS THAT ONE FILE. The
 // classifier reads its brief at use time, so the next classification already
 // follows the rewrite.

@@ -41,7 +41,7 @@ Paths below are relative to `agent-shim/claude/shim/`.
 2. **The session's SYSTEM PROMPT: `claude_code` preset + metaprompt append +
    `settingSources`.**
    - Evidence: `src/metaprompt.ts:1-104` (whole module; canonical
-     `~/.config/doom/.../metaprompt.md`, `systemPromptOption`),
+     `~/.config/doom/.../harness/metaprompt/base.md`, `systemPromptOption`),
      `src/main.ts:330-331` (`systemPrompt: systemPromptOption()`,
      `settingSources: ["user","project","local"]`), rationale at
      `src/main.ts:301-319`.

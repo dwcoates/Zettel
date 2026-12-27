@@ -1,7 +1,7 @@
 /**
  * The metaprompt, as the session's SYSTEM PROMPT.
  *
- * `metaprompt.md` holds the guidelines every Zettel session must answer
+ * `harness/metaprompt/base.md` holds the guidelines every Zettel session must answer
  * under. It used to reach the agent as a read-DIRECTIVE — a sentence in the
  * user turn telling the agent to go read the file — fired periodically by
  * Emacs and re-fired by the daemon after a `/clear` or a resume. That shape
@@ -25,7 +25,7 @@
  * running on it. That is the wrong shape: the guidelines are HARNESS POLICY,
  * not per-project content, so every session in every workspace and every
  * repository answers under the same version-controlled copy, and a feature
- * branch that edits `metaprompt.md` cannot fork the policy for its own sessions
+ * branch that edits `harness/metaprompt/base.md` cannot fork the policy for its own sessions
  * before the edit is reviewed and merged.
  */
 import { readFileSync } from "node:fs";
@@ -213,7 +213,7 @@ interface SystemPromptOption {
  * The section naming the workspace the session runs in, appended after the
  * metaprompt. It is composed HERE, from the name the daemon states at
  * StartSession (`shim.v1.StartSessionRequest.workspace_name`), and is never
- * part of `metaprompt.md`: the file is one policy every session shares, and
+ * part of `harness/metaprompt/base.md`: the file is one policy every session shares, and
  * the name is this session's own.
  */
 export function workspaceSection(workspaceName: string): string {
@@ -236,7 +236,7 @@ const LEAD_NOTICE_SPACES: Readonly<Record<LeadSpace, string>> = {
  * lead of a space, or a linked worktree. Composed from the standing the
  * daemon states at StartSession (`shim.v1.SessionProfileAgent.standing`). A
  * lead's notice only names the space it leads: how a lead works, and how it
- * dispatches work, is the lead prescription (metaprompt-lead.md), which the
+ * dispatches work, is the lead prescription (harness/metaprompt/lead.md), which the
  * notice points back at.
  */
 export function standingSection(standing: WorkspaceStanding): string {

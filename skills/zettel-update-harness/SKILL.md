@@ -13,7 +13,7 @@ Places one harness change in its one home and lands it. Every instruction to age
 |---|---|---|
 | A memory | a fact about the user, or one that holds only for a period | It would be wrong to tell every future agent as a standing rule. |
 | The user's rules (`config/metaprompt.md` in Zettel's home) | what THIS user wants of every agent: the engineering values that hold everywhere, their git, testing and writing preferences | It would still hold in an unrelated repository on an unrelated task, and another user of Zettel could want otherwise. |
-| Zettel's metaprompt (`metaprompt.md`) | how ANY agent works inside Zettel: how it uses the application on every task, and how its responses are laid out | It holds on every task, for every user of Zettel. |
+| Zettel's metaprompt (`harness/metaprompt/base.md`) | how ANY agent works inside Zettel: how it uses the application on every task, and how its responses are laid out | It holds on every task, for every user of Zettel. |
 | A GLOBAL skill | the procedure for one kind of task or tool that agents need in ANY repository, Zettel's application verbs included | It is needed only while doing that task, and outside Zettel's own repository too. |
 | A REPOSITORY skill | the procedure for one kind of task that only work on this repository's own code needs | It is needed only while doing that task, and only here. |
 | A repository's `AGENTS.md` | the facts and contracts of that codebase: architecture, its invariants, how to build and test it, its conventions | It would still hold for a different person contributing to that repository. |
@@ -74,7 +74,8 @@ unlisted entry to the root or directly to `docs/`, `src/` or `src/services/`.
 | `tests/e2e/`, `tests/testdata/` | the end-to-end suite, and the test data several systems share; one system's own test data goes beside that system |
 | `tools/test/` | the test runner (`runner/`), the test service (`service/`) and the timing history (`test_time.csv`) |
 | `bin/`, `scripts/` | commands and the build, deploy, install, diagnose and lint scripts, each script's test beside it |
-| `prompts/`, the `metaprompt*.md` files | the daemon's briefs and the metaprompts |
+| `harness/metaprompt/`, `harness/prompts/` | the metaprompts and the daemon's briefs |
+| `metaprompt.md`, `prompts` (at the root) | only the forwarding links to `harness/` for a version already running |
 | `skills/` | every skill, one copy, linked for each vendor |
 | `hooks/`, `.githooks/` | the hooks Zettel installs, and this repository's own |
 | `images/` | images |

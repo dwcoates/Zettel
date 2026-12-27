@@ -501,7 +501,7 @@ all. Paths are relative to `modules/app/zettel/`.
 - EVIDENCE: `daemon/internal/prompts/prompts.go:1-20`, `:33-38`
   (`ZETTEL_PROMPTS_DIR`);
   `daemon/internal/workspace/merge/conflictresolver.go:66-88` ("moved to
-  prompts/ so it can be customized without a rebuild");
+  harness/prompts/ so it can be customized without a rebuild");
   `daemon/internal/workspace/merge/testfailureresolver.go:80-105`.
 - WHY UNACCOUNTED: entry 6 prescribes the remediation loops and the agent's
   escalation record (daemon.md:209-213) but never that the briefs are

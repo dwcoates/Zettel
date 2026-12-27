@@ -29,19 +29,18 @@ var layoutCopies = map[string]struct {
 	entries []string
 	why     string
 }{
-	"daemon/internal/deploy/builder.go":        {[]string{"daemon", "shim", "webapp"}, "the staged paths under build-frontend.sh's --out, an interface the layout does not move"},
-	"daemon/cmd/zettel/graph.go":               {[]string{"emacs_init"}, "the emacs executable in the Emacs app, not the init directory"},
-	"agent-shim/claude/shim/src/metaprompt.ts": {[]string{"metaprompt"}, "the person's own config/metaprompt.md in Zettel's home"},
-	"lisp/spell.el":                            {[]string{"requirements_manifest"}, "the Emacs layer's own manifest, beside its modules"},
-	"emacs/init.el":                            {[]string{"emacs_init"}, "emacs/packages in Zettel's home"},
-	"emacs/zettel-prepare.el":                  {[]string{"emacs_init"}, "emacs/packages in Zettel's home"},
-	"emacs/zettel-prepared.el":                 {[]string{"emacs_init"}, "emacs/prepared in Zettel's home"},
-	"emacs/early-init.el":                      {[]string{"elisp"}, "the one load of the resolver itself, read only as Emacs starts"},
-	"config.el":                                {[]string{"doom"}, "a Doom configuration's entry, read only as Emacs starts"},
-	"doctor.el":                                {[]string{"doom"}, "doom doctor's entry, run from the checkout as it stands"},
-	"packages.el":                              {[]string{"doom"}, "doom sync's entry, run from the checkout as it stands"},
-	"doom/app/zettel/adapter.el":               {[]string{"elisp"}, "what Doom loads at its start to find the Lisp, so a move needs a restart"},
-	"doom/app/zettel/doctor.el":                {[]string{"elisp"}, "doom doctor's own load of the Lisp, run from the checkout as it stands"},
+	"daemon/internal/deploy/builder.go": {[]string{"daemon", "shim", "webapp"}, "the staged paths under build-frontend.sh's --out, an interface the layout does not move"},
+	"daemon/cmd/zettel/graph.go":        {[]string{"emacs_init"}, "the emacs executable in the Emacs app, not the init directory"},
+	"lisp/spell.el":                     {[]string{"requirements_manifest"}, "the Emacs layer's own manifest, beside its modules"},
+	"emacs/init.el":                     {[]string{"emacs_init"}, "emacs/packages in Zettel's home"},
+	"emacs/zettel-prepare.el":           {[]string{"emacs_init"}, "emacs/packages in Zettel's home"},
+	"emacs/zettel-prepared.el":          {[]string{"emacs_init"}, "emacs/prepared in Zettel's home"},
+	"emacs/early-init.el":               {[]string{"elisp"}, "the one load of the resolver itself, read only as Emacs starts"},
+	"config.el":                         {[]string{"doom"}, "a Doom configuration's entry, read only as Emacs starts"},
+	"doctor.el":                         {[]string{"doom"}, "doom doctor's entry, run from the checkout as it stands"},
+	"packages.el":                       {[]string{"doom"}, "doom sync's entry, run from the checkout as it stands"},
+	"doom/app/zettel/adapter.el":        {[]string{"elisp"}, "what Doom loads at its start to find the Lisp, so a move needs a restart"},
+	"doom/app/zettel/doctor.el":         {[]string{"elisp"}, "doom doctor's own load of the Lisp, run from the checkout as it stands"},
 }
 
 // layoutScripts are the shell entries that run while a landing changes the
@@ -298,7 +297,7 @@ func TestNoRunningComponentCompilesInALayoutLocation(t *testing.T) {
 }
 
 func TestCopiedEntriesFindsEveryWayAPathIsWritten(t *testing.T) {
-	locations := map[string]string{"vocab": "proto/vocab", "elisp": "lisp", "metaprompt": "metaprompt.md"}
+	locations := map[string]string{"vocab": "proto/vocab", "elisp": "lisp", "metaprompt": "harness/metaprompt/base.md"}
 	for _, tc := range []struct {
 		name, rel, src string
 		want           []string
@@ -310,7 +309,7 @@ func TestCopiedEntriesFindsEveryWayAPathIsWritten(t *testing.T) {
 		{"a lone Go word", "a.go", `package a; var p = "lisp"`, nil},
 		{"a Go comment", "a.go", "package a // proto/vocab", nil},
 		{"Go prose", "a.go", `package a; var p = "read proto/vocab first"`, nil},
-		{"a TypeScript literal", "a.ts", `const p = "metaprompt.md";`, []string{"metaprompt"}},
+		{"a TypeScript literal", "a.ts", `const p = "harness/metaprompt/base.md";`, []string{"metaprompt"}},
 		{"TypeScript join segments", "a.ts", `path.join(root, "proto", "vocab")`, []string{"vocab"}},
 		{"a TypeScript comment", "a.ts", `// "proto/vocab"` + "\n" + `/* 'lisp/x' */`, nil},
 		{"an elisp literal", "a.el", `(load "lisp/core.el")`, []string{"elisp"}},

@@ -21,7 +21,7 @@ import (
 
 // repoPromptsDir is the checked-in prompts directory: the brief the
 // condensing call is composed from is asserted against the real one.
-const repoPromptsDir = "../../../../../prompts"
+const repoPromptsDir = "../../../../../harness/prompts"
 
 // now is the fixed instant the tests run at.
 var now = time.Date(2026, 10, 2, 12, 0, 0, 0, time.UTC)

@@ -49,7 +49,7 @@ func TestALandingRerunsOnlyTheRepoScansItCanAffect(t *testing.T) {
 		{name: "prose a scan holds to the code", change: "src/services/resources/AGENTS.md", want: []string{".", "agreements", "checkoutscans"}},
 		{name: "prose beside code a scan reads", change: "daemon/AGENTS.md", want: []string{".", "checkoutscans"}},
 		{name: "prose beside a Go system's code", change: "src/services/learn/AGENTS.md", want: []string{".", "checkoutscans"}},
-		{name: "a brief's Markdown", change: "prompts/probe.md", want: []string{".", "checkoutscans", "daemonrules"}},
+		{name: "a brief's Markdown", change: "harness/prompts/probe.md", want: []string{".", "checkoutscans", "daemonrules"}},
 		{name: "a webapp file outside its sources", change: "webapp/style.css", want: []string{".", "checkoutscans"}},
 		{name: "a webapp source", change: "webapp/src/probe.txt", want: []string{".", "checkoutscans", "selection"}},
 		{name: "a file of the daemon", change: "daemon/probe.txt", want: []string{".", "checkoutscans", "daemonrules", "goscans", "internal/sourcescan"}},
@@ -58,7 +58,7 @@ func TestALandingRerunsOnlyTheRepoScansItCanAffect(t *testing.T) {
 		{name: "a Go module's go.mod", change: "src/services/learn/go.mod", want: []string{".", "checkoutscans", "daemonrules", "goscans", "selection"}},
 		{name: "the contract", change: "proto/src/zettel/v1/endpoint_prune_storage.proto", want: []string{".", "agreements", "checkoutscans", "goscans"}},
 		{name: "the elisp", change: "lisp/core.el", want: []string{".", "agreements", "checkoutscans", "selection", "wiredecoders"}},
-		{name: "a brief", change: "prompts/probe.txt", want: []string{".", "checkoutscans", "daemonrules"}},
+		{name: "a brief", change: "harness/prompts/probe.txt", want: []string{".", "checkoutscans", "daemonrules"}},
 		{name: "the metrics store's address", change: "src/metrics/store.json", want: []string{".", "agreements", "checkoutscans"}},
 	}
 	for _, tt := range tests {

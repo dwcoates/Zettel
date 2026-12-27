@@ -3669,7 +3669,7 @@ func TestEveryFixingAttemptsBriefRunsTheWorkspacesRecordedCases(t *testing.T) {
 		t.Run(fmt.Sprintf("attempt %d", attempt), func(t *testing.T) {
 			// Arrange
 			h := newHarness(t)
-			brief, err := LoadBrief(filepath.Join("..", "..", "..", "prompts"), BriefTestFailureResolve)
+			brief, err := LoadBrief(filepath.Join("..", "..", "..", "harness", "prompts"), BriefTestFailureResolve)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -3701,7 +3701,7 @@ func TestEveryRepairBriefSaysWhatAGiveUpLeavesItsAgent(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			h := newHarness(t)
-			brief, err := LoadBrief(filepath.Join("..", "..", "..", "prompts"), tt.brief)
+			brief, err := LoadBrief(filepath.Join("..", "..", "..", "harness", "prompts"), tt.brief)
 			if err != nil {
 				t.Fatal(err)
 			}

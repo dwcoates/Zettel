@@ -255,7 +255,7 @@ resolved inputs and each response mirroring the public response:
   its own (`socket-holder-watcher`), so the restarter keeps each held
   standalone's holder by its component (`deploy.Restarter.Holders`) rather
   than the one persistent-wifi holder it kept.
-- Its definition names the prompts it composes from as `{module}/prompts`, a
+- Its definition names the prompts it composes from as `{module}/harness/prompts`, a
   placeholder `bin/requirements.sh` expands to the module directory, since
   a service manager runs it from no checkout.
 

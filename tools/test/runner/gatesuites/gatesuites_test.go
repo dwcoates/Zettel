@@ -25,7 +25,7 @@ func TestSelectNarrowsByBlastRadius(t *testing.T) {
 		},
 		{
 			name:  "a brief change selects the daemon suite that composes and pins it, and the end-to-end suites",
-			paths: []string{"prompts/merge-test-failure-resolve.md"},
+			paths: []string{"harness/prompts/merge-test-failure-resolve.md"},
 			want:  []string{"daemon", "shared", "news-digest", "watcher", "e2e"},
 		},
 		{
@@ -150,13 +150,18 @@ func TestSelectNarrowsByBlastRadius(t *testing.T) {
 		},
 		{
 			name:  "the committed metaprompt selects the shim suite that reads it back, the end-to-end suites, and the suite that loads the elisp which reads it",
-			paths: []string{"metaprompt.md"},
+			paths: []string{"harness/metaprompt/base.md"},
 			want:  []string{"shim", "sidecar", "e2e", "compiled-modules"},
 		},
 		{
 			name:  "a role's metaprompt selects what the committed one does, but for the elisp's suite",
-			paths: []string{"metaprompt-lead.md"},
+			paths: []string{"harness/metaprompt/lead.md"},
 			want:  []string{"shim", "sidecar", "e2e"},
+		},
+		{
+			name:  "the forwarders to harness/ select the repo scans alone",
+			paths: []string{"metaprompt.md", "prompts"},
+			want:  []string{"repo-scans"},
 		},
 		{
 			name:  "other Markdown at the module root selects the repo scans alone",

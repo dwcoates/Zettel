@@ -30,7 +30,7 @@ So a repository writes its preamble itself, in
 <repository main checkout root>/.zettel/prompts/
 ```
 
-The daemon's own prompt corpus (`prompts/`) is the
+The daemon's own prompt corpus (`harness/prompts/`) is the
 policy of **exactly one** repository — the one this checkout lives in — and is
 **never** a fallback for any other. A repository that states no policy does not
 inherit doom's: the daemon refuses the one-shot create, and the editor draws
@@ -38,7 +38,7 @@ the refusal as a warning naming this directory and the files it needs.
 
 ## The files
 
-Same format as the corpus (see `prompts/README.md`): a first-line header
+Same format as the corpus (see `harness/prompts/README.md`): a first-line header
 comment, then the text.
 
 | file | required | what it is |
@@ -50,7 +50,7 @@ its header must appear in its body, and none may be invented. Copy the
 corresponding corpus file as a starting point.
 
 The completion directive is the daemon's own
-(`prompts/oneshot-completion-directive.md`) and is the
+(`harness/prompts/oneshot-completion-directive.md`) and is the
 same for every repository; a repository states none. The prompts a deploy runs
 before or after it lands are prompt hooks in the repository's deploy config,
 not files here.

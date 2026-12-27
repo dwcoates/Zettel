@@ -199,7 +199,7 @@ Every change is additive, so nothing is obviated.
   owed-notice SQL and read health are shared by both kinds through
   `githubTables`.
 - Delivery: one `owedNotice` path delivers both notices. The queue notice
-  uses the brief `prompts/github-merge-queue-notice.md` and
+  uses the brief `harness/prompts/github-merge-queue-notice.md` and
   `PROMPT_ORIGIN_GITHUB_MERGE_QUEUE_NOTICE`.
 - CLI: `pr-subscribe -events` spellings derive from `wsm`'s event list, so
   no second list of names exists.

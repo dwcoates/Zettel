@@ -134,7 +134,7 @@ Landed contract (`news_digest.proto`):
 Decisions:
 
 - Source: the watched sources do not carry IPO reporting, so a dedicated
-  Sonnet call (`prompts/news-digest-ipo-outlook.md`, site `news_digest_ipo`)
+  Sonnet call (`harness/prompts/news-digest-ipo-outlook.md`, site `news_digest_ipo`)
   researches it with the CLI's `WebSearch` tool, the only tool it is allowed,
   on every run that makes a digest. Its links come from that search, so they
   are validated as absolute https URLs rather than against the sources' set.

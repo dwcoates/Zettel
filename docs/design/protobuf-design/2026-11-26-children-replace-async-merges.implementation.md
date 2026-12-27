@@ -168,7 +168,7 @@ log of the branch first.
 - `internal/landingreports` replaces `internal/mergeworkspace`
   - `HandBack` covers an in-place merge that did not land.
   - `CoverLandings` and `DeployEnded` replace `CoverOwed` and `PayOwed`.
-  - The prompt is `prompts/merge-handback.md`.
+  - The prompt is `harness/prompts/merge-handback.md`.
 - `gitclient.WorktreeHolding` is the one branch-worktree finder, shared by
   merge and create.
 - The create path now carries:

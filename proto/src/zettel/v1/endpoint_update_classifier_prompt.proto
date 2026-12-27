@@ -5,7 +5,7 @@
 // wait for the turn's end) offers the reader a way to change HOW the
 // classifier decides: they say the change in their own words, and the DAEMON
 // has a headless model rewrite the routing brief
-// (`prompts/queue-routing-classifier.md`) to carry it, then COMMITS that one
+// (`harness/prompts/queue-routing-classifier.md`) to carry it, then COMMITS that one
 // file. The next classification reads the rewritten brief, since every brief
 // is read at use time.
 //

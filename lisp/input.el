@@ -182,7 +182,7 @@
 ;;;; ---- Metaprompt on-demand re-read -----------------------------------
 
 ;; THE METAPROMPT IS THE SESSION'S SYSTEM PROMPT, and nothing here injects
-;; it.  The shim reads `metaprompt.md' out of the module it was built in
+;; it.  The shim reads `harness/metaprompt/base.md' out of the module it was built in
 ;; and hands it to the SDK as a preset append, so the guidelines are
 ;; re-sent with every request and survive `/clear', `/compact' and resume
 ;; without anyone re-establishing them.  What remains here is the MANUAL

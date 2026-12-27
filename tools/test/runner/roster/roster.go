@@ -631,7 +631,7 @@ var Suites = []Suite{
 			Lookups: []string{"daemon/seamprobe"},
 			// The briefs are what the daemon says, and a test holds each skill's
 			// text to the commands the CLI has.
-			Markdown: map[string][]string{"": {"prompts/"}, "cmd/zettel": {"skills/"}}}},
+			Markdown: map[string][]string{"": {"harness/prompts/"}, "cmd/zettel": {"skills/"}}}},
 	{Name: "sidecar", Kind: GoModule, Path: "src/sidecar/claude", TestParallel: map[string]Parallel{"integration": {Tests: 8, Slots: 2}},
 		Programs: map[string][]string{"integration": {"shim-claude-sidecar"}},
 		Reuse: &Reuse{Units: map[string][]string{
@@ -674,19 +674,19 @@ var Suites = []Suite{
 	// WHAT THE DAEMON AND THE AUXILIARY SERVICES SHARE, a module of its own.
 	{Name: "shared", Kind: GoModule, Path: "src/shared",
 		Reuse: &Reuse{Units: sharedUnitInputs,
-			Markdown: map[string][]string{"prompts": {"prompts/"}}}},
+			Markdown: map[string][]string{"prompts": {"harness/prompts/"}}}},
 	// THE AUXILIARY SERVICES, each a module of its own, so a change to the
 	// daemon reruns none of their tests but those that hold them to the
 	// daemon's own schema and contract.
 	{Name: "chessboard", Kind: GoModule, Path: "src/services/chessboard", Reuse: &Reuse{}},
 	{Name: "login", Kind: GoModule, Path: "src/services/login", Reuse: &Reuse{}},
 	{Name: "news-digest", Kind: GoModule, Path: "src/services/news-digest",
-		Reuse: &Reuse{Units: map[string][]string{"internal/newsdigest": {"prompts/"}},
-			Markdown: map[string][]string{"internal/newsdigest": {"prompts/"}}}},
+		Reuse: &Reuse{Units: map[string][]string{"internal/newsdigest": {"harness/prompts/"}},
+			Markdown: map[string][]string{"internal/newsdigest": {"harness/prompts/"}}}},
 	{Name: "resources", Kind: GoModule, Path: "src/services/resources", Reuse: &Reuse{}},
 	{Name: "watcher", Kind: GoModule, Path: "src/services/watcher",
-		Reuse: &Reuse{Units: map[string][]string{"internal/slackwatch": {"prompts/"}},
-			Markdown: map[string][]string{"internal/slackwatch": {"prompts/"}}}},
+		Reuse: &Reuse{Units: map[string][]string{"internal/slackwatch": {"harness/prompts/"}},
+			Markdown: map[string][]string{"internal/slackwatch": {"harness/prompts/"}}}},
 	{Name: "wifi", Kind: GoModule, Path: "src/services/wifi", Reuse: &Reuse{}},
 	// THE TEST SERVICE, which owns every merge gate's run so a daemon deploy
 	// never cuts one. Its tests start real child processes of its own.
@@ -747,7 +747,7 @@ var Suites = []Suite{
 			// loads, the local modules `go list` resolves for the
 			// service-isolation rule, and the test runner's reader of the
 			// Emacs app, which one rule holds to the shared parse.
-			"daemonrules":         {"tools/test/runner/internal/reuse/", "daemon/", "src/services/", "src/shared/", "prompts/", "proto/gen/go/", "proto/helpers/go/", "src/logging/go/", "tree-sitter-tldr/"},
+			"daemonrules":         {"tools/test/runner/internal/reuse/", "daemon/", "src/services/", "src/shared/", "harness/prompts/", "proto/gen/go/", "proto/helpers/go/", "src/logging/go/", "tree-sitter-tldr/"},
 			"internal/sourcescan": {"daemon/"},
 			// The scans of every file of the checkout that were each a shell
 			// harness's, one of them asking which values are this machine's
@@ -760,7 +760,7 @@ var Suites = []Suite{
 		}, BindingBytes: []string{"checkoutscans"},
 			// The two that read every file of the checkout, and the rules over the
 			// briefs and the workspaces skill's runbooks.
-			Markdown: map[string][]string{".": {"./"}, "checkoutscans": {"./"}, "daemonrules": {"prompts/"}, "agreements": {"skills/zettel-workspaces/"}}}},
+			Markdown: map[string][]string{".": {"./"}, "checkoutscans": {"./"}, "daemonrules": {"harness/prompts/"}, "agreements": {"skills/zettel-workspaces/"}}}},
 	// BATCHED LARGER THAN THE DEFAULT. Nearly every gate starts every one of its
 	// batches, since a change to a module many files import touches a file of
 	// each, and a process whose files' tests took 52ms still cost 2.9 CPU-seconds
@@ -906,7 +906,7 @@ var Suites = []Suite{
 	// landing changes few of the 97 modules. Its width is for the run that finds
 	// little kept: two compile at once.
 	{Name: "compiled-modules", Kind: Script, Path: "bin/compiled-modules.sh", Rules: true, Slots: 2, Keeps: "test-elisp-cache",
-		Reuse: harness("bin/byte-compile.sh", "bin/compiled-modules.el", "lisp/", "proto/vocab/", "metaprompt.md", ".zettel/layout.json")},
+		Reuse: harness("bin/byte-compile.sh", "bin/compiled-modules.el", "lisp/", "proto/vocab/", "harness/metaprompt/base.md", ".zettel/layout.json")},
 	// shellcheck over every shell script of the module and of the
 	// repository's hooks, .claude scripts and bin/, each reused on itself and
 	// what it sources (reuse.shellReads). They lie in exactly the roots
@@ -951,7 +951,7 @@ var Suites = []Suite{
 				"daemon/cmd/zettel/", "daemon/integration/", "daemon/internal/", "src/services/", "src/shared/",
 				"src/sidecar/claude/internal/", "agent-shim/claude/shim/test/",
 				"tests/e2e/SCENARIO-MATRIX.md"},
-		}, Markdown: map[string][]string{"stack": {"prompts/"}}}},
+		}, Markdown: map[string][]string{"stack": {"harness/prompts/"}}}},
 	{Name: "e2e", Kind: E2E, Path: "tests/e2e", TestParallel: map[string]Parallel{".": {Tests: 8, Slots: 2}}, VetTags: []string{"perf"},
 		Programs: map[string][]string{".": {"zettel", "fakeshim", "git", "shim-store", "shim-claude-sidecar", "shim-lock", "learn", "zettel-tests", "zettel-wifi", "zettel-login", "zettel-chessboard", "zettel-newsdigest", "zettel-resources"}},
 		// THE WHOLE SUITE IS ONE REUSE UNIT, keyed on the build graphs of the
@@ -968,7 +968,7 @@ var Suites = []Suite{
 				"agent-shim/claude/shim/node_modules/", "webapp/node_modules/", "webapp/.vite-cache/",
 			},
 			// The briefs a booted daemon reads.
-			Markdown: map[string][]string{"": {"prompts/"}}}},
+			Markdown: map[string][]string{"": {"harness/prompts/"}}}},
 }
 
 // ShellcheckRoots are the directories the shellcheck suite's script walks for
@@ -1193,7 +1193,7 @@ var shimUnitInputs = func() map[string][]string {
 // sharedUnitInputs is what each shared package reads beyond its build graph.
 var sharedUnitInputs = map[string][]string{
 	// The briefs, read as data.
-	"prompts": {"prompts/"},
+	"prompts": {"harness/prompts/"},
 	// The vocabulary, read as data.
 	"dlog": {"proto/vocab/"},
 	// The layout resolver's contract, and this checkout's own layout file.
@@ -1213,18 +1213,18 @@ var daemonUnitInputs = map[string][]string{
 	// TestNoDaemonCodeOutsideReposcansReadsGoSource fails one anywhere else.
 
 	// The briefs, read as data.
-	"internal/classifierupdate": {"prompts/"},
-	"internal/gather":           {"prompts/"},
-	"internal/prompthandler":    {"prompts/"},
-	"internal/desktopnotify":    {"prompts/"},
-	"internal/merge":            {"prompts/"},
-	"internal/mergenotice":      {"prompts/"},
-	"internal/namingdigest":     {"prompts/"},
-	"internal/retarget":         {"prompts/"},
-	"internal/revision":         {"prompts/"},
-	"internal/wssummary":        {"prompts/"},
-	"internal/resolve/feed":     {"prompts/"},
-	"internal/workspace":        {"prompts/"},
+	"internal/classifierupdate": {"harness/prompts/"},
+	"internal/gather":           {"harness/prompts/"},
+	"internal/prompthandler":    {"harness/prompts/"},
+	"internal/desktopnotify":    {"harness/prompts/"},
+	"internal/merge":            {"harness/prompts/"},
+	"internal/mergenotice":      {"harness/prompts/"},
+	"internal/namingdigest":     {"harness/prompts/"},
+	"internal/retarget":         {"harness/prompts/"},
+	"internal/revision":         {"harness/prompts/"},
+	"internal/wssummary":        {"harness/prompts/"},
+	"internal/resolve/feed":     {"harness/prompts/"},
+	"internal/workspace":        {"harness/prompts/"},
 	// The vocabulary, read as data.
 	"internal/buildid":         {"proto/vocab/"},
 	"internal/deploy":          {"proto/vocab/staged-build.json", "daemon/requirements.json"},
@@ -1245,7 +1245,7 @@ var daemonUnitInputs = map[string][]string{
 	// names, and that each API skill links the front door.
 	// Its successor-environment test reads the real module root's requirements
 	// manifest, the path paths.Checkout names.
-	"cmd/zettel": {"skills/", "prompts/", "bin/zettel", "requirements.json", ".zettel/layout.json"},
+	"cmd/zettel": {"skills/", "harness/prompts/", "bin/zettel", "requirements.json", ".zettel/layout.json"},
 	// emacsapp reads the module's own requirements manifest, so the Emacs app
 	// every merge gate runs is held to the manifest as it is written.
 	"internal/emacsapp": {"requirements.json"},
@@ -1258,7 +1258,7 @@ var daemonUnitInputs = map[string][]string{
 	// for a service's label (bin/lib-home.sh).
 	// Its seam probe is built in the daemon's module, whose go.mod requires each
 	// of these services, so the go command reads every one's go.mod.
-	"integration/harness": {"prompts/", "bin/deploy-landing.sh", "bin/lib-home.sh", "requirements.json",
+	"integration/harness": {"harness/prompts/", "bin/deploy-landing.sh", "bin/lib-home.sh", "requirements.json",
 		"src/services/chessboard/go.mod", "src/services/login/go.mod", "src/services/news-digest/go.mod",
 		"src/services/watcher/go.mod", "src/services/wifi/go.mod"},
 	// prose holds the daemon's parse to the old webapp parser's golden
@@ -1279,7 +1279,7 @@ var daemonUnitInputs = map[string][]string{
 // it names, the service label's rule (bin/lib-home.sh), and the module's
 // requirements manifest (requireManifest), which the pinned checkout links in.
 var bootedDaemonInputs = []string{
-	"prompts/", "proto/vocab/", "skills/", "bin/zettel",
+	"harness/prompts/", "proto/vocab/", "skills/", "bin/zettel",
 	".githooks/reference-transaction", ".zettel/", "bin/test-all.sh", "bin/deploy-landing.sh", "bin/lib-home.sh",
 	"bin/hooks/", "requirements.json",
 }
@@ -1299,7 +1299,7 @@ var e2eInputs = append([]string{
 	"proto/gen/ts/", "proto/ts/", "src/logging/ts/", "proto/vocab/", "images/",
 	// What a booted daemon and its sessions read: the briefs, the skills, the
 	// vocabulary, the manifest and the repository's lifecycle and hooks.
-	"prompts/", "skills/", "requirements.json", "tests/testdata/", ".zettel/", ".githooks/reference-transaction",
+	"harness/prompts/", "skills/", "requirements.json", "tests/testdata/", ".zettel/", ".githooks/reference-transaction",
 	// The scripts the worlds and the webapp layer run.
 	"bin/zettel", "bin/test-all.sh", "bin/deploy-landing.sh", "bin/hooks/",
 	"bin/ensure-e2e-deps.sh", "bin/ensure-deps.sh", "bin/lib-node-store.sh", "bin/lib-home.sh", "bin/lib-bounded.sh", "bin/background.sh",
@@ -1310,7 +1310,7 @@ var e2eInputs = append([]string{
 // metaprompt from (agent-shim/claude/shim/src/metaprompt.ts): a test reads each
 // back, so each is an input of the shim's files that read them (shimUnitInputs)
 // and a region every run reads.
-var metapromptFiles = []string{"metaprompt.md", "metaprompt-merge-queue.md", "metaprompt-queue-bypass.md", "metaprompt-lead.md"}
+var metapromptFiles = []string{"harness/metaprompt/base.md", "harness/metaprompt/merge-queue.md", "harness/metaprompt/queue-bypass.md", "harness/metaprompt/lead.md"}
 
 // AlwaysRunRegions are the parts of the repository placed as a whole rather
 // than by a keyed suite's input set: chiefly what the never-reused suites
@@ -1730,7 +1730,7 @@ func namesWhere(keep func(Suite) bool) []string {
 // ertInputs are what every ERT file reads beyond its suite's directory: the
 // data the Emacs layer reads as the shared helpers load it. What one file
 // reads is that file's own (Reuse.Units).
-var ertInputs = []string{"proto/vocab/", "images/", "metaprompt.md", ".zettel/layout.json"}
+var ertInputs = []string{"proto/vocab/", "images/", "harness/metaprompt/base.md", ".zettel/layout.json"}
 
 // RuleSuites is the names of the rule suites (Suite.Rules), in roster
 // order: what a merge's gate runs first, before the rest of its suites.

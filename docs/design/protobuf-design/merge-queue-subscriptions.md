@@ -20,7 +20,7 @@ selection round; each decision below records the reasoning a reviewer needs.
   - Consequence: a notice is a deferred prompt submitted through
     `prompthandler` exactly as `mergeworkspace.Service.HandBack` submits an
     async merge's handback (`PromptOrigin` + `wsm.DeliveryDeferred` + a minted
-    idempotency key + a brief from `prompts/`). The only contract addition on
+    idempotency key + a brief from `harness/prompts/`). The only contract addition on
     that path is the origin value that names it.
   - Not claimed: that notices share the handback's feed marker. The handback
     is drawn as a badge; a notice is drawn as nothing.

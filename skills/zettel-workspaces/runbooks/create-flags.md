@@ -37,7 +37,7 @@
   creates a one-shot for each piece.
 - Omit `-name` and the daemon names the workspace from its prompt, in either
   form (standard or `-one-shot`). A name you
-  give follows the naming rule in `prompts/workspace-name-rule.md`, the one
+  give follows the naming rule in `harness/prompts/workspace-name-rule.md`, the one
   text every brief that asks for a workspace name splices in: at most four
   words and forty characters, lowercase and hyphenated, naming the SUBJECT,
   with no prefix or suffix of your own.

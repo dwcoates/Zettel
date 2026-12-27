@@ -22,7 +22,7 @@ import (
 const opCreateFailedReport = "daemon.workspace.create_failed_report"
 
 // BriefCreateFailed is the request a failed create sends its repository's
-// main-worktree workspace (prompts/workspace-create-failed.md).
+// main-worktree workspace (harness/prompts/workspace-create-failed.md).
 const BriefCreateFailed = "workspace-create-failed"
 
 // Create is the creation verb every way of making a workspace reaches: the

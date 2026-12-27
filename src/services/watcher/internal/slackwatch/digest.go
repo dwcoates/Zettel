@@ -28,7 +28,7 @@ const (
 	MaxWait   = 3 * time.Minute
 )
 
-// The briefs a digest is composed from (prompts/).
+// The briefs a digest is composed from (harness/prompts/).
 const (
 	BriefNotice             = "slack-thread-notice"
 	BriefContractListen     = "slack-thread-contract-listen"

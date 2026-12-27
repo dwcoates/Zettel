@@ -266,11 +266,11 @@ var suiteRules = []suiteRule{
 	{Kind: matchSubtree, Path: "proto/", Full: true},
 
 	// THE BRIEFS ARE THE DAEMON'S INPUT, not prose: the daemon composes every
-	// merge and repair prompt from prompts/, its suite pins each brief's
+	// merge and repair prompt from harness/prompts/, its suite pins each brief's
 	// placeholders (src/shared/prompts), and its integration harness copies them
 	// into every test daemon. A broken placeholder would land untested and then
-	// fail every merge's brief, so prompts/ selects the daemon suite.
-	{Kind: matchSubtree, Path: "prompts/", Suites: []string{"daemon", "shared", "news-digest", "watcher", "e2e"}},
+	// fail every merge's brief, so harness/prompts/ selects the daemon suite.
+	{Kind: matchSubtree, Path: "harness/prompts/", Suites: []string{"daemon", "shared", "news-digest", "watcher", "e2e"}},
 
 	// DOCUMENTATION SELECTS ONLY THE REPO SCANS, which hold the root's and
 	// docs/'s entries to their approved list (reposcans/layout_test.go), so a
@@ -286,10 +286,14 @@ var suiteRules = []suiteRule{
 	{Kind: matchSubtree, Path: "docs/", Suites: []string{repoScans}},
 	// input.el reads the metaprompt as it loads, and compiledModules loads every
 	// module.
-	{Kind: matchExact, Path: "metaprompt.md", Suites: []string{"shim", "sidecar", "e2e", compiledModules}},
+	{Kind: matchExact, Path: "harness/metaprompt/base.md", Suites: []string{"shim", "sidecar", "e2e", compiledModules}},
 	// Every metaprompt the shim composes a session's metaprompt from, which its suite,
 	// the sidecar's and the e2e suites read back.
-	{Kind: matchDirFile, Path: "", Prefix: "metaprompt", Suffix: ".md", Suites: []string{"shim", "sidecar", "e2e"}},
+	{Kind: matchSubtree, Path: "harness/metaprompt/", Suites: []string{"shim", "sidecar", "e2e"}},
+	// The forwarders to harness/, at the places a version already running
+	// names (daemon/reposcans/harnessforwarders_test.go).
+	{Kind: matchExact, Path: "metaprompt.md", Suites: []string{repoScans}},
+	{Kind: matchExact, Path: "prompts", Suites: []string{repoScans}},
 	{Kind: matchDirFile, Path: "", Suffix: ".md", Suites: []string{repoScans}},
 
 	// The module's elisp: every source and suite lives in lisp/, while the
