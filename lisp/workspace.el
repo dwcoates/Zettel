@@ -570,7 +570,7 @@ repaint\").  Before status.el is loaded there is no bar to redraw."
 (defconst zettel-workspace--ws-runtime-keys
   '(:agent-state :repl-state :input-buffer
     :ready-timer :pending-show-panels
-    :fork-session-id :fullscreen-config :active-env :bare-metal
+    :fork-session-id :fullscreen-config :panels-cover :active-env :bare-metal
     :deferred-input-queue :done-ack :permission-prompt-active
     :done-ack-pending :source-ws-name
     :frontend-buffer

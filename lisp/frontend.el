@@ -1200,6 +1200,7 @@ the dashboard, a previous workspace's leftovers) stayed up beside the
 panels — the extra-windows-on-first-switch bug."
   (zettel-workspace--log ws "display-webview: begin buf={buf} panels-visible={panels_visible}"
                    :buf (buffer-name buf) :panels_visible (zettel-workspace--panels-visible-p))
+  (zettel-workspace--panels-cover-end ws)
   (when (zettel-workspace--panels-visible-p)
     (zettel-workspace--log ws "display-webview: hiding agent panels first")
     (zettel-workspace--hide-panels))

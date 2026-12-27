@@ -41,7 +41,8 @@
 ;; The close routes through `zettel-workspace--simple-hide-and-preserve-status'
 ;; — the same plain close bound to `SPC o c' — so the pre-panel layout is
 ;; restored (the panels fill the frame, so a bare window delete would
-;; strand a panel) and `:repl-state' becomes :inactive.
+;; strand a panel) and `:repl-state' becomes :inactive.  Quitting what was
+;; opened brings the panels back (panels-cover.el).
 
 ;;; Code:
 
@@ -53,6 +54,7 @@
 ;; order loader.el establishes and resolve each other's calls at call time,
 ;; so the declarations below exist for the byte-compiler alone.
 (declare-function zettel-workspace--agent-panel-buffer-p "core")
+(declare-function zettel-workspace--panels-cover-begin "panels-cover")
 (declare-function zettel-workspace--panels-visible-p "panels")
 (declare-function zettel-workspace--simple-hide-and-preserve-status "panels")
 (declare-function zettel-workspace--ws-current-name "workspace")
@@ -133,6 +135,7 @@ close leaves selected."
                  "close-panels-open: closing panels before target open args={args} visible={visible} panel-target={panel_target}"
                  :args (prin1-to-string args) :visible panels-visible-p :panel_target target-is-panel-p)
                 (zettel-workspace--simple-hide-and-preserve-status)
+                (zettel-workspace--panels-cover-begin ws)
                 (zettel-workspace--log ws
                                  "close-panels-open: panel close completed args={args}"
                                  :args (prin1-to-string args))))))))))

@@ -512,6 +512,7 @@ replaces the configuration (`zettel-workspace--save-pre-panel-layout')."
               (webview-buf (zettel-workspace--ws-get ws :frontend-buffer)))
           (zettel-workspace--log ws "magit-status-workspace: ws={ws} branch=panels-visible input={input} frontend={frontend}"
                             :ws ws :input (prin1-to-string input-buf) :frontend (prin1-to-string webview-buf))
+          (zettel-workspace--panels-cover-begin ws)
           (when input-buf
             (zettel-workspace--close-buffer-window input-buf))
           (when webview-buf
@@ -607,8 +608,8 @@ This command leaves magit instead:
 puts back the configuration magit saved when it displayed it
 \(`magit-save-window-configuration', on `magit-pre-display-buffer-hook').
 When the status buffer replaced the panels, that configuration shows the
-webview alone, and `zettel-workspace-window--ensure-layout' rebuilds the
-two-panel layout. 2. `zettel-workspace-magit-quit-function' kills every
+webview alone, and the cover it began brings every panel back
+\(panels-cover.el). 2. `zettel-workspace-magit-quit-function' kills every
 magit buffer of the repository, run from the status buffer so the
 repository is the status buffer's.
 

@@ -1157,6 +1157,7 @@ did."
       ;; not fight the user by re-showing panels they just dismissed on the
       ;; next switch.
       (zettel-workspace--note-panels-closed-by-user ws)
+      (zettel-workspace--panels-cover-end ws)
       (zettel-workspace--log ws "elisp.panels.simple-close: ws={ws} panels=hidden" :ws ws))
     (zettel-workspace--close-view ws (lambda ()
                                   (zettel-workspace--restore-fullscreen-config ws)

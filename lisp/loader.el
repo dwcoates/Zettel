@@ -635,6 +635,9 @@ returning the SHA string (or the sentinel \"unknown\" when undetermined)."
 (zettel-workspace--load-module "terminal")
 (zettel-workspace--load-module "emoji")
 (zettel-workspace--load-module "prevent-select")
+;; WHY: panels-cover.el advises the display and quit primitives, and brings
+;; the panels back through frontends.el and panels.el, all loaded above.
+(zettel-workspace--load-module "panels-cover")
 (zettel-workspace--load-module "close-panels-on-open")
 ;; WHY: find-file-workspace.el advises the DISPLAY primitives so a visited
 ;; file lands in the workspace owning its git root.  It reads window.el's
