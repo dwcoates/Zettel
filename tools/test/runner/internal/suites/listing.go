@@ -136,10 +136,10 @@ const ertNameLine = "TESTRUN-NAME "
 
 // ERTNames answers the tests each of FILES (bare names in LISPDIR, the ERT
 // suite's directory) defines, by loading the shared helpers and then each
-// file in a batch Emacs, as a run's chunk loads them (testrun/ert/driver.el).
+// file in a batch Emacs, as a run's chunk loads them (tools/test/runner/ert/driver.el).
 // A file that defines none is absent.
 func (Lister) ERTNames(module, lispDir string, files []string) (map[string][]string, error) {
-	driver := filepath.Join(module, "testrun", "ert", "driver.el")
+	driver := filepath.Join(module, "tools", "test", "runner", "ert", "driver.el")
 	form := fmt.Sprintf("(zettel-workspace-testrun-ert-list %q %s)", lispDir+"/", lispList(files))
 	eln, err := ELNCache()
 	if err != nil {

@@ -227,7 +227,7 @@ describe("lostAgentEntry", () => {
 
 describe("outputPathFromProse", () => {
   // `toolUseResult` on a backgrounded Bash carries `backgroundTaskId` and
-  // NOTHING else (testdata/corpus/tool-results/bash-background.jsonl), so this
+  // NOTHING else (tests/testdata/corpus/tool-results/bash-background.jsonl), so this
   // sentence is the vendor's only statement of where the output accumulates at
   // announcement time. Reading it wrong leaves every detached shell announced
   // with no output and its readability unset.

@@ -95,12 +95,12 @@ func TestSelectNarrowsByBlastRadius(t *testing.T) {
 		},
 		{
 			name:  "the e2e harness selects the cross-system suite, and the scans of its sources",
-			paths: []string{"e2e/world_test.go"},
+			paths: []string{"tests/e2e/world_test.go"},
 			want:  []string{"requirements-manifests-harness", "e2e-kit", "e2e", "repo-scans"},
 		},
 		{
 			name:  "the e2e harness's world-free kit selects its own suite and the cross-system suite that imports it",
-			paths: []string{"e2e/kit/scenario/scenario.go"},
+			paths: []string{"tests/e2e/kit/scenario/scenario.go"},
 			want:  []string{"e2e-kit", "e2e", "repo-scans"},
 		},
 		{
@@ -140,7 +140,7 @@ func TestSelectNarrowsByBlastRadius(t *testing.T) {
 		},
 		{
 			name:  "the test service selects its own suite and the scans",
-			paths: []string{"testservice/internal/runs/runs.go"},
+			paths: []string{"tools/test/service/internal/runs/runs.go"},
 			want:  []string{"testservice", "repo-scans", "requirements-manifests-harness"},
 		},
 		{
@@ -345,8 +345,8 @@ func TestSelectRunnerScriptSelectsEverything(t *testing.T) {
 	tests := []string{
 		"bin/test-all.sh",
 		"bin/test-all.sh.accepts",
-		"testrun/internal/sched/plan.go",
-		"testrun/roster/roster.go",
+		"tools/test/runner/internal/sched/plan.go",
+		"tools/test/runner/roster/roster.go",
 		"bin/report-logging-density.sh",
 		"proto/src/frontend/v1/feed.proto",
 		"proto/helpers/go/rosterwalk/rosterwalk.go",

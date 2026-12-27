@@ -7,7 +7,7 @@
 //
 // They read the e2e package's files as data and build no world, so they live
 // here, outside the e2e suite, which is never reused: this package is its own
-// unit, keyed on the trees it reads (testrun/roster, the e2e-kit suite). Every
+// unit, keyed on the trees it reads (tools/test/runner/roster, the e2e-kit suite). Every
 // test runs with the e2e package's directory as its working directory
 // (TestMain), so a scan spells the files it reads as the e2e package does.
 package scans

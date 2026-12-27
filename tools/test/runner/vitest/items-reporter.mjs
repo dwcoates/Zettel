@@ -10,7 +10,7 @@
 // path in ZETTEL_TESTRUN_ITEMS when the run finishes.
 //
 // It also writes each test on the run's standard output, where the runner reads
-// it as the run goes (testrun/internal/unitout, ParseVitest), one line each:
+// it as the run goes (tools/test/runner/internal/unitout, ParseVitest), one line each:
 //
 //   TESTRUN-VITEST-BEGIN {"file", "name"}   as a test starts
 //   TESTRUN-VITEST-END {"file", "name", "state", "seconds", "start", "failure"}
@@ -26,7 +26,7 @@
 // And it adds a line { "file", "kind": "idle" } to the record of reads
 // (file-reads.mjs) at ZETTEL_TESTRUN_READS for each file none of whose tests
 // ran: vitest reads nothing for such a file, and the runner holds every file to
-// a line in that record (testrun/internal/reuse/batchreads.go).
+// a line in that record (tools/test/runner/internal/reuse/batchreads.go).
 
 import { appendFileSync, writeFileSync } from "node:fs";
 

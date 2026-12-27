@@ -6,7 +6,7 @@ package main
 // Every row is one of the mocked vendor's `!name` scenarios, as the shim's
 // AGENTS.md "Mocked vendor: prompt → scenario table" declares it. Its FILE
 // plane (the transcripts, subagent transcripts and metas, and spools the mock
-// wrote) is checked in at testdata/scenario-goldens/<scenario>/tree, generated
+// wrote) is checked in at tests/testdata/scenario-goldens/<scenario>/tree, generated
 // and kept fresh by the shim's own suite (agent-shim/claude/shim/test/fake/
 // goldens.ts). This suite never boots the shim: it materializes the tree into
 // the harness's roots and runs the real cycle over it (zettel/AGENTS.md,
@@ -50,7 +50,7 @@ import (
 )
 
 // goldenRoot is where the shim's suite keeps the scenario goldens.
-const goldenRoot = "../../../testdata/scenario-goldens"
+const goldenRoot = "../../../tests/testdata/scenario-goldens"
 
 // The tokens the shim's goldens stand for the drive's temp root with.
 const (

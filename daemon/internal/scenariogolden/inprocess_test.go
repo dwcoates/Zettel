@@ -33,7 +33,7 @@ import (
 )
 
 // goldensDir is the scenario goldens, from this package's directory.
-const goldensDir = "../../../testdata/scenario-goldens"
+const goldensDir = "../../../tests/testdata/scenario-goldens"
 
 // vocabDir is the vocabulary the daemon's painter is built from.
 const vocabDir = "../../../proto/vocab"

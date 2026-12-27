@@ -1,6 +1,6 @@
 /**
  * What `testrun redundancy validate` holds the measurement's verdicts to
- * (testrun/internal/redundancy/vitestmeasure/validate/oracle.mjs): a real
+ * (tools/test/runner/internal/redundancy/vitestmeasure/validate/oracle.mjs): a real
  * vitest over the package in test/redundancy/fixture, asked as the validation
  * asks it.
  */
@@ -13,7 +13,7 @@ import { promisify } from "node:util";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
 const at = (name: string): string => fileURLToPath(new URL(name, import.meta.url));
-const ORACLE = at("../../../../../testrun/internal/redundancy/vitestmeasure/validate/oracle.mjs");
+const ORACLE = at("../../../../../tools/test/runner/internal/redundancy/vitestmeasure/validate/oracle.mjs");
 const PACKAGE = at("../redundancy/fixture");
 const WAITS = "cases/broken.case.ts > broken > readied > waits for it";
 const STANDS = "cases/broken.case.ts > broken > stands alone";

@@ -38,7 +38,7 @@ import { logRecordsSince, logSinkMark, type LogRecord } from "../../log-records.
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
-/** The landed capture root. Sibling of `testdata/corpus`, and read-only here. */
+/** The landed capture root. Sibling of `tests/testdata/corpus`, and read-only here. */
 export const CAPTURES = join(HERE, "..", "..", "..", "testdata", "captures");
 
 /** One recorded line of a capture stream. */

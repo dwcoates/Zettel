@@ -28,13 +28,13 @@ lives inside the `zettel` module but NOT under `internal/`, so nothing
 about Go's visibility rules stops another module from importing it.
 
 Putting the e2e suite as a package under `daemon/` (the way the deleted
-`daemon/e2e` was, before the cutover: `git show 23cc6a672^:daemon/e2e/e2e_test.go`)
+`daemon/e2e` was, before the cutover: `git show 23cc6a672^:daemon/tests/e2e/e2e_test.go`)
 would make every e2e test file literally live in the daemon's own module
 tree. That directly conflicts with `feedback_proto_foundation_protos_only` /
 the fanout discipline this overhaul runs under: the daemon lead's tree is
 the daemon lead's, and cross-system test authorship is not a daemon-tree
 change. It also conflicts with the task's own instruction that the e2e
-directory is `e2e`, a sibling of `daemon/`, not a
+directory is `tests/e2e`, outside `daemon/`, not a
 subdirectory of it.
 
 A sibling module importing an exported, non-`internal` package from another
@@ -51,7 +51,7 @@ must repeat those two replaces itself, or the build fails to resolve
 `zettel/proto`/`zettel/logging` at all (there is no such module
 published anywhere — they only exist as local paths).
 
-### `e2e/go.mod`
+### `tests/e2e/go.mod`
 
 ```
 module zettel/e2e
@@ -133,7 +133,7 @@ delegate). `daemon/integration`'s own `TestMain` (`func TestMain(m
 `TestMain` computes the daemon module directory relative to its own source
 file (the same pattern the deleted suite's `repoRoot()` used:
 `filepath.Abs(filepath.Join("..", "daemon"))` from a file at
-`e2e/...`) and calls `harness.MainAt(m, thatPath)`.
+`tests/e2e/...`) and calls `harness.MainAt(m, thatPath)`.
 
 **Seam 2 — three new `Opts` fields, in the same file, `daemon/integration/harness/daemon.go`.**
 
@@ -305,7 +305,7 @@ already how `daemon/integration` behaves; nothing new.
 
 ### Running the suite — parallelism, and every bound it rests on
 
-**The invocation, from `e2e`:**
+**The invocation, from `tests/e2e`:**
 
 ```
 go test -count=1 -timeout 45m -parallel 8 ./...
@@ -659,7 +659,7 @@ it. The profiles stay in the run's work directory, named in its log.
 Reporting: `testrun coverage-baseline` merges every binary's counters, every
 tier together, into each Go system's statement coverage; the shim's v8
 profiles are rendered by `c8` and summed over `agent-shim/**` sources
-(`testrun/internal/cover/shime2e.go`), reported beside the baseline and never
+(`tools/test/runner/internal/cover/shime2e.go`), reported beside the baseline and never
 merged into it, since c8's statements are not istanbul's.
 
 **COUNTERS ONLY LAND ON A GRACEFUL EXIT.** The Go runtime writes an

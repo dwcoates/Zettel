@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { parseAst, transformWithEsbuild } from "vite";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { faultPlugin } from "../../../../../testrun/internal/redundancy/vitestmeasure/js/plugin.mjs";
+import { faultPlugin } from "../../../../../tools/test/runner/internal/redundancy/vitestmeasure/js/plugin.mjs";
 
 const strip = { name: "vite:esbuild", transform: (text, file) => transformWithEsbuild(text, file, { target: "esnext", sourcemap: true }) };
 

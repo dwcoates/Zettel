@@ -248,7 +248,7 @@ func Run(ctx context.Context, d Deps, a Args) int {
 		DebugInfo:   a.DebugInfo,
 		IgnoredList: d.IgnoredList,
 	}
-	csvPath := filepath.Join(moduleRoot, "test_time.csv")
+	csvPath := filepath.Join(moduleRoot, "tools", "test", "test_time.csv")
 	if err := ValidateCSV(csvPath); err != nil {
 		return abort("%v", err)
 	}
@@ -687,7 +687,7 @@ func settleRun(ctx context.Context, d Deps, a Args, in settleInputs) (int, strin
 		return fail("placement: which files no suite reads could not be told: %v", in.placementErr)
 	}
 	if !in.placed {
-		return fail("placement: %d file(s) are read by no suite and listed nowhere (%s); place each in testrun/roster",
+		return fail("placement: %d file(s) are read by no suite and listed nowhere (%s); place each in tools/test/runner/roster",
 			len(in.unplaced), strings.Join(in.unplaced, ", "))
 	}
 
@@ -1106,7 +1106,7 @@ func FinishRecord(d Deps, moduleRoot, recordOut string) int {
 		log.Errorf("git branch/commit moved since the staged run finished: %s@%s -> %s@%s; recording nothing", p.Branch, p.Commit, branch, commit)
 		return 1
 	}
-	csvPath := filepath.Join(moduleRoot, "test_time.csv")
+	csvPath := filepath.Join(moduleRoot, "tools", "test", "test_time.csv")
 	if err := ValidateCSV(csvPath); err != nil {
 		log.Errorf("%v", err)
 		return 1

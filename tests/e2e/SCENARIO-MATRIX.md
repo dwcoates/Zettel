@@ -1,7 +1,7 @@
 # Fake-SDK scenario coverage matrix — Zettel
 
 SELF-VERIFYING. Every mechanical fact below is DERIVED and asserted by
-`e2e/kit/scans/scenariomatrix_test.go` (`TestScenarioMatrixMatchesReality`),
+`tests/e2e/kit/scans/scenariomatrix_test.go` (`TestScenarioMatrixMatchesReality`),
 which runs in the e2e-kit suite, spawns nothing, and drives no scenario. This document was
 hand-maintained until it was caught lying in both directions on the same day
 — twelve `!api-*` rows reading `uncovered` while one file drove every one of
@@ -11,7 +11,7 @@ table they summarized. Two agents nearly wrote duplicate tests off it. So it
 is no longer maintained by hand; it is regenerated:
 
 ```bash
-(cd e2e/kit && ZETTEL_MATRIX_WRITE=1 go test -count=1 ./scans -run TestScenarioMatrixMatchesReality)
+(cd tests/e2e/kit && ZETTEL_MATRIX_WRITE=1 go test -count=1 ./scans -run TestScenarioMatrixMatchesReality)
 ```
 
 ## What is derived, and from where
@@ -61,13 +61,13 @@ Two further limits, stated rather than hidden:
   docs/investigations/2026-10-14-test-tier-audit-e2e-edj.md, "Rulings"),
   **OR a step retired to a system's own tier pins replacements proving both
   halves** (section (f); owner ruling, 2026-11-13).
-  - The e2e columns are Go (`e2e/*_e2e_test.go`) and webapp
+  - The e2e columns are Go (`tests/e2e/*_e2e_test.go`) and webapp
     (`webapp/test/webapp-layer/*.layer.test.ts`, only the files a Go test of
     the e2e package starts by name).
     The Emacs e2e column left with the Emacs e2e layer (removed 2026-11-13,
-    `e2e/AGENTS.md`): Emacs's own behavior is ERT's against the fake daemon,
+    `tests/e2e/AGENTS.md`): Emacs's own behavior is ERT's against the fake daemon,
     and no layer here drives Emacs.
-  - The halves are goldens in `testdata/scenario-goldens/<scenario>/`:
+  - The halves are goldens in `tests/testdata/scenario-goldens/<scenario>/`:
     `frames.json` is the shim's half, what its fold produces for the scenario
     (`agent-shim/claude/shim/test/fake/goldens.test.ts`); `feed.json` is the
     daemon's half, what its root feed draws from those same frames
@@ -78,7 +78,7 @@ Two further limits, stated rather than hidden:
     `covered`.
   - The `Seam` column is the golden's `meta.json` seam: the family of
     scenarios whose halves meet over one cross-system path.
-    `e2e/kit/scans/seamfamilies_test.go` declares every family and what joins
+    `tests/e2e/kit/scans/seamfamilies_test.go` declares every family and what joins
     its halves. A family that crosses a real process boundary has at least
     one e2e step that says `Seam: <family>` in its doc comment. A family whose
     facts reach no projection (`feed.json` is the root feed alone, never the
@@ -393,7 +393,7 @@ system's own tests. Once it is gone no e2e test drives its scenario,
 so each such step is pinned here: the scenario it drove, and its replacement
 tests in the runner's own selection syntax (`-go DIR=TestName`,
 `-vitest FILE=suite test`, relative to the Zettel module). The check
-(`e2e/kit/scans/retired_test.go`) fails a pin naming a test that does not
+(`tests/e2e/kit/scans/retired_test.go`) fails a pin naming a test that does not
 exist, a step that is still live, or a row that does not prove both halves
 (one replacement in the shim's tier, one in the daemon's). A row that passes
 counts its scenario covered (owner ruling, 2026-11-13).
@@ -414,7 +414,7 @@ A step whose replacements sit in one system's tier proves one half, so it
 counts nothing covered: its scenario's verdict comes from table (a)'s other
 columns. It is pinned here all the same, in section (f)'s form, so a
 renamed or deleted replacement fails the check
-(`e2e/kit/scans/retired_test.go`, `checkOneTier`) instead of going
+(`tests/e2e/kit/scans/retired_test.go`, `checkOneTier`) instead of going
 unnoticed. A row whose pins prove both halves belongs in section (f). A
 retired step that drove no scenario of the mocked vendor (a merge's
 handback, a footer line's wording, a refused vendor start under the default
@@ -441,7 +441,7 @@ The sidecar's own table (then
 `agent-shim/claude/shim-sidecar/integration/mock_scenarios_test.go`,
 `mockScenarios`, 133 rows; now `shim-sidecar/mockgoldens_test.go`,
 `goldenScenarios`, one row per distinct on-disk shape over the shim's
-`testdata/scenario-goldens`) is drawn from the SAME registry and is explicitly
+`tests/testdata/scenario-goldens`) is drawn from the SAME registry and is explicitly
 documented as restating AGENTS.md's table as data. Reconciling its 133
 prompts against the registry's 147 named scenarios:
 

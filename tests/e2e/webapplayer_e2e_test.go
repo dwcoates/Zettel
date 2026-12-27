@@ -68,11 +68,11 @@ func wlOpenPage(t *testing.T, w *stack.World, ws *workspacev1.WorkspaceRef) *wlP
 	webappDir := stack.WlRequireWebappDeps(t)
 	coverage, err := kit.DriverCoverageEnv(harness.CoverageRoot())
 	if err != nil {
-		t.Fatalf("e2e/webapp-layer: %v", err)
+		t.Fatalf("tests/e2e/webapp-layer: %v", err)
 	}
 	child, err := stack.WlStartVitest(t, npm, webappDir, wlPageFile, append(stack.WlChildEnv(t, w, ws), coverage...))
 	if err != nil {
-		t.Fatalf("e2e/webapp-layer: starting the page: %v", err)
+		t.Fatalf("tests/e2e/webapp-layer: starting the page: %v", err)
 	}
 	// THE FIRST MARKER WAITS ON THE VITEST CHILD'S OWN BOOT, not on a daemon
 	// step: npm, node, vite's transform and collect, then the page's mount.
@@ -89,10 +89,10 @@ func wlOpenPage(t *testing.T, w *stack.World, ws *workspacev1.WorkspaceRef) *wlP
 func (p *wlPage) requirePassed(t *testing.T) {
 	t.Helper()
 	if err := p.child.WaitFor(stack.WebappLayerHandoverTimeout); err != nil {
-		t.Fatalf("e2e/webapp-layer: %s failed: %v", wlPageFile, err)
+		t.Fatalf("tests/e2e/webapp-layer: %s failed: %v", wlPageFile, err)
 	}
 	if err := kit.RequireDriverReport(p.coverage); err != nil {
-		t.Fatalf("e2e/webapp-layer: %v", err)
+		t.Fatalf("tests/e2e/webapp-layer: %v", err)
 	}
 }
 

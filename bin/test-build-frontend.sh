@@ -222,8 +222,8 @@ make_tree() {
              "$root/agent-shim/sockethold" \
              "$root/src/services/learn" "$root/src/services/wifi" "$root/src/services/watcher" "$root/src/services/login" \
              "$root/src/services/chessboard" "$root/src/services/news-digest" "$root/src/services/resources" "$root/src/shared" \
-             "$root/testservice" \
-             "$root/testrun" \
+             "$root/tools/test/service" \
+             "$root/tools/test/runner" \
              "$root/agent-shim/logging/go" \
              "$root/proto/gen/go" \
              "$root/proto/helpers/go" \
@@ -251,8 +251,8 @@ make_tree() {
     echo "package main" > "$root/agent-shim/vendor-holder/main.go"
     echo "package main" > "$root/agent-shim/sockethold/main.go"
     echo "package main" > "$root/src/services/learn/main.go"
-    echo "package main" > "$root/testservice/main.go"
-    echo "package main" > "$root/testrun/main.go"
+    echo "package main" > "$root/tools/test/service/main.go"
+    echo "package main" > "$root/tools/test/runner/main.go"
     echo "package logging" > "$root/agent-shim/logging/go/timestamp.go"
     echo "package proto" > "$root/proto/gen/go/proto.go"
     mkdir -p "$root/proto/src/conversation/v1"
@@ -271,7 +271,7 @@ make_tree() {
     printf 'module vendorholder\nreplace zettel/logging => ../logging/go\n' > "$root/agent-shim/vendor-holder/go.mod"
     printf 'module sockethold\nreplace zettel/logging => ../logging/go\n' > "$root/agent-shim/sockethold/go.mod"
     printf 'module learn\nreplace zettel/logging => ../../../agent-shim/logging/go\n' > "$root/src/services/learn/go.mod"
-    printf 'module testservice\nreplace zettel/logging => ../agent-shim/logging/go\nreplace zettel/proto => ../proto/gen/go\n' > "$root/testservice/go.mod"
+    printf 'module testservice\nreplace zettel/logging => ../../../agent-shim/logging/go\nreplace zettel/proto => ../../../proto/gen/go\n' > "$root/tools/test/service/go.mod"
     echo "module logging" > "$root/agent-shim/logging/go/go.mod"
     echo "module proto" > "$root/proto/gen/go/go.mod"
     echo "module protohelpers" > "$root/proto/helpers/go/go.mod"
@@ -2699,7 +2699,7 @@ eed_fixture() {
     # /var/folders/.../T/) made this root carry a "//" the scripts' paths do
     # not, and EED_ROOT then stripped nothing.
     root="$(cd "$root" && pwd)"
-    mkdir -p "$root/bin" "$root/agent-shim/claude/shim" "$root/webapp" "$root/e2e"
+    mkdir -p "$root/bin" "$root/agent-shim/claude/shim" "$root/webapp" "$root/tests/e2e"
     cp "$THIS_DIR/ensure-e2e-deps.sh" "$THIS_DIR/test-e2e.sh" "$root/bin/"
     cat > "$root/bin/ensure-deps.sh" <<'EOF'
 #!/bin/bash
@@ -3025,7 +3025,7 @@ NPM
     fi
 }
 
-# The store's rule and the test runner's (testrun/internal/reuse/npm.go) are
+# The store's rule and the test runner's (tools/test/runner/internal/reuse/npm.go) are
 # held to one file of cases.
 t_heal_record_rule_agrees_with_the_test_runners() {
     local root dir bad="" want got rc count=0; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
@@ -3044,7 +3044,7 @@ t_heal_record_rule_agrees_with_the_test_runners() {
             fs.writeFileSync(path.join(dir, "agree"), c.agree ? "0" : "1");
             fs.writeFileSync(path.join(dir, "mismatch"), c.mismatch ?? "");
         });
-    ' "$THIS_DIR/../testrun/internal/reuse/testdata/npm-records.json" "$root"
+    ' "$THIS_DIR/../tools/test/runner/internal/reuse/testdata/npm-records.json" "$root"
     for dir in "$root"/case-*; do
         count=$((count + 1)); rc=0
         got="$(in_node_store node_tree_record_mismatch "$dir")" || true

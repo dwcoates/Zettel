@@ -6,7 +6,7 @@
 // declares, though that file's own reuse key does not hold it. Each worker
 // loads this before anything else (suites' vitest units, --execArgv), and the
 // runner checks the record against each file's own inputs
-// (testrun/internal/reuse/batchreads.go).
+// (tools/test/runner/internal/reuse/batchreads.go).
 //
 // It appends one JSON line per distinct read to the path in
 // ZETTEL_TESTRUN_READS:

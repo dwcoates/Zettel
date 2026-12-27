@@ -176,6 +176,6 @@ func TestEveryScenarioAndStepNamesItsSeam(t *testing.T) {
 
 	// Assert
 	if len(offenders) > 0 {
-		t.Fatalf("every scenario and step names the seam it proves in its doc comment, on a line of its own: `Seam: <family>` (a family of testdata/scenario-goldens) or `Seam: <producer> -> <consumer>, <what crosses>`; a test that can name none does not belong in e2e (AGENTS.md, \"An e2e test proves a seam between real systems, and nothing else\"):\n%s", strings.Join(offenders, "\n"))
+		t.Fatalf("every scenario and step names the seam it proves in its doc comment, on a line of its own: `Seam: <family>` (a family of tests/testdata/scenario-goldens) or `Seam: <producer> -> <consumer>, <what crosses>`; a test that can name none does not belong in e2e (AGENTS.md, \"An e2e test proves a seam between real systems, and nothing else\"):\n%s", strings.Join(offenders, "\n"))
 	}
 }

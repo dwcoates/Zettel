@@ -141,7 +141,7 @@ func checkDeclaredUnits(s roster.Suite, units []Unit) error {
 	}
 	if len(stale) > 0 {
 		sort.Strings(stale)
-		return fmt.Errorf("reuse: %s's Reuse names %s, which is no unit of the suite (testrun/roster)", s.Name, strings.Join(stale, ", "))
+		return fmt.Errorf("reuse: %s's Reuse names %s, which is no unit of the suite (tools/test/runner/roster)", s.Name, strings.Join(stale, ", "))
 	}
 	return nil
 }
@@ -165,7 +165,7 @@ func checkMarkdownRead(d Deps, s roster.Suite, units []Unit) error {
 				return err
 			}
 			if !slices.ContainsFunc(sets, func(set *confine.InputSet) bool { return set.ReadsMarkdownOf(rel) }) {
-				return fmt.Errorf("reuse: %s declares that %s reads the Markdown of %s, which none of its directories holds (testrun/roster)", s.Name, unitsNamed(name), p)
+				return fmt.Errorf("reuse: %s declares that %s reads the Markdown of %s, which none of its directories holds (tools/test/runner/roster)", s.Name, unitsNamed(name), p)
 			}
 		}
 	}
@@ -758,7 +758,7 @@ func addDeclaredImports(d Deps, set *confine.InputSet, imports []string) error {
 // its reuse and the merge queue's race findings, so a change to the code
 // under test must change it even where the member's own imports never reach.
 // NO FILE IS KEYED ON WHAT ELSE THE PACKAGE HOLDS: a batch's vitest is given its
-// files and lists nothing to find them (testrun/vitest/named-files.mjs), so its
+// files and lists nothing to find them (tools/test/runner/vitest/named-files.mjs), so its
 // profile refuses the listing of any directory no member declares. While each
 // key held them all, a file added or removed anywhere in the package reran
 // every test file of it, in 14 of 43 landings on the webapp (2026-12-26). So what
@@ -775,7 +775,7 @@ func deriveVitest(k unitKeyer, u suites.Units, env *confine.InputSet) ([]Unit, [
 	if err != nil {
 		return nil, nil, err
 	}
-	reporter, _, err := RepoPath(d, "testrun/vitest")
+	reporter, _, err := RepoPath(d, "tools/test/runner/vitest")
 	if err != nil {
 		return nil, nil, err
 	}
@@ -933,7 +933,7 @@ func deriveERT(k unitKeyer, u suites.Units) ([]Unit, []string, *confine.InputSet
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	driver, _, err := RepoPath(d, "testrun/ert")
+	driver, _, err := RepoPath(d, "tools/test/runner/ert")
 	if err != nil {
 		return nil, nil, nil, err
 	}

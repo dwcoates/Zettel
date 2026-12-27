@@ -80,7 +80,7 @@
   "test-zettel.el loads every `test-*.el' but the rule files, itself and the
 integration suites' helpers, which hold no tests.
 The runner runs what it loads, and `test-rules-*.el' by name
-\(testrun/roster), so a file it leaves out runs nowhere and fails nothing."
+\(tools/test/runner/roster), so a file it leaves out runs nowhere and fails nothing."
   ;; Arrange
   (let ((loaded nil)
         (unrun nil))
@@ -409,7 +409,7 @@ stubs every rung alike."
 (ert-deftest zettel-workspace-test-helpers-one-file-names-the-prebuilt-fake-daemon ()
   "Only test-integration-helpers.el names the prebuilt fake daemon's variable.
 The runner reruns a suite for a change to the fake daemon only when the suite
-loads that file (testrun/internal/reuse, `ertDaemonHelpers'), so a suite that
+loads that file (tools/test/runner/internal/reuse, `ertDaemonHelpers'), so a suite that
 read the variable itself would be reused over a daemon it never ran against."
   ;; Arrange
   (let ((naming nil))
@@ -425,7 +425,7 @@ read the variable itself would be reused over a daemon it never ran against."
 (ert-deftest zettel-workspace-test-helpers-every-user-of-the-fake-daemon-loads-its-helpers-itself ()
   "A suite using a `zettel-workspace-itest--' name loads the helpers by name.
 The runner takes what a suite loads from the file names it spells
-(testrun/internal/reuse, `ERTFileLoads'), so a suite that relied on some other
+(tools/test/runner/internal/reuse, `ERTFileLoads'), so a suite that relied on some other
 suite having loaded the helpers would be reused over a change to the daemon."
   ;; Arrange
   (let ((unnamed nil))
@@ -442,7 +442,7 @@ suite having loaded the helpers would be reused over a change to the daemon."
 (ert-deftest zettel-workspace-test-helpers-every-generated-go-file-is-named-whole ()
   "A test file spells each generated Go file it reads as one whole string.
 The runner reruns a suite for a change to the generated files it names
-(testrun/internal/reuse, `ERTGoTexts'), so a name put together from parts
+(tools/test/runner/internal/reuse, `ERTGoTexts'), so a name put together from parts
 would leave the suite reused over a file that changed."
   ;; Arrange
   (let ((pieced nil)

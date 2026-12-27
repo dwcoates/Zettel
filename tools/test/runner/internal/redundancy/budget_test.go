@@ -282,7 +282,7 @@ func TestApplyBudgetRefusesARemovalReachingAProvisionalSystem(t *testing.T) {
 }
 
 // TestTheCheckedInBaselineHoldsEveryCoverageSystem reads
-// testrun/coverage-baseline.json, the one reference every workspace's
+// tools/test/runner/coverage-baseline.json, the one reference every workspace's
 // removals are held to: it must read, and name each coverage system.
 func TestTheCheckedInBaselineHoldsEveryCoverageSystem(t *testing.T) {
 	// Arrange

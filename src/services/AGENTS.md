@@ -14,7 +14,7 @@ it is a macOS app, and Linux's banners are `notify-send`'s.
 
 Each service is ONE `service` entry in its system's `requirements.json`
 (`agent-shim/shim-store/`, `agent-shim/claude/shim-sidecar/`, `src/services/learn/`,
-`testservice/`, `metrics/`, `src/launcher/`): its label, its program (built here,
+`tools/test/service/`, `metrics/`, `src/launcher/`): its label, its program (built here,
 or an installed command), its arguments, environment and log files. A built
 program runs from the cache's `bin/` unless its build installs it elsewhere,
 which the entry's `program` names: the launcher runs from

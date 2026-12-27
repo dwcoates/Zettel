@@ -78,7 +78,7 @@ func ParseArgs(argv []string, stderr io.Writer) (Args, error) {
 	if a.Root, err = redundancy.FindRoot(a.Package); err != nil {
 		return Args{}, err
 	}
-	a.Worker = filepath.Join(a.Root, "testrun", "internal", "redundancy", "vitestmeasure", "js", "worker.mjs")
+	a.Worker = filepath.Join(a.Root, "tools", "test", "runner", "internal", "redundancy", "vitestmeasure", "js", "worker.mjs")
 	a.Suites = roster.Suites
 	a.Tests = func(config string) ([]string, error) { return suites.VitestFilesUnder(a.Root, a.Package, config) }
 	return a, nil

@@ -11,7 +11,7 @@ import (
 
 // Log is the runner's ONE logging path: progress to Out, errors to Err, every
 // line prefixed and stamped with the wall time it was written
-// (testrun/runline). Nothing in this module prints any other way.
+// (tools/test/runner/runline). Nothing in this module prints any other way.
 //
 // A RUN'S LOG HAS ONE WRITER FOR BOTH (life.CutLog), because the place of its
 // lines is read: the merge gate reads a unit's block as open until the line

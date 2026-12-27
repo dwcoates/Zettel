@@ -5,7 +5,7 @@
 // test that passes alone fails there waiting on a CPU inside its bound. So the
 // worlds are few: scenarios run in parallel with each other, and the steps of
 // one run one at a time, each over the world it builds or takes, torn down
-// before the next step starts (e2e/scenarios_test.go lists them).
+// before the next step starts (tests/e2e/scenarios_test.go lists them).
 //
 // A STEP IS A FUNCTION NAMED testXxx, and its case is named Xxx: the former
 // top-level TestXxx is the step Scenario/Xxx, so the name a red run prints is

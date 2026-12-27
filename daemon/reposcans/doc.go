@@ -4,11 +4,11 @@
 // repository to one rule.
 //
 // They live in a module of their own, outside every system's suite, so no
-// system's reuse key covers the other systems' trees (testrun/internal/reuse):
+// system's reuse key covers the other systems' trees (tools/test/runner/internal/reuse):
 // a webapp edit no longer invalidates the daemon suite.
 //
 // EACH PACKAGE HOLDS THE SCANS THAT READ THE SAME TREES, and declares those
-// trees (testrun/roster, the repo-scans suite), so a landing reruns only the
+// trees (tools/test/runner/roster, the repo-scans suite), so a landing reruns only the
 // scans it can affect:
 //
 //   - this package: the scans of every file of the repository, which nearly

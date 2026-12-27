@@ -16,7 +16,7 @@ import (
 	"zettel/testrun/testenv"
 )
 
-// The ERT chunk driver (testrun/ert/driver.el) is run here the way an ERT
+// The ERT chunk driver (tools/test/runner/ert/driver.el) is run here the way an ERT
 // chunk runs it, against a fixture test directory: batch Emacs is the
 // driver's own runtime, as it is the ERT suite's.
 

@@ -125,11 +125,11 @@ func TestPerfWebappLayer(t *testing.T) {
 	// Act: the child measures, then ships one record before it stops its page.
 	child, err := stack.WlStartVitest(t, npm, webappDir, "perf.layer.test.ts", env)
 	if err != nil {
-		t.Fatalf("e2e/webapp-layer: starting the perf child: %v", err)
+		t.Fatalf("tests/e2e/webapp-layer: starting the perf child: %v", err)
 	}
 	defer child.Kill()
 	if waitErr := child.WaitFor(WebappLayerPerfTimeout); waitErr != nil {
-		t.Fatalf("e2e/webapp-layer: perf.layer.test.ts failed: %v", waitErr)
+		t.Fatalf("tests/e2e/webapp-layer: perf.layer.test.ts failed: %v", waitErr)
 	}
 
 	// Assert: the shipped percentiles, read off the workspace's own webapp

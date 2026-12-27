@@ -11,7 +11,7 @@ import (
 	"zettel/testrun/internal/unitout"
 )
 
-// testrun/vitest/items-reporter.mjs is driven here by node, its own runtime,
+// tools/test/runner/vitest/items-reporter.mjs is driven here by node, its own runtime,
 // with vitest's onTestRunEnd argument shaped by hand: no vitest runs. Each
 // module is written as plain data ({moduleId, diagnostic, tests}) and lifted
 // into the shape vitest hands a reporter (a TestModule's diagnostic() and

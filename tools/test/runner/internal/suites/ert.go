@@ -90,7 +90,7 @@ func ERTRoster(lispDir string) ([]string, error) {
 }
 
 // ELNCacheEnv names the directory every ERT Emacs that runs or lists tests keeps
-// its native code in, to the driver (testrun/ert/driver.el, "NATIVE CODE IS KEPT ACROSS
+// its native code in, to the driver (tools/test/runner/ert/driver.el, "NATIVE CODE IS KEPT ACROSS
 // PROCESSES"). Set in the runner's own environment, it is what
 // ELNCache answers, for tests.
 const ELNCacheEnv = "ZETTEL_TEST_ELN_CACHE"
@@ -126,10 +126,10 @@ func ertUnits(l Layout, s roster.Suite) (Units, error) {
 		return Units{}, err
 	}
 	takesFake := func(f string) bool { return takes[f] }
-	driver := filepath.Join(l.Repo, "testrun", "ert", "driver.el")
+	driver := filepath.Join(l.Repo, "tools", "test", "runner", "ert", "driver.el")
 	image := filepath.Join(l.Work, "ert", s.Name+".pdmp")
 	dump := spec(s.Name+":image", s.Name, lispDir,
-		[]string{"emacs", "-batch", "-Q", "-l", driver, "-l", filepath.Join(l.Repo, "testrun", "ert", "image.el"),
+		[]string{"emacs", "-batch", "-Q", "-l", driver, "-l", filepath.Join(l.Repo, "tools", "test", "runner", "ert", "image.el"),
 			"--eval", fmt.Sprintf("(zettel-workspace-testrun-ert-dump %s %s)", strconv.Quote(lispDir+"/"), strconv.Quote(image))})
 	// START is the Emacs a chunk runs in: one that loads the driver, or the
 	// run's image, which holds it.

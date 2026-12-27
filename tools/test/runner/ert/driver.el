@@ -6,7 +6,7 @@
 ;; chunks of test FILES and runs each chunk in its own batch Emacs, one core
 ;; each.  This is the chunk's entry point:
 ;;
-;;   emacs -batch -Q -l testrun/ert/driver.el \
+;;   emacs -batch -Q -l tools/test/runner/ert/driver.el \
 ;;     --eval '(zettel-workspace-testrun-ert "LISP-DIR" (quote CHUNK))'
 ;;
 ;; A third argument, NAMES, narrows the chunk's files to single tests: an

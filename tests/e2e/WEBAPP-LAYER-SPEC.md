@@ -20,7 +20,7 @@ assertions.**
 
 ### The mechanics
 
-1. `e2e/webapplayer_e2e_test.go` mounts the page on a `World` its step
+1. `tests/e2e/webapplayer_e2e_test.go` mounts the page on a `World` its step
    already built (`testADeployOverARunningTurnHandsItOverAndEndsNothing`): the
    same real store, real sidecar, real daemon, scripted fake git, fake SDK and
    resolved config roots every other step gets. No second bring-up definition
@@ -80,7 +80,7 @@ assertions.**
   order is itself load-bearing. Option (b) reuses all of it verbatim and adds
   zero process management on the TypeScript side — the child process starts
   no servers at all.
-- **The invariants that fail silently stay in one place.** `e2e/SPEC.md`
+- **The invariants that fail silently stay in one place.** `tests/e2e/SPEC.md`
   section B names two invariants that, when broken, do not fail as
   themselves but as a suite of timeouts (one build identity in both roles;
   one string per config root). Both are enforced in Go, once, before any

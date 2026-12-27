@@ -1,6 +1,6 @@
 package scans
 
-// The self-verifying half of `e2e/SCENARIO-MATRIX.md`.
+// The self-verifying half of `tests/e2e/SCENARIO-MATRIX.md`.
 //
 // WHY THIS EXISTS. The matrix is the inventory people plan e2e work from,
 // and while it was hand-maintained it was caught lying in both directions on
@@ -37,7 +37,7 @@ package scans
 // never reaches nothing.
 //
 // REGENERATING. `ZETTEL_MATRIX_WRITE=1 go test -count=1 ./scans -run
-// TestScenarioMatrixMatchesReality`, in e2e/kit, rewrites the derived columns, the derived
+// TestScenarioMatrixMatchesReality`, in tests/e2e/kit, rewrites the derived columns, the derived
 // rows and the counts in place, carrying every hand-written cell forward
 // unchanged, then re-runs the check against what it wrote.
 //

@@ -147,7 +147,7 @@ func TestASmallVitestFilesKeyHoldsNoFileItDoesNotRead(t *testing.T) {
 		{suite: "shim", file: "test/api-usage.test.ts",
 			holds: []string{shim + "test/api-usage.test.ts", shim + "src/api-usage.ts", shim + "test/setup.ts", shim + "vitest.config.ts"},
 			lacks: []string{shim + "AGENTS.md", shim + "src/main.ts", shim + "test/home.test.ts", "agent-shim/shim-lock/main.go",
-				"agent-shim/vendor-holder/main.go", "agent-shim/logging/go/go.mod", "testdata/corpus/MANIFEST.md", "metaprompt.md"}},
+				"agent-shim/vendor-holder/main.go", "agent-shim/logging/go/go.mod", "tests/testdata/corpus/MANIFEST.md", "metaprompt.md"}},
 	}
 	repo := testdir.RepoRoot(t)
 	for _, tt := range tests {

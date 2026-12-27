@@ -529,7 +529,7 @@ func TestTheRealERTRosterMatchesEveryTestFile(t *testing.T) {
 	// Arrange: some ERT suite must run every lisp/test-*.el that defines
 	// tests (the aggregator's load list, or a suite's own glob): a file none
 	// runs fails nothing.
-	lisp := filepath.Join("..", "..", "..", "lisp")
+	lisp := filepath.Join("..", "..", "..", "..", "..", "lisp")
 	files, err := filepath.Glob(filepath.Join(lisp, "test-*.el"))
 	if err != nil {
 		t.Fatal(err)
@@ -1672,7 +1672,7 @@ func TestEveryFileTheERTRosterDeclaresInputsForRunsAlone(t *testing.T) {
 	if !ok || len(s.Reuse.Units) == 0 {
 		t.Fatalf("the roster's ert suite is %+v, want one whose files declare inputs", s)
 	}
-	module, err := filepath.Abs(filepath.Join("..", "..", ".."))
+	module, err := filepath.Abs(filepath.Join("..", "..", "..", "..", ".."))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1985,7 +1985,7 @@ func TestVitestSuiteWithItsOwnConfig(t *testing.T) {
 			}
 			chunk := u.Splits[0].Chunk("webapp-rules#00", []string{"rules/a.rules.test.ts"})
 			argv := strings.Join(chunk.Argv, " ")
-			if !strings.HasPrefix(argv, "node "+filepath.Join(l.Repo, "testrun/vitest/named-files.mjs")+" run --config vitest.rules.config.ts --maxWorkers=1 ") || strings.Contains(argv, "--coverage") {
+			if !strings.HasPrefix(argv, "node "+filepath.Join(l.Repo, "tools/test/runner/vitest/named-files.mjs")+" run --config vitest.rules.config.ts --maxWorkers=1 ") || strings.Contains(argv, "--coverage") {
 				t.Fatalf("the chunk runs %q, want its own config, one worker, and no coverage", argv)
 			}
 			for _, e := range chunk.Env {
@@ -2074,7 +2074,7 @@ func TestEveryVitestUnitStartsVitestItself(t *testing.T) {
 	if len(units) != 3 {
 		t.Fatalf("planned %d vitest units, want the unit chunk, the integration chunk and the coverage merge", len(units))
 	}
-	named, own := filepath.Join(dir, "testrun/vitest/named-files.mjs"), "node_modules/vitest/vitest.mjs"
+	named, own := filepath.Join(dir, "tools/test/runner/vitest/named-files.mjs"), "node_modules/vitest/vitest.mjs"
 	for i, entry := range []string{named, named, own} {
 		u := units[i]
 		if want := []string{"node", entry, "run"}; !slices.Equal(u.Argv[:3], want) {
@@ -2338,7 +2338,7 @@ func TestEveryPlannedGoPackageCountsItsTimersInTheRunsWorkDirectory(t *testing.T
 func TestEveryVitestConfigReportsOnlyLoadedFilesInACoverageChunk(t *testing.T) {
 	for _, config := range []string{"webapp/vitest.config.ts", "agent-shim/claude/shim/vitest.config.ts"} {
 		// Arrange
-		path := filepath.Join("..", "..", "..", config)
+		path := filepath.Join("..", "..", "..", "..", "..", config)
 
 		// Act
 		b, err := os.ReadFile(path)

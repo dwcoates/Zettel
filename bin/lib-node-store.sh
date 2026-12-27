@@ -281,8 +281,8 @@ node_store_point_link() {
 # A DIR with no package-lock.json has nothing to compare and succeeds.
 #
 # THE TEST RUNNER HOLDS A RUN TO THE SAME RULE before it records a pass
-# (NodeModulesMismatch, testrun/internal/reuse/npm.go). Both run every case of
-# testrun/internal/reuse/testdata/npm-records.json, so neither changes alone.
+# (NodeModulesMismatch, tools/test/runner/internal/reuse/npm.go). Both run every case of
+# tools/test/runner/internal/reuse/testdata/npm-records.json, so neither changes alone.
 node_tree_record_mismatch() {
     local dir="$1"
     [ -f "$dir/package-lock.json" ] || return 0

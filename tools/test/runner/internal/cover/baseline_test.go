@@ -435,14 +435,14 @@ func TestVitestReportsFindsEveryTiersReports(t *testing.T) {
 // for them: the two modules cannot share a constant, so this reads the e2e
 // side's source (its kit's DriverCoverageEnv) for the same names.
 func TestTheE2ESuiteWritesTheWebappLayersReportsWhereTheBaselineReads(t *testing.T) {
-	b, err := os.ReadFile(filepath.Join("..", "..", "..", "e2e", "kit", "webapplayer.go"))
+	b, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "..", "tests", "e2e", "kit", "webapplayer.go"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	src := string(b)
 	for _, want := range []string{`filepath.Join(root, "` + WebappLayerDir + `")`, `os.MkdirTemp(parent, "driver-")`} {
 		if !strings.Contains(src, want) {
-			t.Errorf("e2e/kit/webapplayer.go no longer writes %s", want)
+			t.Errorf("tests/e2e/kit/webapplayer.go no longer writes %s", want)
 		}
 	}
 }

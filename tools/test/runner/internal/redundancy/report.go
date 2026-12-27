@@ -327,7 +327,7 @@ func ReportCommand(log Logger, argv []string, out io.Writer) int {
 	universe := fs.String("universe", "kills-only", "kills-only or strict")
 	overhead := fs.Duration("overhead", 100*time.Microsecond, "fixed weight per kept case")
 	maxDrop := fs.Float64("max-coverage-drop", DefaultMaxDrop, "the most statement-coverage points any system may lose")
-	baseline := fs.String("baseline", "", "the pinned coverage baseline (testrun/coverage-baseline.json); without it each system is held to the measured population's own coverage")
+	baseline := fs.String("baseline", "", "the pinned coverage baseline (tools/test/runner/coverage-baseline.json); without it each system is held to the measured population's own coverage")
 	if err := fs.Parse(argv); err != nil {
 		log.Errorf("redundancy report: %v", err)
 		return 2

@@ -19,7 +19,7 @@ import (
 // root is a repository holding only what marks one, and a module in it.
 func root(t *testing.T) string {
 	t.Helper()
-	return filepath.Join(writeModule(t, map[string]string{"testrun/roster/roster.go": "", "m/go.mod": "module m\n"}), "m")
+	return filepath.Join(writeModule(t, map[string]string{"tools/test/runner/roster/roster.go": "", "m/go.mod": "module m\n"}), "m")
 }
 
 func TestParseArgs(t *testing.T) {

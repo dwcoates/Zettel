@@ -9,7 +9,7 @@
 // VITEST WALKS THE PACKAGE TO FIND ITS FILES, even to run one it was named: it
 // lists every directory its include globs can match and then drops what no name
 // matches. A test unit is confined to what its reuse key holds
-// (testrun/internal/reuse), so every key had to hold those listings, and a file
+// (tools/test/runner/internal/reuse), so every key had to hold those listings, and a file
 // added or removed anywhere in the package reran every test file of it. The
 // runner knows the files, so vitest is given its list instead of making it.
 //

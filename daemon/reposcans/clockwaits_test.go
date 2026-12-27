@@ -82,7 +82,7 @@ var ownPolls = map[string]excuse{
 
 // testSupport are the directories of code only tests run, beside every _test.go
 // file and every package named as a test's (a directory ending in "test").
-var testSupport = []string{"daemon/integration/", "e2e/", "lisp/testsupport/"}
+var testSupport = []string{"daemon/integration/", "tests/e2e/", "lisp/testsupport/"}
 
 // isTestCode reports whether FILE, a path from the repository's root, is a test
 // or code only tests run.
@@ -416,8 +416,8 @@ func TestIsTestCode(t *testing.T) {
 		{"daemon/internal/sessionwatcher/watchtest/watchtest.go", true},
 		{"agent-shim/logging/go/kernelevent/awaittest/awaittest.go", true},
 		{"agent-shim/logging/go/kernelevent/follower.go", false},
-		{"e2e/kit/stack/world.go", true},
-		{"testrun/main.go", false},
+		{"tests/e2e/kit/stack/world.go", true},
+		{"tools/test/runner/main.go", false},
 	} {
 		t.Run(tc.file, func(t *testing.T) {
 			// Act.

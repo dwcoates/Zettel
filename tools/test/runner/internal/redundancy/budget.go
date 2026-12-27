@@ -277,7 +277,7 @@ func keys(m map[string]bool) []string {
 	return out
 }
 
-// BaselineFile is testrun/coverage-baseline.json: each system's all-tier
+// BaselineFile is tools/test/runner/coverage-baseline.json: each system's all-tier
 // statement coverage at one master commit, the one reference every
 // workspace measures coverage loss against. It changes only by an explicit
 // owner decision; nothing rewrites it after a removal.

@@ -18,7 +18,7 @@ import (
 // while each file is recorded under its own inputs. So the kernel never
 // refuses a file a read that only a batch-mate declares, and the file's pass
 // would be reused after that input changed. The unit's harness records every
-// file's reads (testrun/vitest/file-reads.mjs), and a batch that passed with
+// file's reads (tools/test/runner/vitest/file-reads.mjs), and a batch that passed with
 // such a read fails here instead, whichever files it was cut with.
 //
 // EVERY FILE HAS A LINE, or the unit fails: vitest looks up the snapshots of
@@ -52,7 +52,7 @@ type fileRead struct {
 }
 
 // idleKind is the line vitest's reporter leaves for a file none of whose tests
-// ran, each skipped or todo (testrun/vitest/items-reporter.mjs).
+// ran, each skipped or todo (tools/test/runner/vitest/items-reporter.mjs).
 const idleKind = "idle"
 
 // maxReadsNamed bounds how many reads a refusal names of one file. A failed
@@ -137,7 +137,7 @@ func checkBatchReads(repo, dir, record string, v UnitVerdict, ran []string) erro
 	}
 	for _, m := range ran {
 		if !recorded[m] {
-			return fmt.Errorf("reuse: %s's record of reads has no line for %s, which it ran: testrun/vitest/file-reads.mjs no longer sees which file vitest is on", v.Label(), m)
+			return fmt.Errorf("reuse: %s's record of reads has no line for %s, which it ran: tools/test/runner/vitest/file-reads.mjs no longer sees which file vitest is on", v.Label(), m)
 		}
 	}
 	if len(refused) == 0 {
@@ -147,7 +147,7 @@ func checkBatchReads(repo, dir, record string, v UnitVerdict, ran []string) erro
 	for _, member := range sortedKeys(refused) {
 		lines = append(lines, member+" reads "+naming.First(maxReadsNamed, sortedKeys(refused[member])))
 	}
-	return fmt.Errorf("reuse: %d files of %s read what only another file of it declares, so a change to that would not rerun the file that reads it; declare each read under its file in the suite's Reuse.Units (testrun/roster):\n%s",
+	return fmt.Errorf("reuse: %d files of %s read what only another file of it declares, so a change to that would not rerun the file that reads it; declare each read under its file in the suite's Reuse.Units (tools/test/runner/roster):\n%s",
 		len(lines), v.Label(), strings.Join(lines, "\n"))
 }
 

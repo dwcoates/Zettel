@@ -50,7 +50,7 @@ func TestWebappWritableRejectsADirectoryItCannotCreateTheCacheIn(t *testing.T) {
 	// as this uid. It is recorded rather than silently passed over: a run that
 	// did not exercise this must not look like one that did.
 	if os.Geteuid() == 0 {
-		noteEnvironmentSkip(t, "e2e/webapp-layer: the read-only-directory probe cannot be staged as root, "+
+		noteEnvironmentSkip(t, "tests/e2e/webapp-layer: the read-only-directory probe cannot be staged as root, "+
 			"which writes through the mode bit; run it as an ordinary user")
 	}
 

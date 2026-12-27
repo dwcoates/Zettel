@@ -39,7 +39,7 @@ type runnerCode map[string]GoPackage
 
 // listRunner lists the runner's build.
 func listRunner(d Deps) (runnerCode, error) {
-	pkgs, err := d.GoList(roster.Resolve(d.Repo, "testrun"), "", false, ".")
+	pkgs, err := d.GoList(roster.Resolve(d.Repo, "tools/test/runner"), "", false, ".")
 	if err != nil {
 		return nil, fmt.Errorf("reuse: list the runner's packages: %w", err)
 	}

@@ -24,7 +24,7 @@ func TestEveryReaderOfTheEmacsAppSharesOneParse(t *testing.T) {
 		pkg  string
 	}{
 		{name: "the daemon", dir: ".", pkg: "shared"},
-		{name: "the test runner", dir: "../../../testrun/internal/reuse", pkg: "emacsapp"},
+		{name: "the test runner", dir: "../../../tools/test/runner/internal/reuse", pkg: "emacsapp"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -20,7 +20,7 @@ trap 'rm -rf "$TMP"' EXIT
 # stub go and git on PATH; each stub logs to $TREE/log.
 make_tree() {
     local tree="$1"
-    mkdir -p "$tree/bin" "$tree/e2e" "$tree/stubs"
+    mkdir -p "$tree/bin" "$tree/tests/e2e" "$tree/stubs"
     cp "$THIS_DIR/e2e-perf.sh" "$tree/bin/e2e-perf.sh"
     cat >"$tree/bin/ensure-e2e-deps.sh" <<'STUB'
 #!/usr/bin/env bash
@@ -61,7 +61,7 @@ for case_ in \
     tree="$TMP/$mode"
     make_tree "$tree"
     run_perf "$tree" "$mode"
-    e2e="$(cd "$tree/e2e" && pwd)"
+    e2e="$(cd "$tree/tests/e2e" && pwd)"
     want="go test ./... -tags perf -run TestPerf $count -timeout 45m -parallel 1 -v (in $e2e) $env"
     if [ "$RC" -eq 0 ] && [ "$(head -1 "$tree/log")" = "deps" ] && grep -qxF "$want" "$tree/log"; then
         pass "$mode: provisions the e2e deps, then runs the perf tests serially with its own environment"

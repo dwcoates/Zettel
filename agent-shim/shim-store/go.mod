@@ -42,4 +42,4 @@ replace zettel/logging => ../logging/go
 
 replace zettel/protohelpers => ../../proto/helpers/go
 
-replace zettel/testrun => ../../testrun
+replace zettel/testrun => ../../tools/test/runner

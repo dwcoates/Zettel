@@ -41,7 +41,7 @@ func NewERTReader(suite string) Reader {
 // ParseERT reads every test result line of an ERT batch run, its Start from
 // the StartMarker lines the driver wrote, a failed one's own failure, and its
 // File from the ItemMarker line that follows it: the driver runs the batch's
-// files one at a time and ends each with that line (testrun/ert/driver.el). A
+// files one at a time and ends each with that line (tools/test/runner/ert/driver.el). A
 // result no ItemMarker line follows is of a file that never ended, and names
 // no file. A test with no result when a run that did not pass ended is failed
 // and cut off.

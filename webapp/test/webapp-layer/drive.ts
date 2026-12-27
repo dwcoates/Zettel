@@ -8,7 +8,7 @@
  * SCENARIOS ARE NEVER MINTED HERE. Every `!name` this layer submits is a
  * fake-SDK scenario a Go area test already drives (project-lead ruling); the
  * mapping from a drawn family to its scenario was established empirically
- * against the real chain and is recorded in `e2e/WEBAPP-LAYER-SPEC.md` §F2.
+ * against the real chain and is recorded in `tests/e2e/WEBAPP-LAYER-SPEC.md` §F2.
  */
 import { type Control } from "../../src/control.js";
 import { fullTextOf } from "../../src/bubble/text-reveal.js";
@@ -53,7 +53,7 @@ export const BOOT_BUDGET_MS = 5_000;
  * two asks, makes the handover happen, and bounds each of its steps and then
  * this child's exit, all in time the host granted (grantedclock), and kills the
  * child when any of them fails or runs out
- * (`e2e/kit/stack/webapplayer_driver.go`). A second bound in here counted wall
+ * (`tests/e2e/kit/stack/webapplayer_driver.go`). A second bound in here counted wall
  * time over the same chain, so a loaded host failed a handover its driver was
  * still inside its bounds for: 15 s was up while the daemon needed about 18 s
  * (2026-12-24, two merge gates).
@@ -386,7 +386,7 @@ export function rows(app: MountedApp, kind: string, unit?: string): HTMLElement[
  * assertion became "21 failed" the first time this layer ran.
  *
  * @public the layer's turn-driving API for its area tests, whose drive
- * calls the scenario matrix's scan counts (e2e/kit/scans/scenariomatrix_test.go).
+ * calls the scenario matrix's scan counts (tests/e2e/kit/scans/scenariomatrix_test.go).
  */
 export async function driveTurn(
   app: MountedApp,
@@ -466,7 +466,7 @@ export async function driveScenario(
  * Drive a scenario and answer the LAST row of the named kind it drew.
  *
  * @public the layer's turn-driving API for its area tests, whose drive
- * calls the scenario matrix's scan counts (e2e/kit/scans/scenariomatrix_test.go).
+ * calls the scenario matrix's scan counts (tests/e2e/kit/scans/scenariomatrix_test.go).
  */
 export async function driveScenarioRow(
   app: MountedApp,
@@ -484,7 +484,7 @@ export async function driveScenarioRow(
  * Wait for the turn to be terminal — its `turn_ended` row is drawn.
  *
  * @public the layer's turn-driving API for its area tests, whose drive
- * calls the scenario matrix's scan counts (e2e/kit/scans/scenariomatrix_test.go).
+ * calls the scenario matrix's scan counts (tests/e2e/kit/scans/scenariomatrix_test.go).
  */
 export async function awaitTurnEnded(app: MountedApp, expected = 1): Promise<void> {
   await awaitDrawn(app, `${expected} turn_ended row(s)`, () => rows(app, "turnEnded").length >= expected);
@@ -497,7 +497,7 @@ export async function awaitTurnEnded(app: MountedApp, expected = 1): Promise<voi
  * reads a settled response's body waits for the reveal, never for a duration.
  *
  * @public the layer's turn-driving API for its area tests, whose drive
- * calls the scenario matrix's scan counts (e2e/kit/scans/scenariomatrix_test.go).
+ * calls the scenario matrix's scan counts (tests/e2e/kit/scans/scenariomatrix_test.go).
  */
 export async function awaitTypedOut(app: MountedApp, row: HTMLElement): Promise<void> {
   await awaitDrawn(app, `the full text of response row ${rowID(row)}`, () => {
@@ -512,7 +512,7 @@ export async function awaitTypedOut(app: MountedApp, row: HTMLElement): Promise<
  * its shown length on `TITLE_REVEALED_ATTRIBUTE` until it is shown whole.
  *
  * @public the layer's turn-driving API for its area tests, whose drive
- * calls the scenario matrix's scan counts (e2e/kit/scans/scenariomatrix_test.go).
+ * calls the scenario matrix's scan counts (tests/e2e/kit/scans/scenariomatrix_test.go).
  */
 export async function awaitTitleTypedOut(app: MountedApp, row: HTMLElement): Promise<void> {
   await awaitDrawn(app, `the whole title of row ${rowID(row)}`, () =>

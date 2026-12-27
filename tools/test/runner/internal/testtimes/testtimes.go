@@ -4,7 +4,7 @@
 //
 // Each test is as fine as its runner reports out of the box: every `go test`
 // test and subtest (its -v result line), every ERT test (its batch result
-// line), every vitest test (testrun/vitest/items-reporter.mjs's tests file),
+// line), every vitest test (tools/test/runner/vitest/items-reporter.mjs's tests file),
 // and every harness group (its TESTRUN-ITEM line, with a TESTRUN-FAILED line for one that
 // failed). A test's outcome is its own (pass, fail, skip), never its unit's.
 //

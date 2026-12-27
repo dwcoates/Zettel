@@ -2,7 +2,7 @@
  * The FOLD, driven with the real corpus.
  *
  * One test per behavior the contract names, and every input is either a real
- * anonymized capture from `testdata/corpus` or a sequence assembled from those
+ * anonymized capture from `tests/testdata/corpus` or a sequence assembled from those
  * captures the way the SDK emits one. A converter that agrees only with our own
  * idea of the vendor's shapes fails here.
  */

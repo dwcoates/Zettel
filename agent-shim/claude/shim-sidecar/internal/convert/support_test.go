@@ -295,7 +295,7 @@ func recordForMessage(t *testing.T, sink *bytes.Buffer, substring string) map[st
 }
 
 // corpusFixtureDir is the shared golden corpus, relative to this package.
-const corpusFixtureDir = "../../../../../testdata/corpus"
+const corpusFixtureDir = "../../../../../tests/testdata/corpus"
 
 // corpusLine reads the ONE line of a corpus fixture, verbatim. A `tool-inputs`
 // fixture is a bare tool_use block, so the caller wraps it back into its

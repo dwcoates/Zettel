@@ -176,7 +176,7 @@ func TestWebFetchSuccessCarriesTheServedStatusAlongsideTheContent(t *testing.T) 
 // array's ORDER and, with it, the shape of its object entries.
 //
 // The object is a HIT GROUP, `{tool_use_id, content: {title,url}[]}` — that is
-// what testdata/corpus/tool-results/web_search.jsonl holds, and what
+// what tests/testdata/corpus/tool-results/web_search.jsonl holds, and what
 // convert/tools/web-search.ts's file doc states. This test previously arranged
 // a bare `{title, url}` object as though the group itself were a link, which is
 // a shape the vendor never sends; the conversion read `title`/`url` off the

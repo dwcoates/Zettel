@@ -209,7 +209,7 @@ func (p e2ePackage) stepPath(step string) (string, bool) {
 // own, in one of two forms.
 //
 //   - `Seam: <family>`: the family whose halves the scenario goldens pin
-//     (testdata/scenario-goldens/*/meta.json), and whose wiring test this is
+//     (tests/testdata/scenario-goldens/*/meta.json), and whose wiring test this is
 //     (the scenario matrix, scenariomatrix_test.go).
 //   - `Seam: <producer> -> <consumer>, <what crosses>`: any other seam.
 //

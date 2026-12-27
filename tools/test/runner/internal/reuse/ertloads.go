@@ -28,7 +28,7 @@ import (
 // ".el" or put together from parts.
 
 // ertHelpers is the file every ERT unit loads before its own
-// (testrun/ert/driver.el).
+// (tools/test/runner/ert/driver.el).
 const ertHelpers = "test-helpers.el"
 
 // ertDaemonHelpers is the file through which an ERT file starts the fake

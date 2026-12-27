@@ -1,4 +1,4 @@
-# testservice/
+# tools/test/service/
 
 The test service, `com.zettel.tests`: a singleton process the platform's
 service manager keeps running, like the store and the sidecar, that owns
@@ -69,6 +69,6 @@ command watches the same run again on the next daemon.
 
 ## Tests
 
-The suite is `testservice` in the roster (`testrun/roster/roster.go`); run
+The suite is `testservice` in the roster (`tools/test/runner/roster/roster.go`); run
 only the tests a change adds or changes, through `zettel test run`, as
 the `zettel-tests` skill says.

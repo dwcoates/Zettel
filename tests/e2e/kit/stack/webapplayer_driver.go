@@ -70,7 +70,7 @@ func WlRequireNPM(t *testing.T) string {
 		npmBin, npmErr = exec.LookPath("npm")
 	})
 	if npmErr != nil {
-		requireDependency(t, "e2e/webapp-layer: npm not found on PATH; the webapp layer needs it to run the vitest child")
+		requireDependency(t, "tests/e2e/webapp-layer: npm not found on PATH; the webapp layer needs it to run the vitest child")
 	}
 	return npmBin
 }
@@ -89,10 +89,10 @@ func WlRequireWebappDeps(t *testing.T) string {
 	t.Helper()
 	webappDir := filepath.Join(Repo.repoDir, "webapp")
 	if _, err := os.Stat(webappDir); err != nil {
-		requireDependency(t, "e2e/webapp-layer: webapp not found at %s: %v", webappDir, err)
+		requireDependency(t, "tests/e2e/webapp-layer: webapp not found at %s: %v", webappDir, err)
 	}
 	if _, err := os.Stat(filepath.Join(webappDir, "node_modules")); err != nil {
-		requireDependency(t, "e2e/webapp-layer: %s/node_modules is absent; run `npm ci --prefix %s` first",
+		requireDependency(t, "tests/e2e/webapp-layer: %s/node_modules is absent; run `npm ci --prefix %s` first",
 			webappDir, webappDir)
 	}
 	wlRequireWebappWritable(t, webappDir)
@@ -125,7 +125,7 @@ func WlRequireWebappDeps(t *testing.T) string {
 func wlRequireWebappWritable(t *testing.T, webappDir string) {
 	t.Helper()
 	if err := kit.WlWebappWritable(webappDir); err != nil {
-		t.Fatalf("e2e/webapp-layer: THE WEBAPP LAYER CANNOT RUN HERE.\n"+
+		t.Fatalf("tests/e2e/webapp-layer: THE WEBAPP LAYER CANNOT RUN HERE.\n"+
 			"  %v\n"+
 			"  vite and vitest keep their cache in that directory (webapp/vite-cache.ts),\n"+
 			"  so the vitest child cannot start and nothing of this layer would be exercised.\n"+
@@ -139,7 +139,7 @@ func wlRequireWebappWritable(t *testing.T, webappDir string) {
 func WlChildEnv(t *testing.T, w *World, ws *workspacev1.WorkspaceRef) []string {
 	t.Helper()
 	if w.Addr == "" {
-		t.Fatal("e2e/webapp-layer: the daemon published no address to hand the webapp")
+		t.Fatal("tests/e2e/webapp-layer: the daemon published no address to hand the webapp")
 	}
 	return append(os.Environ(),
 		"ZETTEL_WEBAPP_LAYER=1",
@@ -259,7 +259,7 @@ func (c *WlChild) WaitFor(bound time.Duration) error {
 	select {
 	case waitErr := <-c.done:
 		wall := time.Since(c.started)
-		c.t.Logf("e2e/webapp-layer: %s child wall %s (bound %s)", c.file, wall.Round(time.Millisecond), bound)
+		c.t.Logf("tests/e2e/webapp-layer: %s child wall %s (bound %s)", c.file, wall.Round(time.Millisecond), bound)
 		if waitErr == nil {
 			return nil
 		}
@@ -274,7 +274,7 @@ func (c *WlChild) WaitFor(bound time.Duration) error {
 		c.killTree()
 		tail.Lock()
 		defer tail.Unlock()
-		c.t.Logf("e2e/webapp-layer: %s child wall EXCEEDED the %s bound", c.file, bound)
+		c.t.Logf("tests/e2e/webapp-layer: %s child wall EXCEEDED the %s bound", c.file, bound)
 		return fmt.Errorf("vitest did not exit within %s; last output:\n%s",
 			bound, strings.Join(tail.lines, "\n"))
 	}

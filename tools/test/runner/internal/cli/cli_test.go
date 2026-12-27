@@ -1877,11 +1877,11 @@ func TestTheRunsEndedEventAgreesWithItsExitStatus(t *testing.T) {
 	}{
 		{
 			name: "an unplaced file fails a full run whose units passed", unplaced: []string{"newdir/thing.go"}, wantCode: 1,
-			wantFailures: []string{"placement: 1 file(s) are read by no suite and listed nowhere (newdir/thing.go); place each in testrun/roster"},
+			wantFailures: []string{"placement: 1 file(s) are read by no suite and listed nowhere (newdir/thing.go); place each in tools/test/runner/roster"},
 		},
 		{
 			name: "an unplaced file fails a run of a selected whole suite", unplaced: []string{"newdir/thing.go"}, selected: &testrunv1.TestRunRequest{Selections: []*testrunv1.TestSelection{suiteSel("daemon")}}, wantCode: 1,
-			wantFailures: []string{"placement: 1 file(s) are read by no suite and listed nowhere (newdir/thing.go); place each in testrun/roster"},
+			wantFailures: []string{"placement: 1 file(s) are read by no suite and listed nowhere (newdir/thing.go); place each in tools/test/runner/roster"},
 		},
 		{name: "a targeted run never asks where the checkout's files are placed", unplacedErr: errors.New("go list failed"), selected: harnessSelection(), wantPassed: true},
 		{

@@ -882,7 +882,7 @@ func RecordOutcomes(d Deps, mode Mode, verdicts []SuiteVerdict, results []run.Re
 			d.Log.Infof("%s: reuse: recorded %d passed and %d failed units", sv.Suite.Name, passes, failures)
 		}
 		if failures > 0 {
-			d.Log.Infof("%s ran confined to each unit's own inputs: %s (testrun/roster; the /zettel-tests skill, \"Every suite declares its inputs; reuse is per unit\")", sv.Suite.Name, confinedRefusal("Reuse"))
+			d.Log.Infof("%s ran confined to each unit's own inputs: %s (tools/test/runner/roster; the /zettel-tests skill, \"Every suite declares its inputs; reuse is per unit\")", sv.Suite.Name, confinedRefusal("Reuse"))
 		}
 	}
 	return nil

@@ -29,7 +29,7 @@ Read `ARCHITECTURE.md` first: the package map, the seams, the conventions.
   118.3s against 18.4s at `-parallel 8`. A `t.Run` subtest that builds its OWN
   daemon fixture calls `t.Parallel()` too; one that reads state an earlier
   sibling wrote does not.
-- The roster bounds the concurrency (`testrun/roster`, the daemon suite's
+- The roster bounds the concurrency (`tools/test/runner/roster`, the daemon suite's
   `TestParallel` for `integration`: 8 tests per chunk). MEASURED BASIS
   (16-core host, `-count=3`, all green): the suite ran 118.3s at -parallel 1,
   32.5s at 4, 18.4s at 8, 13.8s at 12 and 13.3s at 16. Do not raise it
@@ -330,7 +330,7 @@ mechanics (`integration/shareddaemon_test.go`).
 
 A golden that checks what the daemon DRAWS from given frames is a projection,
 and a projection needs no process. The scenario goldens
-(`testdata/scenario-goldens`) run in `internal/scenariogolden`: each scenario
+(`tests/testdata/scenario-goldens`) run in `internal/scenariogolden`: each scenario
 drives the REAL session watcher and the REAL feed resolver, built with the
 daemon's own painter, sentinel stripper (`prompts.SentinelStripper`) and image
 resolver, from the in-memory shim client `internal/sessionwatcher/watchtest`,
@@ -383,7 +383,7 @@ ws.Expect("once the first turn ended", turnpathtest.Shown{...})
 - **A test of one dependency** changes it with `turnpathtest.NewWith`.
 - A package that uses the driver runs its tests under
   `tempdirstest.Main` (its `TestMain`) and declares `proto/vocab/` in
-  `testrun/roster/roster.go`.
+  `tools/test/runner/roster/roster.go`.
 - A new callback between two parts lands with a test in
   `internal/turnpath/turnpath_test.go` that fails without it.
 - **A projection golden stays on its own drive** ("Projection goldens run in
@@ -1709,7 +1709,7 @@ Owner rulings, 2026-09-30 (`internal/merge`; the contract is
   in the module's AGENTS.md, "The merge queue's test gate and remediation
   contract"). In short:
   - the tested tree says which suites run and what its suites are
-    (`testrun/gatesuites`, asked by `suiteselect.go`);
+    (`tools/test/runner/gatesuites`, asked by `suiteselect.go`);
   - only the changed systems' own suites run; a shared
     region fans out to its consumers plus `e2e`; documentation and the owner's
     configuration outside the module run nothing; an unmapped module path runs
@@ -1810,7 +1810,7 @@ Owner rulings, 2026-09-30 (`internal/merge`; the contract is
   command that outlives it), then cuts the run's waits: an agent turn (it
   lives on in the shim) and a test gate's watch (its run goes on on the test
   service, and the resumed merge watches it again from its first line:
-  `gateservice.go`, `testservice/AGENTS.md`). A suspended run publishes, records and releases nothing
+  `gateservice.go`, `tools/test/service/AGENTS.md`). A suspended run publishes, records and releases nothing
   durable (INFO `daemon.merge.suspend`); `daemonaddr.ClaimWaitBound` outlasts
   both drain bounds so a replacement still replaces. The act a merge queue
   lead's finish carries whole is waited for inside the same `MergeGitStopBound`,

@@ -328,7 +328,7 @@ DEPLOY_STAMP_AWK_INSIDE='
 # deploy_stamp_go_files REPO MODULE_DIR PACKAGE — the repo-relative files a
 # `go build PACKAGE` in MODULE_DIR reads. The module is listed ALONE
 # (GOWORK=off): the workspace a deploy builds in decides nothing a module
-# compiles (testrun/internal/gowork), so go.work is no input, and in it every
+# compiles (tools/test/runner/internal/gowork), so go.work is no input, and in it every
 # contributing module would count as the main one, its go.sum with it. Returns
 # 1 (printing nothing) when `go list` fails, which callers treat as "source set
 # unknown".
@@ -400,7 +400,7 @@ deploy_stamp_go_target() {
         vendor-holder)       DEPLOY_STAMP_GO_DIR=agent-shim/vendor-holder ;;
         sockethold)          DEPLOY_STAMP_GO_DIR=agent-shim/sockethold ;;
         learn)               DEPLOY_STAMP_GO_DIR=src/services/learn ;;
-        zettel-tests)        DEPLOY_STAMP_GO_DIR=testservice ;;
+        zettel-tests)        DEPLOY_STAMP_GO_DIR=tools/test/service ;;
         zettel-wifi)         DEPLOY_STAMP_GO_DIR=src/services/wifi ;;
         zettel-watcher)      DEPLOY_STAMP_GO_DIR=src/services/watcher ;;
         zettel-login)        DEPLOY_STAMP_GO_DIR=src/services/login ;;

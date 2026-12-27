@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# e2e-perf.sh report|baseline|enforce -- the e2e perf phase (e2e/PERF-SPEC.md
+# e2e-perf.sh report|baseline|enforce -- the e2e perf phase (tests/e2e/PERF-SPEC.md
 # section D4), as three roster suites that run only when named
-# (testrun/roster: e2e-perf, e2e-perf-baseline, e2e-perf-enforce). The daemon
+# (tools/test/runner/roster: e2e-perf, e2e-perf-baseline, e2e-perf-enforce). The daemon
 # runs them: `zettel test run -suite e2e-perf`.
 #
 #   report    measure, and REPORT the drift from the committed baselines
@@ -51,7 +51,7 @@ esac
 # The suite bundles the real shim and drives the real webapp.
 "$THIS_DIR/ensure-e2e-deps.sh" || die "the e2e suite's npm deps could not be ensured"
 
-cd "$MODULE_DIR/e2e"
+cd "$MODULE_DIR/tests/e2e"
 case "$mode" in
     report)
         exec env ZETTEL_E2E_PERF=1 \

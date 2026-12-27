@@ -5,7 +5,7 @@
 // stands a client in front of it. The e2e scenarios
 // (zettel/e2e) build their worlds from it; its own tests run here, in the
 // e2e-kit suite, which is reused, rather than in the e2e suite, which never
-// is. See e2e/SPEC.md for the full design.
+// is. See tests/e2e/SPEC.md for the full design.
 //
 // Nothing here reaches inside any of the four systems. Every assertion an
 // area test makes is on what crossed a real wire: the daemon's Connect API
@@ -51,7 +51,7 @@ var Repo layout
 // directory, E2EDIR.
 func resolveLayout(e2eDir string) (layout, error) {
 	l := layout{e2eDir: e2eDir}
-	l.repoDir = filepath.Dir(l.e2eDir)
+	l.repoDir = filepath.Dir(filepath.Dir(l.e2eDir))
 	l.daemonDir = filepath.Join(l.repoDir, "daemon")
 	l.shimDir = filepath.Join(l.repoDir, "agent-shim", "claude", "shim")
 	l.storeDir = filepath.Join(l.repoDir, "agent-shim", "shim-store")

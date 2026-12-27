@@ -58,7 +58,7 @@ const Retention = 24 * time.Hour
 // unwatchedKillGrace is how long an unwatched run has to end on its SIGTERM
 // before its group is killed: some three times what ending takes a
 // measurement, which is reading what its killed processes wrote (bounded by
-// 2s, testrun/internal/redundancy/proc) and removing its scratch directory
+// 2s, tools/test/runner/internal/redundancy/proc) and removing its scratch directory
 // (0.18s for one of 83 MB in 1,463 files, measured 2026-12-24).
 const unwatchedKillGrace = 8 * time.Second
 

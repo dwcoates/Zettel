@@ -537,7 +537,7 @@ func bashOutput(result map[string]any, block map[string]any) *conversationv1.Age
 // a file-plane row claiming `whole` ERASED the truncation summary the stream
 // plane had already drawn. `!bash-spill` then reached the card as three lines
 // of `y` with nothing saying the other 200 kB ever existed
-// (e2e/detachedbash_e2e_test.go's TestBashPartialOutputWithSpill, red whenever
+// (tests/e2e/detachedbash_e2e_test.go's TestBashPartialOutputWithSpill, red whenever
 // the sidecar's row landed second).
 //
 // The subtraction is the shim converter's, restated (convert/tools/bash.ts

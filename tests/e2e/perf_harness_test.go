@@ -459,7 +459,7 @@ func (s PerfShipped) Assert(t *testing.T, p50Budget, p95Budget time.Duration) {
 func msOf(d time.Duration) float64 { return float64(d) / float64(time.Millisecond) }
 
 // PerfTipEnv names the commit a baseline run measures. The caller states it
-// (e2e/Makefile's perf-baseline target); the suite never runs git itself
+// (tests/e2e/Makefile's perf-baseline target); the suite never runs git itself
 // (AGENTS.md, "Tests NEVER run real git or a real vendor").
 const PerfTipEnv = "ZETTEL_E2E_PERF_TIP"
 

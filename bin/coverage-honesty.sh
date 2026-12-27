@@ -3,7 +3,7 @@
 # per-file istanbul numbers are still a measurement (bin/coverage-honesty.mjs,
 # through the package's own `npm run coverage:verify`, which names its probes).
 #
-# It runs only in a coverage run (testrun/roster, Suite.CoverageOnly): the
+# It runs only in a coverage run (tools/test/runner/roster, Suite.CoverageOnly): the
 # check is about the coverage numbers, and it runs the package's coverage
 # command three times, which no ordinary run should pay for.
 #

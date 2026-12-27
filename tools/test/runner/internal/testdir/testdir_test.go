@@ -27,7 +27,7 @@ func TestRepoRootHoldsTheMarkerAndThisModule(t *testing.T) {
 	got := RepoRoot(t)
 
 	// Assert
-	for _, held := range []string{rootmarker.File, "testrun/go.mod"} {
+	for _, held := range []string{rootmarker.File, "tools/test/runner/go.mod"} {
 		if _, err := os.Stat(filepath.Join(got, filepath.FromSlash(held))); err != nil {
 			t.Fatalf("RepoRoot() = %q, which holds no %s: %v", got, held, err)
 		}
@@ -44,7 +44,7 @@ func TestRootFrom(t *testing.T) {
 		want   string
 	}{
 		{"the root itself", []string{"r"}, "r", "r"},
-		{"a package below it", []string{"r"}, "r/testrun/internal/run", "r"},
+		{"a package below it", []string{"r"}, "r/tools/test/runner/internal/run", "r"},
 		{"the nearest of two", []string{"r", "r/x"}, "r/x/y", "r/x"},
 		{"a tree with no marker", nil, "elsewhere/testrun", ""},
 	}

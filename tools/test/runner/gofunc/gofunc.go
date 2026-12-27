@@ -1,6 +1,6 @@
 // Package gofunc is which Go functions the go test runner runs, the one
 // reading of that shape for testrun and for the e2e suite's own source scans
-// (e2e/scenario_test.go), which cannot import testrun's internal packages.
+// (tests/e2e/scenario_test.go), which cannot import testrun's internal packages.
 package gofunc
 
 import (

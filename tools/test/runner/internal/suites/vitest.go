@@ -34,12 +34,12 @@ func vitestArgv(args ...string) []string {
 
 // namedFilesEntry starts a package's vitest on exactly the files it is named,
 // relative to the checkout.
-const namedFilesEntry = "testrun/vitest/named-files.mjs"
+const namedFilesEntry = "tools/test/runner/vitest/named-files.mjs"
 
 // vitestRunArgv is the command line of a unit's `vitest run` with ARGS, which
 // end with its test files. Vitest itself would list every directory of the
 // package to find them, and so make each a part of every file's reuse key
-// (testrun/vitest/named-files.mjs). A unit's profile refuses such a listing.
+// (tools/test/runner/vitest/named-files.mjs). A unit's profile refuses such a listing.
 func vitestRunArgv(repo string, args ...string) []string {
 	return append([]string{"node", filepath.Join(repo, filepath.FromSlash(namedFilesEntry)), "run"}, args...)
 }
@@ -193,7 +193,7 @@ func vitestIntegrationSplits(l Layout, s roster.Suite, dir string, batches []Fil
 	if err := os.MkdirAll(filepath.Join(work, "items"), 0o755); err != nil {
 		return nil, fmt.Errorf("suites: create %s: %w", work, err)
 	}
-	reporter := filepath.Join(l.Repo, "testrun", "vitest", "items-reporter.mjs")
+	reporter := filepath.Join(l.Repo, "tools", "test", "runner", "vitest", "items-reporter.mjs")
 	named := func(id string, items []string, byItem map[string][]string) run.Spec {
 		names := FlatNames(items, byItem)
 		tag := unitTag(id)
@@ -282,7 +282,7 @@ func vitestUnitsForBatches(l Layout, s roster.Suite, dir string, batches []FileB
 			return Units{}, fmt.Errorf("suites: create %s: %w", d, err)
 		}
 	}
-	reporter := filepath.Join(l.Repo, "testrun", "vitest", "items-reporter.mjs")
+	reporter := filepath.Join(l.Repo, "tools", "test", "runner", "vitest", "items-reporter.mjs")
 	if len(batches) == 0 {
 		return Units{}, fmt.Errorf("suites: %s has no batch of test files to run", s.Name)
 	}
@@ -450,7 +450,7 @@ func VitestNamePattern(names []string) string {
 	return "^" + gotest.SpacedAlternation(names, " > ") + "( > |$)"
 }
 
-// VitestReadsEnv names the file testrun/vitest/file-reads.mjs writes, and
+// VitestReadsEnv names the file tools/test/runner/vitest/file-reads.mjs writes, and
 // VitestReadsRootEnv the checkout whose reads it records.
 const (
 	VitestReadsEnv     = "ZETTEL_TESTRUN_READS"
@@ -460,11 +460,11 @@ const (
 // vitestReadsFlag has every worker load the recorder of its files' reads
 // before anything else.
 func vitestReadsFlag(repo string) string {
-	recorder := url.URL{Scheme: "file", Path: filepath.ToSlash(filepath.Join(repo, "testrun", "vitest", "file-reads.mjs"))}
+	recorder := url.URL{Scheme: "file", Path: filepath.ToSlash(filepath.Join(repo, "tools", "test", "runner", "vitest", "file-reads.mjs"))}
 	return "--execArgv=--import=" + recorder.String()
 }
 
-// VitestItemsEnv names the file testrun/vitest/items-reporter.mjs writes.
+// VitestItemsEnv names the file tools/test/runner/vitest/items-reporter.mjs writes.
 const VitestItemsEnv = "ZETTEL_TESTRUN_ITEMS"
 
 // CoverageLoadedOnlyEnv tells a vitest suite's config that its chunk reports

@@ -18,7 +18,7 @@ derived from cannot agree with us by construction.
 Nothing under `captures/` exists yet, and this wave does not create it. Until
 the lead dispatches the capture run, the repository's goldens are:
 
-- the existing real fixtures in `testdata/corpus/`
+- the existing real fixtures in `tests/testdata/corpus/`
   (harvested 2026-07-23, documented in that directory's `MANIFEST.md`), and
 - the pinned SDK's own declarations, guarded by `test/sdk-canary.test.ts`.
 
@@ -180,7 +180,7 @@ captures/SKIPPED.json              the manual scenarios, and why
 ```
 
 Everything is passed through `anonymize.mjs` before it lands — the walker
-`testdata/corpus/MANIFEST.md` specifies: the personal values of whoever ran
+`tests/testdata/corpus/MANIFEST.md` specifies: the personal values of whoever ran
 it are scrubbed first, in keys and file names too (the home directory becomes
 `${HOME}`, which a reader replaying the recording expands back with
 `expandHome`; account emails become `personN@example.com`, and the login name, the git
@@ -316,6 +316,6 @@ procedure. `--list` prints which is which, and how many turns each has.
 2. Land the captures as the converter suites' goldens.
 3. **Rebuild `src/fake/scenarios/*.ts` from the captures**, not from the
    declarations — that is the ordering the whole exercise buys.
-4. Fold any newly observed shape into `testdata/corpus/` with a MANIFEST row,
+4. Fold any newly observed shape into `tests/testdata/corpus/` with a MANIFEST row,
    per that directory's contract (a shape gap becomes a fixture FIRST, then a
    fix).

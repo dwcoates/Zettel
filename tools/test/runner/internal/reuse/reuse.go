@@ -205,7 +205,7 @@ func SuiteInputs(d Deps, s roster.Suite) (*confine.InputSet, error) {
 		if err := addSuiteTree(d, set, s.Path); err != nil {
 			return nil, err
 		}
-		if err := addRunnerDir(d, set, "testrun/vitest"); err != nil {
+		if err := addRunnerDir(d, set, "tools/test/runner/vitest"); err != nil {
 			return nil, err
 		}
 	case roster.ERT:
@@ -215,7 +215,7 @@ func SuiteInputs(d Deps, s roster.Suite) (*confine.InputSet, error) {
 		if err := addSuiteTree(d, set, s.Path); err != nil {
 			return nil, err
 		}
-		if err := addRunnerDir(d, set, "testrun/ert"); err != nil {
+		if err := addRunnerDir(d, set, "tools/test/runner/ert"); err != nil {
 			return nil, err
 		}
 		if err := AddWorkspace(set, d.Repo); err != nil {

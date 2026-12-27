@@ -40,7 +40,7 @@ func resolveLayout() (layout, error) {
 		return layout{}, fmt.Errorf("the working directory, which is the scans package's: %w", err)
 	}
 	l := layout{e2eDir: filepath.Clean(filepath.Join(here, "..", ".."))}
-	l.repoDir = filepath.Dir(l.e2eDir)
+	l.repoDir = filepath.Dir(filepath.Dir(l.e2eDir))
 	l.shimDir = filepath.Join(l.repoDir, "agent-shim", "claude", "shim")
 	for name, path := range map[string]string{
 		"the e2e package's scenarios": filepath.Join(l.e2eDir, "scenarios_test.go"),

@@ -344,7 +344,7 @@ func TestEveryTypecheckKeepsItsStateWhereSeedReadsIt(t *testing.T) {
 	for pkg, root := range map[string]string{"webapp": " --rootDir ..", "agent-shim/claude/shim": ""} {
 		// Arrange
 		want := fmt.Sprintf(want, root)
-		dir := filepath.Join("..", "..", "..", pkg)
+		dir := filepath.Join("..", "..", "..", "..", "..", pkg)
 		var manifest struct {
 			Scripts map[string]string `json:"scripts"`
 		}
@@ -375,7 +375,7 @@ func TestTheWebappBuildStartsWithItsIncrementalTypecheck(t *testing.T) {
 	}
 
 	// Act
-	err := json.Unmarshal([]byte(readFile(t, filepath.Join("..", "..", "..", "webapp", "package.json"))), &manifest)
+	err := json.Unmarshal([]byte(readFile(t, filepath.Join("..", "..", "..", "..", "..", "webapp", "package.json"))), &manifest)
 
 	// Assert
 	if err != nil {
@@ -390,7 +390,7 @@ func TestTheWebappBuildStartsWithItsIncrementalTypecheck(t *testing.T) {
 // writes its state at Lint's path, and that git and eslint ignore its directory.
 func TestTheLintKeepsItsStateWhereSeedReadsIt(t *testing.T) {
 	// Arrange
-	webapp := filepath.Join("..", "..", "..", "webapp")
+	webapp := filepath.Join("..", "..", "..", "..", "..", "webapp")
 	tests := []struct{ file, want string }{
 		{"bin/lint.mjs", `export const STATE_FILE = "` + Lint.State + `";`},
 		{"package.json", `"lint": "node bin/lint.mjs"`},

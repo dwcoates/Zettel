@@ -117,12 +117,12 @@ func TestTheAdaptersParseWhatArgvWrites(t *testing.T) {
 			// Arrange: a repository holding the directories the request names,
 			// and the Zettel module root the vitest parser climbs to.
 			root := t.TempDir()
-			for _, d := range []string{"m/daemon/internal/x", "m/webapp", "m/testrun/roster"} {
+			for _, d := range []string{"m/daemon/internal/x", "m/webapp", "m/tools/test/runner/roster"} {
 				if err := os.MkdirAll(filepath.Join(root, d), 0o755); err != nil {
 					t.Fatal(err)
 				}
 			}
-			if err := os.WriteFile(filepath.Join(root, "m/testrun/roster/roster.go"), nil, 0o644); err != nil {
+			if err := os.WriteFile(filepath.Join(root, "m/tools/test/runner/roster/roster.go"), nil, 0o644); err != nil {
 				t.Fatal(err)
 			}
 			argv, err := Argv(tc.req, root, t.TempDir())

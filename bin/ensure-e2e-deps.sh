@@ -5,8 +5,8 @@
 #
 # Usage: ensure-e2e-deps.sh
 #
-# The e2e suite bundles the REAL shim from source (e2e/kit/stack/main.go's
-# requireShimBundle) and drives the REAL webapp (e2e/webapplayer_e2e_test.go),
+# The e2e suite bundles the REAL shim from source (tests/e2e/kit/stack/main.go's
+# requireShimBundle) and drives the REAL webapp (tests/e2e/webapplayer_e2e_test.go),
 # and both fail loudly when their package's node_modules is absent. Those
 # trees used to appear only as a side effect of an EARLIER suite: the `shim`
 # and `webapp` suites' npm `pre*` hooks run ensure-deps.sh. A run that

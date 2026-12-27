@@ -4550,7 +4550,7 @@ func (fakePainter) Highlight(_, code string) (paint.Spans, error) {
 var errStateClientClosed = errors.New("wsm: begin transaction: sql: database is closed")
 
 // fakeSelector is the tested tree's test script answering --select. It
-// answers with this tree's own selection (testrun/gatesuites), its rule
+// answers with this tree's own selection (tools/test/runner/gatesuites), its rule
 // suites the harness's, unless a test says otherwise.
 type fakeSelector struct {
 	h  *harness

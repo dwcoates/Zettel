@@ -233,7 +233,7 @@ func TestEachDaemonSourceVisitsOnlyServingProductionSources(t *testing.T) {
 			root := t.TempDir()
 			for _, rel := range []string{
 				"cmd/main.go", "internal/pkg/b.go", "internal/owner/z.go",
-				"internal/pkg/b_test.go", "integration/x.go", "e2e/y.go", ".hidden/w.go", "internal/pkg/notes.md", "reposcans/r.go",
+				"internal/pkg/b_test.go", "integration/x.go", "tests/e2e/y.go", ".hidden/w.go", "internal/pkg/notes.md", "reposcans/r.go",
 			} {
 				path := filepath.Join(root, rel)
 				if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {

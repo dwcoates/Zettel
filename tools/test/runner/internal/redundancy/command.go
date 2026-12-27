@@ -46,7 +46,7 @@ type Common struct {
 func (c *Common) Register(fs *flag.FlagSet) func() error {
 	universe := fs.String("universe", "kills-only", "kills-only or strict (killed mutants and reached blocks)")
 	maxDrop := fs.Float64("max-coverage-drop", DefaultMaxDrop, "the most statement-coverage points any system may lose")
-	baseline := fs.String("baseline", "", "the pinned coverage baseline (testrun/coverage-baseline.json); without it each system is held to the measured population's own coverage")
+	baseline := fs.String("baseline", "", "the pinned coverage baseline (tools/test/runner/coverage-baseline.json); without it each system is held to the measured population's own coverage")
 	deleteFile := fs.String("delete", "", "a file naming a deletion set to verify, one case per line, instead of minimizing")
 	pins := fs.String("pin", "", "comma-separated cases kept whatever they cover")
 	fs.StringVar(&c.Out, "out", "", "directory the measurement and report are written to (required)")
@@ -190,11 +190,11 @@ func FindRoot(dir string) (string, error) {
 		return "", err
 	}
 	for d := abs; ; d = filepath.Dir(d) {
-		if _, err := os.Stat(filepath.Join(d, "testrun", "roster", "roster.go")); err == nil {
+		if _, err := os.Stat(filepath.Join(d, "tools", "test", "runner", "roster", "roster.go")); err == nil {
 			return d, nil
 		}
 		if d == filepath.Dir(d) {
-			return "", fmt.Errorf("redundancy: no directory at or above %s holds testrun/roster", dir)
+			return "", fmt.Errorf("redundancy: no directory at or above %s holds tools/test/runner/roster", dir)
 		}
 	}
 }

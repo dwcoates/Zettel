@@ -6,7 +6,7 @@
 // IT DECIDES NOTHING ABOUT WHICH SOURCE A MODULE COMPILES. Every module
 // requires the versions the workspace selects and names the same Go version,
 // and this file names no toolchain, godebug or replacement. The test runner
-// refuses to run while that does not hold (testrun/internal/gowork), so a
+// refuses to run while that does not hold (tools/test/runner/internal/gowork), so a
 // module's own go.mod and go.sum stay the whole statement of what it builds: a
 // test unit's reuse key and a deploy's source id read them and never this file.
 go 1.24.0
@@ -20,8 +20,6 @@ use (
 	./agent-shim/vendor-holder
 	./daemon
 	./daemon/reposcans
-	./e2e
-	./e2e/kit
 	./lisp/testsupport/fakedaemon
 	./proto/gen/go
 	./proto/helpers/go
@@ -33,8 +31,10 @@ use (
 	./src/services/watcher
 	./src/services/wifi
 	./src/shared
-	./testrun
-	./testservice
+	./tests/e2e
+	./tests/e2e/kit
+	./tools/test/runner
+	./tools/test/service
 	./tree-sitter-tldr/tldr/src
 	./tree-sitter-tldr/tldr_prompt/src
 )

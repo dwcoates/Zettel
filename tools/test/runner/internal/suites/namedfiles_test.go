@@ -33,11 +33,11 @@ export async function startVitest(filter, options, overrides) {
 }
 `
 
-// startNamed runs testrun/vitest/named-files.mjs with ARGS in a package whose
+// startNamed runs tools/test/runner/vitest/named-files.mjs with ARGS in a package whose
 // vitest is fakeVitest, answering what it printed with the package spelled "PKG".
 func startNamed(t *testing.T, args ...string) (string, error) {
 	t.Helper()
-	repo, err := filepath.Abs(filepath.Join("..", "..", ".."))
+	repo, err := filepath.Abs(filepath.Join("..", "..", "..", "..", ".."))
 	if err != nil {
 		t.Fatal(err)
 	}

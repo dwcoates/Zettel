@@ -1,4 +1,4 @@
-// Package perfphase is what a perf phase says about itself (e2e/PERF-SPEC.md
+// Package perfphase is what a perf phase says about itself (tests/e2e/PERF-SPEC.md
 // section D2 and D4): whether the box may be measured at all, and one summary
 // row per assertion. It takes no measurement and knows no world, so the merge
 // gate runs its tests; the measurements, which only a named run takes, are the

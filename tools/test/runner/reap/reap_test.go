@@ -599,7 +599,7 @@ func TestUnderReapsWhatRunsOutOfDir(t *testing.T) {
 
 func TestReclaimsShareTheOneReap(t *testing.T) {
 	// Arrange: every reclaim of a run's processes.
-	sites := []string{"../internal/ramdisk/ramdisk.go", "../internal/life/runner.go", "../internal/life/warden.go", "../../daemon/integration/harness/runroot.go"}
+	sites := []string{"../internal/ramdisk/ramdisk.go", "../internal/life/runner.go", "../internal/life/warden.go", "../../../../daemon/integration/harness/runroot.go"}
 
 	for _, site := range sites {
 		// Act

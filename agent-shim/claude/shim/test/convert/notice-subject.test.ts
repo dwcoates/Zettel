@@ -11,7 +11,7 @@ import {
   type NoticeSubject,
 } from "../../src/convert/notice-subject.js";
 
-/** One case of the fixture both planes read (testdata/vendor-notices/subjects.json). */
+/** One case of the fixture both planes read (tests/testdata/vendor-notices/subjects.json). */
 interface SharedCase {
   readonly name: string;
   readonly class: string | null;
@@ -19,7 +19,7 @@ interface SharedCase {
   readonly subject: string;
 }
 
-const FIXTURE = fileURLToPath(new URL("../../../../../testdata/vendor-notices/subjects.json", import.meta.url));
+const FIXTURE = fileURLToPath(new URL("../../../../../tests/testdata/vendor-notices/subjects.json", import.meta.url));
 const SHARED = (JSON.parse(readFileSync(FIXTURE, "utf8")) as { cases: SharedCase[] }).cases;
 
 /** The fixture's snake_case subject as this plane's protobuf case name. */

@@ -165,7 +165,7 @@ var suiteRules = []suiteRule{
 	// The runner itself and the scripts it delegates to. A change to any of them
 	// can invalidate any suite in the roster, so they take the full set rather
 	// than the harness subset their directory otherwise maps to.
-	{Kind: matchSubtree, Path: "testrun/", Full: true},
+	{Kind: matchSubtree, Path: "tools/test/runner/", Full: true},
 	{Kind: matchExact, Path: "bin/test-all.sh", Full: true},
 	{Kind: matchExact, Path: "bin/test-all.sh.accepts", Full: true},
 	{Kind: matchExact, Path: "bin/report-logging-density.sh", Full: true},
@@ -195,9 +195,9 @@ var suiteRules = []suiteRule{
 	// The e2e harness, its own module (the world every scenario builds, and
 	// its world-free helpers): its own suite, and the cross-system suite,
 	// which imports it.
-	{Kind: matchSubtree, Path: "e2e/kit/", Suites: []string{"e2e-kit", "e2e", repoScans}},
-	// The cross-system suite lives in e2e/; e2e-kit's scans read its sources.
-	{Kind: matchSubtree, Path: "e2e/", Suites: []string{"e2e-kit", "e2e", repoScans, manifestsHarness}},
+	{Kind: matchSubtree, Path: "tests/e2e/kit/", Suites: []string{"e2e-kit", "e2e", repoScans}},
+	// The cross-system suite lives in tests/e2e/; e2e-kit's scans read its sources.
+	{Kind: matchSubtree, Path: "tests/e2e/", Suites: []string{"e2e-kit", "e2e", repoScans, manifestsHarness}},
 
 	// ONE SYSTEM, ITS OWN SUITES, PLUS THE END-TO-END SUITES THAT RUN IT.
 	// Every world of the end-to-end suite runs the store, the sidecar, the
@@ -237,7 +237,7 @@ var suiteRules = []suiteRule{
 	{Kind: matchSubtree, Path: "src/services/wifi/", Suites: serviceSuites("wifi")},
 	{Kind: matchSubtree, Path: "src/shared/", Suites: sharedSuites},
 	// the test service, which runs every merge gate: its own suite.
-	{Kind: matchSubtree, Path: "testservice/", Suites: []string{"testservice", repoScans, manifestsHarness}},
+	{Kind: matchSubtree, Path: "tools/test/service/", Suites: []string{"testservice", repoScans, manifestsHarness}},
 	// The shim's integration files, and the sidecar's mocked vendor, spawn the
 	// real lock helper.
 	{Kind: matchSubtree, Path: "agent-shim/shim-lock/", Suites: []string{"lock", "shim", "sidecar", "e2e", repoScans, manifestsHarness}},

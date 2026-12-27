@@ -36,21 +36,21 @@ type fixture struct {
 func newFixture(t *testing.T) fixture {
 	t.Helper()
 	root := confinetest.WriteTree(t, map[string]string{
-		"go.work":                               "go 1.24.0\nuse ./lock\n",
-		"lock/go.mod":                           "module lock",
-		"lock/lock.go":                          "package lock",
-		"testrun/go.mod":                        "module testrun",
-		"testrun/main.go":                       "package main",
-		"testrun/internal/confine/confine.go":   "package confine",
-		"testrun/internal/gobuild/gobuild.go":   "package gobuild",
-		"testrun/internal/unitcmd/unitcmd.go":   "package unitcmd",
-		"testrun/internal/unitout/unitout.go":   "package unitout",
-		"testrun/internal/unitproc/unitproc.go": "package unitproc",
-		"testrun/internal/verdict/verdict.go":   "package verdict",
-		"prompts/p.md":                          "brief",
-		"bin/test-x.sh":                         "#!/bin/sh",
-		"bin/lib-x.sh":                          "x() { :; }",
-		"vocab/words.json":                      "{}",
+		"go.work":                   "go 1.24.0\nuse ./lock\n",
+		"lock/go.mod":               "module lock",
+		"lock/lock.go":              "package lock",
+		"tools/test/runner/go.mod":  "module testrun",
+		"tools/test/runner/main.go": "package main",
+		"tools/test/runner/internal/confine/confine.go":   "package confine",
+		"tools/test/runner/internal/gobuild/gobuild.go":   "package gobuild",
+		"tools/test/runner/internal/unitcmd/unitcmd.go":   "package unitcmd",
+		"tools/test/runner/internal/unitout/unitout.go":   "package unitout",
+		"tools/test/runner/internal/unitproc/unitproc.go": "package unitproc",
+		"tools/test/runner/internal/verdict/verdict.go":   "package verdict",
+		"prompts/p.md":     "brief",
+		"bin/test-x.sh":    "#!/bin/sh",
+		"bin/lib-x.sh":     "x() { :; }",
+		"vocab/words.json": "{}",
 	})
 	log := &logLines{}
 	d := Deps{
@@ -82,7 +82,7 @@ func fakeGoList(dir, _ string, tests bool, _ ...string) ([]GoPackage, error) {
 	if tests {
 		return append(pkgs, GoPackage{ImportPath: name + ".test", Dir: dir, Module: mod, Deps: []string{name}}), nil
 	}
-	if name == "testrun" {
+	if name == "runner" {
 		for _, p := range []string{"confine", "gobuild", "unitcmd", "unitout", "unitproc", "verdict"} {
 			pkgs = append(pkgs, GoPackage{ImportPath: "zettel/testrun/internal/" + p, Dir: filepath.Join(dir, "internal", p), Module: mod, GoFiles: []string{p + ".go"}})
 		}
@@ -1152,7 +1152,7 @@ func TestAnEnvelopeWhoseUnitsRunGoHoldsTheWorkspace(t *testing.T) {
 			// Arrange
 			f := e2eFixture(t)
 			write(t, f.d.Repo, "lisp/testsupport/fakedaemon/go.mod", "module fakedaemon")
-			write(t, f.d.Repo, "testrun/ert/driver.el", ";;; driver")
+			write(t, f.d.Repo, "tools/test/runner/ert/driver.el", ";;; driver")
 
 			// Act
 			set, err := SuiteInputs(f.d, s)
@@ -1218,7 +1218,7 @@ func TestAVitestSuitesEnvelopeIsItsTreeAndTheRunnersReporter(t *testing.T) {
 	f := newFixture(t)
 	write(t, f.d.Repo, "web/src/a.ts", "export {}")
 	write(t, f.d.Repo, "web/node_modules/dep/index.js", "x")
-	write(t, f.d.Repo, "testrun/vitest/items-reporter.mjs", "r")
+	write(t, f.d.Repo, "tools/test/runner/vitest/items-reporter.mjs", "r")
 	s := roster.Suite{Name: "web", Kind: roster.Vitest, Path: "web", Reuse: &roster.Reuse{Generated: []string{"web/node_modules/"}}}
 
 	// Act
@@ -1228,7 +1228,7 @@ func TestAVitestSuitesEnvelopeIsItsTreeAndTheRunnersReporter(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, p := range []string{"/web/src/a.ts", "/testrun/vitest/items-reporter.mjs", "/web/node_modules/dep/index.js"} {
+	for _, p := range []string{"/web/src/a.ts", "/tools/test/runner/vitest/items-reporter.mjs", "/web/node_modules/dep/index.js"} {
 		if !set.Contains(strings.TrimPrefix(p, "/")) {
 			t.Errorf("the set does not place %s", p)
 		}
@@ -1391,22 +1391,22 @@ func TestADeclaredDirectoryWithoutItsSlashIsItsListingAlone(t *testing.T) {
 	}
 }
 
-// e2eSuite is a whole-suite e2e unit: the module e2e/, a tagged vet, a
+// e2eSuite is a whole-suite e2e unit: the module tests/e2e/, a tagged vet, a
 // program, and declared inputs of each kind.
 var e2eSuite = roster.Suite{Name: "e2e", Kind: roster.E2E, Path: "e2e", VetTags: []string{"perf"},
 	Programs: map[string][]string{".": {"learn"}},
-	Reuse:    &roster.Reuse{Inputs: []string{"e2e/", "web/src/", "web/package-lock.json", "prompts/"}, Markdown: map[string][]string{"": {"prompts/"}}, Generated: []string{"web/node_modules/"}}}
+	Reuse:    &roster.Reuse{Inputs: []string{"tests/e2e/", "web/src/", "web/package-lock.json", "prompts/"}, Markdown: map[string][]string{"": {"prompts/"}}, Generated: []string{"web/node_modules/"}}}
 
 func e2eFixture(t *testing.T) fixture {
 	t.Helper()
 	f := newFixture(t)
 	for p, body := range map[string]string{
-		"e2e/go.mod": "module e2e", "e2e/a_test.go": "package e2e", "e2e/AGENTS.md": "prose", "src/services/learn/go.mod": "module learn", "src/services/learn/main.go": "package main",
+		"tests/e2e/go.mod": "module e2e", "tests/e2e/a_test.go": "package e2e", "tests/e2e/AGENTS.md": "prose", "src/services/learn/go.mod": "module learn", "src/services/learn/main.go": "package main",
 		"web/src/a.ts": "a", "web/package-lock.json": "{}", "web/node_modules/dep/i.js": "x", "web/node_modules/.package-lock.json": "{}", "web/dist/app.js": "built",
 	} {
 		write(t, f.d.Repo, p, body)
 	}
-	f.d.Ignored = Ignored{"web/dist/", "e2e/out.log"}
+	f.d.Ignored = Ignored{"web/dist/", "tests/e2e/out.log"}
 	return f
 }
 
@@ -1419,19 +1419,19 @@ func TestAnE2ESuiteRerunsOnlyForAChangeToWhatItDeclares(t *testing.T) {
 		{name: "nothing changed", reused: true},
 		{name: "an unrelated file", edit: "bin/lib-x.sh", reused: true},
 		{name: "ignored build output", edit: "web/dist/app.js", reused: true},
-		{name: "an ignored file among its sources", edit: "e2e/out.log", reused: true},
+		{name: "an ignored file among its sources", edit: "tests/e2e/out.log", reused: true},
 		{name: "an installed dependency", edit: "web/node_modules/dep/i.js", reused: true},
-		{name: "prose beside its sources", edit: "e2e/AGENTS.md", reused: true},
-		{name: "an e2e source", edit: "e2e/a_test.go"},
+		{name: "prose beside its sources", edit: "tests/e2e/AGENTS.md", reused: true},
+		{name: "an e2e source", edit: "tests/e2e/a_test.go"},
 		{name: "a webapp source", edit: "web/src/a.ts"},
 		{name: "a lockfile", edit: "web/package-lock.json"},
 		{name: "a brief", edit: "prompts/p.md"},
 		{name: "a program's source", edit: "src/services/learn/main.go"},
-		{name: "how the runner plans", edit: "testrun/main.go", reused: true},
-		{name: "how the runner confines", edit: "testrun/internal/confine/confine.go"},
-		{name: "how the runner starts a unit", edit: "testrun/internal/unitproc/unitproc.go"},
-		{name: "how the runner reads a unit's report", edit: "testrun/internal/unitout/unitout.go"},
-		{name: "how the runner judges", edit: "testrun/internal/verdict/verdict.go"},
+		{name: "how the runner plans", edit: "tools/test/runner/main.go", reused: true},
+		{name: "how the runner confines", edit: "tools/test/runner/internal/confine/confine.go"},
+		{name: "how the runner starts a unit", edit: "tools/test/runner/internal/unitproc/unitproc.go"},
+		{name: "how the runner reads a unit's report", edit: "tools/test/runner/internal/unitout/unitout.go"},
+		{name: "how the runner judges", edit: "tools/test/runner/internal/verdict/verdict.go"},
 	}
 	units := harnessUnits
 	for _, tt := range tests {
@@ -1460,7 +1460,7 @@ func TestAnE2EEnvelopeListsItsTaggedFilesPackagesAndLeavesOutTheRunner(t *testin
 	write(t, f.d.Repo, "tagged/dep.go", "package dep")
 	f.d.GoList = func(dir, tags string, tests bool, patterns ...string) ([]GoPackage, error) {
 		pkgs, err := fakeGoList(dir, tags, tests, patterns...)
-		mod := &GoModule{GoMod: filepath.Join(f.d.Repo, "testrun", "go.mod")}
+		mod := &GoModule{GoMod: filepath.Join(f.d.Repo, "tools", "test", "runner", "go.mod")}
 		if tags == "perf" {
 			pkgs = append(pkgs, GoPackage{ImportPath: "tagged", Dir: filepath.Join(f.d.Repo, "tagged"), Module: mod})
 		}
@@ -1477,7 +1477,7 @@ func TestAnE2EEnvelopeListsItsTaggedFilesPackagesAndLeavesOutTheRunner(t *testin
 	if !set.Contains("tagged/dep.go") {
 		t.Error("the envelope does not place a tagged file's package")
 	}
-	for _, p := range []string{"testrun/main.go", "testrun/internal/verdict/verdict.go"} {
+	for _, p := range []string{"tools/test/runner/main.go", "tools/test/runner/internal/verdict/verdict.go"} {
 		if set.Contains(p) {
 			t.Errorf("the envelope places the runner's %s, which each unit's own key holds", p)
 		}

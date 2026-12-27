@@ -6,7 +6,7 @@
 ;; module, once, and dumps that Emacs.  Each chunk then starts from the image
 ;; and loads only its own files:
 ;;
-;;   emacs -batch -Q -l testrun/ert/driver.el -l testrun/ert/image.el \
+;;   emacs -batch -Q -l tools/test/runner/ert/driver.el -l tools/test/runner/ert/image.el \
 ;;     --eval '(zettel-workspace-testrun-ert-dump "LISP-DIR" "IMAGE")'
 ;;   emacs --dump-file IMAGE -batch -Q --eval '(zettel-workspace-testrun-ert ...)'
 ;;

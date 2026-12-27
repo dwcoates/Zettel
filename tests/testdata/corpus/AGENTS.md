@@ -1,4 +1,4 @@
-# testdata/corpus/
+# tests/testdata/corpus/
 
 The golden corpus: anonymized REAL harness artifacts backing converter and
 store tests — at least one sample of every transcript line type, system

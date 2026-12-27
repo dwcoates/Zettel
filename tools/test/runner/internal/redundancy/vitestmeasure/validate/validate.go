@@ -223,7 +223,7 @@ func validate(ctx context.Context, log *run.Log, argv []string, exec proc.Exec, 
 		if err := os.WriteFile(base+".json", plan, 0o644); err != nil {
 			return said{}, err
 		}
-		script := filepath.Join(a.Root, "testrun", "internal", "redundancy", "vitestmeasure", "validate", "oracle.mjs")
+		script := filepath.Join(a.Root, "tools", "test", "runner", "internal", "redundancy", "vitestmeasure", "validate", "oracle.mjs")
 		res, err := oracle.Run(ctx, proc.Cmd{Dir: a.Package, Path: "node", Args: []string{script, base + ".json"}, Env: []string{redundancy.EnvBackground + "=" + os.Getenv(redundancy.EnvBackground)}, Timeout: life})
 		if err != nil {
 			return said{}, err

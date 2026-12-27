@@ -98,7 +98,7 @@ func ExecRepoFiles(repo string) ([]string, error) {
 // file no keyed suite can read.
 func ReportPlacement(log Logger, unplaced []string) bool {
 	for _, f := range unplaced {
-		log.Errorf("placement: %s is read by no suite and listed nowhere (testrun/roster: a keyed suite's Reuse.Inputs, AlwaysRunRegions or ReadByNoSuite)", f)
+		log.Errorf("placement: %s is read by no suite and listed nowhere (tools/test/runner/roster: a keyed suite's Reuse.Inputs, AlwaysRunRegions or ReadByNoSuite)", f)
 	}
 	return len(unplaced) == 0
 }

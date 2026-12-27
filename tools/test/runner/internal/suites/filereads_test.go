@@ -11,12 +11,12 @@ import (
 )
 
 // runRecorder runs SCRIPT, a module, in a node process that loaded
-// testrun/vitest/file-reads.mjs as a vitest worker does, with ROOT its
+// tools/test/runner/vitest/file-reads.mjs as a vitest worker does, with ROOT its
 // checkout and its own directory, and answers the record it kept with every
 // ROOT spelled "ROOT". ENV adds to its environment.
 func runRecorder(t *testing.T, root, script string, env ...string) (record, output string, err error) {
 	t.Helper()
-	repo, err := filepath.Abs(filepath.Join("..", "..", ".."))
+	repo, err := filepath.Abs(filepath.Join("..", "..", "..", "..", ".."))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -146,7 +146,7 @@ func TestEveryVitestChunkRecordsItsFilesReads(t *testing.T) {
 
 			// Assert
 			argv, env := strings.Join(sp.Argv, " "), strings.Join(sp.Env, " ")
-			if !strings.Contains(argv, "--execArgv=--import=file://"+dir+"/testrun/vitest/file-reads.mjs") {
+			if !strings.Contains(argv, "--execArgv=--import=file://"+dir+"/tools/test/runner/vitest/file-reads.mjs") {
 				t.Errorf("argv %q does not load the recorder", argv)
 			}
 			if sp.Reads == "" || !strings.Contains(env, VitestReadsEnv+"="+sp.Reads) || !strings.Contains(env, VitestReadsRootEnv+"="+dir) {

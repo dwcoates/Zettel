@@ -6,12 +6,12 @@ assertion it belongs to was allowed to fail a run.
 
 > **PHASE 1 IS BUILT AND MEASURED (2026-09-04).** Ten assertions — the Go and
 > webapp halves of rows 1a/1b, 2, 3a, 5, 8a, 11a/11c, 14 and 17b — are live in
-> `e2e/perf_*_test.go` and `webapp/test/webapp-layer/perf.layer.test.ts`, with
+> `tests/e2e/perf_*_test.go` and `webapp/test/webapp-layer/perf.layer.test.ts`, with
 > their measurements, their final budgets and the defects the measurement found
 > in **section I**. The Emacs-layer halves (rows 1a, 2a/2b, 8b, 11a/11b, 14b,
 > 17a — every row whose stamps are `float-time` inside Emacs, §A3) are phase 2.
 > **Phase 2 has no layer to run in:** the Emacs e2e layer it was to be built in
-> was removed on 2026-11-13 (`e2e/AGENTS.md`, "The Emacs e2e layer was
+> was removed on 2026-11-13 (`tests/e2e/AGENTS.md`, "The Emacs e2e layer was
 > removed"), with `EMACS-LAYER-SPEC.md`, `kit/stack/emacs.go` and the
 > `emacs_*` files this document cites. Those citations are left as written,
 > as the design record; restoring the layer restores what they name.
@@ -198,9 +198,9 @@ if a reader assumes otherwise. All three are grounded in
 
 | layer | file pattern | what it can time | what it cannot |
 |---|---|---|---|
-| Go | `e2e/*_e2e_test.go` | rpc→frame (A2), any pair of structured-log records (A1) | any client's drawing |
+| Go | `tests/e2e/*_e2e_test.go` | rpc→frame (A2), any pair of structured-log records (A1) | any client's drawing |
 | webapp | `webapp/test/webapp-layer/*.layer.test.ts`, driven by `webapplayer_e2e_test.go` | frame→DOM, click→DOM, page-side durations only (A4) | anything correlated to a daemon instant |
-| Emacs | `e2e/emacs_*_e2e_test.go` + in-Emacs observers (A3) | any pair of in-Emacs edges; Emacs edge→daemon log via `workspace_id` | anything inside the xwidget webview |
+| Emacs | `tests/e2e/emacs_*_e2e_test.go` + in-Emacs observers (A3) | any pair of in-Emacs edges; Emacs edge→daemon log via `workspace_id` | anything inside the xwidget webview |
 
 **No single layer can host an assertion whose two endpoints are in different
 clients.** The Emacs layer does run the real webapp — the proof-of-life test
@@ -507,7 +507,7 @@ Apply site exists (`feed/asks/cold-gate.ts:drawFeedColdGate` →
 drives `cold_gate` today**. Building a perf assertion would mean first
 building the functional scenario, which is not this document's business.
 
-Host it where the functional coverage already is: `e2e/coldgate_e2e_test.go`,
+Host it where the functional coverage already is: `tests/e2e/coldgate_e2e_test.go`,
 Go layer (A2), against `coldGateChainTimeout`'s own world. N=20, budget
 PROVISIONAL 50/150 ms.
 
@@ -808,7 +808,7 @@ absolute one would just restate row 1.
 - **23b MEASURED. BLOCKED on a proposal.** `harness.Daemon` keeps its
   `*exec.Cmd` unexported (`daemon/integration/harness/daemon.go:209 cmd
   *exec.Cmd`); there is no exported pid or `ProcessState` accessor, so
-  nothing in `e2e/` can sample a process's CPU. See §G proposal P3. Not
+  nothing in `tests/e2e/` can sample a process's CPU. See §G proposal P3. Not
   built until the owner rules.
 
 ### 24. Memory growth over 200 turns — BLOCKED on the same proposal
@@ -826,7 +826,7 @@ the owner rules on P3.
 
 ### D1. The perf recorder
 
-One type, in a new `e2e/perf_test.go`, modeled directly on the existing
+One type, in a new `tests/e2e/perf_test.go`, modeled directly on the existing
 `kit/stack/emacs.go` `phase` / `record` / `reportPhases` trio rather than invented:
 that trio already implements this document's core discipline (measure on
 every run, print on a PASSING run, derive the bound from the print).
@@ -908,7 +908,7 @@ the merge gate runs.
 
 ### D3. Baselines and the regression check
 
-- One file per assertion, under `e2e/testdata/perf/<assertion>.json`, holding
+- One file per assertion, under `tests/e2e/testdata/perf/<assertion>.json`, holding
   the recorded p50 and p95, the host's core count, and the date. Committed.
 - Each assertion checks its measurement against BOTH:
   1. its absolute budget (section C), and
@@ -936,7 +936,7 @@ scheduler.
 - Every perf test is in one file per layer, guarded by a build tag `perf`, and
   **declares no `t.Parallel()`** — which is already how the Emacs-layer files
   behave.
-- Invocation, from `e2e`, added to the Makefile beside
+- Invocation, from `tests/e2e`, added to the Makefile beside
   `test` and `coverage`:
 
   ```
@@ -982,7 +982,7 @@ and they are cheap, deterministic, and immune to machine load.
 | daemon | `daemon/internal/drain/controller.go:44` | `DefaultSweepEvery` | 5 min (idle sweep) |
 | daemon | `daemon/internal/server/api.go:504` | `announcementFlush` | 2 s |
 | sidecar | `shim-sidecar/loop.go` | `lookInterval` | 1 s — what raises no kernel event (locks, refused paths); a watched file's change is reported, never polled for |
-| sidecar | `shim-sidecar/main.go:71` | `DefaultRescanInterval` | **30 s compiled-in default**; `e2e/kit/stack/world.go:811` overrides to 200 ms |
+| sidecar | `shim-sidecar/main.go:71` | `DefaultRescanInterval` | **30 s compiled-in default**; `tests/e2e/kit/stack/world.go:811` overrides to 200 ms |
 | webapp | `webapp/src/clock.ts` | `DEFAULT_TICK_MS` | 1000 ms — ONE shared page ticker; `sidebar/row.ts:19`, `lifecycle/lifecycle.ts:37`, `feed/ticking.ts:7`, `rpc/context.ts:36` all declare the invariant that components subscribe to it and never call `setInterval` |
 | webapp | `webapp/src/rpc/streams.ts:210` | reconnect backoff | 250 ms → 5000 ms |
 | webapp | `webapp/src/lifecycle/lifecycle.ts:568` | adopt retry | 250 ms → 5000 ms, 60 s budget |
@@ -1377,7 +1377,7 @@ reuse.
 17. **§D3's flat >20% regression check is inside this host's own noise for
     three rows, so it REPORTS rather than fails by default.** The check is built
     exactly as §D3 specifies — one committed file per assertion under
-    `e2e/perf-baselines/`, p50 and p95 and the tip they were measured at, a
+    `tests/e2e/perf-baselines/`, p50 and p95 and the tip they were measured at, a
     core-count guard, and rewriting only by `-suite e2e-perf-baseline` — and
     the evidence that it cannot yet be enforced here is three measurements:
 

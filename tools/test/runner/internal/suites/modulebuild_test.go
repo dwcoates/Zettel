@@ -376,7 +376,7 @@ func TestOnlyBuildsAndVetsCollectLess(t *testing.T) {
 // per pass (its ordinary pass, and its tagged integration pass), and no unit
 // builds one package's binary alone.
 func TestEveryRosterGoSuitePlansOneBuildPerPass(t *testing.T) {
-	repo, err := filepath.Abs(filepath.Join("..", "..", ".."))
+	repo, err := filepath.Abs(filepath.Join("..", "..", "..", "..", ".."))
 	if err != nil {
 		t.Fatal(err)
 	}

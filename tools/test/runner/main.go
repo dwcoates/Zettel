@@ -116,7 +116,7 @@ func main() {
 }
 
 // selectCmd answers which suites this tree's merge gate runs
-// (testrun/gatesuites). It plans and runs nothing.
+// (tools/test/runner/gatesuites). It plans and runs nothing.
 func selectCmd(log *run.Log, argv []string) int {
 	if err := gatesuites.Command(argv); err != nil {
 		log.Errorf("%v", err)
@@ -726,7 +726,7 @@ func coverageBaselineCmd(log *run.Log, argv []string) int {
 	for _, line := range cover.SystemLines(f) {
 		log.Infof("coverage-baseline: %s", line)
 	}
-	log.Infof("coverage-baseline: wrote %s; it becomes testrun/coverage-baseline.json only by the owner's decision", a.Out)
+	log.Infof("coverage-baseline: wrote %s; it becomes tools/test/runner/coverage-baseline.json only by the owner's decision", a.Out)
 	// THE SHIM'S E2E REACH is reported beside the baseline, never merged
 	// into it (internal/cover/shime2e.go).
 	root, err := cover.CoverRoot(a)

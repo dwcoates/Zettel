@@ -1,5 +1,5 @@
 /**
- * One worker of `testrun redundancy vitest` (testrun/internal/redundancy/vitestmeasure/js),
+ * One worker of `testrun redundancy vitest` (tools/test/runner/internal/redundancy/vitestmeasure/js),
  * a real vitest over the package in test/redundancy/fixture: what it lays out,
  * and what it answers of each visit. The measurement's own half of the pipes is
  * Go's (vitestmeasure/worker.go), which this plays.
@@ -18,7 +18,7 @@ import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const at = (name: string): string => fileURLToPath(new URL(name, import.meta.url));
-const WORKER = at("../../../../../testrun/internal/redundancy/vitestmeasure/js/worker.mjs");
+const WORKER = at("../../../../../tools/test/runner/internal/redundancy/vitestmeasure/js/worker.mjs");
 const PACKAGE = at("../redundancy/fixture");
 const SOURCE = path.join(PACKAGE, "src/rate.ts");
 const CASES = path.join(PACKAGE, "cases/rate.case.ts");

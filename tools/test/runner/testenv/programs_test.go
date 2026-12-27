@@ -126,7 +126,7 @@ func TestProgramOr(t *testing.T) {
 // goes through ProgramOr.
 func TestEverySuiteComesByAProgramThroughProgramOr(t *testing.T) {
 	// Arrange
-	module := filepath.Join("..", "..")
+	module := filepath.Join("..", "..", "..", "..")
 	var offenders []string
 
 	// Act

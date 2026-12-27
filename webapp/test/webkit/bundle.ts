@@ -86,7 +86,7 @@ const built = new Map<string, Promise<Bundle>>();
  *
  * EVERY CALL LOOKS UP EVERY FILE OF THE BUNDLE, a cached one's too. The runner
  * holds a test file to the reads it sees that file make through `node:fs`
- * (testrun/vitest/file-reads.mjs), and it sees neither esbuild's process nor a
+ * (tools/test/runner/vitest/file-reads.mjs), and it sees neither esbuild's process nor a
  * bundle an earlier file built. The lookup is what makes a page module the
  * runner's import graph missed fail the run, instead of leaving a stale pass.
  *

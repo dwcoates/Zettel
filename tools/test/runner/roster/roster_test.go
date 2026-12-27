@@ -307,12 +307,12 @@ func TestEverySuiteThatReadsTheScenarioGoldensDeclaresThem(t *testing.T) {
 			if !ok || s.Reuse == nil {
 				t.Fatalf("%s declares no Reuse", name)
 			}
-			declared := slices.Contains(s.Reuse.Inputs, "testdata/scenario-goldens/")
+			declared := slices.Contains(s.Reuse.Inputs, "tests/testdata/scenario-goldens/")
 			for _, paths := range s.Reuse.Units {
-				declared = declared || slices.Contains(paths, "testdata/scenario-goldens/")
+				declared = declared || slices.Contains(paths, "tests/testdata/scenario-goldens/")
 			}
 			if !declared {
-				t.Fatalf("%s's inputs = %+v, want testdata/scenario-goldens/ among them, for the suite or one of its units", name, s.Reuse)
+				t.Fatalf("%s's inputs = %+v, want tests/testdata/scenario-goldens/ among them, for the suite or one of its units", name, s.Reuse)
 			}
 		})
 	}
@@ -788,7 +788,7 @@ func TestTheERTSuitesFakeDaemonModuleIsASuite(t *testing.T) {
 // be unreadable to the shim's suite and missing from every run's regions.
 func TestMetapromptFilesAreEveryMetapromptOnDisk(t *testing.T) {
 	// Arrange
-	paths, err := filepath.Glob(filepath.Join("..", "..", "metaprompt*.md"))
+	paths, err := filepath.Glob(filepath.Join("..", "..", "..", "..", "metaprompt*.md"))
 	if err != nil || len(paths) == 0 {
 		t.Fatalf("glob the module's metaprompts: %v (%d found)", err, len(paths))
 	}
@@ -1037,7 +1037,7 @@ func TestTheE2ESuiteDeclaresEveryKindOfInputItsWorldsRead(t *testing.T) {
 	if !ok || suite.Reuse == nil {
 		t.Fatal("the e2e suite declares no inputs")
 	}
-	kinds := []string{"e2e/", "agent-shim/claude/shim/src/", "agent-shim/claude/shim/package-lock.json",
+	kinds := []string{"tests/e2e/", "agent-shim/claude/shim/src/", "agent-shim/claude/shim/package-lock.json",
 		"webapp/src/", "webapp/package-lock.json", "prompts/", "skills/", "bin/ensure-e2e-deps.sh"}
 
 	// Act, Assert

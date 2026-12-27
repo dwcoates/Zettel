@@ -288,7 +288,7 @@ type Reuse struct {
 	// are readable and never hashed, so each one must be produced by the run
 	// itself from hashed inputs, never left over from an earlier one. The one
 	// kind that is left over is an incremental check's state
-	// (testrun/internal/typecheck), which tells every input by its hash.
+	// (tools/test/runner/internal/typecheck), which tells every input by its hash.
 	Generated []string
 	// Lookups are files a tool of the suite looks for and passes over when
 	// they are missing. One that is there is an input of every unit; where
@@ -433,7 +433,7 @@ var Programs = []Program{
 	{Name: "shim-lock", Owner: "lock", Module: "agent-shim/shim-lock", Package: "."},
 	{Name: "vendor-holder", Owner: "vendor-holder", Module: "agent-shim/vendor-holder", Package: "."},
 	{Name: "learn", Owner: "learn", Module: "src/services/learn", Package: "."},
-	{Name: "zettel-tests", Owner: "testservice", Module: "testservice", Package: "."},
+	{Name: "zettel-tests", Owner: "testservice", Module: "tools/test/service", Package: "."},
 	{Name: "zettel-wifi", Owner: "daemon", Module: "src/services/wifi", Package: "."},
 	{Name: "zettel-login", Owner: "daemon", Module: "src/services/login", Package: "."},
 	{Name: "zettel-chessboard", Owner: "daemon", Module: "src/services/chessboard", Package: "."},
@@ -451,7 +451,7 @@ var Programs = []Program{
 
 // CoverageSystems are the suites whose code is a system the coverage
 // baseline measures: each one's statement coverage, every tier together, is
-// the reference a test removal is held to (testrun/coverage-baseline.json).
+// the reference a test removal is held to (tools/test/runner/coverage-baseline.json).
 // The generated protobufs, the test tooling and the e2e harness are not.
 var CoverageSystems = []string{"daemon", "shared", "chessboard", "login", "news-digest", "resources", "watcher", "wifi", "sidecar", "store", "lock", "vendor-holder", "logging", "protohelpers", "webapp", "shim"}
 
@@ -474,10 +474,10 @@ const swiftLinkerLookup = "src/launcher/loader_path"
 // Suites is the roster. Order is report order only; the scheduler decides run
 // order.
 var Suites = []Suite{
-	{Name: "orchestrator-harness", Kind: Script, Path: "bin/test-test-all.sh", Harness: true, Reuse: scripts(fakeGitScripts, "lisp/test-zettel.el", "test_time.csv", "testrun/")},
+	{Name: "orchestrator-harness", Kind: Script, Path: "bin/test-test-all.sh", Harness: true, Reuse: scripts(fakeGitScripts, "lisp/test-zettel.el", "tools/test/test_time.csv", "tools/test/runner/")},
 	{Name: "logging-density-harness", Kind: Script, Path: "bin/test-report-logging-density.sh", Harness: true, Reuse: scripts(moduleScripts)},
 	{Name: "build-frontend-harness", Kind: SplitScript, Path: "bin/test-build-frontend.sh", Harness: true, MinUnits: 4,
-		Reuse: scripts(moduleScripts, "daemon/internal/checkout/checkout.go", "daemon/internal/builtconfig/", "proto/vocab/staged-build.json", "testrun/internal/reuse/testdata/npm-records.json",
+		Reuse: scripts(moduleScripts, "daemon/internal/checkout/checkout.go", "daemon/internal/builtconfig/", "proto/vocab/staged-build.json", "tools/test/runner/internal/reuse/testdata/npm-records.json",
 			"webapp/vite-cache.ts", "agent-shim/claude/shim/vite-cache.ts")},
 	// The cases of bin/background.sh itself. That every test entry point runs
 	// through it is a scan of the checkout, repo-scans' checkoutscans. One case
@@ -580,20 +580,20 @@ var Suites = []Suite{
 	// module files at the root, as data.
 	{Name: "ert-rules", Kind: ERT, Path: "lisp", ERTFiles: "test-rules-*.el", Rules: true,
 		Reuse: &Reuse{Inputs: append([]string{"lisp/", "config.el", "doctor.el", "packages.el", "emacs/", "doom/", "skills/", "hooks/"}, ertInputs...)}},
-	{Name: "testrun", Kind: GoModule, Path: "testrun", Reuse: &Reuse{
+	{Name: "testrun", Kind: GoModule, Path: "tools/test/runner", Reuse: &Reuse{
 		// The canonical timing history, which the runner's own test parses.
 		// Its tests find the module's root by listing it, and its scans walk
 		// the runner's own tree.
-		Inputs: []string{".", "testrun/"},
+		Inputs: []string{".", "tools/test/runner/"},
 		Units: map[string][]string{
 			// The flags bin/test-all.sh declares it takes, each parsed by a test.
-			"internal/cli":   {"test_time.csv", "bin/test-all.sh.accepts"},
+			"internal/cli":   {"tools/test/test_time.csv", "bin/test-all.sh.accepts"},
 			"caselist":       {"daemon/cmd/zettel/testredundancycli.go"},
-			"internal/cover": {"e2e/kit/webapplayer.go"},
+			"internal/cover": {"tests/e2e/kit/webapplayer.go"},
 			"reap":           {"daemon/integration/harness/runroot.go"},
 			// Their tests list the runner's ERT driver directory, the
 			// daemon's and the webapp's trees, and the module's root.
-			"gofunc":                            {"e2e/"},
+			"gofunc":                            {"tests/e2e/"},
 			"internal/redundancy/vitestmeasure": {"webapp"},
 			// Its tests read every typechecked package's script and ignores,
 			// and the lint's script and config.
@@ -637,17 +637,17 @@ var Suites = []Suite{
 			// The root package's scans walk the sidecar's own tree.
 			".": {"agent-shim/claude/shim-sidecar/"},
 		}, Inputs: []string{
-			"proto/vocab/zettel-tools.json", "proto/vocab/exempt-tools.json", "proto/vocab/keepalive-prompt.json", "testdata/corpus/", "testdata/projects/",
+			"proto/vocab/zettel-tools.json", "proto/vocab/exempt-tools.json", "proto/vocab/keepalive-prompt.json", "tests/testdata/corpus/", "agent-shim/claude/shim-sidecar/testdata/projects/",
 			// The mocked vendor's scenarios, as the shim's suite generates and
 			// keeps them fresh: this suite reads their files and never boots
 			// the shim.
-			"testdata/scenario-goldens/",
+			"tests/testdata/scenario-goldens/",
 			// internal/recorded holds its home-token rule to the shim's capture
 			// tooling's own vectors and script.
 			"agent-shim/claude/shim/scripts/capture/",
 			// internal/convert holds its notice reading to the one the shim's
 			// stream gives the same notices.
-			"testdata/vendor-notices/",
+			"tests/testdata/vendor-notices/",
 		}}},
 	// None of its integration tests calls t.Parallel (they share one store),
 	// so the package overlaps nothing and is not named in TestParallel.
@@ -656,7 +656,7 @@ var Suites = []Suite{
 		// internal/testclose's scan walks the store's own tree, and
 		// internal/history renders the stored-line cases the shim's reader
 		// renders too.
-		Reuse: &Reuse{Inputs: []string{"agent-shim/shim-store/", "testdata/history-golden/"}}},
+		Reuse: &Reuse{Inputs: []string{"agent-shim/shim-store/", "tests/testdata/history-golden/"}}},
 	// Its root package's log site scan walks the lock holder's own tree.
 	{Name: "lock", Kind: GoModule, Path: "agent-shim/shim-lock", Reuse: &Reuse{Units: map[string][]string{".": {"agent-shim/shim-lock/"}}}},
 	// THE SOCKET HOLDER, which keeps the store's and the daemon's listening
@@ -689,7 +689,7 @@ var Suites = []Suite{
 	{Name: "wifi", Kind: GoModule, Path: "src/services/wifi", Reuse: &Reuse{}},
 	// THE TEST SERVICE, which owns every merge gate's run so a daemon deploy
 	// never cuts one. Its tests start real child processes of its own.
-	{Name: "testservice", Kind: GoModule, Path: "testservice", Reuse: &Reuse{Inputs: []string{"testservice/"}}},
+	{Name: "testservice", Kind: GoModule, Path: "tools/test/service", Reuse: &Reuse{Inputs: []string{"tools/test/service/"}}},
 	// Its root package's log site scan walks the module's own tree.
 	{Name: "logging", Kind: GoModule, Path: "agent-shim/logging/go", Reuse: &Reuse{Inputs: []string{"proto/vocab/"},
 		Units: map[string][]string{".": {"agent-shim/logging/go/"}}}},
@@ -723,10 +723,10 @@ var Suites = []Suite{
 			"selection": append([]string{
 				"agent-shim/claude/shim-sidecar/go.mod", "agent-shim/logging/go/go.mod", "agent-shim/shim-lock/go.mod",
 				"agent-shim/shim-store/go.mod", "agent-shim/sockethold/go.mod", "agent-shim/vendor-holder/go.mod",
-				"daemon/go.mod", "daemon/reposcans/go.mod", "e2e/go.mod", "e2e/kit/go.mod", "src/shared/go.mod",
+				"daemon/go.mod", "daemon/reposcans/go.mod", "tests/e2e/go.mod", "tests/e2e/kit/go.mod", "src/shared/go.mod",
 				"src/services/chessboard/go.mod", "src/services/learn/go.mod", "src/services/login/go.mod", "src/services/news-digest/go.mod",
 				"src/services/resources/go.mod", "src/services/watcher/go.mod", "src/services/wifi/go.mod",
-				"lisp/testsupport/fakedaemon/go.mod", "proto/helpers/go/go.mod", "testrun/go.mod", "testservice/go.mod",
+				"lisp/testsupport/fakedaemon/go.mod", "proto/helpers/go/go.mod", "tools/test/runner/go.mod", "tools/test/service/go.mod",
 				"webapp/src/", "webapp/test/", "agent-shim/claude/shim/src/", "agent-shim/claude/shim/test/", "lisp/",
 				"daemon/integration/", "agent-shim/claude/shim-sidecar/integration/", "agent-shim/shim-store/integration/",
 			}, ShellcheckRoots...),
@@ -746,7 +746,7 @@ var Suites = []Suite{
 			// loads, the local modules `go list` resolves for the
 			// service-isolation rule, and the test runner's reader of the
 			// Emacs app, which one rule holds to the shared parse.
-			"daemonrules":         {"testrun/internal/reuse/", "daemon/", "src/services/", "src/shared/", "prompts/", "proto/gen/go/", "proto/helpers/go/", "agent-shim/logging/go/", "tree-sitter-tldr/"},
+			"daemonrules":         {"tools/test/runner/internal/reuse/", "daemon/", "src/services/", "src/shared/", "prompts/", "proto/gen/go/", "proto/helpers/go/", "agent-shim/logging/go/", "tree-sitter-tldr/"},
 			"internal/sourcescan": {"daemon/"},
 			// The scans of every file of the checkout that were each a shell
 			// harness's, one of them asking which values are this machine's
@@ -881,7 +881,7 @@ var Suites = []Suite{
 	// only in a coverage run, the one place those numbers are produced.
 	{Name: "webapp-coverage-honesty", Kind: Script, Path: "bin/coverage-honesty.sh", Args: []string{"webapp"}, Runs: RunsInCoverage, NeverReused: onlyInCoverage},
 	{Name: "shim-coverage-honesty", Kind: Script, Path: "bin/coverage-honesty.sh", Args: []string{"agent-shim/claude/shim"}, Runs: RunsInCoverage, NeverReused: onlyInCoverage},
-	// The e2e perf phase (e2e/PERF-SPEC.md section D4): a latency
+	// The e2e perf phase (tests/e2e/PERF-SPEC.md section D4): a latency
 	// measurement that needs its own run, so each mode runs only when named.
 	{Name: "e2e-perf", Kind: Script, Path: "bin/e2e-perf.sh", Args: []string{"report"}, Runs: RunsWhenNamed, NeverReused: perfMeasurement},
 	{Name: "e2e-perf-enforce", Kind: Script, Path: "bin/e2e-perf.sh", Args: []string{"enforce"}, Runs: RunsWhenNamed, NeverReused: perfMeasurement},
@@ -920,7 +920,7 @@ var Suites = []Suite{
 	// e2e package's sources. Its own module, which the e2e module replaces,
 	// so its tests run per package and are reused, where in the e2e suite
 	// they ran in every run that selected it.
-	{Name: "e2e-kit", Kind: GoModule, Path: "e2e/kit",
+	{Name: "e2e-kit", Kind: GoModule, Path: "tests/e2e/kit",
 		// THE WORLD'S OWN TESTS (stack) run the e2e suite's TestMain shape,
 		// harness.MainAt, which takes the daemon and its fakes from the
 		// run's programs rather than building them; the rest are the
@@ -934,7 +934,7 @@ var Suites = []Suite{
 			// system's tree is where it says (a file in each stands for its
 			// directory).
 			// The World its helpers' tests share boots a daemon.
-			"stack": append([]string{"e2e/", "agent-shim/claude/shim/package.json", "agent-shim/shim-store/go.mod",
+			"stack": append([]string{"tests/e2e/", "agent-shim/claude/shim/package.json", "agent-shim/shim-store/go.mod",
 				"agent-shim/claude/shim-sidecar/go.mod", "daemon/go.mod"}, bootedDaemonInputs...),
 			// The scans read the e2e package's sources, and the scenario matrix
 			// the mocked vendor's scenarios, their goldens and the webapp
@@ -942,13 +942,13 @@ var Suites = []Suite{
 			// Its retired steps' and seam families' pins name tests of the shim's,
 			// the daemon's and the sidecar's, which it checks exist, in whichever
 			// package proves each.
-			"scans": {"e2e/", "testdata/scenario-goldens/", "agent-shim/claude/shim/src/fake/",
+			"scans": {"tests/e2e/", "tests/testdata/scenario-goldens/", "agent-shim/claude/shim/src/fake/",
 				"agent-shim/claude/shim/AGENTS.md", "webapp/test/webapp-layer/",
 				"daemon/cmd/zettel/", "daemon/integration/", "daemon/internal/", "src/services/", "src/shared/",
 				"agent-shim/claude/shim-sidecar/internal/", "agent-shim/claude/shim/test/",
-				"e2e/SCENARIO-MATRIX.md"},
+				"tests/e2e/SCENARIO-MATRIX.md"},
 		}, Markdown: map[string][]string{"stack": {"prompts/"}}}},
-	{Name: "e2e", Kind: E2E, Path: "e2e", TestParallel: map[string]Parallel{".": {Tests: 8, Slots: 2}}, VetTags: []string{"perf"},
+	{Name: "e2e", Kind: E2E, Path: "tests/e2e", TestParallel: map[string]Parallel{".": {Tests: 8, Slots: 2}}, VetTags: []string{"perf"},
 		Programs: map[string][]string{".": {"zettel", "fakeshim", "git", "shim-store", "shim-claude-sidecar", "shim-lock", "learn", "zettel-tests", "zettel-wifi", "zettel-login", "zettel-chessboard", "zettel-newsdigest", "zettel-resources"}},
 		// THE WHOLE SUITE IS ONE REUSE UNIT, keyed on the build graphs of the
 		// e2e module and of its Programs, and on what its worlds read beyond
@@ -979,8 +979,8 @@ var ShellcheckRoots = []string{
 // Suite.Path is. daemon/reposcans fails when a Go file lies outside them.
 var GoTrees = []string{
 	"daemon/", "agent-shim/claude/shim-sidecar/", "agent-shim/logging/", "agent-shim/shim-lock/", "agent-shim/shim-store/",
-	"agent-shim/sockethold/", "agent-shim/vendor-holder/", "e2e/", "lisp/testsupport/", "proto/", "testrun/",
-	"testservice/", "tree-sitter-tldr/", "bin/", "src/services/", "src/shared/",
+	"agent-shim/sockethold/", "agent-shim/vendor-holder/", "tests/e2e/", "lisp/testsupport/", "proto/", "tools/test/runner/",
+	"tools/test/service/", "tree-sitter-tldr/", "bin/", "src/services/", "src/shared/",
 }
 
 // harness is a script suite's declaration: its one unit, the whole suite,
@@ -1003,7 +1003,7 @@ var manifestInputs = []string{
 	"proto/requirements.json", "daemon/requirements.json", "agent-shim/claude/shim/requirements.json",
 	"agent-shim/shim-lock/requirements.json", "agent-shim/vendor-holder/requirements.json",
 	"agent-shim/shim-store/requirements.json", "agent-shim/claude/shim-sidecar/requirements.json",
-	"src/services/learn/requirements.json", "testservice/requirements.json", "webapp/requirements.json", "e2e/requirements.json",
+	"src/services/learn/requirements.json", "tools/test/service/requirements.json", "webapp/requirements.json", "tests/e2e/requirements.json",
 	"lisp/requirements.json", "src/metrics/requirements.json", "src/launcher/requirements.json",
 	"docs/user/USER-GUIDE.md", ".githooks/", "skills/", "skills/zettel-install/SKILL.md", "emacs/packages.json", "doom/app/zettel/packages.el",
 }
@@ -1060,10 +1060,10 @@ var ComputedImports = map[string]map[string]string{
 		"nodeRequire(id)": "it loads node's built-in modules alone",
 	},
 	// The shim's tests of the redundancy measurement's own scripts import these.
-	"testrun/internal/redundancy/vitestmeasure/js/room.mjs": {
+	"tools/test/runner/internal/redundancy/vitestmeasure/js/room.mjs": {
 		"require(`node:${name}`)": "it loads node's built-in modules",
 	},
-	"testrun/internal/redundancy/vitestmeasure/js/packages.mjs": {
+	"tools/test/runner/internal/redundancy/vitestmeasure/js/packages.mjs": {
 		"createRequire(from)(specifier)": "it asks again for a module that was required, and loads none",
 	},
 }
@@ -1120,11 +1120,11 @@ var shimUnitInputs = func() map[string][]string {
 		"test/integration-support/detach-gate.test.ts": {shim + "test/integration/"},
 		// It starts a worker of the redundancy measurement over a package of its
 		// own, whose vitest reads the measurement's scripts and that package.
-		"test/integration/redundancy-worker.test.ts": {"testrun/internal/redundancy/vitestmeasure/js/", shim + "test/redundancy/fixture/", "bin/vite-server.mjs"},
+		"test/integration/redundancy-worker.test.ts": {"tools/test/runner/internal/redundancy/vitestmeasure/js/", shim + "test/redundancy/fixture/", "bin/vite-server.mjs"},
 		// It asks the oracle the measurement is held to, over the same package.
-		"test/integration/redundancy-oracle.test.ts": {"testrun/internal/redundancy/vitestmeasure/js/", "testrun/internal/redundancy/vitestmeasure/validate/", shim + "test/redundancy/fixture/", "bin/vite-server.mjs"},
+		"test/integration/redundancy-oracle.test.ts": {"tools/test/runner/internal/redundancy/vitestmeasure/js/", "tools/test/runner/internal/redundancy/vitestmeasure/validate/", shim + "test/redundancy/fixture/", "bin/vite-server.mjs"},
 		// The measurement's plugin hashes every script it stands beside.
-		"test/redundancy/plugin.test.mjs": {"testrun/internal/redundancy/vitestmeasure/js/"},
+		"test/redundancy/plugin.test.mjs": {"tools/test/runner/internal/redundancy/vitestmeasure/js/"},
 		"test/store/stub-client.test.ts":  {shim + "test/store/"},
 		// It bundles the fake store's process entry, with the shim's bundle
 		// options, in a child node: the bundle reads the entry's whole graph.
@@ -1223,7 +1223,7 @@ var daemonUnitInputs = map[string][]string{
 	"internal/runtimemetrics":  {"proto/vocab/"},
 	// The in-process scenario goldens: the shim's recorded scenarios, read
 	// back against the vocabulary their frames name.
-	"internal/scenariogolden": {"testdata/scenario-goldens/", "proto/vocab/"},
+	"internal/scenariogolden": {"tests/testdata/scenario-goldens/", "proto/vocab/"},
 	"internal/sessionwatcher": {"proto/vocab/"},
 	// The turn path's driver (internal/turnpath/turnpathtest) builds the real
 	// views and painter from the vocabulary.
@@ -1258,7 +1258,7 @@ var daemonUnitInputs = map[string][]string{
 	// file is an input of it. It boots daemons, and the daemon half of every
 	// mocked-vendor scenario (integration/scenariogoldens_test.go) reads the
 	// shim's goldens and keeps its own feed.json beside them.
-	"integration[integration]": append([]string{"daemon/internal/wsm/testdata/layout3.sql", "testdata/scenario-goldens/"},
+	"integration[integration]": append([]string{"daemon/internal/wsm/testdata/layout3.sql", "tests/testdata/scenario-goldens/"},
 		bootedDaemonInputs...),
 }
 
@@ -1277,7 +1277,7 @@ var bootedDaemonInputs = []string{
 // its Imports (the build scripts and configs, with what they import), found by running the suite confined to them and declaring each read it was
 // refused.
 var e2eInputs = append([]string{
-	"e2e/",
+	"tests/e2e/",
 	// The shim the worlds spawn, bundled from its sources.
 	"agent-shim/claude/shim/src/",
 	"agent-shim/claude/shim/protobuf-runtime-aliases.ts", "agent-shim/claude/shim/package.json",
@@ -1288,7 +1288,7 @@ var e2eInputs = append([]string{
 	"proto/gen/ts/", "proto/ts/", "agent-shim/logging/ts/", "proto/vocab/", "images/",
 	// What a booted daemon and its sessions read: the briefs, the skills, the
 	// vocabulary, the manifest and the repository's lifecycle and hooks.
-	"prompts/", "skills/", "requirements.json", "testdata/", ".zettel/", ".githooks/reference-transaction",
+	"prompts/", "skills/", "requirements.json", "tests/testdata/", ".zettel/", ".githooks/reference-transaction",
 	// The scripts the worlds and the webapp layer run.
 	"bin/zettel", "bin/test-all.sh", "bin/deploy-landing.sh", "bin/hooks/",
 	"bin/ensure-e2e-deps.sh", "bin/ensure-deps.sh", "bin/lib-node-store.sh", "bin/lib-home.sh", "bin/lib-bounded.sh", "bin/background.sh",
@@ -1309,7 +1309,7 @@ var metapromptFiles = []string{"metaprompt.md", "metaprompt-merge-queue.md", "me
 // unplaced until someone decides who tests it.
 var AlwaysRunRegions = append([]string{
 	// The module's scripts and what their harnesses read.
-	"bin/", "scripts/", "skills/", "hooks/", "images/", "testdata/",
+	"bin/", "scripts/", "skills/", "hooks/", "images/", "tests/testdata/",
 	// The metrics store's manifest and scrape config, which the requirements
 	// harness reads and installs, as it renders every service's definition
 	// (src/services/AGENTS.md documents them).
@@ -1329,7 +1329,7 @@ var AlwaysRunRegions = append([]string{
 	// metaprompts the shim suite reads, and the requirement manifest and timing
 	// history the harnesses read.
 	"config.el", "doctor.el", "packages.el", "emacs/", "doom/",
-	"requirements.json", "test_time.csv",
+	"requirements.json", "tools/test/test_time.csv",
 	// The hooks and the .claude scripts each have their harness.
 	".githooks/", ".claude/",
 }, metapromptFiles...)

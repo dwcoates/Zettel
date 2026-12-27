@@ -339,12 +339,12 @@ func TestACutMeasurementLeavesNothingRunning(t *testing.T) {
 	// pipe, then hangs. It is not one of the processes the fence runs, so no
 	// sandbox starts inside this test's own.
 	root := t.TempDir()
-	for _, dir := range []string{"testrun/roster", "webapp/src", "bin"} {
+	for _, dir := range []string{"tools/test/runner/roster", "webapp/src", "bin"} {
 		if err := os.MkdirAll(filepath.Join(root, dir), 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
-	for _, file := range []string{"testrun/roster/roster.go", "webapp/src/a.ts"} {
+	for _, file := range []string{"tools/test/runner/roster/roster.go", "webapp/src/a.ts"} {
 		if err := os.WriteFile(filepath.Join(root, file), nil, 0o644); err != nil {
 			t.Fatal(err)
 		}

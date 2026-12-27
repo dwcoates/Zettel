@@ -64,7 +64,7 @@ func TestParseArgsRefuses(t *testing.T) {
 		{"no worker", []string{"-package", ".", "-mutate", "a", "-out", "/o", "-jobs", "0"}, "-jobs must be at least 1"},
 		{"no core", []string{"-package", ".", "-mutate", "a", "-out", "/o", "-procs", "0"}, "-procs must be at least 1"},
 		{"more cores than one process may hold", []string{"-package", ".", "-mutate", "a", "-out", "/o", "-procs", "5"}, "-procs must be at most 4"},
-		{"a package outside the repository", []string{"-package", "/", "-mutate", "a", "-out", "/o"}, "holds testrun/roster"},
+		{"a package outside the repository", []string{"-package", "/", "-mutate", "a", "-out", "/o"}, "holds tools/test/runner/roster"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			// Act

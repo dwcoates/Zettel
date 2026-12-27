@@ -24,15 +24,15 @@ func TestUnplacedNamesEveryFileNoRegionHolds(t *testing.T) {
 		t.Fatal(err)
 	}
 	files := []string{
-		"lock/lock.go",           // the keyed suite's build graph
-		"prompts/p.md",           // the keyed suite's declared input
-		"bin/test-background.sh", // a never-reused suite's own script
-		"e2e/world_test.go",      // a never-reused suite's own tree
-		"scripts/x.sh",           // an always-run region
-		"docs/guide.md",          // read by no suite
-		"README.md",              // read by no suite, at the repository root
-		"newsystem/main.go",      // nowhere
-		"lock/sub/inner.go",      // under a flat directory, so nowhere
+		"lock/lock.go",            // the keyed suite's build graph
+		"prompts/p.md",            // the keyed suite's declared input
+		"bin/test-background.sh",  // a never-reused suite's own script
+		"tests/e2e/world_test.go", // a never-reused suite's own tree
+		"scripts/x.sh",            // an always-run region
+		"docs/guide.md",           // read by no suite
+		"README.md",               // read by no suite, at the repository root
+		"newsystem/main.go",       // nowhere
+		"lock/sub/inner.go",       // under a flat directory, so nowhere
 	}
 
 	// Act

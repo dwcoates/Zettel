@@ -1,5 +1,5 @@
 /**
- * THE WEBAPP LAYER'S PERF INSTRUMENT — `e2e/PERF-SPEC.md` §A4, §A5, §D1.
+ * THE WEBAPP LAYER'S PERF INSTRUMENT — `tests/e2e/PERF-SPEC.md` §A4, §A5, §D1.
  *
  * Two facts govern every line in this file, and both are the spec's, not this
  * file's invention:
@@ -267,7 +267,7 @@ export async function awaitSample(
 /**
  * THE OPERATION THE GO DRIVER MATCHES ON, VERBATIM.
  *
- * Matched against `wlPerfSamplesOperation` in `e2e/perf_webapp_test.go`; the
+ * Matched against `wlPerfSamplesOperation` in `tests/e2e/perf_webapp_test.go`; the
  * two constants are documented on each other and move together.
  */
 export const PERF_SAMPLES_OPERATION = "webapp-layer.perf.samples";

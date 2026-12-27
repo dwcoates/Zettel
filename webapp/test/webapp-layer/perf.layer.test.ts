@@ -1,5 +1,5 @@
 /**
- * THE PERF AREA — `e2e/PERF-SPEC.md` §F, the rows the WEBAPP layer hosts.
+ * THE PERF AREA — `tests/e2e/PERF-SPEC.md` §F, the rows the WEBAPP layer hosts.
  *
  * Five assertions, all against the real chain (real store, real sidecar, real
  * zettel, real shim over the fake SDK, the real webapp in jsdom):
@@ -53,7 +53,7 @@ const SAMPLE_BUDGET_MS = TURN_BUDGET_MS;
  * A whole assertion's timeout: twenty real turns, plus the boot.
  *
  * MEASURED, then set at ~3x, the same way every other bound in this suite was
- * derived — see `WebappLayerPerfTimeout` in `e2e/perf_webapp_test.go`, which
+ * derived — see `WebappLayerPerfTimeout` in `tests/e2e/perf_webapp_test.go`, which
  * bounds the child this file runs in and carries the measurement.
  */
 const ASSERTION_TEST_MS = PERF_SAMPLES * TURN_BUDGET_MS + BOOT_BUDGET_MS;
@@ -354,7 +354,7 @@ function required(name: string): string {
   const value = process.env[name];
   if (value === undefined || value === "") {
     throw new Error(
-      `${name} is unset: the perf area is driven by e2e/perf_webapp_test.go, which registers a ` +
+      `${name} is unset: the perf area is driven by tests/e2e/perf_webapp_test.go, which registers a ` +
         "second workspace for row 11c and passes it in the environment",
     );
   }

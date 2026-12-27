@@ -40,7 +40,7 @@ var suitePassed = regexp.MustCompile(`(?m)^.*?([A-Za-z0-9_-]+): passed in ([0-9]
 var suiteFailed = regexp.MustCompile(`(?m)^.*?([A-Za-z0-9_-]+) failed after ([0-9]+(?:\.[0-9]+)?)s with exit code (-?[0-9]+)\s*$`)
 
 // suiteReused matches the runner's line for a suite it did not run because an
-// earlier run passed its exact inputs (testrun/internal/reuse). The second
+// earlier run passed its exact inputs (tools/test/runner/internal/reuse). The second
 // group is the earlier run, as the runner names it ("passed <when> on <branch>
 // <commit>[ with uncommitted changes]").
 var suiteReused = regexp.MustCompile(`(?m)^.*?([A-Za-z0-9_-]+): reused a green run \(inputs [0-9a-f]+, (passed .+)\)\s*$`)
@@ -53,7 +53,7 @@ var suiteSkipped = regexp.MustCompile(`(?m)^.*?([A-Za-z0-9_-]+): not selected by
 var suiteStarting = regexp.MustCompile(`^.*?([A-Za-z0-9_-]+): starting\s*$`)
 
 // suiteReuseLine matches the runner's reuse lines for one suite, printed
-// before any unit starts (testrun/internal/reuse, Report and RecordOutcomes):
+// before any unit starts (tools/test/runner/internal/reuse, Report and RecordOutcomes):
 // its tally ("<suite>: reuse: 12 units, 9 reused, 3 run (...)"), and each
 // running unit's reason ("<suite>: unit internal/merge runs (inputs ...):
 // failed before ...", "<suite>: the whole suite runs ..."). Each belongs to

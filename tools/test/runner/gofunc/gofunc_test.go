@@ -68,7 +68,7 @@ func TestEveryTestShapeCheckGoesThroughIsTestFunc(t *testing.T) {
 	var found []string
 
 	// Act
-	for _, tree := range []string{"testrun", "e2e"} {
+	for _, tree := range []string{"tools/test/runner", "tests/e2e"} {
 		err := filepath.WalkDir(filepath.Join(module, tree), func(path string, d fs.DirEntry, err error) error {
 			if err != nil {
 				return err
@@ -76,7 +76,7 @@ func TestEveryTestShapeCheckGoesThroughIsTestFunc(t *testing.T) {
 			if d.IsDir() && d.Name() == "node_modules" {
 				return filepath.SkipDir
 			}
-			if d.IsDir() || !strings.HasSuffix(path, ".go") || filepath.Dir(path) == filepath.Join(module, "testrun", "gofunc") {
+			if d.IsDir() || !strings.HasSuffix(path, ".go") || filepath.Dir(path) == filepath.Join(module, "tools", "test", "runner", "gofunc") {
 				return nil
 			}
 			body, err := os.ReadFile(path)

@@ -118,7 +118,7 @@ func npmInstallFaults(root string, files []string) ([]string, error) {
 	slices.Sort(listed)
 	var tested, faults []string
 	for _, rel := range files {
-		if path.Base(rel) != "package.json" || strings.HasPrefix(rel, "e2e/") {
+		if path.Base(rel) != "package.json" || strings.HasPrefix(rel, "tests/e2e/") {
 			continue
 		}
 		src, err := read(root, rel)
@@ -182,12 +182,12 @@ func TestEveryNpmPackageInstallsThroughEnsureDeps(t *testing.T) {
 func TestNpmInstallFaults(t *testing.T) {
 	clean := func() map[string]string {
 		return map[string]string{
-			"bin/lib-node-store.sh": "x=1\nNODE_STORE_PACKAGES=(web a/b)\n",
-			"web/package.json":      `{"scripts": {"test": "vitest", "pretest": "../bin/ensure-deps.sh ."}}`,
-			"a/b/package.json":      `{"scripts": {"test": "./test-b.sh"}}`,
-			"a/b/test-b.sh":         "../../bin/ensure-deps.sh .\n",
-			"c/package.json":        `{"scripts": {"build": "x"}}`,
-			"e2e/x/package.json":    `{"scripts": {"test": "x"}}`,
+			"bin/lib-node-store.sh":    "x=1\nNODE_STORE_PACKAGES=(web a/b)\n",
+			"web/package.json":         `{"scripts": {"test": "vitest", "pretest": "../bin/ensure-deps.sh ."}}`,
+			"a/b/package.json":         `{"scripts": {"test": "./test-b.sh"}}`,
+			"a/b/test-b.sh":            "../../bin/ensure-deps.sh .\n",
+			"c/package.json":           `{"scripts": {"build": "x"}}`,
+			"tests/e2e/x/package.json": `{"scripts": {"test": "x"}}`,
 		}
 	}
 	tests := []struct {

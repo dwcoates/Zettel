@@ -89,7 +89,7 @@ var goOutcomes = map[string]string{"PASS": Pass, "FAIL": Fail, "SKIP": Skip}
 // starts: "TESTRUN-TEST-START <unix seconds> <test name>". `testrun
 // exec-test` writes one at each `=== RUN` and `=== CONT` of a Go test binary
 // (gobuild.ExecTest), and the ERT driver one as each test starts
-// (testrun/ert/driver.el); a test's latest one before its result is its Start.
+// (tools/test/runner/ert/driver.el); a test's latest one before its result is its Start.
 const StartMarker = "TESTRUN-TEST-START"
 
 // startLine is a StartMarker line: its unix seconds and test name.

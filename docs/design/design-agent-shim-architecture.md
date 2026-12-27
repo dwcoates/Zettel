@@ -884,7 +884,7 @@ Zettel/
 ├── scripts/
 │   ├── AGENTS.md                                        A ✓
 │   └── agent-shim-doctor.sh                             A ✓
-└── testdata/corpus/                                       (G13)
+└── tests/testdata/corpus/                                       (G13)
     ├── AGENTS.md                                        A ✓
     ├── MANIFEST.md                                      A ✓
     └── <fixtures per the corpus contract>               A ✓
@@ -896,7 +896,7 @@ group compiles against identical stubs; regenerate with `make` after any
 `.proto` change. Consumers import Go stubs via a
 `replace zettel/proto => <relative>/proto/gen/go` directive and TS stubs
 via relative imports plus the `@bufbuild/protobuf` runtime. Exact fixture
-filenames under `testdata/corpus/` are chosen by the G13 agent from the real
+filenames under `tests/testdata/corpus/` are chosen by the G13 agent from the real
 corpus.
 
 ### 14.1 NEW files (by farm-out group)
@@ -1069,10 +1069,10 @@ corpus.
   sockets (diagnostics, §12).
 
 **G13 golden corpus fixtures:**
-- `testdata/corpus/` — anonymized real samples: one of EVERY transcript
+- `tests/testdata/corpus/` — anonymized real samples: one of EVERY transcript
   line type/subtype/attachment, every toolUseResult shape, agent sidechain
   lines, journal pairs, shell spool with/without clean end, stream probe
-  captures (`/tmp/sdk-probe/`). Plus `testdata/corpus/MANIFEST.md`
+  captures (`/tmp/sdk-probe/`). Plus `tests/testdata/corpus/MANIFEST.md`
   documenting provenance. Shared by G2/G3/G4 tests.
 
 ### 14.2 CHANGED files (stitched by the main agent, not farmed)

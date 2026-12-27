@@ -27,7 +27,7 @@ const WlViteCacheDir = ".vite-cache"
 //
 // IN THE CACHE, never beside it: a keyed run refuses the suite every path of
 // the checkout it does not declare, and the cache is what it declares
-// (testrun/roster, Reuse.Generated).
+// (tools/test/runner/roster, Reuse.Generated).
 func WlWebappWritable(webappDir string) error {
 	cache := filepath.Join(webappDir, WlViteCacheDir)
 	if err := os.MkdirAll(cache, 0o755); err != nil {

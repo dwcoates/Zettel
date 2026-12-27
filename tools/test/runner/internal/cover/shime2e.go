@@ -74,7 +74,7 @@ func ShimE2EReach(run Exec, c8, coverRoot, reportRoot string) ([]string, error) 
 		// its default filter keeps only scripts beneath it, and the bundle
 		// the profiles name lies wherever the e2e suite took it from, the
 		// run's shared prebuild directory under testrun rather than beside
-		// the profiles (e2e/main_test.go buildShimBundle). Without it, c8
+		// the profiles (tests/e2e/main_test.go buildShimBundle). Without it, c8
 		// dropped the bundle and reported no file at all (2026-10-31).
 		// shimSummary keeps only the shim's own sources of what c8 remaps.
 		if _, err := run(filepath.Dir(dir), c8, "report", "--allowExternal", "--temp-directory="+dir, "--reports-dir="+out,

@@ -15,7 +15,7 @@ The daemon's integration suite. Two module-wide rules govern every test here (`A
 - The Watcher: started only for a test that sets `harness.Opts.GitHub`, since a daemon in memory has no state file for it to attach. It is then the real `zettel-watcher` over the daemon's own state file, linked with Slack off, and its `gh` answers from that option alone (`harness/watcherservice.go`).
 - Vendor: never reached. The fake shim speaks for it.
 
-A test that needs a real shim, store or sidecar belongs in `e2e/`.
+A test that needs a real shim, store or sidecar belongs in `tests/e2e/`.
 
 ## Every bound is granted time
 

@@ -1,5 +1,5 @@
 /**
- * The corpus anonymizer — the walker `testdata/corpus/MANIFEST.md` describes,
+ * The corpus anonymizer — the walker `tests/testdata/corpus/MANIFEST.md` describes,
  * implemented once so a capture run and any later re-harvest apply the SAME
  * rules to the SAME shapes.
  *

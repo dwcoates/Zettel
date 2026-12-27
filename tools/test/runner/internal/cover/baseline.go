@@ -3,7 +3,7 @@ package cover
 // `testrun coverage-baseline`: the last unit of a `testrun run --coverage`,
 // which merges every counter the run wrote, every tier together, into each
 // coverage system's statement coverage. Its output is the shape of
-// testrun/coverage-baseline.json, the one reference every workspace measures
+// tools/test/runner/coverage-baseline.json, the one reference every workspace measures
 // a test removal against. The run writes it to its own work directory and
 // prints where; it becomes the baseline only when the owner copies it over
 // (owner ruling, 2026-10-14: the floor changes only by an explicit decision).
@@ -405,7 +405,7 @@ func VitestIntegrationCoverage(work, suite string) string {
 
 // WebappLayerDir is the directory, anywhere under a coverage run's cover
 // root, whose driver-* subdirectories hold the e2e webapp layer's istanbul
-// reports (e2e/kit/webapplayer.go's DriverCoverageEnv).
+// reports (tests/e2e/kit/webapplayer.go's DriverCoverageEnv).
 const WebappLayerDir = "webapp-layer"
 
 // unmergedReach names, per vitest system, a reach no coverage run merges yet:

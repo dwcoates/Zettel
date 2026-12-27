@@ -51,11 +51,11 @@ Owner rule, reaffirmed 2026-10-06: no test of any form — unit, integration, e2
 
 ## A system's integration tests run that system alone; every other system is a mock
 
-Owner rule, 2026-10-14. A system's unit and integration tests run exactly one real Zettel system: the one under test. Every other system it talks to (daemon, shim, store, sidecar, webapp, Emacs), and every external dependency (git, the vendor), is a mock of that system. Only the e2e suite (`e2e/`) runs several real systems together.
+Owner rule, 2026-10-14. A system's unit and integration tests run exactly one real Zettel system: the one under test. Every other system it talks to (daemon, shim, store, sidecar, webapp, Emacs), and every external dependency (git, the vendor), is a mock of that system. Only the e2e suite (`tests/e2e/`) runs several real systems together.
 
 - Why: a system's suite then depends only on that system's own source, its mocks and the shared contracts (`proto/`, the shared Go modules). A change confined to one system can be shown, from the paths it touches, to leave every other system's unit and integration suites unaffected, so a run may skip them. One real peer system inside an integration suite breaks that proof for the whole suite.
 - Each test directory's own `AGENTS.md` names the mocks it uses for each peer.
-- A test that needs a real peer to say anything useful belongs in `e2e/`, never in the system's integration suite.
+- A test that needs a real peer to say anything useful belongs in `tests/e2e/`, never in the system's integration suite.
 
 ## A test lives at the cheapest tier that can prove it
 
@@ -79,14 +79,14 @@ Owner rule, 2026-10-14. A test lives at the cheapest tier whose fakes still let 
 
 ### An e2e test proves a seam between real systems, and nothing else
 
-- An e2e test (`e2e/`) is warranted only when its assertion needs several real Zettel systems running together: a contract, an ordering or a handover that crosses a seam between two real processes.
-- A test names its seam in its doc comment (`Seam: <producer> -> <consumer>, <what crosses>`). A test that cannot name one does not belong in `e2e/`.
+- An e2e test (`tests/e2e/`) is warranted only when its assertion needs several real Zettel systems running together: a contract, an ordering or a handover that crosses a seam between two real processes.
+- A test names its seam in its doc comment (`Seam: <producer> -> <consumer>, <what crosses>`). A test that cannot name one does not belong in `tests/e2e/`.
 - A behavior that one system computes alone is proven in that system's own tiers above. That covers a refusal the daemon formats, a row the daemon projects from frames, what the webapp draws for a view, an Emacs-local command and the fake vendor's own output.
-- Emacs's own behavior is proven in ERT against the fake daemon (`lisp/testsupport/fakedaemon`). No e2e layer drives Emacs: the Emacs e2e layer and its Doom tier, which proved what only a booted Doom shows (a `map!` leader binding, a popup's placement, persp-mode's workspace recycling), were removed on 2026-11-13 (`e2e/AGENTS.md`, "The Emacs e2e layer was removed").
+- Emacs's own behavior is proven in ERT against the fake daemon (`lisp/testsupport/fakedaemon`). No e2e layer drives Emacs: the Emacs e2e layer and its Doom tier, which proved what only a booted Doom shows (a `map!` leader binding, a popup's placement, persp-mode's workspace recycling), were removed on 2026-11-13 (`tests/e2e/AGENTS.md`, "The Emacs e2e layer was removed").
 - A behavior that crosses systems is covered three ways:
   - the producer's tier proves what the producer emits;
   - the consumer's tier proves what the consumer does with it;
-  - the two agree because both read one golden (`testdata/scenario-goldens`), because named tests of both sides hold what no golden projects (a footer, topbar or fault fact), or, where what passes between them crosses a real process boundary no file can hold, because the seam's one e2e wiring test drives it (`e2e/kit/scans/seamfamilies_test.go` declares which).
+  - the two agree because both read one golden (`tests/testdata/scenario-goldens`), because named tests of both sides hold what no golden projects (a footer, topbar or fault fact), or, where what passes between them crosses a real process boundary no file can hold, because the seam's one e2e wiring test drives it (`tests/e2e/kit/scans/seamfamilies_test.go` declares which).
 - A second e2e test over a seam that already has its wiring test states, in its doc comment, what it proves that the wiring test and the two halves do not.
 - One e2e test builds a whole stack (store, sidecar, daemon, node shim, and a page or a sandboxed Emacs) to check its assertion, which makes it the most expensive place any assertion can live.
 
@@ -249,7 +249,7 @@ skill's.
   with a selection (`--selection`), so an agent's run takes the same priority
   and the same CPU budget.
 - A SYSTEM'S SUITE IS ITS UNIT AND INTEGRATION TESTS TOGETHER. The roster
-  entry carries both (`testrun/roster/roster.go`), so `--suites daemon` runs
+  entry carries both (`tools/test/runner/roster/roster.go`), so `--suites daemon` runs
   the daemon's packages and its `-tags integration` package
   (`daemon/integration`), and `webapp` and
   `shim` run their default vitest config and their
@@ -339,7 +339,7 @@ it covers and works on at a time (`plan.HistoryKey`). Parallelism belongs to thi
 `--suites a,b` selects a roster subset and refuses an unknown name.
 `--first a` holds every other selected suite back until `a` has passed; the
 merge gate runs its rule suites so, and the two phases are planned, recorded
-and measured apart (`testrun/internal/cli/phases.go`).
+and measured apart (`tools/test/runner/internal/cli/phases.go`).
 `--coverage` explicitly adds Go and vitest instrumentation and report units;
 ordinary and merge-gate runs omit them. `--record` is reserved for the
 canonical post-merge timing run on master.
@@ -349,7 +349,7 @@ canonical post-merge timing run on master.
 - A run's events (`testrun.v1.TestRunEvent`, its header the contract) state
   each test as it ends (`test_ended`) and again in its unit's `unit_ended`.
   - Every suite kind that runs tests reports both, read off the unit's output as
-    it grows (`unitout.Reader`, `testrun/internal/run/tail.go`).
+    it grows (`unitout.Reader`, `tools/test/runner/internal/run/tail.go`).
 - A failed test carries its own failure text, bounded (`unitout.TextBytes`,
   `unitout.UnitTextBytes`), or says why it has none. Never give a test another
   test's output.
@@ -371,8 +371,8 @@ A system's unit and integration suites run every other system as a mock, so
 what a test can observe is exactly what it reads. Every run (`bin/test-all.sh`,
 the merge gate, a development run) cuts each selected suite into UNITS and
 SKIPS every unit whose INPUT KEY already has a green record. Code:
-`testrun/internal/reuse` (`units.go` decides, skips, confines and records;
-`derive.go` cuts suites into units); the declarations: `testrun/roster`
+`tools/test/runner/internal/reuse` (`units.go` decides, skips, confines and records;
+`derive.go` cuts suites into units); the declarations: `tools/test/runner/roster`
 (`Suite.Reuse`, `Suite.NeverReused`). How a test author declares a read is
 the `/zettel-tests` skill, "Every suite declares its inputs; reuse is per
 unit".
@@ -397,11 +397,11 @@ unit".
   Module builds, module vets, the ERT fake daemon's build and an integration
   bundle are infra: each runs only while a unit that needs it runs, under the
   suite's envelope (every unit's inputs together), and is never recorded.
-  The ERT image (`testrun/ert/image.el`), which batches may start from, is infra
+  The ERT image (`tools/test/runner/ert/image.el`), which batches may start from, is infra
   too, under a profile of its own: what every ERT file reads before its own
   (`<suite>.start`).
 - **A GoModule suite's packages are vetted by their own units.** A pass's one
-  vet (`<suite>:vet`, `testrun vet-module`, `testrun/internal/govet`) writes
+  vet (`<suite>:vet`, `testrun vet-module`, `tools/test/runner/internal/govet`) writes
   each package's verdict, and the package's check unit (`<group>:vet`,
   `testrun vet-check`) fails with that package's findings alone. The check
   belongs to the package's reuse unit, whose test binary graph is everything
@@ -437,10 +437,10 @@ unit".
 - **The runner and the roster key a unit only through what they do to it.**
   - The code that runs in the unit: the package of each `testrun` subcommand
     its command line, or that of a unit it waits for, names
-    (`testrun/internal/unitcmd`, `reuse.runnerCode`), and the confinement.
+    (`tools/test/runner/internal/unitcmd`, `reuse.runnerCode`), and the confinement.
   - The code that starts its process and reads how it ended
-    (`testrun/internal/unitproc`), reads its report
-    (`testrun/internal/unitout`) and judges it (`testrun/internal/verdict`). A
+    (`tools/test/runner/internal/unitproc`), reads its report
+    (`tools/test/runner/internal/unitout`) and judges it (`tools/test/runner/internal/verdict`). A
     new rule about any of the three goes there: written elsewhere, such as in
     `suites` where a unit is given its readers, it leaves the passes given
     without it standing.
@@ -471,18 +471,18 @@ unit".
   - Whether an undeclared path EXISTS is refused as well, so a missing one
     answers "Operation not permitted" too, and a tool that passes over a
     missing file may end there. What node tools look for above the code they
-    load is derived (`testrun/internal/reuse/scope.go`); what any other tool
+    load is derived (`tools/test/runner/internal/reuse/scope.go`); what any other tool
     looks for and passes over is the suite's `Reuse.Lookups`. Such a path is an
     input once a file is there, and until then is seen to be missing.
   - The Markdown documents of a unit's directories are refused too, unless a
     declaration says they are read: the `Reuse` comment in
-    `testrun/roster/roster.go`.
+    `tools/test/runner/roster/roster.go`.
 - **A batched vitest file is held to its own inputs too.** The files of one
   batch share a profile, so the kernel cannot refuse a file a read that only
   another file of the batch declares. Every worker records what each file
-  reads through `node:fs` (`testrun/vitest/file-reads.mjs`), and a batch that
+  reads through `node:fs` (`tools/test/runner/vitest/file-reads.mjs`), and a batch that
   passed with such a read fails, naming the file and the path
-  (`testrun/internal/reuse/batchreads.go`). So does one with no record for a
+  (`tools/test/runner/internal/reuse/batchreads.go`). So does one with no record for a
   file that ran. It does not see a module being loaded, what a child process
   reads, or what a module an earlier file of the same worker loaded read as it
   loaded. A helper whose child process reads for a test file therefore looks
@@ -501,12 +501,12 @@ unit".
   nowhere since it names the checkout, keeps the run's own places (its temp
   root, its logs), and drops everything else, the module-fetch settings
   (`GOPRIVATE`, `GOPROXY`, ...) and the locale and zone included
-  (`testrun/internal/confine/confine.go`). Before it, every gate whose records
+  (`tools/test/runner/internal/confine/confine.go`). Before it, every gate whose records
   a workspace made reran every unit on `@env GOPRIVATE` (2026-11-20). A unit
   rerun because a value differs from its record's logs it at INFO, with both
   values, secrets redacted.
 - **The runner sets its own `PATH`** before it starts anything
-  (`reuse.UseCanonicalPath`, `testrun/internal/reuse/path.go`), for every run
+  (`reuse.UseCanonicalPath`, `tools/test/runner/internal/reuse/path.go`), for every run
   and plan, keyed or not: the Emacs app `requirements.json` names, then
   Homebrew's, Go's and the system's directories. So the `PATH` that started a
   run is no input; it was the only changed input of 807 of 3,511 missed daemon
@@ -516,7 +516,7 @@ unit".
   (`reuse.UseCanonicalEnv`), so a run started from an agent's shell, whose
   session carries them, keys every unit as the tests service's runs do.
 - **Every tool the suites run is keyed by resolved path and version**
-  (`hostTools`, `testrun/internal/reuse/toolchain.go`), with `sw_vers`'s
+  (`hostTools`, `tools/test/runner/internal/reuse/toolchain.go`), with `sw_vers`'s
   system build standing for the system programs that print no version, and
   `xcrun` for the macOS SDK that Swift and C builds compile against. A tool
   the list names that is not on the runner's `PATH` fails the run, naming it.
@@ -527,7 +527,7 @@ unit".
     stubs the developer directory's), so a stalled host stops no run on a
     version already known.
 - **What a unit reads of the host beyond those is a declared host fact**
-  (`Reuse.HostFacts`, `testrun/internal/reuse/hostfacts.go`): a command of the
+  (`Reuse.HostFacts`, `tools/test/runner/internal/reuse/hostfacts.go`): a command of the
   checkout whose output's digest is part of the unit's key, asked again before
   its pass is recorded. The checkout's personal-value scan declares the
   machine's own values, and `background-harness` the CPU clamp it runs under.
@@ -588,7 +588,7 @@ OVERLAPPING RUNS SHARE ONE CORE BUDGET, IN PRIORITY ORDER, AND RATION MEMORY
 memory; under it the merge queue's overlapping runs, 13 slots each on a
 16-core host, drove the host past 100%):
 
-- THE HOST'S CORES ARE SEATED. `testrun/internal/cores` keeps one pool of
+- THE HOST'S CORES ARE SEATED. `tools/test/runner/internal/cores` keeps one pool of
   core seats, one per budgeted core, in `/tmp/zettel-test-cores`
   (`cores.DefaultDir`), and every run on the host shares it. A unit takes as
   many seats as it is wide before it starts and gives them back when it exits,
@@ -677,7 +677,7 @@ memory; under it the merge queue's overlapping runs, 13 slots each on a
     - A run of two phases plans its second while its first's units run. The
       planning's listings wait in the same line, each in a place of its own, and
       hold nothing while they wait, so neither phase can hold the other up
-      (`testrun/internal/cli/phases.go`).
+      (`tools/test/runner/internal/cli/phases.go`).
   - A UNIT IS COSTED BY ITS OWN HISTORY: the cores its passing runs used
     (CPU over wall time, from the runner's per-unit accounting), kept in the
     timing history per unit, however short it is, and per group for chunks: all
@@ -728,7 +728,7 @@ memory; under it the merge queue's overlapping runs, 13 slots each on a
 - MEMORY IS SEATED, because `nice` does nothing for it and a RAM disk's memory
   is wired. A run's RAM disk holds a seat from before it is attached until it
   is released, under two rules (owner ruling 2026-11-09, "I'm fine with 20
-  gigs being used if we've got 30 free"; `testrun/internal/ramdisk/seats.go`
+  gigs being used if we've got 30 free"; `tools/test/runner/internal/ramdisk/seats.go`
   keeps the history): every run's disk together wires at most
   `ramdisk.CeilingMiB`, five twelfths of the host's memory (20 GiB on a 48 GiB
   host), and a seat is granted only while
@@ -745,11 +745,11 @@ memory; under it the merge queue's overlapping runs, 13 slots each on a
   641s (2026-12-23).
   Seats go to waiting runs in rank order, the merge queue's head first, as
   core seats do, and within a rank in the order the runs came
-  (`testrun/internal/seats/line.go`): no run is seated past the one at the head
+  (`tools/test/runner/internal/seats/line.go`): no run is seated past the one at the head
   of its rank's line, so small disks never keep a full one waiting. A waiting run blocks on the held seats' locks, rereads the
   memory every `ramdisk.MemoryRecheck`, and states every wait and grant in the
   run log with the memory reading, the ceiling, the wired total and the
-  holders by workspace name (`testrun/seatwait`), which the merge bubble's
+  holders by workspace name (`tools/test/runner/seatwait`), which the merge bubble's
   test run draws while the gate waits.
 
 Do NOT gate on the load average instead. It is a decaying mean, so it keeps
@@ -782,7 +782,7 @@ alone, and never on the measurement alone: a reader decides each removal (see
 (`zettel test redundancy go|vitest|report`); the `zettel-tests` skill says how.
 
 - A measurement outlives the daemon that started it. The daemon starts it on
-  the test service (`testservice/`) with the request as the run's input file,
+  the test service (`tools/test/service/`) with the request as the run's input file,
   and relays its watch (`zettel.v1.RunRedundancy`,
   `zettel.v1.WatchRedundancy`); the command follows a handover, or a test
   service that is briefly unreachable, by watching the same run from the line
@@ -928,7 +928,7 @@ alone, and never on the measurement alone: a reader decides each removal (see
   - `redundancy validate`, with the same flags, holds such a measurement to
     vitest itself, each fault in fresh processes that run whole files, then
     the kept tests alone, and names every fault the two judge differently. From
-    `testrun/`:
+    `tools/test/runner/`:
     `../bin/background.sh go run . redundancy validate -package ../webapp -tests ... -mutate ... -out DIR`.
     Run it again after any change to `internal/redundancy/vitestmeasure`.
   - A fault that only several tests together catch is each one's to answer for.
@@ -966,7 +966,7 @@ alone, and never on the measurement alone: a reader decides each removal (see
 - `report -in measurement.json` redraws the report of a measurement the earlier
   vitest tool wrote, holding its removal set to the coverage budget below.
 - `testrun redundancy prune -dir DIR -delete FILE`, run with `go run .` in
-  `testrun/`, takes the tests FILE lists out of one Go package, and the
+  `tools/test/runner/`, takes the tests FILE lists out of one Go package, and the
   rows it lists as `TestX/row`, with the locals, helpers, types, imports and
   files only they used, and prints each helper. It runs no test. It refuses a
   test that a string of the remaining code names, which another test may start
@@ -978,7 +978,7 @@ alone, and never on the measurement alone: a reader decides each removal (see
 - COVERAGE BUDGET (owner ruling, 2026-10-14): the owner's 5 points of statement
   coverage per system is ONE budget across every workspace. Only `report` applies
   it by itself: it holds a removal set to `-max-coverage-drop` (default 1)
-  against `-baseline testrun/coverage-baseline.json` and puts back the cases
+  against `-baseline tools/test/runner/coverage-baseline.json` and puts back the cases
   that bring back the most lost statements per unit of runtime. `go` and
   `vitest` keep every fault site reached, and a statement that holds no fault can
   still be lost, so whoever removes tests on them holds the removal to the budget
@@ -988,7 +988,7 @@ alone, and never on the measurement alone: a reader decides each removal (see
     measures what the integration and e2e tiers' spawned systems reach, and
     ends with a `coverage:baseline` unit that writes
     `coverage-baseline.json` beside the run's log. It becomes
-    `testrun/coverage-baseline.json` only by the owner's decision, and
+    `tools/test/runner/coverage-baseline.json` only by the owner's decision, and
     nothing rewrites it after a removal.
   - Beside it the run keeps `coverage-baseline.coverprofile`, the merged Go
     profile block by block, so two coverage runs (before and after removing
@@ -1015,7 +1015,7 @@ Every temp file a test makes lives under a root its runner owns and removes.
 - MACOS'S `mktemp` IGNORES `TMPDIR` without a template (and with `-t`): it
   writes to the user temp directory whatever the root says. Every script names
   its parent, `mktemp -d "${TMPDIR:-/tmp}/name.XXXXXX"`, and
-  `testrun/internal/run/mktemp_scan_test.go` fails a bare one.
+  `tools/test/runner/internal/run/mktemp_scan_test.go` fails a bare one.
 - Why: the suites' leaks grew the user temp directory to 856,127 entries, and
   creates there stalled for seconds and timed tests out.
 - Roots live under `/tmp`, not `os.TempDir()`: a unix socket path is capped at
@@ -1043,7 +1043,7 @@ the doctor's pid read of a long `launchctl print`). So no script pipes into
 - a stub a harness writes cannot source the helper and uses the here-string,
   `grep -q PATTERN <<<"$text"`.
 
-`testrun/internal/run/grep_pipe_scan_test.go` fails a scanned script that
+`tools/test/runner/internal/run/grep_pipe_scan_test.go` fails a scanned script that
 pipes into any of them.
 
 ### Test databases stay off the SSD (owner ruling, 2026-10-06)
@@ -1093,7 +1093,7 @@ unreachable from a live process.
     when it is missing, and a daemon-spawned successor refuses to boot on the
     inherited flag.
 - NOTHING A RUN STARTS OUTLIVES IT, HOWEVER THE RUN ENDS
-  (`testrun/internal/life`, `testrun/reap`). A merge gate cut when master
+  (`tools/test/runner/internal/life`, `tools/test/runner/reap`). A merge gate cut when master
   moved SIGKILLs its run's process group; the units, each in a group of its
   own, went on forking, and the next run's single-snapshot kill missed what
   they forked meanwhile. Twenty processes of six dead runs spun for hours
@@ -1144,7 +1144,7 @@ unreachable from a live process.
     net, for the one known escape: the daemon rollout's successor, which
     `daemon/internal/rollout/spawn.go` starts with `Setsid` in the handover
     tests.
-- THE RUN'S ROOT IS A RAM DISK on macOS (`testrun/internal/ramdisk`).
+- THE RUN'S ROOT IS A RAM DISK on macOS (`tools/test/runner/internal/ramdisk`).
   - Mounted at `/tmp/artr-<pid>` (APFS), so paths stay temporary to the
     registration guard and short enough for sockets; exported to units as
     `ZETTEL_TEST_SHORT_BASE`, which the daemon integration harness's run
@@ -1234,7 +1234,7 @@ unreachable from a live process.
 
 ### Suite timings: what a row measures
 
-`test_time.csv` is the canonical per-suite timing history (recording rules:
+`tools/test/test_time.csv` is the canonical per-suite timing history (recording rules:
 the repository root `AGENTS.md`, "Canonical test timing history"). Its
 `measure` column names what each row's `duration_seconds` is:
 
@@ -1285,7 +1285,7 @@ key and a deploy's source id read a module's own `go.mod` and `go.sum` and never
 `go.work`. Three checks hold it:
 
 - Every test run starts by comparing `go.work` and every module's `go.mod`, and
-  is refused, naming every difference (`testrun/internal/gowork`).
+  is refused, naming every difference (`tools/test/runner/internal/gowork`).
 - Reuse holds what each module builds from to that module's own `go.mod` and
   `go.sum`, so one that lacks what it imports fails its run.
   - A whole run lists the modules of every Go suite in the roster by one command
@@ -1345,9 +1345,9 @@ is a failure, surfaced, never silently extended. What this module adds:
   `run.BoundFactor` (5, owner ruling 2026-11-13, raised while tests ran at
   utility QoS and kept after the clamp was dropped) times its expected time, its
   decaying peak passing time in the host's test history
-  (`testrun/internal/history`, `PeakDecay`), and a unit never measured at five
+  (`tools/test/runner/internal/history`, `PeakDecay`), and a unit never measured at five
   times the longest unit the host knows
-  (`testrun/internal/plan` `bound`). A unit that legitimately got slower is
+  (`tools/test/runner/internal/plan` `bound`). A unit that legitimately got slower is
   re-measured with `zettel test run -remeasure`; it is never given a
   hand-picked limit.
 - **A hung unit is killed after three minutes without CPU**, whatever its
@@ -1362,7 +1362,7 @@ is a failure, surfaced, never silently extended. What this module adds:
   is stopped names every unit still running, how long each had run, its CPU
   and its output so far.
 - **A unit's limit counts only the unit's own work.** Its deadline is fixed
-  once it holds its cores, and only after `testrun/internal/gocache` has made
+  once it holds its cores, and only after `tools/test/runner/internal/gocache` has made
   sure cmd/go's daily trim of the shared Go build cache cannot fall due before
   that deadline, trimming the cache first when it would. Every go command
   trims at exit once the trim is due, and the walk of the host's cache takes
@@ -1402,7 +1402,7 @@ exists to prevent.
 
 ### The scenario coverage matrix is generated, never hand-edited
 
-`e2e/SCENARIO-MATRIX.md` is the inventory of which mocked-vendor scenarios
+`tests/e2e/SCENARIO-MATRIX.md` is the inventory of which mocked-vendor scenarios
 have e2e coverage, and people plan work from it. It was hand-maintained until
 it was caught lying in both directions on one day — twelve `!api-*` rows
 reading `uncovered` while a single file drove every one of them, twenty
@@ -1411,12 +1411,12 @@ nineteen, its own summary counts disagreeing with its own table, and section
 (c) disagreeing with section (a). Two agents nearly wrote duplicate tests off
 it.
 
-So it is now derived and enforced by `e2e/kit/scans/scenariomatrix_test.go`
+So it is now derived and enforced by `tests/e2e/kit/scans/scenariomatrix_test.go`
 (`TestScenarioMatrixMatchesReality`), which reads the e2e package's sources from
 the `e2e-kit` suite, spawns nothing and drives no scenario:
 
 ```bash
-(cd e2e/kit && ZETTEL_MATRIX_WRITE=1 go test -count=1 ./scans -run TestScenarioMatrixMatchesReality)
+(cd tests/e2e/kit && ZETTEL_MATRIX_WRITE=1 go test -count=1 ./scans -run TestScenarioMatrixMatchesReality)
 ```
 
 - The canonical scenario list comes from `src/fake/scenarios/*.ts`,
@@ -1582,7 +1582,7 @@ Owner rulings, 2026-10-14 and 2026-11-20. An integration test tests the API cont
   2. The case's subject is the process's own lifecycle: startup, restart, handover, crash, shutdown, boot-time options or environment. It gets a FRESH process, and a second start in one case states its reason (a restart, a handover, a crash).
 - **A case that leaves the canonical process still never starts one alone.** Starting a process per case is the failure mode this section exists to remove, and it hides behind "each case needs a fresh one". Before leaving, find the slice inside one process each case could own: a repository, a workspace, a session, a turn (a shim hosts one session, so its cases' slices are their turns), a key. A case that still cannot share the canonical process shares one with every case that needs the same precondition (a spawn option, an environment, a fake's mode, an injected fault): one process per precondition, its cases each on their own slice, never one per case. Related cases (all the cases of one feature or one fixture option) are the group to look for first. Only a case whose subject is the process's own lifecycle gets a process to itself.
 - **Warning declarations are scoped to the case's workspace.** A warning the harness can only declare process-wide, or a record with no workspace, is a harness gap to close, not a reason to leave.
-- **Each case is its own named case**, run in parallel with its siblings where the product allows; an e2e case is a step of a scenario, and the steps of one scenario run in order (`e2e/AGENTS.md`, "Every world-building test is a step of a scenario"). `t.Fatalf` ends only that case. The shared process's own failure fails every case that shares it, reported once, as the process's, by its fault latch.
+- **Each case is its own named case**, run in parallel with its siblings where the product allows; an e2e case is a step of a scenario, and the steps of one scenario run in order (`tests/e2e/AGENTS.md`, "Every world-building test is a step of a scenario"). `t.Fatalf` ends only that case. The shared process's own failure fails every case that shares it, reported once, as the process's, by its fault latch.
 - **One act, several observers.** Tests that perform the byte-identical act and each assert a different view of its result are one test. Its observations are separate named cases using `t.Errorf`, so each one reports even when another fails.
 - **Sequential walks are the exception.** A case may start from another's end state only when the sequence is itself the subject. The walk's head states which later steps an early fatal failure hides.
 - **Mutation evidence first.** Merging existing tests under this section lands only with `testrun redundancy`'s evidence that no killed mutant is lost.
@@ -1592,7 +1592,7 @@ Owner rulings, 2026-10-14 and 2026-11-20. An integration test tests the API cont
   - The daemon's: `daemon/AGENTS.md`, "The integration suite's canonical daemon".
   - The webapp's: `webapp/AGENTS.md`, "Integration cases share one mounted app".
   - The ERT integration suite's: this file's "ONE fake daemon serves a whole suite run".
-  - The e2e suite's: `e2e/AGENTS.md`, "Scenario steps share one World per precondition".
+  - The e2e suite's: `tests/e2e/AGENTS.md`, "Scenario steps share one World per precondition".
 - Why: the 2026-10-14 shared-setup audit (workspace `test-shared-setup`) measured an e2e test's `World` at about 2.7s of its 3.4s solo cost, while a fresh workspace in a running `World` costs 0.3-0.4s; the 2026-11-20 gate metrics (workspace `test-suite-duration-metrics`) put per-case daemons at 69% of the daemon suite's CPU.
 
 ### A fixture workspace directory is process-private and swept per scenario
@@ -1737,7 +1737,7 @@ symptom is visible in the logs. Inference is not a diagnosis.
 - WHEN THE FAILURE IS EASY TO REPRODUCE, REPRODUCE IT with that logging in
   place and read the chain off the new records — before proposing a fix.
   "Easy" includes a restart, a workspace switch, one prompt, or a scripted
-  e2e/integration scenario on the fake vendor.
+  tests/e2e/integration scenario on the fake vendor.
 - A report separates what the logs CONFIRM from what is still INFERRED, and
   the inferred part is never presented as the cause.
 - The fix is verified the same way: reproduce again and show the records that
@@ -1975,7 +1975,7 @@ with the system they run; the failing test cases ride inline in the fixing
 brief, rerun until they pass). THIS IS THE INTENDED DESIGN. Do not change any rule
 below without a conversation with the owner first; a change that only looks
 like an improvement still needs that conversation. Code:
-`testrun/gatesuites/gatesuites.go` (which suites a change selects),
+`tools/test/runner/gatesuites/gatesuites.go` (which suites a change selects),
 `daemon/internal/merge/suiteselect.go` (how the gate asks), `gate.go`,
 `failingtests.go`, `process.go`, `chain.go`, `queue.go`.
 
@@ -1985,7 +1985,7 @@ like an improvement still needs that conversation. Code:
   on its own roster.
   - The daemon compiles in no suite name, path rule or roster
     (`TestNoDaemonSourceCompilesInTheSuiteRoster`). The selection lives in
-    `testrun/gatesuites`, beside the runner that accepts the names.
+    `tools/test/runner/gatesuites`, beside the runner that accepts the names.
   - The gate asks the tree it is about to test, through that tree's own entry
     point: `bin/test-all.sh --select REQUEST ANSWER`
     (`testrun.v1.SuiteSelectionRequest` in, `testrun.v1.SuiteSelection` out).
@@ -2015,7 +2015,7 @@ like an improvement still needs that conversation. Code:
     path of the checkout changed since before it was made; otherwise the rest
     is planned again.
   - THE TREE SAYS WHICH FLAGS ITS SCRIPT TAKES, in `bin/test-all.sh.accepts`
-    (`testrun/gatephases`), because a branch may be gated by a daemon of
+    (`tools/test/runner/gatephases`), because a branch may be gated by a daemon of
     another version. A tree that does not list `--first` is started once for
     each phase. A flag the daemon is to use on a tree is added there first,
     with the command line that parses it in
@@ -2053,7 +2053,7 @@ like an improvement still needs that conversation. Code:
   last write (`docs/developer/logging-contract.md` "Retention"). There is no flake re-run.
 - **A host that fails a run spends no fixing attempt.** A run whose runner
   cannot be built or started, and a failed run during which the host's file
-  table was full (`testrun/internal/hostfiles`, probed for the run's length),
+  table was full (`tools/test/runner/internal/hostfiles`, probed for the run's length),
   exit 75. The gate records a host fault and holds the queue until it is
   resumed. The run's end names the fault and the processes holding the most
   files.
@@ -2094,8 +2094,8 @@ like an improvement still needs that conversation. Code:
     - `agent-shim/logging/`: `logging`, `logging-density`, and every consumer
       of its Go half (`daemon`, `store`, `sidecar`, `lock`) and its TS half
       (`shim`, the webapp's suites, `build-frontend-harness`), with `e2e-kit` and `e2e`;
-    - `e2e/`: `e2e` and `e2e-kit` (whose scans read the e2e package's
-      sources); `e2e/kit/`, the e2e harness's world-free code in a module of
+    - `tests/e2e/`: `e2e` and `e2e-kit` (whose scans read the e2e package's
+      sources); `tests/e2e/kit/`, the e2e harness's world-free code in a module of
       its own, `e2e-kit` and `e2e`;
   - two tests keep the map honest: every local module a Go suite's `go.mod`
     replaces, and every tree a Vitest suite imports outside itself, must select
@@ -2105,7 +2105,7 @@ like an improvement still needs that conversation. Code:
     which a change to any system selects. Its packages are grouped by the
     trees their scans read, so a landing reruns only those it can affect
     (`daemon/reposcans/doc.go` says where a new scan goes);
-  - the runner itself (`testrun/`, `bin/test-all.sh` and the two report
+  - the runner itself (`tools/test/runner/`, `bin/test-all.sh` and the two report
     scripts it delegates to) runs every suite;
   - the briefs (`prompts/`) run `daemon` and `e2e`: the daemon
     composes every merge and repair prompt from them and its suite pins their
@@ -3053,9 +3053,9 @@ manifest, and `bin/requirements.sh` is the one program that reads them.
 - **Where entries live.**
   - `requirements.json` at the module root holds zettel-wide entries: Emacs, its packages, the shell environment, the Claude CLI, the banner program, environment variables, skills, the pre-commit hook, and module-wide dev tools.
   - The daemon reads the module root's `requirements.json` at boot (`paths.RequirementsManifest`): its `env` entries are the per-user settings every daemon it spawns refreshes from Emacs's env file (`internal/userenv`, which reads its path from `env-file` in the state root, where Emacs records it at every link), so a checkout without a readable one refuses the daemon's boot rather than its first deploy.
-  - The same read names the configured Emacs app (`install.source.<platform>.app` of the `emacs` entry, `internal/emacsapp`), whose executables every merge gate's PATH names first (`gateEnv`; the test runner reads the same entry through the same parse, `testrun/emacsapp`, for the `PATH` its units run with): the daemon's own PATH is the one the env file held when Emacs started, and after the app's rename (2026-12-19) it named a directory that no longer existed, so every ERT gate failed on `execvp() of 'emacs'` (2026-12-21). A manifest naming no Emacs refuses the boot; a configured app with no executable is a `daemon.merge.gate_emacs` WARN.
+  - The same read names the configured Emacs app (`install.source.<platform>.app` of the `emacs` entry, `internal/emacsapp`), whose executables every merge gate's PATH names first (`gateEnv`; the test runner reads the same entry through the same parse, `tools/test/runner/emacsapp`, for the `PATH` its units run with): the daemon's own PATH is the one the env file held when Emacs started, and after the app's rename (2026-12-19) it named a directory that no longer existed, so every ERT gate failed on `execvp() of 'emacs'` (2026-12-21). A manifest naming no Emacs refuses the boot; a configured app with no executable is a `daemon.merge.gate_emacs` WARN.
   - Every daemon reader of a manifest reads it through `internal/reqmanifest.Read`, never its own `os.ReadFile` and `json.Unmarshal`.
-  - Each system keeps its own `requirements.json` beside its code (`lisp/`, `daemon/`, `webapp/`, `proto/`, `e2e/`, `agent-shim/claude/shim/`, `agent-shim/shim-lock/`, `agent-shim/vendor-holder/`, `agent-shim/shim-store/`, `agent-shim/claude/shim-sidecar/`, `src/services/learn/`), and the root's `includes` names every one of them.
+  - Each system keeps its own `requirements.json` beside its code (`lisp/`, `daemon/`, `webapp/`, `proto/`, `tests/e2e/`, `agent-shim/claude/shim/`, `agent-shim/shim-lock/`, `agent-shim/vendor-holder/`, `agent-shim/shim-store/`, `agent-shim/claude/shim-sidecar/`, `src/services/learn/`), and the root's `includes` names every one of them.
   - An id two systems share (a toolchain like `go` or `node`) is declared identically in each, and the runner refuses any difference.
 - **Packages come from the platform's own package manager.**
   - macOS uses Homebrew (`brew`, `brew_cask`).
@@ -5162,7 +5162,7 @@ suite. Every suite must pass.
 `--suites a,b,c` narrows the run to a subset, and an unknown name is a hard
 error rather than a silently empty run. It exists for the MERGE GATE, which
 asks the tree it is testing for the subset its merge touches
-(`--select`, `testrun/gatesuites/gatesuites.go`) so a webapp-only merge is not
+(`--select`, `tools/test/runner/gatesuites/gatesuites.go`) so a webapp-only merge is not
 denied by a suite that shares no code with it. Local verification should still
 be argument-less: a human does not always know what their change can reach, and
 an unmapped path is exactly the case the gate answers by running everything.
@@ -5191,7 +5191,7 @@ codes: `0` clean, `1` test failures, `2` drift detected, `3` environment error.
 
 ### Canonical test timing history
 
-`test_time.csv` is the canonical per-suite timing
+`tools/test/test_time.csv` is the canonical per-suite timing
 history. Normal feature-branch verification must not mutate it. A record is
 a whole-roster run on `master`, made only when the owner asks for one, through
 the daemon from the workspace whose worktree is the main checkout:
@@ -5202,13 +5202,13 @@ zettel test run -workspace <main-checkout workspace> -every-suite -record -as-us
 
 The run appends timings only after every suite passes and only if the
 branch and commit remain unchanged throughout the run. Commit the resulting
-`test_time.csv` update as a follow-up timing record, landed through the merge
+`tools/test/test_time.csv` update as a follow-up timing record, landed through the merge
 queue.
 
 A record's own suite run is wrapped by `.claude/safe-test-run.sh`'s
 git-state net like every other `test-all.sh` run (see above). `testrun run
 --record` only STAGES the run's timing row (to a path outside the checkout),
-and `test-all.sh` appends it to `test_time.csv` via a separate `testrun
+and `test-all.sh` appends it to `tools/test/test_time.csv` via a separate `testrun
 finish-record` call made only after the net has returned clean, so a failing
 suite or any ref drift records nothing.
 
@@ -5306,7 +5306,7 @@ Concretely: do not add a test whose body is "spawn the external thing, then asse
 
 - If lisp dispatches to the external thing, test the lisp dispatch — mock the wrapper and assert the dispatch logic.
 
-- If you genuinely want to cover the external thing's behavior, write that coverage as a separate roster suite the daemon runs (`testrun/roster`, a suite that runs only when named if it must stay out of every full run). It does not belong in the ERT batch.
+- If you genuinely want to cover the external thing's behavior, write that coverage as a separate roster suite the daemon runs (`tools/test/runner/roster`, a suite that runs only when named if it must stay out of every full run). It does not belong in the ERT batch.
 
 - If the external thing has been hard to test for a long time, that is a signal to port its essential logic into elisp — not a license to add an integration test to the ERT suite.
 

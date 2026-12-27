@@ -549,7 +549,7 @@ tip in its own worktree → conflicts (the merging workspace's session finishes 
 → tests (the branch's own `bin/test-all.sh --suites <selected>`, with the handover
 check beside them, `handovergate.go` and `handoverwork.go`,
 the suites the tested tree selects from the branch's changed paths
-(`bin/test-all.sh --select`, `testrun/gatesuites`): only
+(`bin/test-all.sh --select`, `tools/test/runner/gatesuites`): only
 the changed systems' own suites, a shared region's consumers plus `e2e`,
 nothing for documentation or the owner's configuration outside the module --
 an empty selection passes without starting the runner; no flake re-run,

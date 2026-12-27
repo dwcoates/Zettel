@@ -48,30 +48,30 @@ require (
 	zettel/tldrprompt v0.0.0 // indirect
 )
 
-replace zettel/daemon => ../../daemon
+replace zettel/daemon => ../../../daemon
 
-replace zettel/proto => ../../proto/gen/go
+replace zettel/proto => ../../../proto/gen/go
 
-replace zettel/protohelpers => ../../proto/helpers/go
+replace zettel/protohelpers => ../../../proto/helpers/go
 
-replace zettel/logging => ../../agent-shim/logging/go
+replace zettel/logging => ../../../agent-shim/logging/go
 
-replace zettel/testrun => ../../testrun
+replace zettel/testrun => ../../../tools/test/runner
 
-replace zettel/tldr => ../../tree-sitter-tldr/tldr/src
+replace zettel/tldr => ../../../tree-sitter-tldr/tldr/src
 
-replace zettel/tldrprompt => ../../tree-sitter-tldr/tldr_prompt/src
+replace zettel/tldrprompt => ../../../tree-sitter-tldr/tldr_prompt/src
 
-replace zettel/shared => ../../src/shared
+replace zettel/shared => ../../../src/shared
 
-replace zettel/services/chessboard => ../../src/services/chessboard
+replace zettel/services/chessboard => ../../../src/services/chessboard
 
-replace zettel/services/login => ../../src/services/login
+replace zettel/services/login => ../../../src/services/login
 
-replace zettel/services/news-digest => ../../src/services/news-digest
+replace zettel/services/news-digest => ../../../src/services/news-digest
 
-replace zettel/services/resources => ../../src/services/resources
+replace zettel/services/resources => ../../../src/services/resources
 
-replace zettel/services/watcher => ../../src/services/watcher
+replace zettel/services/watcher => ../../../src/services/watcher
 
-replace zettel/services/wifi => ../../src/services/wifi
+replace zettel/services/wifi => ../../../src/services/wifi

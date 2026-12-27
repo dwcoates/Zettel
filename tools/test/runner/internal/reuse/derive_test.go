@@ -188,7 +188,7 @@ func TestDeriveGoPlacesThePackagesATestBinaryLinksAndTheProgramsItStarts(t *test
 		t.Fatal(err)
 	}
 	set := unitsByName(su)["."].Set
-	for _, p := range []string{"lock/dep/dep.go", "src/services/learn/main.go", "testrun/internal/confine/confine.go"} {
+	for _, p := range []string{"lock/dep/dep.go", "src/services/learn/main.go", "tools/test/runner/internal/confine/confine.go"} {
 		if !set.Contains(p) {
 			t.Errorf("the package's set does not place %s", p)
 		}
@@ -209,7 +209,7 @@ func TestDeriveGoPlacesTheRootsMarkerForABinaryThatFindsTheRoot(t *testing.T) {
 			// Arrange
 			f := newFixture(t)
 			write(t, f.d.Repo, rootmarker.File, "{}")
-			write(t, f.d.Repo, "testrun/internal/testdir/testdir.go", "package testdir")
+			write(t, f.d.Repo, "tools/test/runner/internal/testdir/testdir.go", "package testdir")
 			lockDir := filepath.Join(f.d.Repo, "lock")
 			f.d.GoList = func(dir, tags string, tests bool, patterns ...string) ([]GoPackage, error) {
 				if dir != lockDir || !tests {
@@ -218,7 +218,7 @@ func TestDeriveGoPlacesTheRootsMarkerForABinaryThatFindsTheRoot(t *testing.T) {
 				mod := &GoModule{GoMod: filepath.Join(lockDir, "go.mod")}
 				return []GoPackage{
 					{ImportPath: "lock", Dir: lockDir, Module: mod},
-					{ImportPath: rootmarker.FinderPackage, Dir: filepath.Join(f.d.Repo, "testrun", "internal", "testdir"), Module: mod},
+					{ImportPath: rootmarker.FinderPackage, Dir: filepath.Join(f.d.Repo, "tools", "test", "runner", "internal", "testdir"), Module: mod},
 					{ImportPath: "lock.test", Dir: lockDir, Module: mod, Deps: tt.deps},
 				}, nil
 			}
@@ -286,7 +286,7 @@ func integrationFixture(t *testing.T, f *fixture) (roster.Suite, suites.Units) {
 		"/src/services/learn/go.mod":        "module learn",
 		"/src/services/learn/main.go":       "package main",
 		"/src/services/learn/main_test.go":  "package main",
-		"/testrun/main_test.go":             "package main",
+		"/tools/test/runner/main_test.go":   "package main",
 	} {
 		write(t, f.d.Repo, strings.TrimPrefix(p, "/"), body)
 	}
@@ -294,7 +294,7 @@ func integrationFixture(t *testing.T, f *fixture) (roster.Suite, suites.Units) {
 	f.d.GoList = func(dir, tags string, tests bool, patterns ...string) ([]GoPackage, error) {
 		mod := &GoModule{GoMod: filepath.Join(dir, "go.mod")}
 		switch filepath.Base(dir) {
-		case "testrun":
+		case "runner":
 			return fakeGoList(dir, tags, tests, patterns...)
 		case "learn":
 			return []GoPackage{{ImportPath: "learn", Dir: dir, Module: mod, GoFiles: []string{"main.go"}}}, nil
@@ -329,13 +329,13 @@ func TestAnIntegrationPassIsKeyedOnWhatItsBuildsCompileAndWhatItReads(t *testing
 		{name: "a file added beside a dependency that no build compiles", edit: "/lock/dep/notes.txt", reused: true},
 		{name: "the integration package's own prose", edit: "/lock/integration/AGENTS.md", reused: true},
 		{name: "a program's test file", edit: "/src/services/learn/main_test.go", reused: true},
-		{name: "the runner's test file", edit: "/testrun/internal/confine/confine_test.go", reused: true},
+		{name: "the runner's test file", edit: "/tools/test/runner/internal/confine/confine_test.go", reused: true},
 		{name: "a linked package's source", edit: "/lock/dep/dep.go"},
 		{name: "the integration package's test source", edit: "/lock/integration/a_test.go"},
 		{name: "the integration package's testdata", edit: "/lock/integration/testdata/c.json"},
 		{name: "a program's source", edit: "/src/services/learn/main.go"},
-		{name: "how the runner plans", edit: "/testrun/main.go", reused: true},
-		{name: "how the runner confines", edit: "/testrun/internal/confine/confine.go"},
+		{name: "how the runner plans", edit: "/tools/test/runner/main.go", reused: true},
+		{name: "how the runner confines", edit: "/tools/test/runner/internal/confine/confine.go"},
 		{name: "a module's go.mod", edit: "/lock/go.mod"},
 		{name: "a declared data file", edit: "/prompts/p.md"},
 		{name: "ignored build output among the declared data", edit: "/prompts/out.bin",
@@ -496,26 +496,26 @@ func TestGoGroupUnit(t *testing.T) {
 func webFixture(t *testing.T, f fixture) roster.Suite {
 	t.Helper()
 	for p, body := range map[string]string{
-		"/web/package.json":                     "{}",
-		"/web/vitest.config.ts":                 `import { a } from "./alias.ts"; export default { test: { setupFiles: ["./test/setup.ts"], globalSetup: "./test/global.ts" } }`,
-		"/web/test/global.ts":                   "export default () => {}",
-		"/web/vitest.integration.config.ts":     `import base from "./vitest.config"; export default base`,
-		"/web/alias.ts":                         "export const a = 1",
-		"/web/test/setup.ts":                    `import "../src/dom";`,
-		"/web/src/dom.ts":                       "export {}",
-		"/web/src/a.ts":                         "export const a = 1",
-		"/web/src/b.ts":                         "export const b = 1",
-		"/web/test/a.test.ts":                   `import { a } from "../src/a.js";`,
-		"/web/test/b.test.ts":                   `import { b } from "../src/b";`,
-		"/web/test/integration/i.test.ts":       `import { a } from "../../src/a";`,
-		"/testrun/vitest/items-reporter.mjs":    "r",
-		"/web/node_modules/dep/index.js":        "x",
-		"/web/test/integration/fixture.json":    "{}",
-		"/web/test/integration/unimported.json": "{}",
-		"/web/build.mjs":                        `import { opts } from "./build-options.mjs";`,
-		"/web/build-options.mjs":                "export const opts = {}",
-		"/web/src/main.ts":                      `import "./engine.ts";`,
-		"/web/src/engine.ts":                    "export {}",
+		"/web/package.json":                            "{}",
+		"/web/vitest.config.ts":                        `import { a } from "./alias.ts"; export default { test: { setupFiles: ["./test/setup.ts"], globalSetup: "./test/global.ts" } }`,
+		"/web/test/global.ts":                          "export default () => {}",
+		"/web/vitest.integration.config.ts":            `import base from "./vitest.config"; export default base`,
+		"/web/alias.ts":                                "export const a = 1",
+		"/web/test/setup.ts":                           `import "../src/dom";`,
+		"/web/src/dom.ts":                              "export {}",
+		"/web/src/a.ts":                                "export const a = 1",
+		"/web/src/b.ts":                                "export const b = 1",
+		"/web/test/a.test.ts":                          `import { a } from "../src/a.js";`,
+		"/web/test/b.test.ts":                          `import { b } from "../src/b";`,
+		"/web/test/integration/i.test.ts":              `import { a } from "../../src/a";`,
+		"/tools/test/runner/vitest/items-reporter.mjs": "r",
+		"/web/node_modules/dep/index.js":               "x",
+		"/web/test/integration/fixture.json":           "{}",
+		"/web/test/integration/unimported.json":        "{}",
+		"/web/build.mjs":                               `import { opts } from "./build-options.mjs";`,
+		"/web/build-options.mjs":                       "export const opts = {}",
+		"/web/src/main.ts":                             `import "./engine.ts";`,
+		"/web/src/engine.ts":                           "export {}",
 	} {
 		write(t, f.d.Repo, strings.TrimPrefix(p, "/"), body)
 	}
@@ -656,7 +656,7 @@ func TestDeriveVitestKeysEachFileOnItsOwnImportGraph(t *testing.T) {
 			t.Errorf("a.test.ts's set does not place %s", p)
 		}
 	}
-	if !a.Contains("testrun/vitest/items-reporter.mjs") {
+	if !a.Contains("tools/test/runner/vitest/items-reporter.mjs") {
 		t.Error("a.test.ts's set does not place the runner's reporter")
 	}
 	if a.Contains("web/src/b.ts") || a.Contains("web/test/b.test.ts") {
@@ -791,7 +791,7 @@ func lispFixture(t *testing.T, f fixture) roster.Suite {
 		"/lisp/test-b.el":                     `(ert-deftest b () (read "x/v1/x.pb.go"))`,
 		"/proto/gen/go/x/v1/x.pb.go":          "package xv1",
 		"/lisp/testsupport/fakedaemon/go.mod": "module fakedaemon",
-		"/testrun/ert/driver.el":              "d",
+		"/tools/test/runner/ert/driver.el":    "d",
 	} {
 		write(t, f.d.Repo, strings.TrimPrefix(p, "/"), body)
 	}
@@ -918,7 +918,7 @@ func TestDeriveERTKeysEachFileOnWhatItLoads(t *testing.T) {
 	}
 	byName := unitsByName(su)
 	a, b := byName["test-a.el"].Set, byName["test-b.el"].Set
-	for _, p := range []string{"/lisp/loader.el", "/lisp/core.el", "/lisp/test-helpers.el", "/lisp/test-a.el", "/lisp/a-fixtures.el", "/lisp/pins.json", "/notes.md", "/testrun/ert/driver.el", "/lisp/testsupport/fakedaemon/go.mod"} {
+	for _, p := range []string{"/lisp/loader.el", "/lisp/core.el", "/lisp/test-helpers.el", "/lisp/test-a.el", "/lisp/a-fixtures.el", "/lisp/pins.json", "/notes.md", "/tools/test/runner/ert/driver.el", "/lisp/testsupport/fakedaemon/go.mod"} {
 		if !a.Contains(strings.TrimPrefix(p, "/")) {
 			t.Errorf("test-a.el's set does not place %s", p)
 		}
@@ -980,7 +980,7 @@ func TestDeriveERTsSharedStartReadsOnlyWhatEveryFileReads(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, p := range []string{"lisp/loader.el", "lisp/core.el", "lisp/test-helpers.el", "testrun/ert/driver.el"} {
+	for _, p := range []string{"lisp/loader.el", "lisp/core.el", "lisp/test-helpers.el", "tools/test/runner/ert/driver.el"} {
 		if !su.Start.Contains(p) {
 			t.Errorf("the start's set does not place %s", p)
 		}

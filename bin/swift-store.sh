@@ -105,7 +105,7 @@ probe() {
 
 # sdk_id — the build of the SDK a build compiles against: macOS's alone, since
 # elsewhere the toolchain's version is the whole of it. The test runner's keys
-# hold the same answer (testrun/internal/reuse/toolchain.go), so no pass rests on
+# hold the same answer (tools/test/runner/internal/reuse/toolchain.go), so no pass rests on
 # an entry its key does not name.
 sdk_id() {
     if [ "$(uname -s)" != Darwin ]; then echo "no sdk"; return; fi

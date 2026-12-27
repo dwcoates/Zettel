@@ -151,10 +151,10 @@ func TestNoAdapterRollsItsOwnCommandScaffold(t *testing.T) {
 func TestFindRootAnswersTheRealPathBehindASymlink(t *testing.T) {
 	// Arrange: a root reached through a symlinked directory.
 	real := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(real, "testrun", "roster"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(real, "tools", "test", "runner", "roster"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(real, "testrun", "roster", "roster.go"), nil, 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(real, "tools", "test", "runner", "roster", "roster.go"), nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
 	link := filepath.Join(t.TempDir(), "link")
@@ -167,7 +167,7 @@ func TestFindRootAnswersTheRealPathBehindASymlink(t *testing.T) {
 	}
 
 	// Act
-	got, err := FindRoot(filepath.Join(link, "testrun"))
+	got, err := FindRoot(filepath.Join(link, "tools", "test", "runner"))
 
 	// Assert
 	if err != nil || got != want {

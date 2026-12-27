@@ -124,8 +124,8 @@ func newPhased(t *testing.T, exits map[string]int) phased {
 	t.Helper()
 	h := newHarness(t, exits, nil)
 	repo := t.TempDir()
-	files := []string{"a.go", "testrun/run.go"}
-	if err := os.Mkdir(filepath.Join(repo, "testrun"), 0o755); err != nil {
+	files := []string{"a.go", "tools/test/runner/run.go"}
+	if err := os.Mkdir(filepath.Join(repo, "tools", "test", "runner"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	for _, f := range files {
@@ -446,8 +446,8 @@ func TestTheOthersArePlannedAgainWhenTheirPlanCannotStand(t *testing.T) {
 	}{
 		{name: "a changed file", wantRan: 3, wantOut: "the other suites are planned again: 1 path(s) of the checkout changed while the first ones ran: a.go",
 			arrange: func(t *testing.T, p *phased) { p.while["store"] = p.write(t, "a.go", "package changed") }},
-		{name: "a file made beside the sources", wantRan: 3, wantOut: "planned again: 1 path(s) of the checkout changed while the first ones ran: testrun/",
-			arrange: func(t *testing.T, p *phased) { p.while["store"] = p.write(t, "testrun/ignored", "x") }},
+		{name: "a file made beside the sources", wantRan: 3, wantOut: "planned again: 1 path(s) of the checkout changed while the first ones ran: tools/test/runner/",
+			arrange: func(t *testing.T, p *phased) { p.while["store"] = p.write(t, "tools/test/runner/ignored", "x") }},
 		{name: "a planning that failed as a whole", wantRan: 3, wantOut: "planned again: planning them beside the first ones failed: deciding which units an earlier run's pass covers failed: go list timed out",
 			arrange: func(_ *testing.T, p *phased) { p.reuse.decide = listingFails }},
 		{name: "a changed file beside a planning that failed", wantRan: 3, wantOut: "planning the other suites beside the first ones had failed too: deciding which units an earlier run's pass covers failed: go list timed out",
@@ -524,15 +524,17 @@ func TestARunThatCannotGoOnToTheOthersEndsFailed(t *testing.T) {
 		arrange func(t *testing.T, p *phased)
 		want    string
 	}{
-		{name: "the runner's own sources changed", want: "the runner's own sources changed while the first suites ran (testrun/run.go), so it cannot plan the others",
-			arrange: func(t *testing.T, p *phased) { p.while["store"] = p.write(t, "testrun/run.go", "package changed") }},
+		{name: "the runner's own sources changed", want: "the runner's own sources changed while the first suites ran (tools/test/runner/run.go), so it cannot plan the others",
+			arrange: func(t *testing.T, p *phased) {
+				p.while["store"] = p.write(t, "tools/test/runner/run.go", "package changed")
+			}},
 		{name: "a checkout whose state cannot be read", want: "read the checkout's state once the first suites passed: too many open files",
 			arrange: func(_ *testing.T, p *phased) {
 				p.deps.Phases.Now = func() (treestate.State, error) { return treestate.State{}, errors.New("too many open files") }
 			}},
-		{name: "the runner's own sources changed beside a planning that failed", want: "the runner's own sources changed while the first suites ran (testrun/run.go), so it cannot plan the others; planning the other suites beside the first ones had failed too: deciding which units an earlier run's pass covers failed: go list timed out",
+		{name: "the runner's own sources changed beside a planning that failed", want: "the runner's own sources changed while the first suites ran (tools/test/runner/run.go), so it cannot plan the others; planning the other suites beside the first ones had failed too: deciding which units an earlier run's pass covers failed: go list timed out",
 			arrange: func(t *testing.T, p *phased) {
-				p.while["store"] = p.write(t, "testrun/run.go", "package changed")
+				p.while["store"] = p.write(t, "tools/test/runner/run.go", "package changed")
 				p.reuse.decide = listingFails
 			}},
 		{name: "a checkout whose state cannot be read beside a planning that failed", want: "read the checkout's state once the first suites passed: too many open files; planning the other suites beside the first ones had failed too: deciding which units an earlier run's pass covers failed: go list timed out",
@@ -839,9 +841,9 @@ func TestRunnerModulesAreTheModulesTheRunnerIsBuiltFrom(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"testrun/"}
+	want := []string{"tools/test/runner/"}
 	for _, m := range moduleDir.FindAllStringSubmatch(string(body), -1) {
-		want = append(want, filepath.Join("testrun", m[1])+"/")
+		want = append(want, filepath.Join("tools", "test", "runner", m[1])+"/")
 	}
 	got := slices.Clone(RunnerModules)
 
@@ -861,7 +863,7 @@ func TestRunnerModulesAreTheModulesTheRunnerIsBuiltFrom(t *testing.T) {
 func TestEveryFlagTheTestScriptDeclaresIsParsed(t *testing.T) {
 	// Arrange: each flag as the queue would give it.
 	argvOf := map[string][]string{gatephases.Flag: {"--module", "/m", gatephases.Flag, "store"}}
-	flags, err := gatephases.Flags("../../../bin/test-all.sh" + gatephases.AcceptsSuffix)
+	flags, err := gatephases.Flags("../../../../../bin/test-all.sh" + gatephases.AcceptsSuffix)
 	if err != nil || !slices.Contains(flags, gatephases.Flag) {
 		t.Fatalf("the script declares %v (%v), want %s among them", flags, err, gatephases.Flag)
 	}

@@ -108,7 +108,7 @@ type Spec struct {
 	// batch, or runs unconfined.
 	MemberDigests map[string]string
 	// Reads is the file the unit's harness records its test files' reads of
-	// the checkout in (testrun/vitest/file-reads.mjs), "" for a unit whose
+	// the checkout in (tools/test/runner/vitest/file-reads.mjs), "" for a unit whose
 	// harness records none. CheckReads judges the record of a confined unit
 	// that passed (reuse.Confine): an error fails it. Nil for a unit whose
 	// reads its profile alone judges.
