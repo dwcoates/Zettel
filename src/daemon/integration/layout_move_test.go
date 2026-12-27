@@ -127,6 +127,13 @@ func TestADeployOfACommitThatMovesEveryLayoutEntryTakesEverythingFromTheNewPlace
 			t.Errorf("starts of %s = %q, %v; want the joining successor's", want.Daemon, starts, err)
 		}
 	})
+	t.Run("the binary's build stamps stand beside it at the new place", func(t *testing.T) {
+		for _, stamp := range []string{".built-sha", ".source-tree"} {
+			if _, err := os.Stat(filepath.Join(filepath.Dir(want.Daemon), stamp)); err != nil {
+				t.Errorf("no %s beside the new daemon: %v", stamp, err)
+			}
+		}
+	})
 	t.Run("the successor serves the webapp from the new dist", func(t *testing.T) {
 		resp, err := d.HTTP().Get("http://" + successorOwnAddress(t, d) + "/")
 		if err != nil {

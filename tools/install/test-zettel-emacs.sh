@@ -155,6 +155,24 @@ test_a_daemon_starts_beside_emacs_which_is_told_its_process() {
   if [ -z "$bad" ]; then pass "a daemon starts beside Emacs in a process group of its own, and Emacs is told its process"; else fail "early daemon" "$bad"; fi
 }
 
+# Between a landing that moves the daemon under src/ and the end of its deploy,
+# the record names the binary at the old place and the layout the new one.
+test_the_daemon_started_beside_emacs_is_the_installed_one_across_the_move() {
+  local place said pid bad=""
+  for place in daemon src/daemon; do
+    new_case; fake_daemon
+    mkdir -p "$CHECKOUT/daemon/bin"
+    [ "$place" = src/daemon ] || mv "$CHECKOUT/src/daemon/bin/zettel" "$CHECKOUT/daemon/bin/zettel"
+    printf '{"daemon":"%s/bin/zettel","shim":"s/main.js","webapp":"w/dist"}\n' "$place" >"$CHECKOUT/.zettel/installed.json"
+    run "$CHECKOUT/bin/zettel-emacs"
+    said="$(daemon_said)" || said="nothing"
+    pid="${said%% *}"
+    [ "$RC" -eq 0 ] && [ "$said" = "$pid $pid $HOME_DIR -start-as-recorded" ] && has "early daemon:$pid" \
+      || bad="$bad [installed under $place: rc=$RC said=$said $OUT]"
+  done
+  if [ -z "$bad" ]; then pass "Emacs is started beside the daemon where it is installed, at the old place and at the new"; else fail "early daemon across the move" "$bad"; fi
+}
+
 test_no_daemon_starts_beside_an_emacs_that_may_have_none() {
   local bad=""
   new_case; fake_daemon

@@ -519,7 +519,7 @@ var Suites = []Suite{
 	{Name: "wifi-helper-harness", Kind: Script, Path: "tools/test/test-wifi-helper.sh", Harness: true, Reuse: scripts(moduleScripts, "wifi-helper/", "src/services/wifi/helper/", "src/proto/vocab/staged-build.json")},
 	{Name: "harness-report-lib-harness", Kind: Script, Path: "tools/lib/test-lib-harness-report.sh", Harness: true, Reuse: scripts(moduleScripts)},
 	{Name: "harness-stub-lib-harness", Kind: Script, Path: "tools/lib/test-lib-harness-stub.sh", Harness: true, Reuse: scripts(moduleScripts)},
-	{Name: "runtime-harness", Kind: Script, Path: "tools/deploy/test-zettel-runtime.sh", Harness: true, Reuse: scripts(moduleScripts, "src/emacs/lisp/elisp-build.el", ".zettel/layout.json")},
+	{Name: "runtime-harness", Kind: Script, Path: "tools/deploy/test-zettel-runtime.sh", Harness: true, Reuse: scripts(moduleScripts, "bin/zettel", "src/emacs/lisp/elisp-build.el", ".zettel/layout.json")},
 	{Name: "contract-check-harness", Kind: Script, Path: "tools/deploy/test-daemon-contract-current.sh", Harness: true, Reuse: scripts(moduleScripts)},
 	{Name: "readiness-harness", Kind: SplitScript, Path: "tools/diagnose/test-readiness-report.sh", Harness: true, Reuse: scripts(moduleScripts, "src/proto/vocab/staged-build.json", ".zettel/layout.json", "src/daemon/requirements.json")},
 	{Name: "test-split-harness", Kind: Script, Path: "tools/lib/test-lib-test-split.sh", Harness: true, Reuse: scripts(moduleScripts)},

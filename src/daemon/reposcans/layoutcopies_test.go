@@ -15,6 +15,7 @@ import (
 	"testing"
 
 	"zettel/daemon/reposcans/internal/repofiles"
+	"zettel/daemon/reposcans/internal/sourcescan"
 )
 
 // NO RUNNING COMPONENT HOLDS ITS OWN COPY OF A PATH THE LAYOUT NAMES. A
@@ -287,6 +288,48 @@ func TestNoRunningComponentCompilesInALayoutLocation(t *testing.T) {
 				t.Errorf("%s no longer writes down %q: remove its allowance", rel, name)
 			}
 		}
+	}
+}
+
+// A SERVICE OR HOLDER THE PLATFORM STARTS NAMES NO PATH IN THE CHECKOUT AS
+// WRITTEN. Its launchd or systemd definition outlives a landing that moves
+// that path, so a manifest entry says {layout:NAME} instead.
+func TestNoServiceOrHolderEntryWritesDownACheckoutPath(t *testing.T) {
+	// Arrange
+	root := sourcescan.RepoRoot(t)
+	body, err := repofiles.ReadFile(filepath.Join(root, "src", "daemon", "requirements.json"))
+	if err != nil {
+		t.Fatalf("read the daemon's manifest: %v", err)
+	}
+	var manifest struct {
+		Requirements []struct {
+			ID     string   `json:"id"`
+			Kind   string   `json:"kind"`
+			Args   []string `json:"args"`
+			Binary string   `json:"binary"`
+		} `json:"requirements"`
+	}
+
+	// Act
+	if err := json.Unmarshal(body, &manifest); err != nil {
+		t.Fatalf("decode the daemon's manifest: %v", err)
+	}
+
+	// Assert
+	judged := 0
+	for _, r := range manifest.Requirements {
+		if r.Kind != "service" && r.Kind != "socket_holder" {
+			continue
+		}
+		judged++
+		for _, v := range append([]string{r.Binary}, r.Args...) {
+			if strings.Contains(v, "/") && !strings.HasPrefix(v, "{zettel}/") && !strings.HasPrefix(v, "{state}") {
+				t.Errorf("%s names %q: a path under Zettel's home, or a {layout:NAME} source", r.ID, v)
+			}
+		}
+	}
+	if judged == 0 {
+		t.Fatal("the manifest declares no service or socket holder")
 	}
 }
 
