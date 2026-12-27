@@ -149,8 +149,8 @@ func TestSummaryForecastsTheVersionTheLandingWillTag(t *testing.T) {
 		want    string
 	}{
 		{name: "a proto changed", changed: []string{"src/proto/src/a.proto"}, want: "0.5.0"},
-		{name: "no proto", changed: []string{"daemon/x.go"}, want: "0.4.8"},
-		{name: "a major asked for", said: aMajor(), changed: []string{"daemon/x.go"}, want: "1.0.0"},
+		{name: "no proto", changed: []string{"src/daemon/x.go"}, want: "0.4.8"},
+		{name: "a major asked for", said: aMajor(), changed: []string{"src/daemon/x.go"}, want: "1.0.0"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

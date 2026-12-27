@@ -846,7 +846,7 @@ func lispFixture(t *testing.T, f fixture) roster.Suite {
 		"/src/emacs/lisp/a-fixtures.el":                 "(defvar a 1)",
 		"/src/emacs/lisp/test-integration-helpers.el":   "(defvar fake 1)",
 		"/src/emacs/lisp/test-b.el":                     `(ert-deftest b () (read "x/v1/x.pb.go"))`,
-		"/proto/gen/go/x/v1/x.pb.go":                    "package xv1",
+		"/src/proto/gen/go/x/v1/x.pb.go":                "package xv1",
 		"/src/emacs/lisp/testsupport/fakedaemon/go.mod": "module fakedaemon",
 		"/tools/test/runner/ert/driver.el":              "d",
 	} {

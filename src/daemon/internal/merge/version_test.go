@@ -175,7 +175,7 @@ func landWithVersion(t *testing.T, h *harness, v *mergestate.VersionIncrement) e
 	t.Helper()
 	h.emacsRepo()
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"daemon/x.go"}
+	h.git.changed = []string{"src/daemon/x.go"}
 	h.gatePasses("daemon")
 	if err := h.request(t, withVersion(v), RequestedByAgent); err != nil {
 		t.Fatalf("Enqueue: %v", err)
@@ -191,11 +191,11 @@ func TestALandingsOwnChangesDecideTheIncrement(t *testing.T) {
 		changed []string
 		want    string
 	}{
-		{name: "a proto changed", said: aSaidLine(), changed: []string{"src/proto/src/a.proto", "daemon/x.go"}, want: "0.5.0"},
+		{name: "a proto changed", said: aSaidLine(), changed: []string{"src/proto/src/a.proto", "src/daemon/x.go"}, want: "0.5.0"},
 		{name: "generated bindings alone", said: aSaidLine(), changed: []string{"src/proto/gen/go/a.pb.go"}, want: "0.4.8"},
-		{name: "no proto", said: aSaidLine(), changed: []string{"daemon/x.go"}, want: "0.4.8"},
+		{name: "no proto", said: aSaidLine(), changed: []string{"src/daemon/x.go"}, want: "0.4.8"},
 		{name: "a major over a proto change", said: aMajor(), changed: []string{"src/proto/src/a.proto"}, want: "1.0.0"},
-		{name: "a major over none", said: aMajor(), changed: []string{"daemon/x.go"}, want: "1.0.0"},
+		{name: "a major over none", said: aMajor(), changed: []string{"src/daemon/x.go"}, want: "1.0.0"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

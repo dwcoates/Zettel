@@ -89,7 +89,7 @@ func TestTheAdmissionPauseRunsAfterTheDisplacedCapture(t *testing.T) {
 	h.emacsRepo()
 	h.displaceTurn("carry on with the refactor")
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"daemon/x.go"}
+	h.git.changed = []string{"src/daemon/x.go"}
 	h.gatePasses("daemon")
 	o, err := newOrchestrator(h.deps())
 	if err != nil {
@@ -117,7 +117,7 @@ func TestNoAdmissionPauseIsCalledWhenTheSeamIsUnwired(t *testing.T) {
 	h.emacsRepo()
 	h.displaceTurn("carry on with the refactor")
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"daemon/x.go"}
+	h.git.changed = []string{"src/daemon/x.go"}
 	h.gatePasses("daemon")
 	enqueue(t, h)
 
@@ -277,7 +277,7 @@ func TestAnAdmittedMergeWaitsForTheWorkspaceToFallFree(t *testing.T) {
 			h.emacsRepo()
 			h.displaceTurn("carry on with the refactor")
 			h.landsCleanly("abc123def4567")
-			h.git.changed = []string{"daemon/x.go"}
+			h.git.changed = []string{"src/daemon/x.go"}
 			h.gatePasses("daemon")
 			h.freeness.busy = tt.busy
 			h.freeness.awaitErr = tt.awaitErr
@@ -706,7 +706,7 @@ func TestEveryPublishedTabCarriesItsRoundsLedgerStart(t *testing.T) {
 	h := newHarness(t)
 	h.emacsRepo()
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"daemon/x.go"}
+	h.git.changed = []string{"src/daemon/x.go"}
 	h.gateFails("daemon")
 	h.gatePasses("daemon")
 	enqueue(t, h)

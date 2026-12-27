@@ -268,7 +268,7 @@ make_tree() {
     # no other.
     printf 'module x\nreplace zettel/proto => ../proto/gen/go\nreplace zettel/protohelpers => ../proto/helpers/go\nreplace zettel/logging => ../logging/go\n' > "$root/src/daemon/go.mod"
     printf 'module store\nreplace zettel/proto => ../proto/gen/go\nreplace zettel/logging => ../logging/go\n' > "$root/src/store/go.mod"
-    printf 'module sidecar\nreplace zettel/proto => ../../../proto/gen/go\nreplace zettel/logging => ../../logging/go\n' > "$root/src/sidecar/claude/go.mod"
+    printf 'module sidecar\nreplace zettel/proto => ../../proto/gen/go\nreplace zettel/logging => ../../logging/go\n' > "$root/src/sidecar/claude/go.mod"
     printf 'module lock\nreplace zettel/logging => ../../logging/go\n' > "$root/src/shim/lock/go.mod"
     printf 'module vendorholder\nreplace zettel/logging => ../../logging/go\n' > "$root/src/shim/vendor-holder/go.mod"
     printf 'module sockethold\nreplace zettel/logging => ../logging/go\n' > "$root/src/sockethold/go.mod"

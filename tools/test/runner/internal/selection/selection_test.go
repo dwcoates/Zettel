@@ -132,15 +132,15 @@ func TestResolveRefuses(t *testing.T) {
 		{name: "a directory no suite runs", req: request(goAll("docs/nowhere")), want: "no suite in the roster runs it"},
 		{name: "an absolute path", req: request(goAll("/r/" + "daemon")), want: "not a path relative to the repository root"},
 		{name: "a script no harness suite runs", req: request(harness("bin/nope.sh")), want: "no suite in the roster runs it"},
-		{name: "a Go package saying neither all nor which", req: request(&testrunv1.TestSelection{Target: &testrunv1.TestSelection_GoPackage{GoPackage: &testrunv1.TestSelectionGoPackage{PackageDir: "daemon"}}}), want: "neither all of its tests nor which"},
-		{name: "a Go package naming no test", req: request(goNamed("daemon")), want: "names no test"},
-		{name: "a top-level name with a slash", req: request(goNamed("daemon", whole("TestA/x"))), want: "not a top-level test name"},
-		{name: "an empty subtest segment", req: request(goNamed("daemon", sub("TestA", []string{"x", ""}))), want: "empty subtest path"},
-		{name: "a test saying neither whole nor subtests", req: request(goNamed("daemon", &testrunv1.TestSelectionGoTest{Name: "TestA"})), want: "neither whole nor which subtests"},
+		{name: "a Go package saying neither all nor which", req: request(&testrunv1.TestSelection{Target: &testrunv1.TestSelection_GoPackage{GoPackage: &testrunv1.TestSelectionGoPackage{PackageDir: "src/daemon"}}}), want: "neither all of its tests nor which"},
+		{name: "a Go package naming no test", req: request(goNamed("src/daemon")), want: "names no test"},
+		{name: "a top-level name with a slash", req: request(goNamed("src/daemon", whole("TestA/x"))), want: "not a top-level test name"},
+		{name: "an empty subtest segment", req: request(goNamed("src/daemon", sub("TestA", []string{"x", ""}))), want: "empty subtest path"},
+		{name: "a test saying neither whole nor subtests", req: request(goNamed("src/daemon", &testrunv1.TestSelectionGoTest{Name: "TestA"})), want: "neither whole nor which subtests"},
 		{name: "a vitest file naming an empty test", req: request(vitestNamed("src/webapp/src/a.test.ts", " ")), want: "names an empty test"},
-		{name: "a suite the roster lacks", req: request(goAll("daemon"), suiteSel("nope")), want: `suite "nope": no such suite`},
+		{name: "a suite the roster lacks", req: request(goAll("src/daemon"), suiteSel("nope")), want: `suite "nope": no such suite`},
 		{name: "a script several suites run", req: request(harness("tools/test/coverage-honesty.sh")), want: "several suites run it (webapp-coverage-honesty, shim-coverage-honesty); select one by its suite"},
-		{name: "every suite beside a narrowed target", req: request(goAll("daemon"), everySuite()), want: "the request's one selection"},
+		{name: "every suite beside a narrowed target", req: request(goAll("src/daemon"), everySuite()), want: "the request's one selection"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -456,7 +456,7 @@ func TestWhole(t *testing.T) {
 	}{
 		{name: "named suites, each once", req: request(suiteSel("webapp"), suiteSel("daemon"), suiteSel("webapp")), wantNames: []string{"webapp", "daemon"}, wantOK: true},
 		{name: "every suite", req: request(everySuite()), wantNames: nil, wantOK: true},
-		{name: "a narrowed target is no whole-suite request", req: request(suiteSel("webapp"), goAll("daemon")), wantNames: nil, wantOK: false},
+		{name: "a narrowed target is no whole-suite request", req: request(suiteSel("webapp"), goAll("src/daemon")), wantNames: nil, wantOK: false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -480,7 +480,7 @@ func TestWholeRefuses(t *testing.T) {
 		{name: "no selection", req: request(), want: "names no test"},
 		{name: "a suite the roster lacks", req: request(suiteSel("nope")), want: `suite "nope": no such suite`},
 		{name: "every suite beside a named suite", req: request(everySuite(), suiteSel("webapp")), want: "the request's one selection"},
-		{name: "every suite beside a narrowed target", req: request(everySuite(), goAll("daemon")), want: "the request's one selection"},
+		{name: "every suite beside a narrowed target", req: request(everySuite(), goAll("src/daemon")), want: "the request's one selection"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

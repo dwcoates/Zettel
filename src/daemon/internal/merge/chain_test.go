@@ -678,7 +678,7 @@ func newChain(t *testing.T) *chain {
 	t.Helper()
 	h := newHarness(t)
 	h.emacsRepo()
-	h.git.changed = []string{"daemon/x.go"}
+	h.git.changed = []string{"src/daemon/x.go"}
 	h.git.tagsMerged = []string{"0.4.7"}
 	c := &chain{h: h, git: newChainGit(h.git), runner: newChainRunner(),
 		idle: make(chan ids.WorkspaceID, 1024), kicks: make(chan mergestate.RepoKey, 1),

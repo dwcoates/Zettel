@@ -136,7 +136,7 @@ func TestTheLeadIsToldOfWhatIsNewInTheQueue(t *testing.T) {
 
 	// Assert
 	want := map[string]string{
-		"new": "- `beta` (child of `sidebar-work`; 3 files; in src/daemon/internal/merge, lisp; shares files with `gamma` (1)): Draws the row anew.\n" +
+		"new": "- `beta` (child of `sidebar-work`; 3 files; in src/daemon/internal, lisp; shares files with `gamma` (1)): Draws the row anew.\n" +
 			"- `gamma` (no parent; 1 files; in lisp; placed at the front; shares files with `beta` (1)): Only short",
 		"left":    "delta",
 		"waiting": "`alpha` (child of `sidebar-work`)",
@@ -517,7 +517,7 @@ func TestAreasOf(t *testing.T) {
 		want  []string
 	}{
 		{name: "none"},
-		{name: "the most changed first, three levels deep", paths: []string{"README.md", "src/daemon/internal/merge/x/a.go", "src/daemon/internal/merge/b.go"}, want: []string{"src/daemon/internal/merge", "the root"}},
+		{name: "the most changed first, three levels deep", paths: []string{"README.md", "src/daemon/internal/merge/x/a.go", "src/daemon/internal/merge/b.go"}, want: []string{"src/daemon/internal", "the root"}},
 		{name: "past five, how many more", paths: []string{"a/x", "b/x", "c/x", "d/x", "e/x", "f/x", "g/x"}, want: []string{"a", "b", "c", "d", "e", "2 more"}},
 	}
 	for _, tt := range tests {

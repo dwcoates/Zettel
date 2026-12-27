@@ -298,7 +298,7 @@ test_go_files_are_the_packages_the_build_compiles() {
     local root files want
     root="$(new_go_fixture)"
     files="$(deploy_stamp_system_files shim-store "$root" "" | tr '\n' ' ')"
-    want="src/proto/gen/go/a/a.go src/proto/gen/go/go.mod src/logging/go/go.mod src/logging/go/log.go src/store/data.txt src/store/go.mod src/store/go.sum src/store/main.go "
+    want="src/logging/go/go.mod src/logging/go/log.go src/proto/gen/go/a/a.go src/proto/gen/go/go.mod src/store/data.txt src/store/go.mod src/store/go.sum src/store/main.go "
     if [ "$files" = "$want" ]; then
         pass "go: the files are the imported packages' sources, the embedded file, the modules' go.mod and the main go.sum"
     else

@@ -52,7 +52,7 @@ func TestALandingRerunsOnlyTheRepoScansItCanAffect(t *testing.T) {
 		{name: "a brief's Markdown", change: "harness/prompts/probe.md", want: []string{".", "checkoutscans", "daemonrules"}},
 		{name: "a webapp file outside its sources", change: "webapp/style.css", want: []string{".", "checkoutscans"}},
 		{name: "a webapp source", change: "src/webapp/src/probe.txt", want: []string{".", "checkoutscans", "selection"}},
-		{name: "a file of the daemon", change: "daemon/probe.txt", want: []string{".", "checkoutscans", "daemonrules", "goscans", "internal/sourcescan"}},
+		{name: "a file of the daemon", change: "src/daemon/probe.txt", want: []string{".", "checkoutscans", "daemonrules", "goscans", "internal/sourcescan"}},
 		{name: "a daemon integration test", change: "src/daemon/integration/probe.txt", want: []string{".", "checkoutscans", "daemonrules", "goscans", "internal/sourcescan", "selection"}},
 		{name: "another Go system", change: "src/services/learn/probe.txt", want: []string{".", "checkoutscans", "daemonrules", "goscans"}},
 		{name: "a Go module's go.mod", change: "src/services/learn/go.mod", want: []string{".", "checkoutscans", "daemonrules", "goscans", "selection"}},

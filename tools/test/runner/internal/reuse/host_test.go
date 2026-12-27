@@ -19,7 +19,7 @@ func TestTheHostListsAWholeRunByOneCommandAndANarrowedOneAlone(t *testing.T) {
 	write(t, repo, "src/daemon/go.mod", "module zettel/daemon\n")
 	seats := &seatLedger{}
 	narrowed, whole := hostGoLists(repo, seats)
-	daemon := filepath.Join(repo, "daemon")
+	daemon := filepath.Join(repo, "src", "daemon")
 
 	// Act
 	_, wholeErr := whole(daemon, "", true, everyPackage)
@@ -35,7 +35,7 @@ func TestTheHostListsAWholeRunByOneCommandAndANarrowedOneAlone(t *testing.T) {
 		t.Fatal(err)
 	}
 	lines := strings.Split(strings.TrimSpace(string(said)), "\n")
-	if len(lines) != 2 || !strings.Contains(lines[0], "./daemon/...") || !strings.Contains(lines[0], "./tools/test/runner/...") || !strings.HasPrefix(lines[1], "off list ") {
+	if len(lines) != 2 || !strings.Contains(lines[0], "./src/daemon/...") || !strings.Contains(lines[0], "./tools/test/runner/...") || !strings.HasPrefix(lines[1], "off list ") {
 		t.Fatalf("go was asked %q, want one listing of every module, then daemon's alone", lines)
 	}
 	want := []string{"hold " + PlanningListID(repo) + " 1 1.1", "release " + PlanningListID(repo), "hold " + PlanningListID(daemon) + " 1 1.1", "release " + PlanningListID(daemon)}

@@ -181,7 +181,7 @@ func TestResolve(t *testing.T) {
 	tests := []struct {
 		name, path, want string
 	}{
-		{"a file", "src/daemon/go.mod", "/r/daemon/go.mod"},
+		{"a file", "src/daemon/go.mod", "/r/src/daemon/go.mod"},
 		{"a hidden directory's file", ".githooks/pre-commit", "/r/.githooks/pre-commit"},
 		{"a subtree keeps no trailing slash", "prompts/", "/r/prompts"},
 	}

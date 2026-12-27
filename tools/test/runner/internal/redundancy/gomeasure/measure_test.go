@@ -255,8 +255,8 @@ func TestWhatThePackageIsDeclaredToReadIsAnInput(t *testing.T) {
 	// Arrange
 	root := writeModule(t, map[string]string{"src/daemon/internal/paint/a.go": "package paint\n", "src/proto/vocab/v.json": "1", "other.json": "1"})
 	m, _ := traceable(t, 0)
-	m.cfg.Root, m.cfg.Module = root, filepath.Join(root, "daemon")
-	p := &pack{Pack: &measure.Pack{}, suite: Suite{Package: "./internal/paint"}, dir: filepath.Join(root, "daemon", "internal", "paint")}
+	m.cfg.Root, m.cfg.Module = root, filepath.Join(root, "src", "daemon")
+	p := &pack{Pack: &measure.Pack{}, suite: Suite{Package: "./internal/paint"}, dir: filepath.Join(root, "src", "daemon", "internal", "paint")}
 	after := func(name, src string) string {
 		if err := os.WriteFile(filepath.Join(root, name), []byte(src), 0o644); err != nil {
 			t.Fatal(err)

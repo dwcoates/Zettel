@@ -108,7 +108,7 @@ func TestReadFailingTestsRunsAGoPackageFromItsModule(t *testing.T) {
 	s := suiteOf(t, readFailing(t, out, testWorktree), "daemon")
 
 	// Assert.
-	want := TestRunCommand + " -go '/wt/daemon/internal/merge=TestA'"
+	want := TestRunCommand + " -go '/wt/src/daemon/internal/merge=TestA'"
 	if got := s.groups[0].command(testWorktree); got != want {
 		t.Fatalf("command = %q, want %q", got, want)
 	}
@@ -122,7 +122,7 @@ func TestReadFailingTestsRunsAnIntegrationPackageUnderItsTags(t *testing.T) {
 	s := suiteOf(t, readFailing(t, out, testWorktree), "daemon")
 
 	// Assert.
-	if got := s.groups[0].command(testWorktree); got != TestRunCommand+" -go '/wt/daemon/integration=TestMergeLands'" {
+	if got := s.groups[0].command(testWorktree); got != TestRunCommand+" -go '/wt/src/daemon/integration=TestMergeLands'" {
 		t.Fatalf("command = %q, want the integration package by its directory (the runner knows its tags)", got)
 	}
 }
@@ -932,7 +932,7 @@ func TestAFixingAttemptsBriefCarriesTheFailingTestCasesInline(t *testing.T) {
 	// Assert.
 	got := fixingBriefValues(t, h)["failing_tests"]
 	written, err := os.ReadFile(filepath.Join(h.sourceD, FailingTestsFile))
-	if err != nil || got != string(written) || !strings.Contains(got, "- TestInline") || !strings.Contains(got, TestRunCommand+" -go '"+filepath.Join(h.sourceD, "daemon", "internal", "merge")+"=TestInline'") {
+	if err != nil || got != string(written) || !strings.Contains(got, "- TestInline") || !strings.Contains(got, TestRunCommand+" -go '"+filepath.Join(h.sourceD, "src", "daemon", "internal", "merge")+"=TestInline'") {
 		t.Fatalf("err %v: brief carries %q, file holds %q, want the file's body naming TestInline and its targeted run", err, got, written)
 	}
 }
@@ -1223,7 +1223,7 @@ func TestRenderRunsEveryFailingTestInOneCommand(t *testing.T) {
 
 	// Assert.
 	// In roster order: the ERT suite before the daemon's.
-	want := "\nrun all: " + TestRunCommand + " -ert '/wt/src/emacs/lisp/test-core.el=zettel-workspace-a' -go '/wt/daemon/internal/merge=TestA'\n"
+	want := "\nrun all: " + TestRunCommand + " -ert '/wt/src/emacs/lisp/test-core.el=zettel-workspace-a' -go '/wt/src/daemon/internal/merge=TestA'\n"
 	if !strings.Contains(text, want) {
 		t.Fatalf("text = %q, want the one command running every failing test: %q", text, want)
 	}
@@ -1484,7 +1484,7 @@ func TestNoFailingTestCommandRunsATestByHand(t *testing.T) {
 func caseWorktree(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(dir, "daemon", "internal", "merge"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(dir, "src", "daemon", "internal", "merge"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	return dir

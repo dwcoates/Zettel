@@ -174,7 +174,7 @@ func TestAPostDeployHookFailureFailsTheDeployAndKeepsTheLanding(t *testing.T) {
 	h.configurePromptHooks(nil, []string{"after"})
 	h.briefs["after"] = nil
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"daemon/x.go"}
+	h.git.changed = []string{"src/daemon/x.go"}
 	h.gatePasses("daemon")
 	h.turnCloses = []promptstate.TurnClose{promptstate.CloseFailed}
 	enqueue(t, h)
@@ -350,7 +350,7 @@ func TestFixesLoopOpensASecondRunInTheOneTestsTab(t *testing.T) {
 	h := newHarness(t)
 	h.emacsRepo()
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"daemon/x.go"}
+	h.git.changed = []string{"src/daemon/x.go"}
 	h.gateFails("daemon")
 	h.gatePasses("daemon")
 	enqueue(t, h)
@@ -418,7 +418,7 @@ func TestGateArchivesEveryRun(t *testing.T) {
 	h := newHarness(t)
 	h.emacsRepo()
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"daemon/x.go"}
+	h.git.changed = []string{"src/daemon/x.go"}
 	h.gatePasses("daemon")
 	enqueue(t, h)
 
@@ -612,7 +612,7 @@ func TestTheRepositorysPreDeployHooksRun(t *testing.T) {
 	h.emacsRepo()
 	h.repoPreHooks("run the repository's checklist")
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"daemon/x.go"}
+	h.git.changed = []string{"src/daemon/x.go"}
 	h.gatePasses("daemon")
 	enqueue(t, h)
 
@@ -637,7 +637,7 @@ func TestAPreDeployHookTabRunsAddressedAndSettlesSucceeded(t *testing.T) {
 	h.emacsRepo()
 	h.repoPreHooks("run the repository's checklist")
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"daemon/x.go"}
+	h.git.changed = []string{"src/daemon/x.go"}
 	h.gatePasses("daemon")
 	enqueue(t, h)
 
@@ -669,7 +669,7 @@ func TestTheRepositorysPostDeployHooksRun(t *testing.T) {
 	h.emacsRepo()
 	h.repoPostHooks("announce the landing")
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"daemon/x.go"}
+	h.git.changed = []string{"src/daemon/x.go"}
 	h.gatePasses("daemon")
 	enqueue(t, h)
 
@@ -696,7 +696,7 @@ func TestARequestsHooksReplaceTheRepositorysForTheirStage(t *testing.T) {
 	h.repoPreHooks("the repository's precondition")
 	h.repoPostHooks("the repository's announcement")
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"daemon/x.go"}
+	h.git.changed = []string{"src/daemon/x.go"}
 	h.gatePasses("daemon")
 	enqueue(t, h)
 
@@ -723,7 +723,7 @@ func TestAConfigWithNoHooksRunsNone(t *testing.T) {
 	h := newHarness(t)
 	h.emacsRepo()
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"daemon/x.go"}
+	h.git.changed = []string{"src/daemon/x.go"}
 	h.gatePasses("daemon")
 	enqueue(t, h)
 
@@ -775,7 +775,7 @@ func TestAFailingSuiteIsStillATestFailure(t *testing.T) {
 	h := newHarness(t)
 	h.emacsRepo()
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"daemon/x.go"}
+	h.git.changed = []string{"src/daemon/x.go"}
 	h.gateFails("daemon")
 	h.gatePasses("daemon")
 	enqueue(t, h)
@@ -801,7 +801,7 @@ func TestTheMergeIsNeverMadeInTheTarget(t *testing.T) {
 	h := newHarness(t)
 	h.emacsRepo()
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"daemon/x.go"}
+	h.git.changed = []string{"src/daemon/x.go"}
 	h.gatePasses("daemon")
 	enqueue(t, h)
 
@@ -825,7 +825,7 @@ func TestAPassingGateFastForwardsTheTargetToTheTestedCommit(t *testing.T) {
 	h := newHarness(t)
 	h.emacsRepo()
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"daemon/x.go"}
+	h.git.changed = []string{"src/daemon/x.go"}
 	h.gatePasses("daemon")
 	enqueue(t, h)
 
@@ -871,7 +871,7 @@ func TestAFailedMergeLeavesTheTargetUntouched(t *testing.T) {
 			// Arrange.
 			h := newHarness(t)
 			h.emacsRepo()
-			h.git.changed = []string{"daemon/x.go"}
+			h.git.changed = []string{"src/daemon/x.go"}
 			tc.setup(h)
 			enqueue(t, h)
 			ctx, cancel := context.WithCancel(context.Background())
@@ -901,7 +901,7 @@ func TestALandingWhoseRangeWillNotReadStillConcludesAsMerged(t *testing.T) {
 	h.emacsRepo()
 	h.landsCleanly("abc123def4567")
 	h.git.landedErr = errors.New("fatal: bad revision")
-	h.git.changed = []string{"daemon/x.go"}
+	h.git.changed = []string{"src/daemon/x.go"}
 	h.gatePasses("daemon")
 	enqueue(t, h)
 
@@ -1055,7 +1055,7 @@ func TestATestRepairMayChangeTheMergeAndItsGate(t *testing.T) {
 				}
 				h.git.mu.Lock()
 				defer h.git.mu.Unlock()
-				h.git.changed = []string{"daemon/x.go", path}
+				h.git.changed = []string{"src/daemon/x.go", path}
 			}
 
 			// Act.
@@ -1124,7 +1124,7 @@ func landing(h *harness, n int) {
 	h.git.tagsMerged = []string{"0.4.7"}
 	h.git.between = commits(n)
 	h.landsCleanly("merge0000commit")
-	h.git.changed = []string{"daemon/x.go"}
+	h.git.changed = []string{"src/daemon/x.go"}
 	h.gatePasses("daemon")
 }
 
@@ -3523,7 +3523,7 @@ func TestAMergeAtAColdGatedWorkspaceFailsForTheUserAtInfo(t *testing.T) {
 	// Arrange: a failing gate sends a fixing prompt to a cold-gated session.
 	h := newHarness(t)
 	h.emacsRepo()
-	h.git.changed = []string{"daemon/x.go"}
+	h.git.changed = []string{"src/daemon/x.go"}
 	h.gateFails("daemon")
 	h.queue.mu.Lock()
 	h.queue.err = &promptapi.ColdGateRefusal{Detail: "the conversation is cold at 839,928 context tokens"}

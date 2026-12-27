@@ -38,7 +38,7 @@ func TestTerminalIsPublishedBeforeTheWorktreeIsRemoved(t *testing.T) {
 	h := newHarness(t)
 	h.emacsRepo()
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"daemon/x.go"}
+	h.git.changed = []string{"src/daemon/x.go"}
 	h.gatePasses("daemon")
 	enqueue(t, h)
 
@@ -64,7 +64,7 @@ func TestMergedWorktreeIsRemovedByTheDaemon(t *testing.T) {
 	h := newHarness(t)
 	h.emacsRepo()
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"daemon/x.go"}
+	h.git.changed = []string{"src/daemon/x.go"}
 	h.gatePasses("daemon")
 	enqueue(t, h)
 
@@ -89,7 +89,7 @@ func TestMergedWorkspaceSessionStopsBeforeWorktreeRemoval(t *testing.T) {
 	h := newHarness(t)
 	h.emacsRepo()
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"daemon/x.go"}
+	h.git.changed = []string{"src/daemon/x.go"}
 	h.gatePasses("daemon")
 	enqueue(t, h)
 
@@ -126,7 +126,7 @@ func TestFailedSessionStopKeepsTheMergedWorktree(t *testing.T) {
 	h := newHarness(t)
 	h.emacsRepo()
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"daemon/x.go"}
+	h.git.changed = []string{"src/daemon/x.go"}
 	h.gatePasses("daemon")
 	h.stopErr = errors.New("shim did not reap")
 	enqueue(t, h)
@@ -173,7 +173,7 @@ func TestMergedWorkspaceIsClosedAndStamped(t *testing.T) {
 	h := newHarness(t)
 	h.emacsRepo()
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"daemon/x.go"}
+	h.git.changed = []string{"src/daemon/x.go"}
 	h.gatePasses("daemon")
 	enqueue(t, h)
 
@@ -203,7 +203,7 @@ func TestSelfReloadFiresOnlyAfterTheLeaseIsReleased(t *testing.T) {
 	h := newHarness(t)
 	h.ownCheckout()
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"daemon/x.go"}
+	h.git.changed = []string{"src/daemon/x.go"}
 	h.gatePasses("daemon")
 	enqueue(t, h)
 
@@ -256,7 +256,7 @@ func TestSelfReloadCarriesTheLandedRange(t *testing.T) {
 	h.ownCheckout()
 	h.landsCleanly("abc123def4567")
 	h.git.landed = []gitclient.Commit{{SHA: "one"}, {SHA: "two"}}
-	h.git.changed = []string{"daemon/x.go"}
+	h.git.changed = []string{"src/daemon/x.go"}
 	h.gatePasses("daemon")
 	enqueue(t, h)
 
@@ -281,7 +281,7 @@ func TestSelfReloadSkipsASiblingWorktree(t *testing.T) {
 	h := newHarness(t)
 	h.emacsRepo()
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"daemon/x.go"}
+	h.git.changed = []string{"src/daemon/x.go"}
 	h.gatePasses("daemon")
 	enqueue(t, h)
 
@@ -304,7 +304,7 @@ func TestSelfReloadSkipsARepositoryWithNoDeployHook(t *testing.T) {
 	h := newHarness(t)
 	h.emacsRepo()
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"daemon/x.go"}
+	h.git.changed = []string{"src/daemon/x.go"}
 	h.gatePasses("daemon")
 	enqueue(t, h)
 
@@ -351,7 +351,7 @@ func TestSelfReloadSkipsAHeldRollout(t *testing.T) {
 	h.ownCheckout()
 	h.db.deployHold = deploystate.DeployHold{Held: true, Since: time.Unix(1, 0)}
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"daemon/x.go"}
+	h.git.changed = []string{"src/daemon/x.go"}
 	h.gatePasses("daemon")
 	enqueue(t, h)
 
@@ -384,7 +384,7 @@ func TestSelfReloadSkipsAnUnreadableHold(t *testing.T) {
 	h.ownCheckout()
 	h.db.deployHoldErr = errors.New("state database unreadable")
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"daemon/x.go"}
+	h.git.changed = []string{"src/daemon/x.go"}
 	h.gatePasses("daemon")
 	enqueue(t, h)
 
@@ -407,7 +407,7 @@ func TestDisplacedTurnIsResubmittedExactlyOnce(t *testing.T) {
 	h.emacsRepo()
 	h.displaceTurn("carry on with the refactor")
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"daemon/x.go"}
+	h.git.changed = []string{"src/daemon/x.go"}
 	h.gatePasses("daemon")
 	enqueue(t, h)
 
@@ -446,7 +446,7 @@ func TestTheDisplacedTurnGoesBackBeforeTheMergeLeavesItsLine(t *testing.T) {
 	h.emacsRepo()
 	h.displaceTurn("carry on with the refactor")
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"daemon/x.go"}
+	h.git.changed = []string{"src/daemon/x.go"}
 	h.gatePasses("daemon")
 	enqueue(t, h)
 	var entryStood []bool
@@ -483,7 +483,7 @@ func TestNoDisplacedTurnResubmitsNothing(t *testing.T) {
 	h := newHarness(t)
 	h.emacsRepo()
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"daemon/x.go"}
+	h.git.changed = []string{"src/daemon/x.go"}
 	h.gatePasses("daemon")
 	enqueue(t, h)
 
@@ -508,7 +508,7 @@ func TestOutputAddressIsClearedAtTeardown(t *testing.T) {
 	h.configurePromptHooks([]string{"before"}, nil)
 	h.briefs["before"] = nil
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"daemon/x.go"}
+	h.git.changed = []string{"src/daemon/x.go"}
 	h.gatePasses("daemon")
 	enqueue(t, h)
 
@@ -795,7 +795,7 @@ func TestOccupancyIsReleasedAtTeardown(t *testing.T) {
 	h := newHarness(t)
 	h.emacsRepo()
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"daemon/x.go"}
+	h.git.changed = []string{"src/daemon/x.go"}
 	h.gatePasses("daemon")
 	enqueue(t, h)
 
@@ -819,7 +819,7 @@ func TestRepositoryLockIsReleasedAtTeardown(t *testing.T) {
 	h := newHarness(t)
 	h.emacsRepo()
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"daemon/x.go"}
+	h.git.changed = []string{"src/daemon/x.go"}
 	h.gatePasses("daemon")
 	enqueue(t, h)
 	if err := h.admit(context.Background()); err != nil {
@@ -880,7 +880,7 @@ func TestLedgerRecordsTheQueueInterval(t *testing.T) {
 	h := newHarness(t)
 	h.emacsRepo()
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"daemon/x.go"}
+	h.git.changed = []string{"src/daemon/x.go"}
 	h.gatePasses("daemon")
 	enqueue(t, h)
 
@@ -948,7 +948,7 @@ func TestResubmittingTheDisplacedTurnClearsItsDurableMark(t *testing.T) {
 	h.emacsRepo()
 	h.displaceTurn("carry on with the refactor")
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"daemon/x.go"}
+	h.git.changed = []string{"src/daemon/x.go"}
 	h.gatePasses("daemon")
 	enqueue(t, h)
 	if err := h.admit(context.Background()); err != nil {
@@ -977,7 +977,7 @@ func TestAReleaseResubmitsNothingWhenTheDisplacedRecordIsAlreadyClaimed(t *testi
 	h.emacsRepo()
 	h.displaced = &Displaced{Turn: ids.NewTurnID(), Text: "carry on with the refactor"}
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"daemon/x.go"}
+	h.git.changed = []string{"src/daemon/x.go"}
 	h.gatePasses("daemon")
 	enqueue(t, h)
 
@@ -1051,7 +1051,7 @@ func TestTheDrainLeavesAMergesTestGateRunningAndSaysItIsWatchedAgain(t *testing.
 	h := newHarness(t)
 	h.emacsRepo()
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"daemon/x.go"}
+	h.git.changed = []string{"src/daemon/x.go"}
 	h.gatePasses("daemon")
 	inGate, release := make(chan struct{}), make(chan struct{})
 	t.Cleanup(func() { close(release) })
@@ -1321,7 +1321,7 @@ func TestAMergeEndingAfterTheDrainWritesNothingToTheClosedStore(t *testing.T) {
 	h := newHarness(t)
 	h.emacsRepo()
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"daemon/x.go"}
+	h.git.changed = []string{"src/daemon/x.go"}
 	h.gatePasses("daemon")
 	inGate, release := make(chan struct{}), make(chan struct{})
 	h.runner.before = func() {
@@ -1355,7 +1355,7 @@ func TestASuspendedMergeNamesTheStepTheBootResumesAt(t *testing.T) {
 	h := newHarness(t)
 	h.emacsRepo()
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"daemon/x.go"}
+	h.git.changed = []string{"src/daemon/x.go"}
 	h.gatePasses("daemon")
 	inGate, release := make(chan struct{}), make(chan struct{})
 	h.runner.before = func() {
@@ -1392,7 +1392,7 @@ func TestAMergeEndingAfterTheDrainReleasesTheRepositoryLock(t *testing.T) {
 	h := newHarness(t)
 	h.emacsRepo()
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"daemon/x.go"}
+	h.git.changed = []string{"src/daemon/x.go"}
 	h.gatePasses("daemon")
 	inGate, release := make(chan struct{}), make(chan struct{})
 	h.runner.before = func() {
@@ -1430,7 +1430,7 @@ func TestAMergeAbortingAfterTheDrainIsNotRecordedAsAFailure(t *testing.T) {
 	h := newHarness(t)
 	h.emacsRepo()
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"daemon/x.go"}
+	h.git.changed = []string{"src/daemon/x.go"}
 	h.runner.runs = append(h.runner.runs, scriptedRun{Err: errStateClientClosed})
 	inGate, release := make(chan struct{}), make(chan struct{})
 	h.runner.before = func() {
@@ -1607,7 +1607,7 @@ func endedObserved(t *testing.T, phase string, res resolution, observe func(*har
 	case phaseRunning:
 		h.emacsRepo()
 		h.landsCleanly("abc123def4567")
-		h.git.changed = []string{"daemon/x.go"}
+		h.git.changed = []string{"src/daemon/x.go"}
 		inGate, release := holdTheGate(h)
 		enqueue(t, h)
 		done := admitAsync(h, ctx)
@@ -1892,7 +1892,7 @@ func TestAConcludedMergesStateRetiresWhenTheWorkspaceMovesOn(t *testing.T) {
 			// Arrange: a merge that concluded.
 			h := newHarness(t)
 			h.emacsRepo()
-			h.git.changed = []string{"daemon/x.go"}
+			h.git.changed = []string{"src/daemon/x.go"}
 			tc.conclude(h)
 			enqueue(t, h)
 			_ = h.admit(context.Background())
@@ -2248,7 +2248,7 @@ func TestAFinishedRunLeavesItsLineBeforeItsEntryGoes(t *testing.T) {
 	h := newHarness(t)
 	h.emacsRepo()
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"daemon/x.go"}
+	h.git.changed = []string{"src/daemon/x.go"}
 	h.gatePasses("daemon")
 	enqueue(t, h)
 	var marked []bool
@@ -2329,7 +2329,7 @@ func TestALandedMergeTimesEveryStepItLeftAndItsSpans(t *testing.T) {
 	h := newHarness(t)
 	h.emacsRepo()
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"daemon/x.go"}
+	h.git.changed = []string{"src/daemon/x.go"}
 	h.gatePasses("daemon")
 	enqueue(t, h)
 
@@ -2365,7 +2365,7 @@ func TestALandedMergeRecordsItsRoundsAndTheirCounts(t *testing.T) {
 	h := newHarness(t)
 	h.emacsRepo()
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"daemon/x.go"}
+	h.git.changed = []string{"src/daemon/x.go"}
 	h.gatePasses("daemon")
 	enqueue(t, h)
 
@@ -2392,7 +2392,7 @@ func TestEveryQueueChangeIsCountedByItsKindAndCause(t *testing.T) {
 	h := newHarness(t)
 	h.emacsRepo()
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"daemon/x.go"}
+	h.git.changed = []string{"src/daemon/x.go"}
 	h.gatePasses("daemon")
 	enqueue(t, h)
 
@@ -2436,7 +2436,7 @@ func TestALandedMergeRecordsItsStayAtTheHeadAsLanded(t *testing.T) {
 	h := newHarness(t)
 	h.emacsRepo()
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"daemon/x.go"}
+	h.git.changed = []string{"src/daemon/x.go"}
 	h.gatePasses("daemon")
 	enqueue(t, h)
 
@@ -2517,7 +2517,7 @@ func TestALandedWorkspaceHoldsItsStartsAcrossTheStopAndTheRemoval(t *testing.T) 
 	h := newHarness(t)
 	h.emacsRepo()
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"daemon/x.go"}
+	h.git.changed = []string{"src/daemon/x.go"}
 	h.gatePasses("daemon")
 	enqueue(t, h)
 
@@ -2550,7 +2550,7 @@ func TestALandingHoldsTheDirectoryFromItsFinishUntilTheTreeIsGone(t *testing.T) 
 	h := newHarness(t)
 	h.emacsRepo()
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"daemon/x.go"}
+	h.git.changed = []string{"src/daemon/x.go"}
 	h.gatePasses("daemon")
 	enqueue(t, h)
 
@@ -2602,7 +2602,7 @@ func TestALandingGivesBackTheDirectoryOfAWorkspaceItLeavesOpen(t *testing.T) {
 			h := newHarness(t)
 			h.emacsRepo()
 			h.landsCleanly("abc123def4567")
-			h.git.changed = []string{"daemon/x.go"}
+			h.git.changed = []string{"src/daemon/x.go"}
 			h.gatePasses("daemon")
 			enqueue(t, h)
 			tt.arrange(h)
@@ -2687,7 +2687,7 @@ func TestALandingDeletesItsMergedBranch(t *testing.T) {
 			h := newHarness(t)
 			h.emacsRepo()
 			h.landsCleanly("abc123def4567")
-			h.git.changed = []string{"daemon/x.go"}
+			h.git.changed = []string{"src/daemon/x.go"}
 			h.gatePasses("daemon")
 			h.git.mu.Lock()
 			h.git.refs["refs/heads/feature"] = "feat1"
@@ -2782,7 +2782,7 @@ func TestALandingClosesTheWorkspaceOnlyWhenItsOwnedPullRequestsHaveMerged(t *tes
 			h := newHarness(t)
 			h.emacsRepo()
 			h.landsCleanly("abc123def4567")
-			h.git.changed = []string{"daemon/x.go"}
+			h.git.changed = []string{"src/daemon/x.go"}
 			h.gatePasses("daemon")
 			h.db.links = map[ids.WorkspaceID][]linkstate.WorkspaceLink{theWorkspace: tt.links}
 			enqueue(t, h)
@@ -2841,7 +2841,7 @@ func TestALandingWhoseOwnedPullRequestsCannotBeReadLeavesTheWorkspaceOpen(t *tes
 	h := newHarness(t)
 	h.emacsRepo()
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"daemon/x.go"}
+	h.git.changed = []string{"src/daemon/x.go"}
 	h.gatePasses("daemon")
 	h.db.linksErr = errors.New("store down")
 	enqueue(t, h)
@@ -3051,7 +3051,7 @@ func landOneShot(t *testing.T, h *harness, effects *rowvalues.LandingEffects, ar
 	t.Helper()
 	h.emacsRepo()
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"daemon/x.go"}
+	h.git.changed = []string{"src/daemon/x.go"}
 	h.gatePasses("daemon")
 	setRecord(h, theWorkspace, func(ws *workspacestate.Workspace) { ws.OneShot, ws.Effects = true, effects })
 	enqueue(t, h)
@@ -3289,7 +3289,7 @@ func TestALandingWhoseStampFailsLeavesTheWorkspaceOpen(t *testing.T) {
 	h := newHarness(t)
 	h.emacsRepo()
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"daemon/x.go"}
+	h.git.changed = []string{"src/daemon/x.go"}
 	h.gatePasses("daemon")
 	h.db.setMergedAtErr = errors.New("disk gone")
 	enqueue(t, h)
@@ -3317,7 +3317,7 @@ func TestALandingWhoseFinishCannotBeWrittenKeepsTheWorkspacesSessionAndWorktree(
 	h := newHarness(t)
 	h.emacsRepo()
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"daemon/x.go"}
+	h.git.changed = []string{"src/daemon/x.go"}
 	h.gatePasses("daemon")
 	h.db.markClosedErr = errors.New("disk gone")
 	enqueue(t, h)

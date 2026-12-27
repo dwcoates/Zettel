@@ -62,7 +62,7 @@ func rerunHarness(t *testing.T, list rerunLister) (harness, *bytes.Buffer) {
 	if err := os.WriteFile(script, nil, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.MkdirAll(filepath.Join(h.module, "daemon", "internal", "merge"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(h.module, "src", "daemon", "internal", "merge"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	h.deps.Lister = list

@@ -769,7 +769,7 @@ func TestAGateWhoseRunnerDoesNotCompileTakesAFixingAttempt(t *testing.T) {
 	h := newHarness(t)
 	h.emacsRepo()
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"daemon/x.go"}
+	h.git.changed = []string{"src/daemon/x.go"}
 	h.runner.runs = append(h.runner.runs, scriptedRun{Code: TestRunnerDoesNotCompile, Output: "" +
 		"# zettel/testrun/internal/reuse\ninternal/reuse/reuse.go:252:37: undefined: placeGo\n" +
 		"[zettel-tests] ERROR: the test runner in /w/testrun does not compile: the tree's own failure, to fix in its source\n"})

@@ -100,8 +100,8 @@ func cacheSets(t *testing.T) map[string]*confine.InputSet {
 		"the listing less a generated subtree": setOf(t, nil, []string{"pkg", "web", "."}, nil, nil, []string{"pkg/gen", "web/node_modules"}),
 		"files, links and an executable":       setOf(t, []string{"go.mod", "pkg/run.sh", "pkg/link.go", "web/src/dir", "web/src/dangling"}, nil, nil, nil, nil),
 		"generated code and what names it":     setOf(t, []string{"src/proto/gen/go/m/v1/thing.pb.go"}, nil, []string{"pkg"}, nil, nil),
-		"generated code nothing names":         setOf(t, []string{"go.mod"}, nil, nil, []string{"proto"}, nil),
-		"every kind at once":                   setOf(t, []string{"go.mod"}, []string{"web"}, []string{"pkg"}, []string{"web/src", "proto"}, []string{"pkg/gen", "web/src/deep"}),
+		"generated code nothing names":         setOf(t, []string{"go.mod"}, nil, nil, []string{"src/proto"}, nil),
+		"every kind at once":                   setOf(t, []string{"go.mod"}, []string{"web"}, []string{"pkg"}, []string{"web/src", "src/proto"}, []string{"pkg/gen", "web/src/deep"}),
 	}
 }
 

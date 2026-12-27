@@ -54,7 +54,7 @@ func TestARunLandsFromItsCommitUntilItsRolloutIsAskedFor(t *testing.T) {
 	fresh := func(gate func(h *harness)) func(t *testing.T, h *harness) {
 		return func(_ *testing.T, h *harness) {
 			h.ownCheckout()
-			h.git.changed = []string{"daemon/x.go"}
+			h.git.changed = []string{"src/daemon/x.go"}
 			h.landsCleanly(landed)
 			gate(h)
 		}
@@ -135,7 +135,7 @@ func TestALandingIsSetAsideForTheTurnOfItsOwnPromptHook(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	h.ownCheckout()
-	h.git.changed = []string{"daemon/x.go"}
+	h.git.changed = []string{"src/daemon/x.go"}
 	h.landsCleanly("abc123def4567")
 	h.gatePasses("daemon")
 	h.configurePromptHooks(nil, []string{"after"})

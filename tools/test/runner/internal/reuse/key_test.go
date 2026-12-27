@@ -434,7 +434,7 @@ func TestATrackedFileBesideAnIgnoredOneStillMovesTheKey(t *testing.T) {
 
 func TestParseIgnoredReadsEveryNULSeparatedPathBesideGitsOwnDirectory(t *testing.T) {
 	// Act
-	got := parseIgnored(".claude/emacs/\x00src/webapp/dist/\x00daemon/cmd/zettel/zettel\x00")
+	got := parseIgnored(".claude/emacs/\x00src/webapp/dist/\x00src/daemon/cmd/zettel/zettel\x00")
 
 	// Assert
 	want := Ignored{".git/", ".claude/emacs/", "src/webapp/dist/", "src/daemon/cmd/zettel/zettel"}

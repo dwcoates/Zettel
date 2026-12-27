@@ -382,7 +382,7 @@ func TestAMergeStillHeldWhenItsTestEndsIsEndedAndWaitedForBeforeItsDirectoriesGo
 		repoRoot = h.repoRoot
 		h.emacsRepo()
 		h.landsCleanly("abc123def4567")
-		h.git.changed = []string{"daemon/x.go"}
+		h.git.changed = []string{"src/daemon/x.go"}
 		inGate, _ := holdTheGate(h)
 		enqueue(t, h)
 

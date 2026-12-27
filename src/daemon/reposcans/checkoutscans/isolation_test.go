@@ -82,8 +82,8 @@ func TestNoDaemonOrWebappSourceImportsTheStoresOwnHalf(t *testing.T) {
 
 func TestNaming(t *testing.T) {
 	root := plant(t, map[string]string{
-		"src/daemon/a.go":     "import \"held/v1\"",
-		"src/daemon/b.go":     "package b",
+		"src/daemon/a.go": "import \"held/v1\"",
+		"src/daemon/b.go": "package b",
 		"webapp/c.ts":     "from \"other/v2\"",
 		"agent-shim/d.go": "import \"held/v1\"",
 	})

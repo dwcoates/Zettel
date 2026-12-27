@@ -116,10 +116,13 @@ func TestTheDeployInstallsEverythingTheVocabularyStages(t *testing.T) {
 	v.stageInto(t, staging)
 	liveOf := func(rel string) string {
 		name, inCacheBin := strings.CutPrefix(rel, "cache-bin/")
+		daemonFile, inDaemon := strings.CutPrefix(rel, "daemon/bin/")
 		shimFile, inShim := strings.CutPrefix(rel, "agent-shim/claude/shim/dist/")
 		webappFile, inWebapp := strings.CutPrefix(rel, "webapp/dist/")
 		switch {
 		// The staged paths are fixed; the live ones are the checkout layout's.
+		case inDaemon:
+			return filepath.Join(h.live.ModuleRoot, "src/daemon/bin", daemonFile)
 		case inShim:
 			return filepath.Join(h.live.ModuleRoot, "src/shim/claude/dist", shimFile)
 		case inWebapp:
@@ -242,7 +245,7 @@ func TestTheDeployReadsTheVocabularysWifiHelperSourceHash(t *testing.T) {
 var everPromised = []string{
 	"target shim stages agent-shim/claude/shim/dist/main.js as shim, stamped agent-shim/claude/shim/dist/.*",
 	"target webapp stages webapp/dist as webapp, stamped webapp/dist/.*",
-	"target daemon stages src/daemon/bin/zettel as daemon, stamped src/daemon/bin/.*",
+	"target daemon stages daemon/bin/zettel as daemon, stamped daemon/bin/.*",
 	"target store stages cache-bin/shim-store as shim-store, stamped cache-bin/.shim-store.*",
 	"target sidecar stages cache-bin/shim-claude-sidecar as shim-claude-sidecar, stamped cache-bin/.shim-claude-sidecar.*",
 	"target learn stages cache-bin/learn as learn, stamped cache-bin/.learn.*",

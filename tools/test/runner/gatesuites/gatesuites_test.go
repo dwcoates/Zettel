@@ -90,7 +90,7 @@ func TestSelectNarrowsByBlastRadius(t *testing.T) {
 		},
 		{
 			name:  "several regions union their selections",
-			paths: []string{"src/webapp/src/App.tsx", "daemon/main.go"},
+			paths: []string{"src/webapp/src/App.tsx", "src/daemon/main.go"},
 			want:  []string{"build-frontend-harness", "requirements-manifests-harness", "daemon", "resources", "watcher", "webapp", "webapp-rules", "webapp-webkit", "e2e-kit", "e2e", "repo-scans"},
 		},
 		{
@@ -170,12 +170,12 @@ func TestSelectNarrowsByBlastRadius(t *testing.T) {
 		},
 		{
 			name:  "documentation beside a daemon change adds nothing to the daemon's selection",
-			paths: []string{"docs/anything.md", "daemon/main.go"},
+			paths: []string{"docs/anything.md", "src/daemon/main.go"},
 			want:  []string{"daemon", "resources", "watcher", "e2e-kit", "e2e", "repo-scans", "requirements-manifests-harness"},
 		},
 		{
 			name:  "the license beside a daemon change adds nothing to the daemon's selection",
-			paths: []string{"LICENSE", "daemon/main.go"},
+			paths: []string{"LICENSE", "src/daemon/main.go"},
 			want:  []string{"daemon", "resources", "watcher", "e2e-kit", "e2e", "repo-scans", "requirements-manifests-harness"},
 		},
 		{
