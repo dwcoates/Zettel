@@ -12,7 +12,7 @@ import (
 )
 
 // internalHeadlessDir is the package these rules hold, under the daemon module's root.
-const internalHeadlessDir = "../src/shared/headless"
+const internalHeadlessDir = "../shared/headless"
 
 // TestNoHandRolledValidatedAskLoop fails on a daemon file that loops over
 // Headless.Run attempts itself instead of calling AskValidated. The workspace
@@ -22,7 +22,7 @@ func TestNoHandRolledValidatedAskLoop(t *testing.T) {
 	sourcescan.InPackage(t, internalHeadlessDir)
 	root := sourcescan.DaemonRoot(t)
 	loop := regexp.MustCompile(`for attempt := 1; attempt <=`)
-	allowed := map[string]bool{filepath.Join("internal", "workspace", "namecall.go"): true, filepath.Join("..", "src", "shared", "headless", "ask.go"): true}
+	allowed := map[string]bool{filepath.Join("internal", "workspace", "namecall.go"): true, filepath.Join("..", "shared", "headless", "ask.go"): true}
 	err := sourcescan.WalkTrees(root, func(path string, d os.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
 			return err

@@ -193,7 +193,7 @@ type WatchPageRequest_Webhost struct {
 type WatchPageRequest_WorkspacePage struct {
 	// One WORKSPACE'S PAGE, in the page view Emacs keeps for it. The daemon
 	// counts the page views whose stream stands as the pages Emacs's web
-	// views hold (daemon/internal/pageheld), so the count can never name a
+	// views hold (src/daemon/internal/pageheld), so the count can never name a
 	// page no web view holds: the stream ends with the view's document. The
 	// page states its build on WatchWebWorkspace, not here.
 	WorkspacePage *WorkspacePageDocument `protobuf:"bytes,3,opt,name=workspace_page,json=workspacePage,proto3,oneof"`

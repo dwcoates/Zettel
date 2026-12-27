@@ -27,7 +27,7 @@
 // zettel.v1's pull_request.proto: every message, field name and number is the
 // same, so the daemon translates between the two on the wire, and its
 // descriptor-parity test fails the moment either side changes alone
-// (proto/AGENTS.md, "An auxiliary service's protos are its own").
+// (src/proto/AGENTS.md, "An auxiliary service's protos are its own").
 // A workspace is watcher.v1.Workspace, its id alone; the daemon adds its
 // directory.
 

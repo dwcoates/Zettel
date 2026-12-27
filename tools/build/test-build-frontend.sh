@@ -168,7 +168,7 @@ make_stubbed_tree() { copy_pristine stubbed "$1"; }
 
 make_fresh_tree() {
     copy_pristine fresh "$1"
-    fake_go_link "$(cat "$PRISTINE/fresh.inputs")" go1.0 "$(daemon_ldflags "$1")" > "$1/daemon/bin/zettel"
+    fake_go_link "$(cat "$PRISTINE/fresh.inputs")" go1.0 "$(daemon_ldflags "$1")" > "$1/src/daemon/bin/zettel"
 }
 
 # --- the staged build's vocabulary ------------------------------------------
@@ -334,7 +334,7 @@ tree_stamp_path() {
     case "$2" in
         shim)                printf '%s' "$1/src/shim/claude/dist/.source-tree" ;;
         webapp)              printf '%s' "$1/src/webapp/dist/.source-tree" ;;
-        daemon)              printf '%s' "$1/daemon/bin/.source-tree" ;;
+        daemon)              printf '%s' "$1/src/daemon/bin/.source-tree" ;;
         *)                   printf '%s' "$1/home/Zettel Home/bin/.$2.source-tree" ;;
     esac
 }
@@ -2136,16 +2136,16 @@ reuse_declines_case() {
     fi
     rm -rf "$root"
 }
-setup_dirty_tree() { echo "// edit" >> "$1/daemon/cmd/zettel/main.go"; echo "// edit" >> "$1/src/store/main.go"; }
-setup_missing_stamp() { rm -f "$1/daemon/bin/.source-tree" "$1/home/Zettel Home/bin/.shim-store.source-tree"; }
+setup_dirty_tree() { echo "// edit" >> "$1/src/daemon/cmd/zettel/main.go"; echo "// edit" >> "$1/src/store/main.go"; }
+setup_missing_stamp() { rm -f "$1/src/daemon/bin/.source-tree" "$1/home/Zettel Home/bin/.shim-store.source-tree"; }
 setup_mismatched_stamp() {
-    printf 'deadbeef\n' > "$1/daemon/bin/.source-tree"
+    printf 'deadbeef\n' > "$1/src/daemon/bin/.source-tree"
     printf 'deadbeef\n' > "$1/home/Zettel Home/bin/.shim-store.source-tree"
 }
-setup_missing_artifact() { rm -f "$1/daemon/bin/zettel" "$1/home/Zettel Home/bin/shim-store"; }
+setup_missing_artifact() { rm -f "$1/src/daemon/bin/zettel" "$1/home/Zettel Home/bin/shim-store"; }
 setup_other_toolchain() { export FAKE_GO_TOOLCHAIN=go2.0; }
 setup_daemon_built_for_another_checkout() {
-    fake_go_binary "$1" go1.0 "-w -X zettel/daemon/internal/checkout.builtFrom=/elsewhere" > "$1/daemon/bin/zettel"
+    fake_go_binary "$1" go1.0 "-w -X zettel/daemon/internal/checkout.builtFrom=/elsewhere" > "$1/src/daemon/bin/zettel"
     rm -f "$1/home/Zettel Home/bin/.shim-store.source-tree"
 }
 
@@ -4193,8 +4193,8 @@ generator_stamp_of() {
 # stamp_fresh_proto ROOT — record that the fixture's bindings were generated
 # from the proto tree standing there now, by the stub's default generators.
 stamp_fresh_proto() {
-    write_source_tree "$1/proto/.source-tree" "$(deploy_stamp_source_id proto "$1" "")"
-    write_source_tree "$1/proto/.generators" "$(generator_stamp_of generators-1)"
+    write_source_tree "$1/src/proto/.source-tree" "$(deploy_stamp_source_id proto "$1" "")"
+    write_source_tree "$1/src/proto/.generators" "$(generator_stamp_of generators-1)"
 }
 
 # proto_case ROOT — a fixture whose stub log is empty.

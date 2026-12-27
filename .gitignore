@@ -55,3 +55,11 @@ docs/session-instructions/
 # moved). One later landing removes this block with the forwarders of bin/
 # (docs/developer/checkout-layout.md, "Forwarders").
 /scripts/
+
+# TEMPORARY, FOR THE DIRECTORY REORGANIZATION: the daemon (now src/daemon) and
+# the protocol (now src/proto) left their untracked build output (daemon/bin),
+# caches, stamps and node_modules at their old places, and the nested .gitignore
+# files that ignored them moved away. A later landing removes this block with
+# the forwarders.
+/daemon/
+/proto/

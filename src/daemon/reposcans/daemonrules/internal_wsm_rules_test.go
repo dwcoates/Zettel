@@ -653,7 +653,7 @@ func TestEveryCommitGoesThroughCommitted(t *testing.T) {
 // statement fails here. The follows a reconcile takes (the owned and the
 // followed-workspace ones) are the Watcher's, in watcherstore's follows.go.
 func TestPullRequestSubscriptionsAreInsertedIfAbsentThroughOneHelper(t *testing.T) {
-	sourcescan.InPackage(t, "../src/services/watcher/internal/watcherstore")
+	sourcescan.InPackage(t, "../services/watcher/internal/watcherstore")
 	for _, file := range []string{"follows.go"} {
 		t.Run(file, func(t *testing.T) {
 			// Arrange

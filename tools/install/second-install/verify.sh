@@ -55,7 +55,7 @@ SUFFIX="$(zettel_label_suffix)"
 [ -n "$SUFFIX" ] || die "$CHECK_HOME has no suffix of its own; it would be the running install"
 CHECK_APP="$CHECK_HOME/Applications/Zettel Emacs.app"
 CHECK_CLIENT="$CHECK_APP/Contents/MacOS/bin/emacsclient"
-CHECK_ZETTEL="$CHECK_MODULE/daemon/bin/zettel"
+CHECK_ZETTEL="$CHECK_MODULE/src/daemon/bin/zettel"
 
 check_eval() { "$CHECK_CLIENT" -s "server$SUFFIX" --eval "$1"; }
 # Every process of the second install names its home in its command: its

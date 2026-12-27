@@ -7,7 +7,7 @@ import (
 )
 
 // internalNewsdigestDir is the package these rules hold, under the daemon module's root.
-const internalNewsdigestDir = "../src/services/news-digest/internal/newsdigest"
+const internalNewsdigestDir = "../services/news-digest/internal/newsdigest"
 
 // TestEveryModelWrittenLinkPassesValidLink holds the package to one link
 // check: a source file checking a link's scheme on its own fails here.

@@ -471,15 +471,15 @@ func cleanEntryPoints() map[string]string {
   "test": "../tools/test/background.sh vitest run",
   "pretest:integration": "../tools/test/background.sh sh -c 'npm run build && npm run lock'"
 } }`,
-		"pkg/vitest.config.ts":               "import \"../tools/test/require-background.mjs\";\nimport { defineConfig } from \"vitest/config\";\n",
-		".githooks/pre-commit":               "#!/usr/bin/env bash\n./lint.sh\n",
-		"src/daemon/internal/deploy/builder.go":  "package deploy\n",
-		"src/emacs/lisp/daemon.el":           ";;; daemon.el\n",
-		"src/emacs/lisp/test-helpers.el":     "(defun zettel-workspace-test--require-background-priority (m b))\n(zettel-workspace-test--require-background-priority\n (getenv \"X\") noninteractive)\n",
-		"src/emacs/lisp/test-zettel.el":      "(load (expand-file-name \"test-helpers.el\" dir) nil t)\n",
-		"src/emacs/lisp/test-daemon.el":      "(require 'test-helpers (expand-file-name \"test-helpers.el\" dir))\n",
-		"src/daemon/internal/deploy/x_test.go":   "package deploy // names tools/test/background.sh\n",
-		"bin/testdata/test-not-a-harness.sh": "#!/bin/sh\n",
+		"pkg/vitest.config.ts":                  "import \"../tools/test/require-background.mjs\";\nimport { defineConfig } from \"vitest/config\";\n",
+		".githooks/pre-commit":                  "#!/usr/bin/env bash\n./lint.sh\n",
+		"src/daemon/internal/deploy/builder.go": "package deploy\n",
+		"src/emacs/lisp/daemon.el":              ";;; daemon.el\n",
+		"src/emacs/lisp/test-helpers.el":        "(defun zettel-workspace-test--require-background-priority (m b))\n(zettel-workspace-test--require-background-priority\n (getenv \"X\") noninteractive)\n",
+		"src/emacs/lisp/test-zettel.el":         "(load (expand-file-name \"test-helpers.el\" dir) nil t)\n",
+		"src/emacs/lisp/test-daemon.el":         "(require 'test-helpers (expand-file-name \"test-helpers.el\" dir))\n",
+		"src/daemon/internal/deploy/x_test.go":  "package deploy // names tools/test/background.sh\n",
+		"bin/testdata/test-not-a-harness.sh":    "#!/bin/sh\n",
 	}
 }
 

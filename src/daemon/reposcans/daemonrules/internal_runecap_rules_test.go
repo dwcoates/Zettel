@@ -11,7 +11,7 @@ import (
 )
 
 // internalRunecapDir is the package these rules hold, under the daemon module's root.
-const internalRunecapDir = "../src/shared/runecap"
+const internalRunecapDir = "../shared/runecap"
 
 // TestNoPackageHandRollsItsOwnRuneBound pins that the daemon's packages bound
 // text through this package rather than a truncateRunes of their own.

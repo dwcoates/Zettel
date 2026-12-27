@@ -65,7 +65,7 @@ PROTOS := $(shell cd src 2>/dev/null && for root in conversation frontend zettel
 COMPONENT_DIR ?= src/frontend/v1
 # The tree I7 scans for forbidden imports. Overridable so the codegen-gate
 # self-test can point it at its own fixture root.
-ISOLATION_ROOT ?= ..
+ISOLATION_ROOT ?= ../..
 # What check-conversation-isolation.sh is given beside the root. Empty, as every
 # generation route leaves it, checks I7 and I8 both. The proto suite passes
 # --contract-only (scripts/test-validate.sh), so it reads neither the daemon nor

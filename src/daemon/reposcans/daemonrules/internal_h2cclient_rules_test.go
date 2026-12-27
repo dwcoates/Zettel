@@ -11,7 +11,7 @@ import (
 )
 
 // internalH2cclientDir is the package these rules hold, under the daemon module's root.
-const internalH2cclientDir = "../src/shared/h2cclient"
+const internalH2cclientDir = "../shared/h2cclient"
 
 // TestNoOtherDaemonPackageBuildsAnH2CTransport pins the extraction: every
 // daemon client of an h2c Connect peer goes through this package, so the

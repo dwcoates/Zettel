@@ -1,7 +1,7 @@
 // merge_record.proto — THE ONE RECORD OF A MERGE, as every surface draws it.
 //
 // Each merge, or batch of merges, has one durable, append-only history of
-// steps in the daemon (daemon/internal/mergerecord). `MergeRecord` is the one
+// steps in the daemon (src/daemon/internal/mergerecord). `MergeRecord` is the one
 // projection of that history: the sidebar, the footer and the merge bubble's
 // head are all drawn from it, and no other message states a merge's status or
 // words one of its steps.

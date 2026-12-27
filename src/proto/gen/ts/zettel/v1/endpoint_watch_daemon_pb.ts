@@ -102,7 +102,7 @@ export type WatchDaemonEmacs = Message<"zettel.v1.WatchDaemonEmacs"> & {
    * where <module> is the name the loader is given (`core`, not
    * `src/emacs/lisp/core.el`) and <sha256> is the lowercase hex SHA-256 of that
    * module's `src/emacs/lisp/<module>.el` bytes. A module the loader names but whose
-   * file is absent contributes no line. `proto/vocab/elisp-build.json` holds
+   * file is absent contributes no line. `src/proto/vocab/elisp-build.json` holds
    * both implementations to one answer.
    *
    * @generated from field: string elisp_build = 1;

@@ -26,7 +26,7 @@ const (
 )
 
 // Which interaction a shim-measured latency measured. Each value names one
-// entry of proto/vocab/latencies.json, which states its edges, threshold and
+// entry of src/proto/vocab/latencies.json, which states its edges, threshold and
 // histogram buckets.
 type ShimLatencyKind int32
 
@@ -500,7 +500,7 @@ type ShimLatencyHistogram struct {
 	Kind ShimLatencyKind `protobuf:"varint,1,opt,name=kind,proto3,enum=shim.v1.ShimLatencyKind" json:"kind,omitempty"`
 	// The buckets in ascending upper-bound order, the last ending below +Inf
 	// (the +Inf bucket is `count`). The bounds must equal the kind's buckets
-	// in proto/vocab/latencies.json; the daemon refuses a histogram whose
+	// in src/proto/vocab/latencies.json; the daemon refuses a histogram whose
 	// bounds differ rather than summing it into the wrong buckets.
 	Buckets []*ShimLatencyBucket `protobuf:"bytes,2,rep,name=buckets,proto3" json:"buckets,omitempty"`
 	// How many observations in total, the +Inf bucket.

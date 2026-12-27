@@ -23,7 +23,7 @@ func systemTree(t *testing.T) Layout {
 		"src/shim/lock":            "module zettel/shim-lock\n",
 		"src/shim/vendor-holder":   "module zettel/vendor-holder\n",
 		"src/logging/go":           "module zettel/logging\n",
-		"src/proto/helpers/go":         "module zettel/protohelpers\n",
+		"src/proto/helpers/go":     "module zettel/protohelpers\n",
 		"src/services/learn":       "module zettel/services/learn\n",
 		"tools/test/service":       "module zettel/testservice\n",
 		"src/shared":               "module zettel/shared\n",

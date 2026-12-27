@@ -12,7 +12,7 @@ import (
 )
 
 // internalHeldlistenertestDir is the package these rules hold, under the daemon module's root.
-const internalHeldlistenertestDir = "../src/shared/heldlistenertest"
+const internalHeldlistenertestDir = "../shared/heldlistenertest"
 
 // handRolledHeld matches a test's own held listener: a Close that only sets
 // the deadline, which every held socket must take from heldlistenertest

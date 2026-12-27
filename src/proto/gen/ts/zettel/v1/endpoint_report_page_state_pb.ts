@@ -16,7 +16,7 @@
 // a page held before its document has attached, and a view whose load failed
 // never attaches. So the counts read the page documents whose streams stand,
 // each labelled with the reason this report gave, and the daemon records any
-// disagreement between the two that stands (daemon/internal/pageheld).
+// disagreement between the two that stands (src/daemon/internal/pageheld).
 //
 // THE STATE IS THE EDITOR'S, AND IS SCOPED TO THAT EDITOR'S HOST STREAM.
 // Several editors can link to one daemon, each with web views of its own, so
@@ -228,7 +228,7 @@ export const ReportPageStateHeldSchema: GenMessage<ReportPageStateHeld> = /*@__P
  * so a process holds exactly one page. The daemon joins it with the Resource
  * Manager's per-process footprints (resourcemanager.v1.WebFootprintProcess) to
  * name the page each process holds, and the stall beat states the beating
- * page's own footprint (daemon/internal/stallbeat). The pid stands only while
+ * page's own footprint (src/daemon/internal/stallbeat). The pid stands only while
  * the page's report stands: an `unloaded` or `not_held` report, or the end of
  * the workspace's last host stream, forgets it with the page.
  *

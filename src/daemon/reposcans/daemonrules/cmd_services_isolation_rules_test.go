@@ -41,7 +41,7 @@ const servicesImportRoot = "zettel/services/"
 type closureLister func(dir string) ([]string, error)
 
 // serviceDir is where the auxiliary service named lives, from the daemon's root.
-func serviceDir(name string) string { return "../src/services/" + name }
+func serviceDir(name string) string { return "../services/" + name }
 
 // serviceBinary is the binary name of the service in the directory named.
 func serviceBinary(name string) string { return "zettel-" + strings.ReplaceAll(name, "-", "") }
@@ -51,7 +51,7 @@ func serviceBinary(name string) string { return "zettel-" + strings.ReplaceAll(n
 // learn is left out: the knowledge graph service is started by hand and keeps
 // none of the contracts a daemon's auxiliary service keeps.
 func serviceNames(root string) ([]string, error) {
-	dir := filepath.Join(root, "..", "src", "services")
+	dir := filepath.Join(root, "..", "services")
 	entries, err := repofiles.ReadDir(dir)
 	if err != nil {
 		return nil, err
@@ -149,7 +149,7 @@ func TestNoServiceImportsTheDaemonOrACoreProtoPackage(t *testing.T) {
 func daemonServiceImports(root string) ([]string, error) {
 	var violations []string
 	fset := token.NewFileSet()
-	for _, tree := range []string{root, filepath.Join(root, "..", "src", "shared")} {
+	for _, tree := range []string{root, filepath.Join(root, "..", "shared")} {
 		err := repofiles.WalkDir(tree, func(path string, d fs.DirEntry, err error) error {
 			if err != nil {
 				return err
@@ -203,7 +203,7 @@ func TestDaemonServiceImportsReadsTheDaemonAndTheSharedModule(t *testing.T) {
 		{name: "a daemon package linking a service fails", file: "src/daemon/internal/p/p.go", body: linking,
 			want: []string{"internal/p/p.go imports zettel/services/wifi/internal/hotspotdata"}},
 		{name: "a shared package linking a service fails", file: "src/shared/p/p.go", body: linking,
-			want: []string{"../src/shared/p/p.go imports zettel/services/wifi/internal/hotspotdata"}},
+			want: []string{"../shared/p/p.go imports zettel/services/wifi/internal/hotspotdata"}},
 		{name: "the integration harness may load a service's fixture", file: "src/daemon/integration/harness/p.go", body: linking},
 		{name: "a daemon test file may load a service's fixture", file: "src/daemon/internal/p/p_test.go", body: linking},
 		{name: "a daemon package linking the shared module passes", file: "src/daemon/internal/p/p.go",
@@ -213,7 +213,7 @@ func TestDaemonServiceImportsReadsTheDaemonAndTheSharedModule(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			root := fixtureServices(t, "wifi")
-			checkout := filepath.Dir(root)
+			checkout := filepath.Dir(filepath.Dir(root))
 			if err := os.MkdirAll(filepath.Join(checkout, "src", "shared"), 0o755); err != nil {
 				t.Fatal(err)
 			}
@@ -262,9 +262,9 @@ func TestTheDaemonLinksNoService(t *testing.T) {
 func fixtureServices(t *testing.T, names ...string) string {
 	t.Helper()
 	checkout := t.TempDir()
-	root := filepath.Join(checkout, "daemon")
-	for _, dir := range append([]string{"daemon", "src/services"}, names...) {
-		if dir != "daemon" && dir != "src/services" {
+	root := filepath.Join(checkout, "src", "daemon")
+	for _, dir := range append([]string{"src/daemon", "src/services"}, names...) {
+		if dir != "src/daemon" && dir != "src/services" {
 			dir = "src/services/" + dir
 		}
 		if err := os.MkdirAll(filepath.Join(checkout, filepath.FromSlash(dir)), 0o755); err != nil {
@@ -292,35 +292,35 @@ func TestServiceIsolationGateWatchedToFailAndPass(t *testing.T) {
 		{
 			name:     "a closure with its own proto and a shared package passes",
 			services: []string{"svc"},
-			deps:     map[string][]string{"../src/services/svc": {"zettel/proto/persistentwifi/v1", "zettel/shared/dlog", "net/http"}},
+			deps:     map[string][]string{"../services/svc": {"zettel/proto/persistentwifi/v1", "zettel/shared/dlog", "net/http"}},
 		},
 		{
 			name:     "the knowledge graph service is not scanned",
 			services: []string{"learn", "svc"},
-			deps:     map[string][]string{"../src/services/learn": {"zettel/proto/zettel/v1"}},
+			deps:     map[string][]string{"../services/learn": {"zettel/proto/zettel/v1"}},
 		},
 		{
 			name:     "a core package in the closure fails",
 			services: []string{"svc"},
-			deps:     map[string][]string{"../src/services/svc": {"zettel/proto/zettel/v1", "net/http"}},
+			deps:     map[string][]string{"../services/svc": {"zettel/proto/zettel/v1", "net/http"}},
 			want:     []string{"svc imports zettel/proto/zettel/v1"},
 		},
 		{
 			name:     "a connect subpackage of a core package fails",
 			services: []string{"svc"},
-			deps:     map[string][]string{"../src/services/svc": {"zettel/proto/shim/v1/shimv1connect"}},
+			deps:     map[string][]string{"../services/svc": {"zettel/proto/shim/v1/shimv1connect"}},
 			want:     []string{"svc imports zettel/proto/shim/v1/shimv1connect"},
 		},
 		{
 			name:     "a package of the daemon's module fails",
 			services: []string{"svc"},
-			deps:     map[string][]string{"../src/services/svc": {"zettel/daemon/servicefixture/wsm"}},
+			deps:     map[string][]string{"../services/svc": {"zettel/daemon/servicefixture/wsm"}},
 			want:     []string{"svc imports zettel/daemon/servicefixture/wsm"},
 		},
 		{
 			name:     "a service nobody registered is covered",
 			services: []string{"old", "brand-new"},
-			deps:     map[string][]string{"../src/services/brand-new": {"zettel/proto/testrun/v1"}},
+			deps:     map[string][]string{"../services/brand-new": {"zettel/proto/testrun/v1"}},
 			want:     []string{"brand-new imports zettel/proto/testrun/v1"},
 		},
 		{

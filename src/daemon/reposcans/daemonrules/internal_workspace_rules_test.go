@@ -347,8 +347,8 @@ func TestTheDaemonPostsToSlackOnlyWhenAnAgentAsks(t *testing.T) {
 	sourcescan.InPackage(t, internalWorkspaceDir)
 	// Arrange
 	daemon := sourcescan.DaemonRoot(t)
-	gnsclient := filepath.Join(daemon, "..", "src", "shared", "gnsclient")
-	postVerb := filepath.Join(daemon, "..", "src", "services", "watcher", "internal", "slackwatch", "verbs.go")
+	gnsclient := filepath.Join(daemon, "..", "shared", "gnsclient")
+	postVerb := filepath.Join(daemon, "..", "services", "watcher", "internal", "slackwatch", "verbs.go")
 	var spelling, posting []string
 
 	// Act

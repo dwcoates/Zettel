@@ -12,7 +12,7 @@ import (
 )
 
 // internalChildprocDir is the package these rules hold, under the daemon module's root.
-const internalChildprocDir = "../src/shared/childproc"
+const internalChildprocDir = "../shared/childproc"
 
 // TestEveryCapturedChildWritesToFiles holds every daemon source outside this
 // package to CaptureOutput: a child whose output is an in-memory buffer gets a
@@ -23,7 +23,7 @@ func TestEveryCapturedChildWritesToFiles(t *testing.T) {
 	var offenders []string
 
 	// Act
-	sourcescan.EachDaemonSource(t, sourcescan.DaemonRoot(t), []string{"../src/shared/childproc"}, func(fset *token.FileSet, file *ast.File) {
+	sourcescan.EachDaemonSource(t, sourcescan.DaemonRoot(t), []string{"../shared/childproc"}, func(fset *token.FileSet, file *ast.File) {
 		// The commands this file builds, by the name each is bound to: only
 		// their Output and CombinedOutput are exec's, which pipe the output.
 		commands := map[string]bool{}
@@ -93,7 +93,7 @@ func TestEveryChildIsBuiltHere(t *testing.T) {
 	var offenders []string
 
 	// Act
-	sourcescan.EachDaemonSource(t, sourcescan.DaemonRoot(t), []string{"../src/shared/childproc"}, func(fset *token.FileSet, file *ast.File) {
+	sourcescan.EachDaemonSource(t, sourcescan.DaemonRoot(t), []string{"../shared/childproc"}, func(fset *token.FileSet, file *ast.File) {
 		ast.Inspect(file, func(n ast.Node) bool {
 			sel, ok := n.(*ast.SelectorExpr)
 			if !ok {
@@ -115,7 +115,7 @@ func TestEveryChildIsBuiltHere(t *testing.T) {
 // capturedRunSites are the daemon sources that call CaptureOutput themselves
 // rather than Run: gitclient records the child's pid and its duration between
 // the start and the wait, which Run does not answer.
-var capturedRunSites = map[string]bool{"../src/shared/gitclient/run.go": true}
+var capturedRunSites = map[string]bool{"../shared/gitclient/run.go": true}
 
 // TestEveryCapturedRunGoesThroughRun holds every daemon source outside this
 // package to Run: a hand-rolled capture, start, wait and read drifts from the
@@ -127,7 +127,7 @@ func TestEveryCapturedRunGoesThroughRun(t *testing.T) {
 	var offenders []string
 
 	// Act
-	sourcescan.EachDaemonSource(t, root, []string{"../src/shared/childproc"}, func(fset *token.FileSet, file *ast.File) {
+	sourcescan.EachDaemonSource(t, root, []string{"../shared/childproc"}, func(fset *token.FileSet, file *ast.File) {
 		ast.Inspect(file, func(n ast.Node) bool {
 			call, ok := n.(*ast.CallExpr)
 			if !ok {

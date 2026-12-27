@@ -424,10 +424,10 @@ var (
 // program's links are the ones the daemon's integration harness gives its own
 // build of it (harness.MockedGitLink and its neighbors), which its tests hold.
 var Programs = []Program{
-	{Name: "zettel", Owner: "daemon", Module: "daemon", Package: "./cmd/zettel",
+	{Name: "zettel", Owner: "daemon", Module: "src/daemon", Package: "./cmd/zettel",
 		Links: []ProgramLink{{Var: "zettel/shared/gitclient.gitBinary", Program: "git"}, noGitHub, noSlack}},
-	{Name: "fakeshim", Owner: "daemon", Module: "daemon", Package: "./integration/fakeshim", Fake: true},
-	{Name: "git", Owner: "daemon", Module: "daemon", Package: "./integration/fakegit/git", Fake: true},
+	{Name: "fakeshim", Owner: "daemon", Module: "src/daemon", Package: "./integration/fakeshim", Fake: true},
+	{Name: "git", Owner: "daemon", Module: "src/daemon", Package: "./integration/fakegit/git", Fake: true},
 	{Name: "shim-store", Owner: "store", Module: "src/store", Package: "."},
 	{Name: "shim-claude-sidecar", Owner: "sidecar", Module: "src/sidecar/claude", Package: "."},
 	{Name: "shim-lock", Owner: "lock", Module: "src/shim/lock", Package: "."},
@@ -618,7 +618,7 @@ var Suites = []Suite{
 	// "When to run which tests"). They used to be outside the roster entirely
 	// (`make integration`, `npm run test:integration`), and so outside the
 	// host slot too.
-	{Name: "daemon", Kind: GoModule, Path: "daemon",
+	{Name: "daemon", Kind: GoModule, Path: "src/daemon",
 		IntegrationTags: "integration", IntegrationPackages: "./integration",
 		TestParallel: map[string]Parallel{"integration": {Tests: 8, Slots: 2}},
 		Programs:     map[string][]string{"integration": {"zettel", "fakeshim", "git", "zettel-tests", "zettel-wifi", "zettel-login", "zettel-chessboard", "zettel-newsdigest", "zettel-resources", "zettel-watcher"}},

@@ -11,7 +11,7 @@ import (
 )
 
 // internalShellwordDir is the package these rules hold, under the daemon module's root.
-const internalShellwordDir = "../src/shared/shellword"
+const internalShellwordDir = "../shared/shellword"
 
 // TestNoProductionSourceHandRollsTheQuoting fails on any daemon source outside
 // this package that spells the quote-escape idiom itself, so every caller goes

@@ -2,7 +2,7 @@
 // now, or judge one without deleting anything. RUNTIME section.
 //
 // The sweep deletes Zettel's own stored data once nothing will read it
-// again (daemon/internal/storagesweep): each workspace's shim state directory
+// again (src/daemon/internal/storagesweep): each workspace's shim state directory
 // (<state root>/shim/<key>), judged by the workspace's close record, the
 // dated entries of the host's cache directories no record points at
 // (profiling sessions, the test runner's reuse records), judged by age, the

@@ -14,7 +14,7 @@ import (
 // ownClocks are the files, or with a trailing slash the directories, that may
 // write a clock of their own, each with why.
 var ownClocks = map[string]excuse{
-	"src/logging/go/clock/":            {why: "the one home of every clock, the fake included"},
+	"src/logging/go/clock/":                {why: "the one home of every clock, the fake included"},
 	"src/daemon/integration/grantedclock/": {why: "the clock of the CPU a harness was granted, which no other clock can tell"},
 }
 

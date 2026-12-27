@@ -12,7 +12,7 @@ import (
 )
 
 // internalIdsDir is the package these rules hold, under the daemon module's root.
-const internalIdsDir = "../src/shared/ids"
+const internalIdsDir = "../shared/ids"
 
 // TestNoPackageHandRollsOptional fails a non-test source that spells
 // an optional id by hand instead of calling Optional.

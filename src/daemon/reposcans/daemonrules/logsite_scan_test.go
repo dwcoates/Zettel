@@ -28,7 +28,7 @@ func TestEveryDaemonLogSiteIsSound(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The logger and its context keys are the shared module's (dlog).
-	shared := scan.Module{Path: "zettel/shared", Root: "../src/shared"}
+	shared := scan.Module{Path: "zettel/shared", Root: "../shared"}
 	spec := func(module, root string) scan.Spec {
 		return scan.Spec{Runtime: "daemon", Module: module, Root: root, Calls: daemonLogCalls, ConstModules: []scan.Module{shared},
 			// bin holds the built programs, which are no source and which the

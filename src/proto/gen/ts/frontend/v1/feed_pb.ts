@@ -1910,7 +1910,7 @@ export type FeedPageErrorHeadline = Message<"frontend.v1.FeedPageErrorHeadline">
   text: string;
 
   /**
-   * A color-class name from proto/vocab/render-colors.json's `colors`
+   * A color-class name from src/proto/vocab/render-colors.json's `colors`
    * section (the same names the topbar's tone uses); the client paints the
    * class and holds no table.
    *
@@ -4391,7 +4391,7 @@ export type FeedCodeSpan = Message<"frontend.v1.FeedCodeSpan"> & {
 
   /**
    * The paint class the stylesheet keys on ("keyword", "string", "comment"):
-   * one of the names in proto/vocab/paint-classes.json (the closed inventory
+   * one of the names in src/proto/vocab/paint-classes.json (the closed inventory
    * the daemon's highlighter and ANSI parser emit; `syntax` names for code,
    * `ansi` names for terminal output). A client treats a name outside the
    * inventory as unstyled text, never an error.
@@ -5757,7 +5757,7 @@ export const FeedTurnEndedInterruptedInterjectionSchema: GenMessage<FeedTurnEnde
  * pill's left edge, the card's border); the text stays the normal foreground.
  *
  * THE ARM IS THE FAMILY, and the family decides the glyph and the color from
- * the SHARED vocabulary (proto/vocab/render-colors.json
+ * the SHARED vocabulary (src/proto/vocab/render-colors.json
  * `feed_outcome_marker` and `feed_outcome_marker_glyphs`): neutral grey for
  * the user's own acts, hooks and a notice on its own, turquoise for a vendor
  * fault, blue for a Zettel fault. Those are the colors the workspace
@@ -10409,7 +10409,7 @@ export const FeedChildHeadSchema: GenMessage<FeedChildHead> = /*@__PURE__*/
 export type FeedChildMark = Message<"frontend.v1.FeedChildMark"> & {
   /**
    * The child's status arm: the `roster_status` key of
-   * proto/vocab/render-colors.json naming the arm its RosterRow.status
+   * src/proto/vocab/render-colors.json naming the arm its RosterRow.status
    * carries ("thinking", "merge_queued", "cold_gate"). The daemon has already
    * applied the vendor-wait hold to it, exactly as to the row: a wait inside
    * the hold is `thinking`, and the mark is republished with `submitting` or

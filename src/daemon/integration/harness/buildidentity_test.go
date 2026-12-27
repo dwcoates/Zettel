@@ -60,7 +60,7 @@ func TestCheckBuildIdentityAgrees(t *testing.T) {
 		},
 		{
 			name:    "the deploy stamp is refused",
-			stamp:   filepath.Join("daemon", "bin", ".built-sha"),
+			stamp:   filepath.Join("src", "daemon", "bin", ".built-sha"),
 			wantErr: true,
 		},
 	}
@@ -97,7 +97,7 @@ func TestNewPinnedCheckoutCarriesNoBuildStamp(t *testing.T) {
 	// Arrange: a stand-in repository whose src/proto/ is the thing to be linked,
 	// and whose shim stamp is the host state that must NOT come along.
 	repo := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(repo, "proto", "vocab"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(repo, "src", "proto", "vocab"), 0o755); err != nil {
 		t.Fatalf("lay out the stand-in repository: %v", err)
 	}
 	stamp := filepath.Join(repo, "src", "shim", "claude", "dist", ".built-sha")
@@ -119,7 +119,7 @@ func TestNewPinnedCheckoutCarriesNoBuildStamp(t *testing.T) {
 	}
 
 	// Assert.
-	if _, err := os.Stat(filepath.Join(checkout, "proto", "vocab")); err != nil {
+	if _, err := os.Stat(filepath.Join(checkout, "src", "proto", "vocab")); err != nil {
 		t.Fatalf("the pinned checkout has no render vocabulary: %v", err)
 	}
 	if err := checkBuildIdentityAgrees(checkout); err != nil {
@@ -219,8 +219,8 @@ func TestEveryDaemonLaysItsOwnCheckout(t *testing.T) {
 		{name: "the fake repository's common dir", rel: ".git", present: true},
 		{name: "the elisp loader", rel: "src/emacs/lisp/loader.el", present: true},
 		{name: "the requirements manifest", rel: "requirements.json", present: true},
-		{name: "the render vocabulary link", rel: "proto", present: true},
-		{name: "no deploy stamp", rel: filepath.Join("daemon", "bin", ".built-sha"), present: false},
+		{name: "the render vocabulary link", rel: filepath.Join("src", "proto"), present: true},
+		{name: "no deploy stamp", rel: filepath.Join("src", "daemon", "bin", ".built-sha"), present: false},
 		{name: "no shim stamp", rel: filepath.Join("src", "shim", "claude", "dist", ".built-sha"), present: false},
 	}
 	for _, checkout := range []string{first, second} {

@@ -524,7 +524,7 @@ type WatchHostWorkspaceResponse_NextPromptReference struct {
 	// prompt now, already resolved by its own precedence. Emacs takes it when a
 	// prompt is sent and keeps it with that prompt, so a prompt the daemon did
 	// not take is written to the held-prompt ingress with what it referred to
-	// (daemon/ARCHITECTURE.md, "heldingress"). A prompt the daemon does take
+	// (src/daemon/ARCHITECTURE.md, "heldingress"). A prompt the daemon does take
 	// reads the daemon's own state and never this. State, not an event: a late
 	// subscriber is sent the reference in force first.
 	NextPromptReference *HostWorkspaceNextPromptReference `protobuf:"bytes,25,opt,name=next_prompt_reference,json=nextPromptReference,proto3,oneof"`
@@ -4194,7 +4194,7 @@ type HostWorkspaceMentions struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The slash commands, by name WITHOUT the leading slash: every slash word a
 	// final response wrote whose name could name a command, by the rule
-	// proto/vocab/slash-word.json pins. Not narrowed to the session's catalog,
+	// src/proto/vocab/slash-word.json pins. Not narrowed to the session's catalog,
 	// since a boot replays responses before any session has stated one; the
 	// composer orders only the names its own catalog holds.
 	Commands []string `protobuf:"bytes,1,rep,name=commands,proto3" json:"commands,omitempty"`

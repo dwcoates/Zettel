@@ -11,7 +11,7 @@ import (
 )
 
 // internalDaemonaddrDir is the package these rules hold, under the daemon module's root.
-const internalDaemonaddrDir = "../src/shared/daemonaddr"
+const internalDaemonaddrDir = "../shared/daemonaddr"
 
 // TestNoPackageHandRollsTheClientAddress pins the one choice of the address a
 // client is told: every package that tells one calls ClientAddress, and none

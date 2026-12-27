@@ -15,7 +15,7 @@ import (
 
 // loggingDir is the module every Go system shares, beside the daemon's: the
 // home of the clock these rules hold.
-const loggingDir = "../src/logging/go"
+const loggingDir = "../logging/go"
 
 // TestTheMigratedSuitesShareTheScriptedClock pins the suites that drive a
 // periodic schedule to this one clock: a hand-rolled After beside them fails

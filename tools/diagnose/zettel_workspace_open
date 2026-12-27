@@ -88,7 +88,7 @@ GIT_ROOT="$(resolve_main_worktree "$PWD")"
 # --- 2. the daemon binary, at build-frontend.sh's artifact path -------------
 SCRIPT_REPO="$(cd "$THIS_DIR/../.." && pwd)"
 ZETTEL_DIR="$SCRIPT_REPO"
-DAEMON_DIR="$ZETTEL_DIR/daemon"
+DAEMON_DIR="$ZETTEL_DIR/src/daemon"
 DAEMON_BIN="${ZETTEL_DAEMON_BIN:-$DAEMON_DIR/bin/zettel}"
 
 if [ ! -x "$DAEMON_BIN" ]; then

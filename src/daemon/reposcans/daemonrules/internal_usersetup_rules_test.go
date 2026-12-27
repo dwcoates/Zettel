@@ -9,7 +9,7 @@ import (
 )
 
 // internalUsersetupDir is the package these rules hold, under the daemon module's root.
-const internalUsersetupDir = "../src/shared/usersetup"
+const internalUsersetupDir = "../shared/usersetup"
 
 // TestPairsIsTheOnePairParser pins that every per-user pair variable is read
 // through Pairs: a reader that splits its own pairs would drift from the

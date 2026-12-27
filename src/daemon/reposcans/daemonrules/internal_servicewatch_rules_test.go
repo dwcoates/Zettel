@@ -7,7 +7,7 @@ import (
 )
 
 // internalServicewatchDir is the package these rules hold, under the daemon module's root.
-const internalServicewatchDir = "../src/shared/servicewatch"
+const internalServicewatchDir = "../shared/servicewatch"
 
 // watchedServices are the daemon's clients that follow a service's standing
 // watch. A new one joins this list in the change that adds it.

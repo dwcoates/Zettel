@@ -24,7 +24,7 @@ func TestEveryRuntimeOpensItsMetricsThroughTheSharedHelpers(t *testing.T) {
 		dir    string
 		helper string
 	}{
-		"daemon":  {filepath.Join(root, "daemon"), "OpenRunning"},
+		"daemon":  {filepath.Join(root, "src", "daemon"), "OpenRunning"},
 		"store":   {filepath.Join(root, "src", "store"), "OpenService"},
 		"sidecar": {filepath.Join(root, "src", "sidecar", "claude"), "OpenService"},
 	}
@@ -80,7 +80,7 @@ func TestEveryRuntimeOpensItsMetricsThroughTheSharedHelpers(t *testing.T) {
 // histogram by hand could serve its buckets differently from every other.
 func TestTheDaemonBuildsEveryHistogramSeriesInOnePlace(t *testing.T) {
 	// Arrange
-	dir := filepath.Join(sourcescan.RepoRoot(t), "daemon", "internal")
+	dir := filepath.Join(sourcescan.RepoRoot(t), "src", "daemon", "internal")
 	direct := regexp.MustCompile(`\bprometheus\.MustNewConstHistogram\(`)
 
 	// Act

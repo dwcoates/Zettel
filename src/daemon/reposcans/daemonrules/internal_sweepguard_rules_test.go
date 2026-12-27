@@ -12,7 +12,7 @@ import (
 )
 
 // internalSweepguardDir is the package these rules hold, under the daemon module's root.
-const internalSweepguardDir = "../src/shared/sweepguard"
+const internalSweepguardDir = "../shared/sweepguard"
 
 // TestNoSweepHandRollsItsOwnGuard holds every daemon source to this guard: a
 // file that both TryLocks a mutex and takes a record lock is a sweep guarding

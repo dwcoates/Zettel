@@ -203,7 +203,7 @@ func mainIn(m *testing.M, module, root string) int {
 		{&daemonBinary, programBuild{"zettel", "./cmd/zettel", "", true, func() []string { return daemonLinks(gitBinary) }}},
 		// THE TEST SERVICE EVERY DAEMON'S MERGE GATES RUN ON (testservice.go):
 		// a real one, as our own system, never the owner's.
-		{&testsBinary, programBuild{"zettel-tests", ".", filepath.Join(filepath.Dir(module), "tools", "test", "service"), false, nil}},
+		{&testsBinary, programBuild{"zettel-tests", ".", filepath.Join(filepath.Dir(filepath.Dir(module)), "tools", "test", "service"), false, nil}},
 		// THE PERSISTENT-WIFI SERVICE EVERY DAEMON'S TOPBAR CHANGES THE MODE
 		// THROUGH (wifiservice.go): a real one over the fake host, never the
 		// owner's.
@@ -244,7 +244,7 @@ func mainIn(m *testing.M, module, root string) int {
 // serviceModule is the Go module of the auxiliary service named, beside the
 // daemon's module in the checkout.
 func serviceModule(daemonModule, name string) string {
-	return filepath.Join(filepath.Dir(daemonModule), "src", "services", name)
+	return filepath.Join(filepath.Dir(daemonModule), "services", name)
 }
 
 // programBuild is how this process builds one program outside a test run.
@@ -307,7 +307,7 @@ func newBinDir(root string) (string, error) {
 // the suite. Every daemon then lays its own checkout from the same repository
 // (newDaemonCheckout).
 func runPinned(m *testing.M, module, parent string) int {
-	checkoutRepo = filepath.Dir(module)
+	checkoutRepo = filepath.Dir(filepath.Dir(module))
 	template, err := TimedStep(os.Stderr, "harness", "lay the pinned checkout", func() (string, error) {
 		return newPinnedCheckout(filepath.Join(parent, "checkout"), checkoutRepo)
 	})
@@ -375,8 +375,11 @@ func newPinnedCheckout(dir, repo string) (string, error) {
 	if err := writePinnedLayout(dir, layouttest.Standard()); err != nil {
 		return "", err
 	}
-	link := filepath.Join(dir, "proto")
-	if err := os.Symlink(filepath.Join(repo, "proto"), link); err != nil && !errors.Is(err, fs.ErrExist) {
+	link := filepath.Join(dir, "src", "proto")
+	if err := os.MkdirAll(filepath.Dir(link), 0o755); err != nil {
+		return "", fmt.Errorf("make %s: %w", filepath.Dir(link), err)
+	}
+	if err := os.Symlink(filepath.Join(repo, "src", "proto"), link); err != nil && !errors.Is(err, fs.ErrExist) {
 		return "", fmt.Errorf("link the render vocabulary into %s: %w", dir, err)
 	}
 	// THE ROOT MANIFEST IS COPIED WITH NO INCLUDES: its per-user settings
@@ -451,7 +454,7 @@ func checkBuildIdentityAgrees(checkout string) error {
 	}
 	for _, stamp := range []string{
 		filepath.Join(checkout, "src", "shim", "claude", "dist", ".built-sha"),
-		filepath.Join(checkout, "daemon", "bin", ".built-sha"),
+		filepath.Join(checkout, "src", "daemon", "bin", ".built-sha"),
 	} {
 		if _, err := os.Stat(stamp); err == nil {
 			return fmt.Errorf("the pinned checkout carries the build stamp %s, which answers ahead of the harness's own identity", stamp)
@@ -550,7 +553,7 @@ func ResourcesServiceBinary(t testing.TB) string {
 // watcherProgram is the built Watcher service, resolved at the first ask: most
 // suites start none, so theirs need not build it.
 var watcherProgram = sync.OnceValues(func() (string, error) {
-	module := filepath.Join(checkoutRepo, "daemon")
+	module := filepath.Join(checkoutRepo, "src", "daemon")
 	return programBuild{name: "zettel-watcher", pkg: ".", dir: serviceModule(module, "watcher"),
 		links: watcherLinks,
 	}.resolve(module, func() (string, error) { return newBinDir(runRoot) })
@@ -597,7 +600,7 @@ func moduleRoot() (string, error) {
 	}
 }
 
-// RepoRoot is the Zettel module directory (the daemon module's parent),
+// RepoRoot is the Zettel repository root (the daemon module's grandparent),
 // from which harness/prompts/ and the other shipped assets are copied. A suite's is
 // the one MainAt pinned, whatever module and depth the suite's package sits
 // at; a process no suite runs (the harness's own tests, inside the daemon
@@ -611,7 +614,7 @@ func RepoRoot(t testing.TB) string {
 	if err != nil {
 		t.Fatalf("harness: %v", err)
 	}
-	return filepath.Dir(module)
+	return filepath.Dir(filepath.Dir(module))
 }
 
 // gitBinaryVar is the daemon's link-time git binary (src/shared/gitclient).

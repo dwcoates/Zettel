@@ -9,7 +9,7 @@ import (
 )
 
 // internalAtomicfileDir is the package these rules hold, under the daemon module's root.
-const internalAtomicfileDir = "../src/shared/atomicfile"
+const internalAtomicfileDir = "../shared/atomicfile"
 
 // TestEverySiteReplacesThroughThisPackage holds the daemon's whole-file
 // replaces to Replace: a site that hand-rolls its own temporary fails here.

@@ -157,7 +157,7 @@ func daemonRootAbove(dir string, read func(string) ([]byte, error)) (string, err
 	for at := dir; ; at = filepath.Dir(at) {
 		// The directory itself, or the daemon module inside it: the shared
 		// module and the services stand beside the daemon, not inside it.
-		for _, root := range []string{at, filepath.Join(at, "daemon")} {
+		for _, root := range []string{at, filepath.Join(at, "src", "daemon")} {
 			body, err := read(filepath.Join(root, "go.mod"))
 			switch {
 			case err == nil && strings.HasPrefix(string(body), daemonModule):
@@ -178,7 +178,7 @@ func daemonRootAbove(dir string, read func(string) ([]byte, error)) (string, err
 //
 // The daemon's own root is walked together with the shared module and the
 // auxiliary services beside it (DaemonTrees), whose files a rule names by
-// their path from the daemon's root: "../src/shared/dlog/sink.go". Any other
+// their path from the daemon's root: "../shared/dlog/sink.go". Any other
 // ROOT, a rule's fixture, is walked alone.
 //
 // It skips tests, hidden directories, the integration and e2e harnesses
@@ -201,7 +201,7 @@ func EachDaemonSource(t testing.TB, root string, skip []string, visit func(fset 
 // it is built beside: its own module at ROOT, the shared module and the
 // auxiliary services. A rule with a walk of its own walks each.
 func DaemonTrees(root string) []string {
-	beside := filepath.Join(filepath.Dir(root), "src")
+	beside := filepath.Dir(root)
 	return []string{root, filepath.Join(beside, "shared"), filepath.Join(beside, "services")}
 }
 
@@ -222,7 +222,7 @@ func daemonTrees(root string, read func(string) ([]byte, error)) ([]string, erro
 
 // learnDir is the knowledge graph service, from the daemon's root: a program of
 // its own that no daemon rule holds.
-var learnDir = filepath.Join("..", "src", "services", "learn")
+var learnDir = filepath.Join("..", "services", "learn")
 
 // WalkTrees is repofiles.WalkDir over every tree a scan of ROOT walks: the
 // daemon's module with the shared module and the auxiliary services beside it
@@ -401,5 +401,5 @@ func stringValues(expr ast.Expr) ([]string, bool) {
 // RepoRoot answers the repository's root, which holds the daemon module.
 func RepoRoot(t testing.TB) string {
 	t.Helper()
-	return filepath.Dir(DaemonRoot(t))
+	return filepath.Dir(filepath.Dir(DaemonRoot(t)))
 }

@@ -9,7 +9,7 @@ import (
 )
 
 // internalPromptsDir is the package these rules hold, under the daemon module's root.
-const internalPromptsDir = "../src/shared/prompts"
+const internalPromptsDir = "../shared/prompts"
 
 func TestEveryBriefWordingPinAssertsThroughUnsaid(t *testing.T) {
 	sourcescan.InPackage(t, internalPromptsDir)

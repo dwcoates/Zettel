@@ -33,7 +33,7 @@ func TestRepoRootOutsideASuiteIsAboveTheDaemonModule(t *testing.T) {
 	got := RepoRoot(t)
 
 	// Assert
-	if _, err := os.Stat(filepath.Join(got, "daemon", "go.mod")); err != nil {
+	if _, err := os.Stat(filepath.Join(got, "src", "daemon", "go.mod")); err != nil {
 		t.Fatalf("RepoRoot = %s, which holds no daemon module: %v", got, err)
 	}
 }

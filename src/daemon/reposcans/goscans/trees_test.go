@@ -61,7 +61,7 @@ func walkTrees(trees []string, fn fs.WalkDirFunc) error {
 
 // reposcansDir is this module's directory: a scan for a forbidden spelling
 // skips it, since the scans spell what they look for.
-func reposcansDir(root string) string { return filepath.Join(root, "daemon", "reposcans") }
+func reposcansDir(root string) string { return filepath.Join(root, "src", "daemon", "reposcans") }
 
 func TestHoldsGo(t *testing.T) {
 	tests := []struct {

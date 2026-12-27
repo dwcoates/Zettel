@@ -215,7 +215,7 @@ func (VendorCallAgent) EnumDescriptor() ([]byte, []int) {
 }
 
 // What the prompt cache did for a call, read off its usage alone. THE ONE
-// RULE (both producers test against proto/vocab/vendor-spend.json's cases):
+// RULE (both producers test against src/proto/vocab/vendor-spend.json's cases):
 // with context = cache_read + cache_write + uncached and fresh = cache_write
 // + uncached,
 //   - WARM when fresh * 2 <= context * 0.1: what the cache did not serve
@@ -469,7 +469,7 @@ type VendorSpend struct {
 	// UNSPECIFIED exactly when cache_outcome is WARM.
 	ColdReason VendorColdReason `protobuf:"varint,6,opt,name=cold_reason,json=coldReason,proto3,enum=conversation.v1.VendorColdReason" json:"cold_reason,omitempty"`
 	// The upper bound, in tokens, of the context bucket the calls' context
-	// fell in (proto/vocab/vendor-spend.json `context_buckets_tokens`); unset
+	// fell in (src/proto/vocab/vendor-spend.json `context_buckets_tokens`); unset
 	// for a context above every bound.
 	ContextLeTokens *uint64 `protobuf:"varint,7,opt,name=context_le_tokens,json=contextLeTokens,proto3,oneof" json:"context_le_tokens,omitempty"`
 	// How many calls.

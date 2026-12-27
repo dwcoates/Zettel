@@ -17,14 +17,14 @@ import (
 func TestRosterwalkIsTheOnlyChildWalk(t *testing.T) {
 	// Arrange: the Zettel root, two directories up.
 	root := sourcescan.RepoRoot(t)
-	if _, err := os.Stat(filepath.Join(root, "daemon", "go.mod")); err != nil {
+	if _, err := os.Stat(filepath.Join(root, "src", "daemon", "go.mod")); err != nil {
 		t.Fatalf("%s is not the Zettel root: %v", root, err)
 	}
-	generated := filepath.Join(root, "proto", "gen")
+	generated := filepath.Join(root, "src", "proto", "gen")
 	e2e := filepath.Join(root, "tests", "e2e") + string(filepath.Separator)
 	// rosterwalk itself walks the children, and this suite spells the call
 	// it looks for.
-	self := filepath.Join(root, "proto", "helpers", "go", "rosterwalk")
+	self := filepath.Join(root, "src", "proto", "helpers", "go", "rosterwalk")
 	scans := reposcansDir(root)
 	var offenders []string
 	// A refusal's or a status's list of child workspaces is no tree, and
@@ -79,7 +79,7 @@ func TestTheStoreAndEveryFakeValidateThroughThisPackage(t *testing.T) {
 		"src/sidecar/claude/integration/helpers_test.go",
 	}
 	// storewrite itself states the rule, and this suite spells it.
-	self := filepath.Join(root, "proto", "helpers", "go", "storewrite")
+	self := filepath.Join(root, "src", "proto", "helpers", "go", "storewrite")
 	scans := reposcansDir(root)
 	rule := "carries neither entries nor a cursor advance nor an agent locator"
 
@@ -127,7 +127,7 @@ func TestTestsNameArmsOnlyThroughOneofarm(t *testing.T) {
 	var offenders []string
 
 	// Act.
-	for _, dir := range []string{filepath.Join("tests", "e2e"), filepath.Join("daemon", "integration")} {
+	for _, dir := range []string{filepath.Join("tests", "e2e"), filepath.Join("src", "daemon", "integration")} {
 		read := 0
 		err := repofiles.WalkDir(filepath.Join(root, dir), func(path string, d os.DirEntry, err error) error {
 			if err != nil {
@@ -173,7 +173,7 @@ func TestNoSuiteSpellsTheServingPredicateItself(t *testing.T) {
 	// Act
 	// The daemon's integration tree and the e2e suite's, from the module root.
 	repo := sourcescan.RepoRoot(t)
-	for _, root := range []string{filepath.Join(repo, "daemon", "integration"), filepath.Join(repo, "tests", "e2e")} {
+	for _, root := range []string{filepath.Join(repo, "src", "daemon", "integration"), filepath.Join(repo, "tests", "e2e")} {
 		read := 0
 		err := repofiles.WalkDir(root, func(path string, entry os.DirEntry, walkErr error) error {
 			if walkErr != nil {
@@ -255,7 +255,7 @@ func TestChildgroupIsTheOnlyRepositorySelectorList(t *testing.T) {
 	// Arrange: the Zettel root, two directories up.
 	root := sourcescan.RepoRoot(t)
 	owner := filepath.Join(root, "src", "logging", "go", "childgroup")
-	generated := filepath.Join(root, "proto", "gen")
+	generated := filepath.Join(root, "src", "proto", "gen")
 	scans := reposcansDir(root)
 	var offenders []string
 

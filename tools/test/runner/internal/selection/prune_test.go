@@ -68,8 +68,8 @@ func pruneTree(t *testing.T) suites.Layout {
 	repo := t.TempDir()
 	module := repo
 	files := map[string]string{
-		"src/daemon/internal/merge/merge_test.go":     "package merge\n",
-		"src/daemon/internal/empty/empty.go":          "package empty\n",
+		"src/daemon/internal/merge/merge_test.go": "package merge\n",
+		"src/daemon/internal/empty/empty.go":      "package empty\n",
 		"src/webapp/test/feed.test.ts":            "",
 		"src/webapp/test/uncollected.test.ts":     "",
 		"src/emacs/lisp/test-zettel.el":           `(load (expand-file-name "test-helpers.el" dir)) (load (expand-file-name "test-wire.el" dir))`,

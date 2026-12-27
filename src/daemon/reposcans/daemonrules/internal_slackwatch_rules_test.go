@@ -9,7 +9,7 @@ import (
 )
 
 // internalSlackwatchDir is the package these rules hold, under the daemon module's root.
-const internalSlackwatchDir = "../src/services/watcher/internal/slackwatch"
+const internalSlackwatchDir = "../services/watcher/internal/slackwatch"
 
 // TestEveryWatcherNoticeSubmitsThroughTheWatchersComposer holds the
 // Watcher's notifiers to its one shape: the pull-request watcher's notices

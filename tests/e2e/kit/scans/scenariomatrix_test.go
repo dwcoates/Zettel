@@ -2050,7 +2050,7 @@ func TestEveryGoTestAMatrixCellNamesExists(t *testing.T) {
 	doc := parseMatrix(t)
 	pkg := parseE2EPackage(t)
 	live := liveStep(t)
-	integration := filepath.Join(repo.repoDir, "daemon", "integration")
+	integration := filepath.Join(repo.repoDir, "src", "daemon", "integration")
 	exists := func(name string) bool {
 		if _, ok := pkg.tests[name]; ok {
 			return true
@@ -2077,8 +2077,8 @@ func TestEveryGoTestAMatrixCellNamesExists(t *testing.T) {
 func TestUnresolvedCellTestsNamesOnlyTheUnknown(t *testing.T) {
 	known := map[string]bool{"TestTurns/SkillInvocation": true, "TestFaults": true}
 	pinned := map[retiredPin]bool{
-		{flag: "-go", path: "src/daemon/internal/x", name: "TestX"}:    true,
-		{flag: "-vitest", path: "a.test.ts", name: "a TestB case"}: true,
+		{flag: "-go", path: "src/daemon/internal/x", name: "TestX"}: true,
+		{flag: "-vitest", path: "a.test.ts", name: "a TestB case"}:  true,
 	}
 	tests := []struct {
 		name string

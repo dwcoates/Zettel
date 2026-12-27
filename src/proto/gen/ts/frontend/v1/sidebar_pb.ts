@@ -6775,7 +6775,7 @@ export const RosterRowQueueActiveSchema: GenMessage<RosterRowQueueActive> = /*@_
  */
 export type RosterRowQueueSessionStatus = Message<"frontend.v1.RosterRowQueueSessionStatus"> & {
   /**
-   * The arm's name: a `roster_status` key of proto/vocab/render-colors.json,
+   * The arm's name: a `roster_status` key of src/proto/vocab/render-colors.json,
    * snake_case as the file spells it, as frontend.v1.FeedChildMarkArm names
    * its arm. Never `merging` or `merge_queued`, since it is resolved with no
    * merge. The client refuses and reports a name the file does not hold.

@@ -38,8 +38,8 @@ func cacheTree(t *testing.T) string {
 		"web/vitest.config.ts":                   "config",
 		"web/dist/bundle.js":                     "ignored",
 		"web/vitest.config.ts.timestamp-1-a.mjs": "bundled",
-		"src/proto/gen/go/m/v1/thing.pb.go":          "// \tprotoc-gen-go v1.36.11\npackage mv1",
-		"src/proto/gen/go/m/v1/other.pb.go":          "// \tprotoc-gen-go v1.36.11\npackage mv1",
+		"src/proto/gen/go/m/v1/thing.pb.go":      "// \tprotoc-gen-go v1.36.11\npackage mv1",
+		"src/proto/gen/go/m/v1/other.pb.go":      "// \tprotoc-gen-go v1.36.11\npackage mv1",
 	})
 	chmod(t, root, "pkg/run.sh", 0o755)
 	for link, target := range map[string]string{"pkg/link.go": "a.go", "web/src/dir": "deep", "web/src/dangling": "gone"} {

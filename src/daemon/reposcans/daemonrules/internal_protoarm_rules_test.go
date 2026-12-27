@@ -11,7 +11,7 @@ import (
 )
 
 // internalProtoarmDir is the package these rules hold, under the daemon module's root.
-const internalProtoarmDir = "../src/shared/protoarm"
+const internalProtoarmDir = "../shared/protoarm"
 
 // TestNoSiteResolvesANamedOneofByHand holds every production site in the
 // daemon to the one shape: an arm of a oneof named in the source is read

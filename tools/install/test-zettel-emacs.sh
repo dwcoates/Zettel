@@ -29,7 +29,7 @@ new_case() {
   mkdir -p "$CHECKOUT/bin" "$CHECKOUT/tools/lib" "$CHECKOUT/tools/install" "$CHECKOUT/src/emacs/init" "$HOME_DIR/emacs/packages" "$HOME_DIR/state"
   cp "$THIS_DIR"/../../bin/{zettel-emacs,zettel-emacs-refresh} "$CHECKOUT/bin/"
   cp "$THIS_DIR"/../lib/{lib-home.sh,lib-emacs.sh,lib-layout.sh} "$CHECKOUT/tools/lib/"
-  mkdir -p "$CHECKOUT/.zettel" "$CHECKOUT/daemon/bin"
+  mkdir -p "$CHECKOUT/.zettel" "$CHECKOUT/src/daemon/bin"
   cp "$THIS_DIR/../../.zettel/layout.json" "$CHECKOUT/.zettel/"
   echo '("PATH=/bin")' >"$HOME_DIR/state/env"
   cat >"$FAKE_EMACS" <<'EOF'
@@ -129,11 +129,11 @@ test_no_emacs_is_refused_by_both_commands() {
 # DAEMON_SAYS: its process, its process group, the home it was given and its
 # arguments.
 fake_daemon() {
-  mkdir -p "$CHECKOUT/daemon/bin"
+  mkdir -p "$CHECKOUT/src/daemon/bin"
   DAEMON_SAYS="$HOME_DIR/daemon says"; mkfifo "$DAEMON_SAYS"
   # shellcheck disable=SC2016 # the stand-in's own words
-  printf '#!/bin/bash\necho "$$ $(ps -o pgid= -p $$ | tr -d " ") $ZETTEL_HOME $*" >"$ZETTEL_HOME/daemon says"\n' >"$CHECKOUT/daemon/bin/zettel"
-  chmod +x "$CHECKOUT/daemon/bin/zettel"
+  printf '#!/bin/bash\necho "$$ $(ps -o pgid= -p $$ | tr -d " ") $ZETTEL_HOME $*" >"$ZETTEL_HOME/daemon says"\n' >"$CHECKOUT/src/daemon/bin/zettel"
+  chmod +x "$CHECKOUT/src/daemon/bin/zettel"
 }
 
 # daemon_said: the stand-in's line, or a failure when none came. Ten seconds is

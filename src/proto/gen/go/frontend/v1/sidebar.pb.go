@@ -12812,7 +12812,7 @@ func (x *RosterRowQueueActive) GetSession() *RosterRowQueueSessionStatus {
 // such status: it draws grey, dot and name, whatever its session does.
 type RosterRowQueueSessionStatus struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The arm's name: a `roster_status` key of proto/vocab/render-colors.json,
+	// The arm's name: a `roster_status` key of src/proto/vocab/render-colors.json,
 	// snake_case as the file spells it, as frontend.v1.FeedChildMarkArm names
 	// its arm. Never `merging` or `merge_queued`, since it is resolved with no
 	// merge. The client refuses and reports a name the file does not hold.

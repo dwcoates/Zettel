@@ -3,7 +3,7 @@
 // closed workspace's worktree without waiting out the reaper's windows.
 // RUNTIME section.
 //
-// The reaper (daemon/internal/worktreereap) removes every linked worktree
+// The reaper (src/daemon/internal/worktreereap) removes every linked worktree
 // whose changes have landed on its repository's default branch once it has
 // been idle a day, and deletes its branch; it preserves under
 // refs/zettel/expired/<workspace> (refs/zettel/reaped/ for a tree no

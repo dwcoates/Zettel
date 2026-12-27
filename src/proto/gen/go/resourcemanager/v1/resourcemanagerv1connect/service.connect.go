@@ -2,7 +2,7 @@
 // signature, one endpoint_<rpc>.proto per rpc.
 //
 // THE PACKAGE IS THE SERVICE'S OWN, BOTH DIRECTIONS, AND IMPORTS NO OTHER
-// PACKAGE (proto/AGENTS.md, "An auxiliary service's protos are its own, and
+// PACKAGE (src/proto/AGENTS.md, "An auxiliary service's protos are its own, and
 // import no core package"). The Resource Manager, kept running by the
 // platform's service manager like the persistent-wifi service, owns the
 // machine's resource measures and sweeps: the process and web-content

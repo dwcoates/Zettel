@@ -13,7 +13,7 @@ import (
 )
 
 // internalBackoffDir is the package these rules hold, under the daemon module's root.
-const internalBackoffDir = "../src/shared/backoff"
+const internalBackoffDir = "../shared/backoff"
 
 // doublingByHand is a wait doubled in place, the shape backoff.Doubling
 // owns: a variable or field whose name says it is a wait. A doubled buffer

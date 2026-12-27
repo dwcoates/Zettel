@@ -285,7 +285,7 @@ stamp() { # FILE VALUE
 # a fixture whose top level IS the module root and whose HOME is redirected.
 tree_stamp_path() {
     case "$2" in
-        daemon)  printf '%s' "$1/daemon/bin/.source-tree" ;;
+        daemon)  printf '%s' "$1/src/daemon/bin/.source-tree" ;;
         shim)    printf '%s' "$1/src/shim/claude/dist/.source-tree" ;;
         webapp)  printf '%s' "$1/src/webapp/dist/.source-tree" ;;
         # The launcher's stamps are named for its bundle, Zettel.app.

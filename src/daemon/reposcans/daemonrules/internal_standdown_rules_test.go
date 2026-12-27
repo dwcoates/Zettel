@@ -12,7 +12,7 @@ import (
 )
 
 // internalStanddownDir is the package these rules hold, under the daemon module's root.
-const internalStanddownDir = "../src/shared/standdown"
+const internalStanddownDir = "../shared/standdown"
 
 // TestStandDownSitesShareCutShort fails a site that hand-rolls the stand-down
 // test instead of asking CutShort: CutShort's body is the one place the

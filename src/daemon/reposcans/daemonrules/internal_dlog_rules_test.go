@@ -14,7 +14,7 @@ import (
 )
 
 // internalDlogDir is the package these rules hold, under the daemon module's root.
-const internalDlogDir = "../src/shared/dlog"
+const internalDlogDir = "../shared/dlog"
 
 func TestEveryRunLogRetentionFailureGoesThroughRetentionFailed(t *testing.T) {
 	sourcescan.InPackage(t, internalDlogDir)
@@ -96,7 +96,7 @@ func TestTheLogLinkShapeIsJudgedOnlyByOnlyLogLinks(t *testing.T) {
 	})
 
 	// Assert.
-	if !slices.Equal(sites, []string{"../src/shared/dlog/loglinks.go"}) {
+	if !slices.Equal(sites, []string{"../shared/dlog/loglinks.go"}) {
 		t.Fatalf("the log-link shape is judged in %v, want only in internal/dlog/loglinks.go", sites)
 	}
 }

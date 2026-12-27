@@ -23,7 +23,7 @@ var approvedEntries = map[string][]string{
 	"": {
 		".claude", ".gitattributes", ".githooks", ".github", ".gitignore", ".zettel",
 		"AGENTS.md", "CLAUDE.md", "LICENSE", "README.md", "go.work", "go.work.sum", "requirements.json",
-		"assets", "bin", "daemon", "docs", "harness", "proto", "skills", "src", "tests", "tools",
+		"assets", "bin", "docs", "harness", "skills", "src", "tests", "tools",
 		"wifi-helper",
 		// Loose files a later move takes elsewhere.
 		"config.el", "doctor.el", "packages.el",
@@ -51,7 +51,7 @@ var approvedEntries = map[string][]string{
 		"archive", "decisions", "design", "developer", "investigations", "operations", "optimization", "plans",
 		"todo.md", "user",
 	},
-	"src": {"emacs", "launcher", "logging", "metrics", "services", "shared", "shim", "sidecar", "sockethold", "store", "tree-sitter-tldr", "webapp"},
+	"src": {"daemon", "emacs", "launcher", "logging", "metrics", "proto", "services", "shared", "shim", "sidecar", "sockethold", "store", "tree-sitter-tldr", "webapp"},
 	"src/services": {
 		".gitignore", "AGENTS.md", "chessboard", "learn", "login", "news-digest", "resources", "watcher", "wifi",
 	},

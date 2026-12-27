@@ -12,7 +12,7 @@ import (
 )
 
 // internalEnvcDir is the package these rules hold, under the daemon module's root.
-const internalEnvcDir = "../src/shared/envc"
+const internalEnvcDir = "../shared/envc"
 
 // handRolledTestRunRefusal is a test-run seam's refusal spelled out by hand
 // instead of through RequireTestRun.

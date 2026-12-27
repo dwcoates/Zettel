@@ -131,7 +131,7 @@ export type VendorSpend = Message<"conversation.v1.VendorSpend"> & {
 
   /**
    * The upper bound, in tokens, of the context bucket the calls' context
-   * fell in (proto/vocab/vendor-spend.json `context_buckets_tokens`); unset
+   * fell in (src/proto/vocab/vendor-spend.json `context_buckets_tokens`); unset
    * for a context above every bound.
    *
    * @generated from field: optional uint64 context_le_tokens = 7;
@@ -345,7 +345,7 @@ export const VendorCallAgentSchema: GenEnum<VendorCallAgent> = /*@__PURE__*/
 
 /**
  * What the prompt cache did for a call, read off its usage alone. THE ONE
- * RULE (both producers test against proto/vocab/vendor-spend.json's cases):
+ * RULE (both producers test against src/proto/vocab/vendor-spend.json's cases):
  * with context = cache_read + cache_write + uncached and fresh = cache_write
  * + uncached,
  *   - WARM when fresh * 2 <= context * 0.1: what the cache did not serve

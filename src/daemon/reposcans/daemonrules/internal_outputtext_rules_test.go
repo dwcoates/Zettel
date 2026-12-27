@@ -11,7 +11,7 @@ import (
 )
 
 // internalOutputtextDir is the package these rules hold, under the daemon module's root.
-const internalOutputtextDir = "../src/shared/outputtext"
+const internalOutputtextDir = "../shared/outputtext"
 
 // TestNoPackageHandRollsItsOwnLastLineOrTail fails when a daemon package
 // declares its own `lastLine` or `tail` function again instead of calling

@@ -311,7 +311,7 @@ func readPackageImports(root string) (moduleImports, error) {
 	imports := moduleImports{all: packageImports{}, production: packageImports{}, io: packageIO{}}
 	for _, module := range []struct{ dir, prefix string }{
 		{root, ""},
-		{filepath.Join(filepath.Dir(root), "src", "shared"), sharedPrefix},
+		{filepath.Join(filepath.Dir(root), "shared"), sharedPrefix},
 	} {
 		if err := imports.read(module.dir, module.prefix); err != nil {
 			return imports, err
@@ -759,7 +759,7 @@ func TestReadComponentMapRefusesAnUnknownField(t *testing.T) {
 func TestReadPackageImportsReadsTestFilesAndNotReposcans(t *testing.T) {
 	// Arrange
 	checkout := t.TempDir()
-	root := filepath.Join(checkout, "daemon")
+	root := filepath.Join(checkout, "src", "daemon")
 	writeIn := func(dir, path, body string) {
 		full := filepath.Join(dir, path)
 		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {

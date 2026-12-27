@@ -446,8 +446,8 @@ func TestStringDeclsReadsEverySpelledStringOfThePackage(t *testing.T) {
 }
 
 func TestDaemonTreesWalksTheSharedModuleAndTheServicesBesideTheDaemon(t *testing.T) {
-	daemon := []string{filepath.Join("repo", "daemon"), filepath.Join("repo", "src", "shared"), filepath.Join("repo", "src", "services")}
-	alone := []string{filepath.Join("repo", "daemon")}
+	daemon := []string{filepath.Join("repo", "src", "daemon"), filepath.Join("repo", "src", "shared"), filepath.Join("repo", "src", "services")}
+	alone := []string{filepath.Join("repo", "src", "daemon")}
 	unreadable := errors.New("unreadable")
 	tests := []struct {
 		name    string
@@ -464,7 +464,7 @@ func TestDaemonTreesWalksTheSharedModuleAndTheServicesBesideTheDaemon(t *testing
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act
-			got, err := daemonTrees(filepath.Join("repo", "daemon"), func(string) ([]byte, error) { return []byte(tt.body), tt.readErr })
+			got, err := daemonTrees(filepath.Join("repo", "src", "daemon"), func(string) ([]byte, error) { return []byte(tt.body), tt.readErr })
 
 			// Assert
 			if !errors.Is(err, tt.wantErr) || !slices.Equal(got, tt.want) {

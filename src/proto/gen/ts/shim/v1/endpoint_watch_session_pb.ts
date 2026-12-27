@@ -261,7 +261,7 @@ export type ShimLatencyHistogram = Message<"shim.v1.ShimLatencyHistogram"> & {
   /**
    * The buckets in ascending upper-bound order, the last ending below +Inf
    * (the +Inf bucket is `count`). The bounds must equal the kind's buckets
-   * in proto/vocab/latencies.json; the daemon refuses a histogram whose
+   * in src/proto/vocab/latencies.json; the daemon refuses a histogram whose
    * bounds differ rather than summing it into the wrong buckets.
    *
    * @generated from field: repeated shim.v1.ShimLatencyBucket buckets = 2;
@@ -321,7 +321,7 @@ export const ShimLatencyBucketSchema: GenMessage<ShimLatencyBucket> = /*@__PURE_
 
 /**
  * Which interaction a shim-measured latency measured. Each value names one
- * entry of proto/vocab/latencies.json, which states its edges, threshold and
+ * entry of src/proto/vocab/latencies.json, which states its edges, threshold and
  * histogram buckets.
  *
  * @generated from enum shim.v1.ShimLatencyKind

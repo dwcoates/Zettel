@@ -20,9 +20,9 @@ func TestNoTestMakesItsOwnShortSocketDirectory(t *testing.T) {
 	// home of the helper, and the harness's prompt-link test needs /tmp itself:
 	// another filesystem than a test run's RAM-disk root.
 	sanctioned := map[string]bool{
-		"../src/shared/tempdirs/tempdirstest/shortbase.go":         true,
-		"../src/shared/tempdirs/tempdirstest/tempdirstest_test.go": true,
-		"integration/harness/fakes_test.go":                        true,
+		"../shared/tempdirs/tempdirstest/shortbase.go":         true,
+		"../shared/tempdirs/tempdirstest/tempdirstest_test.go": true,
+		"integration/harness/fakes_test.go":                    true,
 	}
 	root := sourcescan.DaemonRoot(t)
 	var offenders []string

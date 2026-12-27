@@ -787,7 +787,7 @@ export enum DeployComponent {
   LAUNCHER = 9,
 
   /**
-   * The persistent-wifi service (daemon/cmd/zettel-wifi), which owns the
+   * The persistent-wifi service (src/daemon/cmd/zettel-wifi), which owns the
    * machine's lid-closed operation and Wi-Fi failover, run by the platform's
    * service manager as com.zettel.persistent-wifi.
    *
@@ -796,7 +796,7 @@ export enum DeployComponent {
   PERSISTENT_WIFI = 10,
 
   /**
-   * The Watcher service (daemon/cmd/zettel-watcher), which follows pull
+   * The Watcher service (src/daemon/cmd/zettel-watcher), which follows pull
    * requests, GitHub merge queues and workflow runs, and Slack threads, run
    * by the platform's service manager as com.zettel.watcher.
    *
@@ -805,7 +805,7 @@ export enum DeployComponent {
   WATCHER = 11,
 
   /**
-   * The Login service (daemon/cmd/zettel-login), which owns the vendor's
+   * The Login service (src/daemon/cmd/zettel-login), which owns the vendor's
    * login terminal per account root, run by the platform's service manager
    * as com.zettel.login.
    *
@@ -814,7 +814,7 @@ export enum DeployComponent {
   LOGIN = 12,
 
   /**
-   * The chess board service (daemon/cmd/zettel-chessboard), which builds
+   * The chess board service (src/daemon/cmd/zettel-chessboard), which builds
    * and runs the CEE CLI webapp for the feed's chess boards, run by the
    * platform's service manager as com.zettel.chessboard.
    *
@@ -823,7 +823,7 @@ export enum DeployComponent {
   CHESSBOARD = 13,
 
   /**
-   * The news digest service (daemon/cmd/zettel-newsdigest), which makes
+   * The news digest service (src/daemon/cmd/zettel-newsdigest), which makes
    * and stands the daily Claude news digest, run by the platform's service
    * manager as com.zettel.news-digest.
    *
@@ -832,7 +832,7 @@ export enum DeployComponent {
   NEWS_DIGEST = 14,
 
   /**
-   * The Resource Manager service (daemon/cmd/zettel-resources), which
+   * The Resource Manager service (src/daemon/cmd/zettel-resources), which
    * measures every Zettel process and runs the daily storage sweep and
    * landed-worktree reaper, run by the platform's service manager as
    * com.zettel.resources.

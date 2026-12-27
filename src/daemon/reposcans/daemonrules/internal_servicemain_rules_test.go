@@ -80,7 +80,7 @@ func TestEveryServiceCommandStopsWithinTheSharedBounds(t *testing.T) {
 
 // serviceServers are the auxiliary services' servers. A new one joins this
 // list in the change that adds it.
-var serviceServers = []string{"../src/services/wifi/internal/wifirpc", "../src/services/watcher/internal/watcherrpc", "../src/services/login/internal/loginrpc", "../src/services/chessboard/internal/chessboard", "../src/services/news-digest/internal/newsdigestrpc", "../src/services/resources/internal/resourcesrpc"}
+var serviceServers = []string{"../services/wifi/internal/wifirpc", "../services/watcher/internal/watcherrpc", "../services/login/internal/loginrpc", "../services/chessboard/internal/chessboard", "../services/news-digest/internal/newsdigestrpc", "../services/resources/internal/resourcesrpc"}
 
 // TestEveryServiceServerServesThroughH2cserver pins every service server to
 // the one h2c server (src/shared/h2cserver), which tracks the connections it

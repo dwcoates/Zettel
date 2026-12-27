@@ -112,8 +112,8 @@ func TestERTFileLoadsReadsAFileNameHoweverItsDirectoryIsSpelled(t *testing.T) {
 func TestERTGoTextsNamesTheGeneratedFilesThatExist(t *testing.T) {
 	// Arrange
 	root := confinetest.WriteTree(t, map[string]string{
-		"m/lisp/test-a.el":                          `(read "x/v1/two_words.pb.go" "Two") (read "x/v1/one.pb.go" "One") (should-error (read "x/v1/nope.pb.go")) (read "x/v1/xv1connect/x.connect.go")`,
-		"m/lisp/a-data.el":                          `(read "x/v1/one.pb.go" "Other")`,
+		"m/lisp/test-a.el":                              `(read "x/v1/two_words.pb.go" "Two") (read "x/v1/one.pb.go" "One") (should-error (read "x/v1/nope.pb.go")) (read "x/v1/xv1connect/x.connect.go")`,
+		"m/lisp/a-data.el":                              `(read "x/v1/one.pb.go" "Other")`,
 		"src/proto/gen/go/x/v1/one.pb.go":               "",
 		"src/proto/gen/go/x/v1/two_words.pb.go":         "",
 		"src/proto/gen/go/x/v1/unnamed.pb.go":           "",

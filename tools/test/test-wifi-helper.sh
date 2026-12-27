@@ -48,7 +48,7 @@ run_tests() {
 # carries its sources' hash are read from src/proto/vocab/staged-build.json, which
 # the daemon is held to as well (src/daemon/internal/deploy).
 CHECKOUT="$(cd "$HELPER_DIR/../../../.." && pwd)"
-VOCAB="$CHECKOUT/proto/vocab/staged-build.json"
+VOCAB="$CHECKOUT/src/proto/vocab/staged-build.json"
 HELPER_COMMAND="$(jq -er '.wifi_helper_command' "$VOCAB")"
 # What a daemon built before the layout file still runs.
 RETIRED_COMMAND="$(jq -er '.wifi_helper_retired_commands[0]' "$VOCAB")"

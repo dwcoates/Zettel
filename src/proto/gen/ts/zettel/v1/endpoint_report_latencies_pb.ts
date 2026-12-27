@@ -1492,7 +1492,7 @@ export const ReportLatenciesWorkspaceRefMismatchSchema: GenMessage<ReportLatenci
 
 /**
  * Which interaction a reported latency measured. Each value names one entry
- * of proto/vocab/latencies.json, which states where the interaction starts
+ * of src/proto/vocab/latencies.json, which states where the interaction starts
  * and ends, which runtime measures it, its perceptibility threshold and its
  * histogram buckets; the daemon refuses to start if the two disagree.
  *
@@ -1633,7 +1633,7 @@ export const ReportedLatencyKindSchema: GenEnum<ReportedLatencyKind> = /*@__PURE
 
 /**
  * Which editor-wide interaction a reported editor latency measured. Each
- * value names one entry of proto/vocab/latencies.json, as a
+ * value names one entry of src/proto/vocab/latencies.json, as a
  * ReportedLatencyKind does.
  *
  * @generated from enum zettel.v1.EditorLatencyKind

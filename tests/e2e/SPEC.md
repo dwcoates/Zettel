@@ -132,7 +132,7 @@ delegate). `src/daemon/integration`'s own `TestMain` (`func TestMain(m
 *testing.M) { os.Exit(harness.Main(m)) }`) is untouched. `zettel/e2e`'s
 `TestMain` computes the daemon module directory relative to its own source
 file (the same pattern the deleted suite's `repoRoot()` used:
-`filepath.Abs(filepath.Join("..", "daemon"))` from a file at
+`filepath.Abs(filepath.Join("..", "..", "src", "daemon"))` from a file at
 `tests/e2e/...`) and calls `harness.MainAt(m, thatPath)`.
 
 **Seam 2 — three new `Opts` fields, in the same file, `src/daemon/integration/harness/daemon.go`.**

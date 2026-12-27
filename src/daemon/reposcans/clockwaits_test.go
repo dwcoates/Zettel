@@ -59,20 +59,20 @@ func (e excuse) covers(name string) bool {
 // ownWaits are the files, or with a trailing slash the directories, that take
 // their waits from the standard library, each with why.
 var ownWaits = map[string]excuse{
-	"src/logging/go/clock/":                     {why: "the one home of every wait"},
+	"src/logging/go/clock/":                         {why: "the one home of every wait"},
 	"src/daemon/integration/":                       {why: "the daemon's integration harness, which keeps its bounds on grantedclock"},
-	"src/shared/heldlistenertest/":              {why: "helpers of tests"},
+	"src/shared/heldlistenertest/":                  {why: "helpers of tests"},
 	"src/daemon/internal/sessionwatcher/watchtest/": {why: "helpers of tests"},
 	"src/daemon/internal/turnpath/turnpathtest/":    {why: "helpers of tests"},
-	"src/emacs/lisp/testsupport/":               {why: "the fake daemon of the elisp tests"},
-	"tools/diagnose/logs-reader.go":             {why: "built as one file outside every module, so it can import nothing of the repository"},
+	"src/emacs/lisp/testsupport/":                   {why: "the fake daemon of the elisp tests"},
+	"tools/diagnose/logs-reader.go":                 {why: "built as one file outside every module, so it can import nothing of the repository"},
 }
 
 // ownPolls are the test files, or with a trailing slash the directories, that
 // still poll, each with the names it polls by and why no event ends its wait.
 var ownPolls = map[string]excuse{
-	"src/logging/go/clock/system_test.go":            {names: []string{"time.NewTicker"}, why: "holds the shared clock's ticker to time.NewTicker itself"},
-	"src/store/integration/helpers_test.go":          {names: []string{"time.NewTicker"}, why: "reads a live store's CPU against its failure bound, and the kernel raises no event for CPU spent"},
+	"src/logging/go/clock/system_test.go":                {names: []string{"time.NewTicker"}, why: "holds the shared clock's ticker to time.NewTicker itself"},
+	"src/store/integration/helpers_test.go":              {names: []string{"time.NewTicker"}, why: "reads a live store's CPU against its failure bound, and the kernel raises no event for CPU spent"},
 	"src/daemon/integration/grantedclock/beat.go":        {names: []string{"time.NewTicker"}, why: "the granted clock itself, a reading of the kernel's CPU accounting, which raises no event as it grows"},
 	"src/daemon/integration/harness/daemon.go":           {names: []string{"runtime.Gosched"}, why: "an exited process leaves the kernel's listing with no event"},
 	"src/daemon/integration/harness/procstate.go":        {names: []string{"time.NewTicker"}, why: "a stop taking hold of every thread raises no event"},

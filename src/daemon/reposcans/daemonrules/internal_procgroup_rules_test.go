@@ -12,7 +12,7 @@ import (
 )
 
 // internalProcgroupDir is the package these rules hold, under the daemon module's root.
-const internalProcgroupDir = "../src/shared/procgroup"
+const internalProcgroupDir = "../shared/procgroup"
 
 // TestOnlyProcgroupReadsAProcessState pins that every read of one process's
 // kernel state in the daemon module goes through this package (ReadState,

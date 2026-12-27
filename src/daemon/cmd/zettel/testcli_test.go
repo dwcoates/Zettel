@@ -294,7 +294,7 @@ func TestBuildSelections(t *testing.T) {
 		sel  testSelections
 		want []*testrunv1.TestSelection
 	}{
-		{name: "a package relative to the working directory", sel: testSelections{goSel: []string{"../daemon/internal/merge"}}, want: []*testrunv1.TestSelection{goAll("src/daemon/internal/merge")}},
+		{name: "a package relative to the working directory", sel: testSelections{goSel: []string{"../daemon/internal/merge"}}, want: []*testrunv1.TestSelection{goAll("daemon/internal/merge")}},
 		{name: "an absolute package path", sel: testSelections{goSel: []string{"/wt/caller/x/y"}}, want: []*testrunv1.TestSelection{goAll("x/y")}},
 		{name: "named tests and subtest paths of one test", sel: testSelections{goSel: []string{"p=TestA,TestB/case/inner,TestB/other"}}, want: []*testrunv1.TestSelection{{Target: &testrunv1.TestSelection_GoPackage{GoPackage: &testrunv1.TestSelectionGoPackage{
 			PackageDir: "src/p", Tests: &testrunv1.TestSelectionGoPackage_Named{Named: &testrunv1.TestSelectionGoNamedTests{Tests: []*testrunv1.TestSelectionGoTest{

@@ -11,7 +11,7 @@ import (
 )
 
 // internalGitclientDir is the package these rules hold, under the daemon module's root.
-const internalGitclientDir = "../src/shared/gitclient"
+const internalGitclientDir = "../shared/gitclient"
 
 // TestNoDaemonSourceHandRollsStoppedBy pins the stopped-step classification to
 // StoppedBy: a production `ctx.Err() != nil || gitclient.IsCancelled(err)`
@@ -22,7 +22,7 @@ func TestNoDaemonSourceHandRollsStoppedBy(t *testing.T) {
 	var sites []string
 
 	// Act.
-	sourcescan.EachDaemonSource(t, sourcescan.DaemonRoot(t), []string{"../src/shared/gitclient"}, func(fset *token.FileSet, file *ast.File) {
+	sourcescan.EachDaemonSource(t, sourcescan.DaemonRoot(t), []string{"../shared/gitclient"}, func(fset *token.FileSet, file *ast.File) {
 		ast.Inspect(file, func(n ast.Node) bool {
 			or, ok := n.(*ast.BinaryExpr)
 			if !ok || or.Op != token.LOR {

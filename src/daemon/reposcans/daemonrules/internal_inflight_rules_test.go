@@ -11,7 +11,7 @@ import (
 )
 
 // internalInflightDir is the package these rules hold, under the daemon module's root.
-const internalInflightDir = "../src/shared/inflight"
+const internalInflightDir = "../shared/inflight"
 
 // joinedMark is the comment that must stand directly above a bare `go`
 // whose goroutine the starting function waits for before it returns.
@@ -30,7 +30,7 @@ func TestEveryGoroutineIsCountedStandingOrJoined(t *testing.T) {
 	lines := map[string][]string{}
 
 	// Act
-	sourcescan.EachDaemonSource(t, root, []string{"../src/shared/inflight"}, func(fset *token.FileSet, file *ast.File) {
+	sourcescan.EachDaemonSource(t, root, []string{"../shared/inflight"}, func(fset *token.FileSet, file *ast.File) {
 		ast.Inspect(file, func(n ast.Node) bool {
 			stmt, ok := n.(*ast.GoStmt)
 			if !ok {
