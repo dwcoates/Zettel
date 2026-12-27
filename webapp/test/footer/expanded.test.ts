@@ -443,7 +443,7 @@ describe("drawFooterExpanded: the selection picks the panel", () => {
 
 describe("the tokens panel", () => {
   it.each([
-    ["input", "input (uncached)"],
+    ["input", "new input"],
     ["cacheRead", "input (cache read)"],
     ["cacheWrite", "input (cache write)"],
     ["output", "output"],

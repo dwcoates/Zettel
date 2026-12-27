@@ -146,6 +146,9 @@ var corpusEditorAndAccounts = []corpusStep{
 	{"a workspace's footer panel", func(ctx context.Context, db DB, c *corpus) error {
 		return db.SetFooterPanel(ctx, c.feature.ID, FooterPanelAgents)
 	}},
+	{"a workspace's footer turn record", func(ctx context.Context, db DB, c *corpus) error {
+		return db.SetFooterTurnRecord(ctx, c.feature.ID, `{"turn":"`+c.key+`"}`)
+	}},
 	{"a workspace's settings visit", func(ctx context.Context, db DB, c *corpus) error {
 		return db.SetSettingsVisit(ctx, c.feature.ID, editorAccountsInstant)
 	}},
@@ -192,6 +195,10 @@ var readEditorAndAccounts = []readStep{
 	})},
 	{"FooterPanel", eachWorkspace(func(ctx context.Context, db DB, ws Workspace) error {
 		_, err := db.FooterPanel(ctx, ws.ID)
+		return err
+	})},
+	{"FooterTurnRecord", eachWorkspace(func(ctx context.Context, db DB, ws Workspace) error {
+		_, err := db.FooterTurnRecord(ctx, ws.ID)
 		return err
 	})},
 	{"ListWorkspaceSummaries", func(ctx context.Context, db DB, _ *probeScope) error {

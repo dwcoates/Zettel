@@ -434,7 +434,7 @@ function drawSection(
 const TOKEN_LINE_LABELS: Readonly<Record<string, string>> = {
   contextGrowth: "context growth",
   contextGrowthSinceCut: "context growth (since cut)",
-  input: "input (uncached)",
+  input: "new input",
   cacheRead: "input (cache read)",
   cacheWrite: "input (cache write)",
   output: "output",
@@ -452,7 +452,7 @@ const TOKEN_LINE_LABELS: Readonly<Record<string, string>> = {
  * what keeps the rows from jumping as figures land.
  *
  * THREE FACTS, IN THIS ORDER: the main agent's context growth (the strip
- * cell's figure), the spend summed across every agent under an "all agents"
+ * cell's context element), the spend summed across every agent under an "all agents"
  * header, and then — after the turn's alarm and verdict — each agent's own
  * spend under its daemon-composed name. The per-agent entries are the one TRUE
  * LIST here, drawn in the daemon's order.

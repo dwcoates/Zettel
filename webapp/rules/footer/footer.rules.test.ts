@@ -23,3 +23,15 @@ describe("mountFooter: the expanded section's scroll is the reader's", () => {
     );
   });
 });
+
+describe("the tokens cell on a narrow footer", () => {
+  it("drops the context growth first, and never the new input", () => {
+    // Assert: the strip is the query's container, and the context element
+    // alone leaves under it.
+    expect(STYLESHEET).toMatch(/\.footer-strip \{ container: footer-strip \/ inline-size; \}/);
+    expect(STYLESHEET).toMatch(
+      /@container footer-strip \(max-width: 720px\) \{\s*\.footer-tokens-context \{ display: none; \}\s*\}/,
+    );
+    expect(STYLESHEET).not.toMatch(/\.footer-tokens-input[^{}]*\{[^}]*display: none/);
+  });
+});

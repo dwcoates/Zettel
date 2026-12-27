@@ -154,7 +154,12 @@ func New(deps Deps) (*Path, error) {
 	// as its status source), so the edge rides a forwarder bound once it is.
 	statusChanged := &statusChangedForwarder{log: log}
 	shimHolds := &shimHoldForwarder{log: log}
+	// HISTORY IS SERVED BY THE FLEET, built after every view: the footer reads a
+	// running turn back through it at attach, the feed on a reader's request.
+	history := &historyForwarder{}
 	footerOpts := []footer.Option{
+		footer.WithTurnRecords(deps.State),
+		footer.WithTurnHistory(history),
 		footer.WithClock(deps.Clock),
 		footer.WithQuiet(deps.Quiet),
 		footer.WithStalls(deps.Stalls),
@@ -258,7 +263,6 @@ func New(deps Deps) (*Path, error) {
 	// with no green answer standing, and it must raise it into the SAME state
 	// client every other site raises into — the decorated one — or the fault
 	// would be recorded and reach no footer.
-	history := &historyForwarder{}
 	state := status.State
 	feedResolver, err := feed.New(feed.Deps{
 		Log:       deps.Log,

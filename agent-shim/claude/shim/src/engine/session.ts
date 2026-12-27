@@ -2684,7 +2684,8 @@ export function createEngine(deps: EngineDeps): SessionEngine {
    * REFRESH THE CONTEXT READING AFTER A MAIN-AGENT API RESPONSE. The topbar's
    * chip states the context held and the footer's cell how much the turn has
    * grown it, both from this one reading, so both move while the turn runs
-   * rather than only at its end. Only the MAIN agent's responses count: a
+   * rather than only at its end. The cell draws the turn's new input beside
+   * the growth, which is the responses' own usage and not this reading. Only the MAIN agent's responses count: a
    * subagent's never enters the main window. A keep-alive's does not either,
    * because its exchange is rewound away. Refreshes COALESCE: while one is
    * queued and not yet started, another response asks for nothing more, since

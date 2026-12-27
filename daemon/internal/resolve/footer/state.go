@@ -616,6 +616,9 @@ type wsState struct {
 	vendorRetry *retryState
 	// tok is the turn's token accumulation.
 	tok tokenState
+	// recordKey is the open turn's record as last owed a write
+	// (turnrecord.go).
+	recordKey string
 	// spent is the spend of the main turn that just ended, set at its
 	// terminal under the lock and taken by the publication that follows it,
 	// which tells it once the lock is released (WithTurnSpent).

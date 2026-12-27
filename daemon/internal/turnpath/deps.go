@@ -153,10 +153,7 @@ type Deps struct {
 }
 
 // Clock is the one clock of the turn path (clock.System in production).
-type Clock interface {
-	clock.Clock
-	clock.Scheduler
-}
+type Clock = clock.Source
 
 // RosterWrites is the roster's durable write sinks.
 type RosterWrites interface {

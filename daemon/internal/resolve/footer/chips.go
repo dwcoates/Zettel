@@ -62,11 +62,7 @@ func (r *resolver) takeActivity(ws ids.WorkspaceID, s *wsState, agent *conversat
 		subagent := s.mainAgent != "" && agent.GetValue() != s.mainAgent
 		r.heardFromVendor(ws, s, heardOf(frame, subagent))
 	}
-	// FILED BEFORE THE USAGE IS FOLDED IN: the ledger needs to know whether THIS
-	// frame carried usage to decide which API response the unit belongs to, and
-	// folding first would tell it nothing new.
-	s.tok.responses.Observe(unit, act.GetUsage() != nil)
-	s.tok.observeUsage(unit, s.usageAgent(agent.GetValue()), act.Usage)
+	s.tok.fileUsage(s.usageAgent(agent.GetValue()), act)
 	s.tok.evaluateAlarm(r.opts.alarmTokens)
 	s.agentModel.Record(agent, act.GetModel())
 	label := s.agentLabel(agent.GetValue())
