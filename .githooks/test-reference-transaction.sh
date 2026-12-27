@@ -109,6 +109,45 @@ commit_on_master() {
   attempt "$repo" commit_on_master_tx prepared "$@"
 }
 
+# attempt_from DIR OWNER — a commit on master in DIR, under the .githooks of
+# OWNER's checkout, as core.hooksPath runs them. RUN_RC and RUN_OUT hold it.
+attempt_from() {
+  install_checked_in_hook "$2" reference-transaction .githooks
+  set +e
+  RUN_OUT="$(cd "$1" && commit_on_master_tx | "$2/.githooks/reference-transaction" prepared 2>&1)"
+  RUN_RC=$?
+  set -e
+}
+
+test_a_linked_worktree_under_the_checkouts_hooks_is_enforced() {
+  local repo linked
+  repo="$(mkrepo)"
+  echo one >"$repo/file"
+  (cd "$repo" && git add -A && git commit -qm one) >/dev/null
+  linked="$repo.linked"
+  git -C "$repo" worktree add -b feature "$linked" >/dev/null
+  enforce "$repo" true
+  attempt_from "$linked" "$repo"
+  if [ "$RUN_RC" -ne 0 ] && grep_in "$RUN_OUT" -qF "REFUSED: master moves only through the Zettel merge queue"; then
+    pass "a master move from a linked worktree is refused"
+  else
+    fail "a master move from a linked worktree is refused" "exit=$RUN_RC" "$RUN_OUT"
+  fi
+}
+
+test_a_foreign_repository_under_the_checkouts_hooks_is_untouched() {
+  local owner foreign
+  owner="$(mkrepo)"
+  enforce "$owner" true
+  foreign="$(mkrepo)"
+  attempt_from "$foreign" "$owner"
+  if [ "$RUN_RC" -eq 0 ] && [ -z "$RUN_OUT" ]; then
+    pass "a foreign repository inheriting an enforcing checkout's hooks moves its master"
+  else
+    fail "a foreign repository inheriting an enforcing checkout's hooks moves its master" "exit=$RUN_RC" "$RUN_OUT"
+  fi
+}
+
 test_enforcement_off_is_a_silent_no_op() {
   local repo
   repo="$(mkrepo)"
@@ -697,6 +736,8 @@ test_enforced_master_commit_is_refused
 test_enforced_refusal_names_each_skill_form
 test_enforced_master_fast_forward_is_refused
 test_enforced_master_merge_commit_is_refused
+test_a_linked_worktree_under_the_checkouts_hooks_is_enforced
+test_a_foreign_repository_under_the_checkouts_hooks_is_untouched
 test_enforced_queue_fast_forward_lands
 test_enforced_marker_other_than_one_is_refused
 test_enforced_owner_override_lands_and_says_so

@@ -48,6 +48,18 @@ test_install_checked_in_hook_installs_the_checked_in_file() {
   fi
 }
 
+test_install_checked_in_hook_installs_into_a_named_directory_with_the_library() {
+  local repo="$TMP/repo-dir"
+  mkdir -p "$repo"
+  install_checked_in_hook "$repo" pre-commit .githooks
+  if cmp -s "$REPO_DIR/.githooks/pre-commit" "$repo/.githooks/pre-commit" && [ -x "$repo/.githooks/pre-commit" ] &&
+    cmp -s "$REPO_DIR/.githooks/lib-owning-repository.sh" "$repo/.githooks/lib-owning-repository.sh" && [ ! -e "$repo/.fakegit" ]; then
+    pass "install_checked_in_hook installs into the directory it is given, beside the library the hooks source"
+  else
+    fail "install_checked_in_hook installs into the directory it is given, beside the library the hooks source" "$(ls -lR "$repo" 2>&1)"
+  fi
+}
+
 test_install_checked_in_hook_refuses_an_unknown_hook() {
   local repo="$TMP/repo-missing" rc=0 out
   mkdir -p "$repo"

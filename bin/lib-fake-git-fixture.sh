@@ -10,9 +10,12 @@
 # agent sessions and the safe-test-run net, so each calls it before any
 # fixture exists.
 #
-# install_checked_in_hook REPO NAME installs the checked-in .githooks/NAME,
-# executable, as the bin/fake-git.sh repository REPO's NAME hook: the hook a
-# harness exercises is the one git runs, never a copy it wrote itself.
+# install_checked_in_hook REPO NAME [DIR] installs the checked-in
+# .githooks/NAME, executable, as the bin/fake-git.sh repository REPO's NAME
+# hook, beside the library the hooks source: the hook a harness exercises is the
+# one git runs, never a copy it wrote itself. DIR is REPO's directory to install
+# it in: its hooks directory (.fakegit/hooks) unless given, or .githooks for a
+# checkout that core.hooksPath names.
 #
 # two_commit_repo PARENT HOOK makes a fake repository under PARENT with the
 # checked-in hook HOOK installed and two commits on master, and sets
@@ -32,15 +35,16 @@ clear_live_git_bindings() {
 }
 
 install_checked_in_hook() {
-    local repo="$1" name="$2" src
+    local repo="$1" name="$2" dir="$1/${3:-.fakegit/hooks}" src
     src="$LIB_FAKE_GIT_FIXTURE_ROOT/.githooks/$name"
     if [ ! -f "$src" ]; then
         echo "lib-fake-git-fixture: install_checked_in_hook: no checked-in hook $src for the fixture $repo" >&2
         return 2
     fi
-    mkdir -p "$repo/.fakegit/hooks"
-    cp "$src" "$repo/.fakegit/hooks/$name"
-    chmod +x "$repo/.fakegit/hooks/$name"
+    mkdir -p "$dir"
+    cp "$src" "$dir/$name"
+    cp "$LIB_FAKE_GIT_FIXTURE_ROOT/.githooks/lib-owning-repository.sh" "$dir/lib-owning-repository.sh"
+    chmod +x "$dir/$name"
 }
 
 # shellcheck disable=SC2034

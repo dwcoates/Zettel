@@ -188,8 +188,20 @@ parsed:
 			return nil
 		case joined == "status --porcelain":
 			return r.linkedStatus(out)
+		case joined == "diff --cached --name-only":
+			// The model's linked worktree has no index, so all it changed is staged.
+			changed, err := r.linkedChanges()
+			if err != nil {
+				return err
+			}
+			for _, p := range changed {
+				fmt.Fprintf(out, "%s\n", p)
+			}
+			return nil
 		case joined == "rev-parse --show-toplevel", joined == "rev-parse --git-path hooks",
-			joined == "worktree list --porcelain", strings.HasPrefix(joined, "worktree add "):
+			joined == "worktree list --porcelain", strings.HasPrefix(joined, "worktree add "),
+			// Every worktree shares the repository's config, and the identity it gives.
+			cmd == "config", cmd == "var":
 		default:
 			return die(2, "unmodelled invocation inside a linked worktree: %s %s", cmd, argsJoined)
 		}
@@ -1748,29 +1760,41 @@ func linkedBranch(wt string) (string, error) {
 	return "", nil
 }
 
-// linkedStatus is `status --porcelain` in a linked worktree: every path whose
-// file differs from the tree of the branch it has checked out (a linked
-// worktree has no index of its own in the model, so a staged change reads as
-// an unstaged one).
+// linkedStatus is `status --porcelain` in a linked worktree: a linked worktree
+// has no index of its own in the model, so a staged change reads as an unstaged
+// one.
 func (r *repo) linkedStatus(out io.Writer) error {
-	branch, err := linkedBranch(r.top)
+	changed, err := r.linkedChanges()
 	if err != nil {
 		return err
 	}
+	for _, p := range changed {
+		fmt.Fprintf(out, " M %s\n", p)
+	}
+	return nil
+}
+
+// linkedChanges are the paths of a linked worktree whose file differs from the
+// tree of the branch it has checked out, sorted.
+func (r *repo) linkedChanges() ([]string, error) {
+	branch, err := linkedBranch(r.top)
+	if err != nil {
+		return nil, err
+	}
 	if branch == "" {
-		return die(2, "unmodelled invocation inside a detached linked worktree: status --porcelain")
+		return nil, die(2, "unmodelled invocation inside a detached linked worktree: its changes")
 	}
 	sha, ok := r.resolve("refs/heads/" + branch)
 	if !ok {
-		return die(128, "the branch %s of %s names no commit", branch, r.top)
+		return nil, die(128, "the branch %s of %s names no commit", branch, r.top)
 	}
 	snap, err := r.snapshot()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	head, err := readEntries(r.g + "/commits/" + sha + "/tree")
 	if err != nil {
-		return err
+		return nil, err
 	}
 	w, h, seen := map[string]string{}, map[string]string{}, map[string]bool{}
 	for _, e := range snap {
@@ -1779,17 +1803,14 @@ func (r *repo) linkedStatus(out io.Writer) error {
 	for _, e := range head {
 		h[e.path], seen[e.path] = e.blob, true
 	}
-	var lines []string
+	var changed []string
 	for p := range seen {
 		if w[p] != h[p] {
-			lines = append(lines, " M "+p)
+			changed = append(changed, p)
 		}
 	}
-	sort.Strings(lines)
-	for _, l := range lines {
-		fmt.Fprintf(out, "%s\n", l)
-	}
-	return nil
+	sort.Strings(changed)
+	return changed, nil
 }
 
 // diffNames prints the paths whose content differs between commits A and B.

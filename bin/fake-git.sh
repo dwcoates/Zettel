@@ -65,9 +65,11 @@
 # A LINKED WORKTREE is a directory whose .fakegit is a FILE naming the main
 # worktree ("main <path>"), as a real linked worktree's .git file names its
 # repository. Only where a linked worktree belongs is modelled -- rev-parse
-# --git-dir / --git-common-dir / --show-toplevel and worktree list -- and the
-# branch `-b` checked out in it (status --porcelain against that branch's
-# tree), not its own index or commits: any other call inside one exits 2. A linked
+# --git-dir / --git-common-dir / --show-toplevel and worktree list -- with the
+# config and identity it shares, and the
+# branch `-b` checked out in it (status --porcelain and diff --cached
+# --name-only against that branch's tree), not its own index or commits: any
+# other call inside one exits 2. A linked
 # worktree inside the main one is left out of the main one's snapshots, as
 # real git leaves a nested worktree out of its parent's status.
 #

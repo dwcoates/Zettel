@@ -5253,12 +5253,13 @@ You may invoke ert directly if you have a specific reason:
 emacs -batch -Q -l ert -l lisp/test-zettel.el -f ert-run-tests-batch-and-exit
 ```
 
-A repo-checked-in pre-commit hook enforces this automatically: when Zettel
-Elisp, Go, TypeScript, proto, or local verification infrastructure is staged,
-the unified `bin/test-all.sh` suite runs without
-recording timing history, and any failure blocks the commit. Direct commits on
-`master` are gated too; only automated cherry-pick replay is skipped because
-the source commit was already gated. The hook lives at `.githooks/pre-commit`.
+A repo-checked-in pre-commit hook, `.githooks/pre-commit`, checks every commit
+made in any worktree of the repository: its identity ("Commits carry the
+running user's own git identity"), then, when Zettel Elisp, Go, TypeScript,
+proto, or local verification infrastructure is staged, the external-boundary
+lint. It runs no tests; the merge queue's gate does. A repository that merely
+inherits the hooks directory is not checked, which
+`.githooks/lib-owning-repository.sh` tells for every hook that asks.
 Install once per clone:
 
 ```bash
@@ -5311,7 +5312,7 @@ Never use `git commit --no-verify` to bypass it; fix the failures instead.
 - "Temp git repo" macros that build up state via real `git` invocations — even when scoped via `-C $TEMP`. The blast radius is bigger than it looks; see the incident note above.
 - Tests that depend on the test runner's CWD being inside a git repo (e.g., `(zettel-workspace--git-string "rev-parse" "--show-toplevel")` without binding `default-directory`).
 - Tests that mutate `~/.claude/` or any path under `$HOME` other than `temporary-file-directory`.
-- "Integration tests" that opt out of this rule by running real external processes. There is no integration-test escape hatch in this codebase; if integration coverage is needed, it lives outside the ERT suite and is run manually, never by the pre-commit hook.
+- "Integration tests" that opt out of this rule by running real external processes. There is no integration-test escape hatch in this codebase; if integration coverage is needed, it lives outside the ERT suite and is run manually.
 
 **When you encounter a test that violates this rule:** stop, refactor the production code to introduce the wrapper if it doesn't already exist, then rewrite the test to mock the wrapper. Do not add new tests that perpetuate the pattern.
 
@@ -5323,7 +5324,7 @@ Concretely: do not add a test whose body is "spawn the external thing, then asse
 
 - If lisp dispatches to the external thing, test the lisp dispatch — mock the wrapper and assert the dispatch logic.
 
-- If you genuinely want to cover the external thing's behavior, write that coverage as a separate roster suite the daemon runs (`testrun/roster`, a suite that runs only when named if it must stay out of every full run). It does not belong in the ERT batch invoked by the pre-commit hook.
+- If you genuinely want to cover the external thing's behavior, write that coverage as a separate roster suite the daemon runs (`testrun/roster`, a suite that runs only when named if it must stay out of every full run). It does not belong in the ERT batch.
 
 - If the external thing has been hard to test for a long time, that is a signal to port its essential logic into elisp — not a license to add an integration test to the ERT suite.
 
