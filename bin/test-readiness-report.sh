@@ -203,6 +203,7 @@ EOF
     cat > "$bindir/ps" <<'EOF'
 #!/bin/bash
 # ps -o etime= -p PID
+[ "${!#}" != "${FAKE_DEAD_PID:-}" ] || exit 1
 echo "${FAKE_PROC_ETIME:-10:00}"
 EOF
     chmod +x "$bindir/pgrep" "$bindir/ps"
@@ -547,14 +548,72 @@ t_proto_review_artifact_commit_stales_nothing() {
     rm -rf "$root"
 }
 
+# advertise_daemon ROOT PID — the daemon.addr a serving daemon publishes.
+advertise_daemon() {
+    stamp "$1/home/Zettel Home/state/daemon.addr" "127.0.0.1:56622
+pid=$2
+private=127.0.0.1:59159"
+}
+
+# --- the serving daemon is the one daemon.addr advertises -------------------
+# Every `zettel` command runs the daemon's binary, so a process table search
+# answers with whichever came first.
+t_the_daemon_is_the_advertised_one_never_a_command() {
+    local root; root="$(new_root)"
+    echo binary > "$root/daemon/bin/zettel"
+    advertise_daemon "$root" 999
+    FAKE_PROC_MATCH="zettel" FAKE_PROC_PID=75626 run_report "$root"
+    if report_says 'sysmap["daemon"]["running"]["pid"]' "999"; then
+        pass "the running daemon is the advertised one, not a zettel command"
+    else
+        fail "the running daemon is the advertised one, not a zettel command" \
+             "rc=$RC out: $(cat "$OUT") err: $(cat "$root/err.txt")"
+    fi
+    rm -rf "$root"
+}
+
+t_no_advertised_daemon_reports_none_running() {
+    local case root
+    for case in "no advertisement" "a dead advertiser"; do
+        root="$(new_root)"
+        echo binary > "$root/daemon/bin/zettel"
+        [ "$case" = "no advertisement" ] || advertise_daemon "$root" 999
+        FAKE_DEAD_PID=999 FAKE_PROC_MATCH="zettel" FAKE_PROC_PID=75626 run_report "$root"
+        if report_says 'sysmap["daemon"]["running"]' "None"; then
+            pass "$case reports no running daemon, though a zettel command runs"
+        else
+            fail "$case reports no running daemon, though a zettel command runs" \
+                 "rc=$RC out: $(cat "$OUT") err: $(cat "$root/err.txt")"
+        fi
+        rm -rf "$root"
+    done
+}
+
+t_an_advertisement_naming_no_pid_is_not_ready() {
+    local root; root="$(new_root)"
+    stamp "$root/daemon/bin/.built-sha" "$(head_sha "$root")"
+    stamp_tree "$root" daemon
+    stamp "$root/home/Zettel Home/state/daemon.addr" "127.0.0.1:56622"
+    run_report "$root"
+    if report_says 'sysmap["daemon"]["ready"]' "False" \
+                   '"names no pid" in sysmap["daemon"]["error"]' "True"; then
+        pass "an advertisement naming no pid leaves the daemon not ready, with the reason"
+    else
+        fail "an advertisement naming no pid leaves the daemon not ready, with the reason" \
+             "rc=$RC out: $(cat "$OUT") err: $(cat "$root/err.txt")"
+    fi
+    rm -rf "$root"
+}
+
 # --- 8. a running daemon older than its binary is stale ---------------------
 t_daemon_binary_newer_than_process_is_stale() {
     local root; root="$(new_root)"
     stamp "$root/daemon/bin/.built-sha" "$(head_sha "$root")"
     echo binary > "$root/daemon/bin/zettel"   # written just now
+    advertise_daemon "$root" 999
     set +e
     HOME="$root/home" ZETTEL_HOME="$root/home/Zettel Home" PATH="$root/stubs:$PATH" \
-        FAKE_PROC_MATCH="zettel" FAKE_PROC_PID=999 FAKE_PROC_ETIME="10:00" \
+        FAKE_PROC_ETIME="10:00" \
         bash "$root/bin/readiness-report.sh" >"$root/out.json" 2>"$root/err.txt"
     RC=$?
     set -e
@@ -577,9 +636,10 @@ t_daemon_started_after_binary_is_fresh() {
     stamp_tree "$root" daemon
     echo binary > "$root/daemon/bin/zettel"
     touch -t 202001010000 "$root/daemon/bin/zettel"
+    advertise_daemon "$root" 1001
     set +e
     HOME="$root/home" ZETTEL_HOME="$root/home/Zettel Home" PATH="$root/stubs:$PATH" \
-        FAKE_PROC_MATCH="zettel" FAKE_PROC_PID=1001 FAKE_PROC_ETIME="00:05" \
+        FAKE_PROC_ETIME="00:05" \
         bash "$root/bin/readiness-report.sh" >"$root/out.json" 2>"$root/err.txt"
     RC=$?
     set -e
@@ -601,8 +661,9 @@ t_daemon_started_after_binary_is_fresh() {
 unreadable_etime_fails() { # NAME ETIME ARG...
     local name="$1" etime="$2" root rc=0; shift 2
     root="$(new_root)"
+    advertise_daemon "$root" 1002
     HOME="$root/home" ZETTEL_HOME="$root/home/Zettel Home" PATH="$root/stubs:$PATH" \
-        FAKE_PROC_MATCH="zettel" FAKE_PROC_PID=1002 FAKE_PROC_ETIME="$etime" \
+        FAKE_PROC_ETIME="$etime" \
         bash "$root/bin/readiness-report.sh" "$@" >"$root/out.json" 2>"$root/err.txt" || rc=$?
     if [ "$rc" -eq 1 ] \
        && grep -qF "ps gives pid 1002 an elapsed time of \"$etime\"" "$root/err.txt" \
@@ -647,7 +708,8 @@ t_an_unreadable_binary_time_ends_the_report() {
     local root; root="$(new_root)"
     echo binary > "$root/daemon/bin/zettel"
     stub_program_answer "$root" stat "daemon/bin/zettel" ""
-    FAKE_PROC_MATCH="zettel" run_report "$root"
+    advertise_daemon "$root" 1003
+    run_report "$root"
     if [ "$RC" -eq 1 ] \
        && grep -qF 'daemon/bin/zettel is "", which is not a number' "$root/err.txt"; then
         pass "a binary's modification time that is no number ends the report"
@@ -739,7 +801,10 @@ t_a_running_launcher_is_judged_by_the_installed_executable() {
         else
             build="$(printf 'installed-v1' | shasum -a 256 | cut -d' ' -f1)" want_stale=True want_ready=False
         fi
-        write_service_report "$root/home/Zettel Home/run/launcher.build.json" "$$" "$build"
+        mkdir -p "$root/home/Zettel Home/run"
+        # As the launcher writes it: Swift sorts the keys, so build leads.
+        printf '{"build":"%s","pid":%s}' "$build" "$$" \
+            > "$root/home/Zettel Home/run/launcher.build.json"
         FAKE_PROC_MATCH="Zettel.app/Contents/MacOS/Zettel" FAKE_PROC_PID=557 run_report "$root"
         if report_says 'sysmap["launcher"]["running"]["stale_binary"]' "$want_stale" \
                        'sysmap["launcher"]["ready"]' "$want_ready"; then
@@ -1028,6 +1093,20 @@ t_bounce_live_matching_report_is_fresh() {
     rm -rf "$BOUNCE_DIR"
 }
 
+t_bounce_live_report_with_build_first_is_fresh() {
+    local got
+    bounce_fixture
+    printf '{"build":"%s","pid":%s}' "$BOUNCE_BUILD" "$$" > "$BOUNCE_REPORT"
+    got="$(needs_bounce)"
+    if [ "$got" = fresh ] && [ ! -s "$BOUNCE_DIR/err" ]; then
+        pass "a live report written with build first, as the launcher writes it, is fresh"
+    else
+        fail "a live report written with build first, as the launcher writes it, is fresh" \
+             "got=$got err: $(cat "$BOUNCE_DIR/err")"
+    fi
+    rm -rf "$BOUNCE_DIR"
+}
+
 t_bounce_missing_binary_is_stale() {
     local got; bounce_fixture
     write_service_report "$BOUNCE_REPORT" "$$" "$BOUNCE_BUILD"
@@ -1189,6 +1268,9 @@ readiness_group_features() {
 }
 
 readiness_group_processes() {
+    t_the_daemon_is_the_advertised_one_never_a_command
+    t_no_advertised_daemon_reports_none_running
+    t_an_advertisement_naming_no_pid_is_not_ready
     t_daemon_binary_newer_than_process_is_stale
     t_daemon_started_after_binary_is_fresh
     t_an_unreadable_elapsed_time_fails_the_gate
@@ -1218,6 +1300,7 @@ readiness_group_source_tree() {
 }
 
 readiness_group_bounce() {
+    t_bounce_live_report_with_build_first_is_fresh
     t_bounce_live_matching_report_is_fresh
     t_bounce_missing_binary_is_stale
     t_bounce_missing_report_is_stale

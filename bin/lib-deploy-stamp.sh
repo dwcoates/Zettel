@@ -157,14 +157,18 @@ service_report_dir() {
 # read_service_report FILE — echo "<pid> <build>" from a report, or return 1
 # when it does not parse.
 #
-# The report is written by Go's encoding/json from a two-field struct, so its
-# shape is exact and compact: {"pid":<n>,"build":"<hex>"}. A sed over that
-# shape is the whole parser; anything else — a truncated file, a hand edit, a
-# future field — fails to match and is reported as unparseable, never read as
-# a partial answer.
+# A report is a compact two-field JSON object, in either order: the Go services
+# write {"pid":<n>,"build":"<hex>"}, and the launcher, whose Swift sorts the
+# keys, writes {"build":"<hex>","pid":<n>}. The deploy reads both
+# (buildreport.Read), so this must too. A sed over those two shapes is the whole
+# parser; anything else — a truncated file, a hand edit, a future field — fails
+# to match and is reported as unparseable, never read as a partial answer.
 read_service_report() {
     local parsed
-    parsed="$(sed -n 's/^{"pid":\([1-9][0-9]*\),"build":"\([0-9a-f]\{64\}\)"}$/\1 \2/p' "$1" 2>/dev/null)"
+    parsed="$(sed -n \
+        -e 's/^{"pid":\([1-9][0-9]*\),"build":"\([0-9a-f]\{64\}\)"}$/\1 \2/p' \
+        -e 's/^{"build":"\([0-9a-f]\{64\}\)","pid":\([1-9][0-9]*\)}$/\2 \1/p' \
+        "$1" 2>/dev/null)"
     [ -n "$parsed" ] || return 1
     printf '%s\n' "$parsed"
 }

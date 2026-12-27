@@ -85,6 +85,10 @@
 # The launcher's two stamps are the ones beside the installed Zettel.app, in the
 # applications directory, where the deploy and an in-place build write them.
 #
+# The running daemon is the process whose pid `daemon.addr` advertises, in the
+# state directory. It is never found by name: every `zettel` command runs the
+# same binary.
+#
 # `ready` is true when the artifact's `.source-tree` stamp equals the source
 # revision the checkout is standing at AND no running process is serving a stale
 # binary. That first comparison is build-frontend.sh's own staleness rule, read
@@ -178,6 +182,8 @@ INSTALLED_SHIM="$(zettel_installed "$ROOT" shim)" || exit 2
 INSTALLED_WEBAPP="$(zettel_installed "$ROOT" webapp)" || exit 2
 ZETTEL_DIR="$(zettel_home)"
 CACHE_BIN="$ZETTEL_DIR/bin"
+STATE_DIR="$(zettel_state_dir)" || exit 2
+DAEMON_ADDR="$STATE_DIR/daemon.addr"
 
 SYSTEMS=(daemon shim webapp shim-store shim-claude-sidecar shim-lock vendor-holder learn zettel-tests zettel-wifi zettel-watcher zettel-login zettel-chessboard zettel-newsdigest zettel-resources)
 # The launcher is macOS's alone: elsewhere a banner program posts.
@@ -254,6 +260,20 @@ load_system_process_match() {
                   PROCESS_MATCH="$CACHE_BIN/$1" ;;
         *)        PROCESS_MATCH="" ;;
     esac
+}
+
+# load_daemon_pid — leave in DAEMON_PID the pid of the daemon that advertises
+# itself in DAEMON_ADDR (its `pid=<n>` line; src/shared/daemonaddr), or nothing
+# when none does; return 1 when an advertisement stands that names no pid.
+DAEMON_PID=""
+load_daemon_pid() {
+    local line shape='^pid=([1-9][0-9]*)$'
+    DAEMON_PID=""
+    [ -e "$DAEMON_ADDR" ] || return 0
+    while IFS= read -r line || [ -n "$line" ]; do
+        if [[ "$line" =~ $shape ]]; then DAEMON_PID="${BASH_REMATCH[1]}"; fi
+    done < "$DAEMON_ADDR"
+    [ -n "$DAEMON_PID" ]
 }
 
 # load_system_off NAME — leave in SYSTEM_OFF why NAME is not installed on this
@@ -373,7 +393,7 @@ emit_system() { # NAME
     local error="" ready=0
     local pid="" started_at="" stale=0 binary_mtime
     local built_tree="" current_tree="" source_tree_stale=1 source_dirty=0 paths_known=1
-    local off_unknown=0
+    local off_unknown=0 unidentified=0
 
     load_system_off "$name" || off_unknown=1
     if [ -n "$SYSTEM_OFF" ]; then
@@ -472,11 +492,26 @@ emit_system() { # NAME
     # 4. running process, where one exists.
     load_system_process_match "$name"
     if [ -n "$PROCESS_MATCH" ]; then
-        pid="$(pgrep -f "$PROCESS_MATCH" 2>/dev/null)" || pid=""
-        pid="${pid%%$'\n'*}"
+        if [ "$name" = daemon ]; then
+            if ! load_daemon_pid; then
+                unidentified=1
+                [ -n "$error" ] || error="$DAEMON_ADDR names no pid, so the serving daemon cannot be identified"
+            fi
+            pid="$DAEMON_PID"
+        else
+            pid="$(pgrep -f "$PROCESS_MATCH" 2>/dev/null)" || pid=""
+            pid="${pid%%$'\n'*}"
+        fi
         if [ -n "$pid" ]; then
             load_proc_start "$pid"
-            if [ -n "$PROC_STARTED" ]; then started_at="$(iso8601 "$PROC_STARTED")"; fi
+            if [ -n "$PROC_STARTED" ]; then
+                started_at="$(iso8601 "$PROC_STARTED")"
+            elif [ "$name" = daemon ]; then
+                # A daemon that died without withdrawing its advertisement.
+                pid=""
+            fi
+        fi
+        if [ -n "$pid" ]; then
             case "$name" in
                 daemon)
                     # No build report exists for the daemon (Emacs owns its
@@ -501,7 +536,7 @@ emit_system() { # NAME
     fi
 
     # 5. verdict.
-    if [ "$source_tree_stale" -eq 0 ] && [ "$stale" -eq 0 ]; then
+    if [ "$source_tree_stale" -eq 0 ] && [ "$stale" -eq 0 ] && [ "$unidentified" -eq 0 ]; then
         ready=1
     fi
 
