@@ -785,3 +785,15 @@ func TestGatherJoinsWorkspaceDirectoriesThroughRefDirs(t *testing.T) {
 		t.Fatalf("gather.go joins workspace directories by hand (%s), not through refDirs", byHand)
 	}
 }
+
+// Every verb that sends a handed-back request again does it through
+// redialAfterHandover, so none waits or dials a way of its own.
+func TestOnlyRedialAfterHandoverWaitsOutAHandover(t *testing.T) {
+	// Act
+	sites := sourcescan.Sites(t, cmdZetteldDir, "pause(c.ctx, movedAskPause)")
+
+	// Assert
+	if !slices.Equal(sites, []string{"agentcli.go"}) {
+		t.Fatalf("the handover wait is written in %v, want only redialAfterHandover's", sites)
+	}
+}

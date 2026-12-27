@@ -21,6 +21,7 @@ import (
 	"zettel/protohelpers/carry"
 	"zettel/shared/dlog"
 	"zettel/shared/ids"
+	"zettel/shared/standdown"
 )
 
 // ForwardedHeader marks a call one daemon forwarded to the daemon serving its
@@ -500,7 +501,7 @@ func (s *server) pipeCarried(ctx context.Context, rpc, target, procedure string,
 	if promptroute.TargetGone(err) {
 		return gone(err)
 	}
-	if err != nil && ctx.Err() != nil {
+	if standdown.CutShort(ctx, err) {
 		// Ended on this side, by this daemon or the caller: no refusal of the
 		// target's.
 		s.log.Info("daemon.server.forward", "a forwarded stream was ended here before the daemon it was sent to answered", dlog.Context{"rpc": rpc, "target": target, "cause": err.Error()})
