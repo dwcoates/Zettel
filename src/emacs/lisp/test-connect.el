@@ -4,7 +4,7 @@
 
 ;; Run with:
 ;;   ZETTEL_FORBID_VENDOR_CALLS=1 emacs -batch -Q -l ert \
-;;     -l lisp/test-connect.el -f ert-run-tests-batch-and-exit
+;;     -l src/emacs/lisp/test-connect.el -f ert-run-tests-batch-and-exit
 ;;
 ;; NO SOCKET IS EVER OPENED HERE.  `zettel-workspace-connect--open-socket' is
 ;; connect.el's ONE external boundary and is registered in

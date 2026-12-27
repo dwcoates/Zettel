@@ -13,7 +13,7 @@ function may build a JSONL record or invoke `zettel-workspace--do-log-to-file`,
 except `zettel-workspace--write-log-count`, which writes the count of a repeated record.
 
 An info record that says what one written to the same file less than a minute
-ago said is counted, not written (`log-repeats.el`, `../docs/developer/logging-contract.md`
+ago said is counted, not written (`log-repeats.el`, `../../../docs/developer/logging-contract.md`
 "Repeated records"). It is decided before the record is built, and a record is
 the same only when its site, identity and every named value are. So records
 meant to be paired or counted by a reader name what tells them apart, such as
@@ -53,14 +53,14 @@ error and writes the original record to the central sink beside it.
 NO EMACS WARNING IS SHOWN. No file calls `display-warning`, `lwarn` or `warn`:
 a failure is a `zettel-workspace--warn` or `zettel-workspace--error` rung, or
 `zettel-warnings-record` where the logger may not be up
-(`../docs/developer/logging-contract.md` "Emacs warnings").
+(`../../../docs/developer/logging-contract.md` "Emacs warnings").
 
 `ZETTEL_LOG_LEVEL` is read at module load. Its exact vocabulary is
 `debug|info|warn|error`, with `info` when unset; an invalid value aborts load.
 A level other than `info` is a window: it holds only with an unexpired
 `ZETTEL_LOG_LEVEL_UNTIL` no more than five minutes away, and otherwise the
 load starts at `info` and says so at info (`zettel-workspace--log-level-window`,
-`../docs/developer/logging-contract.md`). `zettel-workspace-log-file-level` is the live Elisp knob
+`../../../docs/developer/logging-contract.md`). `zettel-workspace-log-file-level` is the live Elisp knob
 and is reset from the environment on reload; `zettel-workspace-set-log-file-level`
 and `zettel-workspace-toggle-verbose-to-disk` open the same five-minute window
 (`zettel-workspace--log-level-expires-at`), and `zettel-workspace--log-level-tick` ends it
@@ -322,7 +322,7 @@ load of `test-helpers.el` refuses to start. Byte-compile the sources you
 changed, named from the repository root:
 
 ```bash
-zettel test run -harness bin/byte-compile.sh=lisp/core.el,lisp/link.el
+zettel test run -harness bin/byte-compile.sh=src/emacs/lisp/core.el,src/emacs/lisp/link.el
 ```
 
 The merge gate compiles a source again only when it, a source it requires, or
@@ -334,14 +334,14 @@ other file. A named run like the one above has no sandbox: what breaks this
 passes there and fails at the gate.
 
 A module is compiled in an Emacs that sees only the module and the files it
-requires, as the editor's own compile does (`lisp/elisp-cache.el`). So a module
+requires, as the editor's own compile does (`src/emacs/lisp/elisp-cache.el`). So a module
 requires every file whose macro, inline function or struct it uses, declares
 every other function and variable it names, and needs no macro of an installed
 package: `magit.el` expands Magit's section macro as it runs. A module that uses
-a macro of `lisp/` it does not require fails its compile; never hide the call
+a macro of `src/emacs/lisp/` it does not require fails its compile; never hide the call
 behind a `declare-function`.
 
-A second suite, `compiled-modules`, compiles what `lisp/loader.el` loads
+A second suite, `compiled-modules`, compiles what `src/emacs/lisp/loader.el` loads
 through that cache and loads the compiled code in its order
 (`bin/compiled-modules.sh`). The bare command above does both. The suite keeps
 each module that compiled without a word in `$ZETTEL_HOME/test-elisp-cache`,
@@ -380,7 +380,7 @@ source, a module tree the test writes) is named with its reason in
 Two module-wide rules govern every `test-*.el` suite (`AGENTS.md`): "Tests NEVER run real git or a real vendor" and "A system's integration tests run that system alone; every other system is a mock".
 
 - Real: the elisp, the one system under test.
-- Daemon: the fake daemon (`lisp/testsupport/fakedaemon`) in the `test-integration-*.el` suites, and stubs everywhere else. No real `zettel` is started by any ERT suite.
+- Daemon: the fake daemon (`src/emacs/lisp/testsupport/fakedaemon`) in the `test-integration-*.el` suites, and stubs everywhere else. No real `zettel` is started by any ERT suite.
 - Git: stubbed at the process boundary (as `test-core.el` does around `zettel-workspace--capture-process-output`), or the fake git executable (`bin/fake-git.sh`). Never the host's `git`.
 - Emacs against the real daemon runs in no suite: the Emacs e2e layer was removed on 2026-11-13 (`tests/e2e/AGENTS.md`, "The Emacs e2e layer was removed").
 
@@ -402,7 +402,7 @@ and its commit (or the open item). Test-performance lessons also go into the
   - The open placeholder's forced redisplay painted the arriving workspace over the one on screen, and was half of a tab's birth: over 19 births with panels on 2026-12-23, 61ms at the median between the tab's record and its slot, where a batch Emacs, which never redisplays, takes under 1ms.
 - A step of one workspace's birth or teardown resolves no other workspace's path. Forgetting a closed workspace's log target still reads the whole table of targets, whose directories are canonical already, but it resolved each of them again: with 90 workspaces open, a teardown fell from 7.2 to 2.1ms of CPU at the median once it resolved only its own (batch Emacs, 2026-12-24).
 - Every workspace switch spends 80-180ms of elisp before the webview swap starts; ~118ms of it in the slowest case is covered by no record (first-switch investigation). Add records, then cut it.
-- The elisp the editor runs is compiled by a child Emacs, never in the editor, and loads from a cache whose names cover all the compiled code depends on (`lisp/elisp-cache.el`, `lisp/elisp-build.el`; 2026-12-23, `precompiled-elisp-reload`). Before, a deploy's reload loaded every source and then compiled about 4,400 functions in the editor: 44 reloads in 8 days held it 0.9 to 9.6s each. Measured in an isolated batch Emacs, before and after a minute apart: the piece that holds the editor went from 880ms, 203MB and 7 collections (and 480ms of compiling after it) to 17 to 23ms, 1.7MB and none; a push that changes nothing, from the same 880ms to 2ms; a start's module load, from 860ms of CPU and 205MB to 214ms and 30MB. The full compile of 89 modules, which only another Emacs or a change to `log-site.el`, `home.el` or `elisp-cache.el` asks for, takes the child 5s.
+- The elisp the editor runs is compiled by a child Emacs, never in the editor, and loads from a cache whose names cover all the compiled code depends on (`src/emacs/lisp/elisp-cache.el`, `src/emacs/lisp/elisp-build.el`; 2026-12-23, `precompiled-elisp-reload`). Before, a deploy's reload loaded every source and then compiled about 4,400 functions in the editor: 44 reloads in 8 days held it 0.9 to 9.6s each. Measured in an isolated batch Emacs, before and after a minute apart: the piece that holds the editor went from 880ms, 203MB and 7 collections (and 480ms of compiling after it) to 17 to 23ms, 1.7MB and none; a push that changes nothing, from the same 880ms to 2ms; a start's module load, from 860ms of CPU and 205MB to 214ms and 30MB. The full compile of 89 modules, which only another Emacs or a change to `log-site.el`, `home.el` or `elisp-cache.el` asks for, takes the child 5s.
 - One `symbol-file` per function reads the whole `load-history` each time: 290ms for every Zettel function. One pass into a table answers them all in 5ms (`zettel-workspace--elisp-defined-functions`).
 - A walk of every symbol costs what the editor holds, 180,000 of them, not what Zettel does. `mapatoms` with a comparison in Lisp took 28ms where `all-completions`, which compares the names in C, took 8 (`zettel-workspace--elisp-symbols`). `add-variable-watcher` walks them too, on every call and also for a watcher that is there, so a module's top level adds one through `zettel-workspace-stall-culprit-watch`. Together they were half of the piece a deploy's reload holds the editor for, and a plain batch Emacs, with 33,000 symbols, hid it (2026-12-26).
 - Work done on every key of the composer is done on what the key touched, never on its line: a prompt's line is a paragraph. Measured 2026-12-24 in a batch Emacs: a key on a 10,000-character line took 2.5 ms and 167 KB while three hooks re-marked every word of the line, and 0.2 ms and 10 KB once they re-marked only the words the edit touched (`zettel-workspace-composer-mark-words`) and that day's other savings in the composer were in.

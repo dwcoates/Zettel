@@ -941,7 +941,7 @@ func deriveVitest(k unitKeyer, u suites.Units, env *confine.InputSet) ([]Unit, [
 //
 // THE FAKE DAEMON IS THE INPUT OF THE FILES THAT START IT, by its build graph
 // (its build is infra): those that load ertDaemonHelpers, the one file that
-// names its path (lisp/test-rules-suites.el holds that). It links the whole
+// names its path (src/emacs/lisp/test-rules-suites.el holds that). It links the whole
 // frontend contract, so while every file was keyed on it any change to a
 // message reran them all, and 8 of 115 start a daemon (2026-12-23).
 

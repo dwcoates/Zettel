@@ -121,11 +121,11 @@ make_real_net_tree() {
     local tree="$1"
     local repo="$tree/repo"
     local module="$repo"
-    mkdir -p "$module/bin" "$module/tools/test/runner" "$module/lisp" "$repo/.claude" "$tree/stubs"
+    mkdir -p "$module/bin" "$module/tools/test/runner" "$module/src/emacs/lisp" "$repo/.claude" "$tree/stubs"
     cp "$SCRIPT_SRC" "$module/bin/test-all.sh"
     cp "$REAL_SAFE_TEST_RUN" "$repo/.claude/safe-test-run.sh"
     # safe-test-run.sh checks this file exists even in `--` command mode.
-    : >"$module/lisp/test-zettel.el"
+    : >"$module/src/emacs/lisp/test-zettel.el"
     printf '%s\n' "$CSVHeader" >"$module/tools/test/test_time.csv"
 
     # The checkout is a bin/fake-git.sh repository with the real

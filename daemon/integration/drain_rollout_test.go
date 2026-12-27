@@ -874,7 +874,7 @@ var adoptAwaitsParticipantsEnv = rollout.EnvTestAdoptAwaitsParticipants + "=1"
 const emacsUserEnvSetting = "ZETTEL_GITHUB_OWNERS"
 
 // recordEmacsEnvFile leaves in d's state root what Emacs records at every link
-// (lisp/daemon.el zettel-workspace-daemon-record-env-file): the path of the env
+// (src/emacs/lisp/daemon.el zettel-workspace-daemon-record-env-file): the path of the env
 // file `doom env` wrote, Doom's own header and all. The file states the harness's hotspot, so
 // a refreshed successor keeps the world's, and one setting the harness does
 // not, so the refresh is seen.

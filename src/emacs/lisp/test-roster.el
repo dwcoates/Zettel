@@ -4,7 +4,7 @@
 
 ;; Run with:
 ;;   ZETTEL_FORBID_VENDOR_CALLS=1 emacs -batch -Q -l ert \
-;;     -l lisp/test-roster.el -f ert-run-tests-batch-and-exit
+;;     -l src/emacs/lisp/test-roster.el -f ert-run-tests-batch-and-exit
 ;;
 ;; Fixtures are DECODED roster plists built through the same constructors
 ;; wire-roster.el produces, so a change to the decoded shape breaks these

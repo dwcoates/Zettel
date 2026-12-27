@@ -1,4 +1,4 @@
-;;; test-doom-adapter-perspectives.el --- Tests for doom/app/zettel, what joins Zettel to Doom -*- lexical-binding: t; -*-
+;;; test-doom-adapter-perspectives.el --- Tests for src/emacs/doom/app/zettel, what joins Zettel to Doom -*- lexical-binding: t; -*-
 
 ;;; Commentary:
 

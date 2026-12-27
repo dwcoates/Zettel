@@ -97,7 +97,7 @@ export interface WebhostDocumentDeps {
 
 /**
  * THE HOST'S RELOAD GENERATION, as Emacs handed it to this document in its
- * URL (`reload=<n>`, lisp/webhost.el `zettel-workspace-webhost-document-url`):
+ * URL (`reload=<n>`, src/emacs/lisp/webhost.el `zettel-workspace-webhost-document-url`):
  * how many times Emacs has reloaded the host since it created it. Undefined
  * when the URL carries none, which an Emacs older than the parameter loads;
  * the daemon then cannot judge the document's reload. A parameter that is

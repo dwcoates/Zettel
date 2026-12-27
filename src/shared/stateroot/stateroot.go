@@ -67,13 +67,13 @@ func (l Layout) Dir() string { return l.dir }
 // once the listener is bound, removed on orderly exit.
 func (l Layout) DaemonAddr() string { return filepath.Join(l.dir, "daemon.addr") }
 
-// EnvFileRecord is the file Emacs records its env file's path in (lisp/daemon.el
+// EnvFileRecord is the file Emacs records its env file's path in (src/emacs/lisp/daemon.el
 // `zettel-workspace-daemon-record-env-file`), which every spawned daemon's
 // settings are read through (internal/userenv).
 func (l Layout) EnvFileRecord() string { return filepath.Join(l.dir, "env-file") }
 
 // LaunchRecord is the file Emacs records in how it starts its daemon
-// (lisp/daemon.el `zettel-workspace-daemon-record-launch`), which the app's
+// (src/emacs/lisp/daemon.el `zettel-workspace-daemon-record-launch`), which the app's
 // starter starts one from before Emacs has loaded (internal/earlystart).
 func (l Layout) LaunchRecord() string { return filepath.Join(l.dir, "daemon-launch.json") }
 

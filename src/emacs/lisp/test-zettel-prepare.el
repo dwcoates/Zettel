@@ -1,4 +1,4 @@
-;;; test-zettel-prepare.el --- ERT tests for emacs/zettel-prepare.el -*- lexical-binding: t; -*-
+;;; test-zettel-prepare.el --- ERT tests for src/emacs/init/zettel-prepare.el -*- lexical-binding: t; -*-
 
 ;;; Commentary:
 
@@ -10,8 +10,8 @@
 (require 'test-helpers (expand-file-name "test-helpers.el" (file-name-directory (or load-file-name buffer-file-name))))
 (load (expand-file-name "user-config.el" (file-name-directory (or load-file-name buffer-file-name))) nil t)
 (defvar zettel-init-checkout)
-(let ((zettel-init-checkout (expand-file-name "../" (file-name-directory (or load-file-name buffer-file-name)))))
-  (load (expand-file-name "emacs/zettel-prepare.el" zettel-init-checkout) nil t))
+(let ((zettel-init-checkout (expand-file-name "../../../" (file-name-directory (or load-file-name buffer-file-name)))))
+  (load (expand-file-name "src/emacs/init/zettel-prepare.el" zettel-init-checkout) nil t))
 
 (defvar cl--generic-compiler)
 (defvar cl--generic-dispatchers)
@@ -36,7 +36,7 @@ Each is (NAME . TEXT), NAME beginning with either."
             (zettel-test-prepare-loaded nil))
        (ignore checkout)
        (make-directory prepared t)
-       (make-directory (concat checkout "emacs") t)
+       (make-directory (concat checkout "src/emacs/init") t)
        (zettel-workspace-test--write-layout checkout)
        (pcase-dolist (`(,name . ,text) ,files)
          (let ((file (expand-file-name name dir)))
@@ -47,10 +47,10 @@ Each is (NAME . TEXT), NAME beginning with either."
 ;;;; ---- What it is made from --------------------------------------------
 
 (defconst zettel-test-prepare--packages
-  '(("checkout/emacs/packages.json" . "{\"packages\": [{\"name\": \"zt-one\"}, {\"name\": \"zt-two\"}]}")
-    ("checkout/emacs/init.el" . "")
-    ("checkout/emacs/.#init.el" . "")
-    ("checkout/emacs/README" . "")
+  '(("checkout/src/emacs/init/packages.json" . "{\"packages\": [{\"name\": \"zt-one\"}, {\"name\": \"zt-two\"}]}")
+    ("checkout/src/emacs/init/init.el" . "")
+    ("checkout/src/emacs/init/.#init.el" . "")
+    ("checkout/src/emacs/init/README" . "")
     ("home/emacs/packages/zt-one/zt-one-autoloads.el" . "")
     ("home/emacs/packages/zt-two/zt-two-autoloads.el" . ""))
   "A checkout with two packages, both installed.")
@@ -60,12 +60,12 @@ Each is (NAME . TEXT), NAME beginning with either."
 stands, the person's own too, the theme, and the site's Lisp."
   (zettel-test-prepare--with-files
       (append '(("home/config/packages.json" . "{\"packages\": [{\"name\": \"zt-mine\"}]}")) zettel-test-prepare--packages)
-    (let* ((load-path (list "/site/lisp" lisp-directory (concat checkout "lisp")))
+    (let* ((load-path (list "/site/lisp" lisp-directory (concat checkout "src/emacs/lisp")))
            (packages (concat home "emacs/packages/"))
            (inputs (zettel-prepare--inputs)))
       (dolist (file (list (concat checkout ".zettel/layout.json")
-                          (concat checkout "emacs/packages.json") (concat checkout "emacs/init.el")
-                          (concat checkout "lisp/keys.el")
+                          (concat checkout "src/emacs/init/packages.json") (concat checkout "src/emacs/init/init.el")
+                          (concat checkout "src/emacs/lisp/keys.el")
                           (concat packages "zt-one/zt-one-autoloads.el") (concat packages "zt-two/zt-two-autoloads.el")
                           (concat packages "zt-one/.git/zettel-built")
                           (concat packages "zt-mine/.git/zettel-built") (concat packages "zt-mine/zt-mine-autoloads.el")
@@ -74,8 +74,8 @@ stands, the person's own too, the theme, and the site's Lisp."
                           "/site/lisp"))
         (ert-info (file)
           (should (member file inputs))))
-      (dolist (file (list (concat checkout "emacs/.#init.el") (concat checkout "emacs/README")
-                          lisp-directory (concat checkout "lisp")))
+      (dolist (file (list (concat checkout "src/emacs/init/.#init.el") (concat checkout "src/emacs/init/README")
+                          lisp-directory (concat checkout "src/emacs/lisp")))
         (ert-info (file)
           (should-not (member file inputs)))))))
 
@@ -309,7 +309,7 @@ It does so between this one's writing its index and moving it into place."
   (pcase-dolist (`(,why . ,record)
                  `(("the start failed" . ,(lambda (_) (error "The start failed")))
                    ("a file changed while the start was being prepared from it"
-                    . ,(lambda (checkout) (write-region "changed" nil (concat checkout "emacs/init.el") nil 'quiet) nil))))
+                    . ,(lambda (checkout) (write-region "changed" nil (concat checkout "src/emacs/init/init.el") nil 'quiet) nil))))
     (zettel-test-prepare--with-files
         (append '(("home/emacs/prepared/index.el" . "(:directory \"7-x\")")
                   ("home/emacs/prepared/7-x/keys.elc" . ""))
@@ -351,7 +351,7 @@ It does so between this one's writing its index and moving it into place."
         (zettel-prepare-command)
         (zettel-prepare-command)
         (should (eql records 1))
-        (write-region "changed" nil (concat checkout "emacs/init.el") nil 'quiet)
+        (write-region "changed" nil (concat checkout "src/emacs/init/init.el") nil 'quiet)
         (zettel-prepare-command)
         (should (eql records 2))))))
 

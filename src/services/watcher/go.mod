@@ -48,9 +48,9 @@ replace zettel/protohelpers => ../../../proto/helpers/go
 
 replace zettel/logging => ../../logging/go
 
-replace zettel/tldr => ../../../tree-sitter-tldr/tldr/src
+replace zettel/tldr => ../../tree-sitter-tldr/tldr/src
 
-replace zettel/tldrprompt => ../../../tree-sitter-tldr/tldr_prompt/src
+replace zettel/tldrprompt => ../../tree-sitter-tldr/tldr_prompt/src
 
 replace zettel/shared => ../../shared
 

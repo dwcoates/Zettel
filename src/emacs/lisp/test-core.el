@@ -7422,7 +7422,7 @@ built."
 ;;;; ---- Tests: a durable level other than info is a window ----
 
 (defvar zettel-workspace-test--level-window-fixture-path
-  (expand-file-name "../proto/vocab/log-level-window.json"
+  (expand-file-name "../../../proto/vocab/log-level-window.json"
                     (file-name-directory (or load-file-name buffer-file-name)))
   "The level window fixture, resolved at load beside this file.")
 
@@ -7905,7 +7905,7 @@ A reporter that kept its own line would drift from the queue's order."
 ;;;; ---- Tests: warn and error records live in their own file ----
 
 (defvar zettel-workspace-test--warnings-sink-fixture-path
-  (expand-file-name "../proto/vocab/log-warnings-sink.json"
+  (expand-file-name "../../../proto/vocab/log-warnings-sink.json"
                     (file-name-directory (or load-file-name buffer-file-name)))
   "The warnings-sink fixture, resolved at load beside this file.")
 

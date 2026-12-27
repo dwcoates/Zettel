@@ -2,7 +2,7 @@
 
 ;;; Commentary:
 
-;; The checks are Zettel's own (lisp/doctor.el); this file reports what they
+;; The checks are Zettel's own (src/emacs/lisp/doctor.el); this file reports what they
 ;; find through Doom's `warn!' and `error!'.  `doom doctor' loads it without
 ;; the rest of Zettel, so it loads the sources the checks need first.
 

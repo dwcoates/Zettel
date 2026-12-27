@@ -1,11 +1,11 @@
-;;; test-zettel-after-start.el --- ERT tests for emacs/zettel-after-start.el -*- lexical-binding: t; -*-
+;;; test-zettel-after-start.el --- ERT tests for src/emacs/init/zettel-after-start.el -*- lexical-binding: t; -*-
 
 ;;; Code:
 
 (require 'ert)
 (require 'test-helpers (expand-file-name "test-helpers.el" (file-name-directory (or load-file-name buffer-file-name))))
-(load (expand-file-name "../emacs/zettel-prepared.el" (file-name-directory (or load-file-name buffer-file-name))) nil t)
-(load (expand-file-name "../emacs/zettel-after-start.el" (file-name-directory (or load-file-name buffer-file-name))) nil t)
+(load (expand-file-name "../init/zettel-prepared.el" (file-name-directory (or load-file-name buffer-file-name))) nil t)
+(load (expand-file-name "../init/zettel-after-start.el" (file-name-directory (or load-file-name buffer-file-name))) nil t)
 
 (defvar comp-deferred-pending-h)
 (defvar native-comp-enable-subr-trampolines)
@@ -227,8 +227,8 @@ prepare again and none say so."
       (should (equal (plist-get started :command)
                      (list "nice" "-n" "10" (expand-file-name invocation-name invocation-directory)
                            "--init-directory" "/h/emacs" "--batch"
-                           "--load" (concat checkout "emacs/early-init.el")
-                           "--load" (concat checkout "emacs/zettel-prepare.el")
+                           "--load" (concat checkout "src/emacs/init/early-init.el")
+                           "--load" (concat checkout "src/emacs/init/zettel-prepare.el")
                            "--eval" "(zettel-prepare-command)")))
       (should (plist-get started :noquery))
       (should (eq (plist-get started :sentinel) #'zettel-after-start--prepared)))))

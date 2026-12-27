@@ -15,7 +15,7 @@ read and written. Finished work lands on master through a **merge queue**.
 
 | Part | Where | What it does |
 |---|---|---|
-| Emacs frontend | `lisp/*.el`, loaded by `lisp/loader.el` | Keys and commands, tabs, panels, the composer, the editor popup. It asks the daemon for everything and holds no workspace state of its own. |
+| Emacs frontend | `src/emacs/lisp/*.el`, loaded by `src/emacs/lisp/loader.el` | Keys and commands, tabs, panels, the composer, the editor popup. It asks the daemon for everything and holds no workspace state of its own. |
 | Daemon (`zettel`) | `daemon/` (Go) | The resident service and the source of truth. It creates, names, merges and restarts workspaces, runs the merge queue, and composes every view the webapp draws. It outlives Emacs. |
 | Shim | `agent-shim/claude/shim/` (TypeScript) | One process per workspace session. It drives the Claude SDK and reports what the agent does. |
 | Sidecar | `src/sidecar/claude/` (Go) | Reads Claude's own transcripts on disk. |
@@ -32,13 +32,13 @@ standing instructions are `harness/metaprompt/base.md`.
 ### Using a feature: keys, commands, what the user sees
 
 - `docs/user/USER-GUIDE.md` — every user control added since the guide began, with its limits.
-- `lisp/keybindings.el` — every key Zettel binds (`SPC o`, `SPC TAB`, `SPC j`, `M-1`..`M-0`, and the rest), with the command each runs.
-- The command's own docstring, found by searching `lisp/` for the command name.
+- `src/emacs/lisp/keybindings.el` — every key Zettel binds (`SPC o`, `SPC TAB`, `SPC j`, `M-1`..`M-0`, and the rest), with the command each runs.
+- The command's own docstring, found by searching `src/emacs/lisp/` for the command name.
 - `AGENTS.md` sections on status colors, the footer, the topbar, the tab bar and the feed define what each visible state means.
 
 ### Workspaces: creating, one-shots, forks, children, merging
 
-- `lisp/verbs.el` — every workspace command (create, fork, one-shot, help, close, kill, merge).
+- `src/emacs/lisp/verbs.el` — every workspace command (create, fork, one-shot, help, close, kill, merge).
 - `docs/archive/DYNAMIC-WORKSPACE-CREATION.md` — the creation modes and their rulings.
 - `docs/decisions/ONE-SHOT-POLICY.md` and `harness/prompts/README.md` — a repository's one-shot policy and the prompt files.
 - `.claude/skills/merge-queue/SKILL.md` at the repository root — how work lands on master.
@@ -48,7 +48,7 @@ standing instructions are `harness/metaprompt/base.md`.
 
 - `proto/src/zettel/v1/endpoint_arrange_sidebar.proto` and `endpoint_get_sidebar_arrangement.proto` — the contract: repositories' order, subsections, and which subsection a workspace sits in, which the Emacs tab bar walks.
 - `webapp/src/sidebar/subsections.ts`, `drag.ts` and `arrange.ts` — the "+" that names a subsection, the drags, and the hold that keeps a drop on screen.
-- `webapp/src/sidebar/new-project.ts` — the "+" at the right of the OPEN heading that makes a new project (`zettel.v1.CreateProject`, served by `daemon/internal/workspace/createproject.go`); `lisp/verbs.el` `zettel-workspace-verbs-project-created` lands Emacs on it.
+- `webapp/src/sidebar/new-project.ts` — the "+" at the right of the OPEN heading that makes a new project (`zettel.v1.CreateProject`, served by `daemon/internal/workspace/createproject.go`); `src/emacs/lisp/verbs.el` `zettel-workspace-verbs-project-created` lands Emacs on it.
 - `daemon/internal/wsm/arrange.go` and `daemon/internal/resolve/sidebar/arrangement.go` — the stored arrangement and the one order both surfaces draw.
 
 ### How it works inside: architecture and design
@@ -64,7 +64,7 @@ standing instructions are `harness/metaprompt/base.md`.
 ### Changing it: building, testing, logging, deploying
 
 - `AGENTS.md` — test rules, the test runner (`bin/test-all.sh`, `bin/background.sh`), deploy and the merge queue.
-- `lisp/AGENTS.md`, `daemon/AGENTS.md`, `webapp/AGENTS.md`, `agent-shim/*/AGENTS.md`, `proto/AGENTS.md` — each system's build and test commands.
+- `src/emacs/lisp/AGENTS.md`, `daemon/AGENTS.md`, `webapp/AGENTS.md`, `agent-shim/*/AGENTS.md`, `proto/AGENTS.md` — each system's build and test commands.
 - `docs/developer/logging-contract.md` and `docs/developer/LOGGING.md` — the logging contract every system follows.
 - `.claude/skills/manage-zettel-runtime/` — build, deploy, bounce, hot-reload.
 - `.claude/skills/debug-emacs-zettel/` — investigating a failure, reading logs.
@@ -73,7 +73,7 @@ standing instructions are `harness/metaprompt/base.md`.
 
 | System | Start here |
 |---|---|
-| Emacs | `lisp/` — one file per concern (`verbs.el` commands, `keybindings.el` keys, `panels.el` windows, `input.el` composer, `host.el` daemon connection). |
+| Emacs | `src/emacs/lisp/` — one file per concern (`verbs.el` commands, `keybindings.el` keys, `panels.el` windows, `input.el` composer, `host.el` daemon connection). |
 | Daemon | `daemon/internal/` — one package per concern, listed in `daemon/ARCHITECTURE.md`. |
 | Shim | `agent-shim/claude/shim/src/`. |
 | Webapp | `webapp/src/` — one directory per surface (`feed`, `footer`, `topbar`, `sidebar`, `composer`). |

@@ -595,7 +595,7 @@ looks_fresh() {
         # of bin/, some of which its configurations import.
         outputs+=(-o -name coverage -o -name .vite-cache -o -name .typecheck-cache)
         sources+=("$PROTO_DIR/ts" "$PROTO_DIR/gen/ts" "$PROTO_DIR/vocab" "$ROOT/src/logging/ts")
-        [ "$1" != webapp ] || sources+=("$ROOT/images" "$THIS_DIR"/*.mjs "$THIS_DIR"/*.mts)
+        [ "$1" != webapp ] || sources+=("$ROOT/assets" "$THIS_DIR"/*.mjs "$THIS_DIR"/*.mts)
     fi
     [ -e "$artifact" ] && [ -s "$stamp" ] || return 1
     # A source that is gone fails find, and is a reason to build.

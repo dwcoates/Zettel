@@ -2,7 +2,7 @@
 
 ;;; Commentary:
 
-;; Run through the daemon: zettel test run -ert lisp/test-elisp-cache.el
+;; Run through the daemon: zettel test run -ert src/emacs/lisp/test-elisp-cache.el
 ;;
 ;; The elisp build is a CROSS-LANGUAGE contract: `proto/vocab/elisp-build.json'
 ;; is the vector the daemon's Go side asserts too, so both the pure build
@@ -23,7 +23,7 @@
 (require 'test-helpers (expand-file-name "test-helpers.el" (file-name-directory (or load-file-name buffer-file-name))))
 
 (defconst zettel-workspace-test-ec--vector-file
-  (expand-file-name "../proto/vocab/elisp-build.json"
+  (expand-file-name "../../../proto/vocab/elisp-build.json"
                     (file-name-directory (or load-file-name buffer-file-name)))
   "The cross-language elisp-build vector.")
 
@@ -60,11 +60,11 @@
   "Write FILES, ((NAME . CONTENT) ...), as ROOT's modules, with their loader.
 ROOT also gets the three files every compile reads."
   (zettel-workspace-test--write-bytes
-   (expand-file-name "lisp/loader.el" root)
+   (expand-file-name "src/emacs/lisp/loader.el" root)
    (mapconcat (lambda (file) (format "(zettel-workspace--load-module \"%s\")\n" (car file))) files ""))
   (dolist (file (append files '(("home" . ";; home\n") ("checkout-layout" . ";; the layout\n")
                                 ("elisp-cache" . ";; the compiler\n"))))
-    (zettel-workspace-test--write-bytes (expand-file-name (format "lisp/%s.el" (car file)) root) (cdr file))))
+    (zettel-workspace-test--write-bytes (expand-file-name (format "src/emacs/lisp/%s.el" (car file)) root) (cdr file))))
 
 (defvar zettel-workspace-test-ec--spawned nil
   "The modules the fake workers were started for, newest first.")
@@ -167,7 +167,7 @@ A fake worker ends as the orchestrator next waits, unless it hangs."
         (dolist (m (alist-get 'modules case))
           (when (alist-get 'content m)
             (zettel-workspace-test--write-bytes
-             (expand-file-name (format "lisp/%s.el" (alist-get 'name m)) root)
+             (expand-file-name (format "src/emacs/lisp/%s.el" (alist-get 'name m)) root)
              (alist-get 'content m))))
         ;; Act
         (let ((build (zettel-workspace-elisp-build-of
@@ -187,7 +187,7 @@ A fake worker ends as the orchestrator next waits, unless it hangs."
     ;; Arrange
     (zettel-workspace-test-ec--write-tree root '(("core" . "") ("wire-common" . "") ("status" . "")))
     ;; Act / Assert
-    (should (equal (zettel-workspace--elisp-config-modules (expand-file-name "lisp/loader.el" root))
+    (should (equal (zettel-workspace--elisp-config-modules (expand-file-name "src/emacs/lisp/loader.el" root))
                    '("core" "wire-common" "status")))))
 
 (ert-deftest zettel-workspace-test-ec-config-modules-skip-indented-mentions ()
@@ -195,12 +195,12 @@ A fake worker ends as the orchestrator next waits, unless it hangs."
   (zettel-workspace-test-ec--with-root root
     ;; Arrange
     (zettel-workspace-test--write-bytes
-     (expand-file-name "lisp/loader.el" root)
+     (expand-file-name "src/emacs/lisp/loader.el" root)
      (concat "(zettel-workspace--load-module \"core\")\n"
              "  (zettel-workspace--load-module \"nested\")\n"
              ";; (zettel-workspace--load-module \"commented\")\n"))
     ;; Act / Assert
-    (should (equal (zettel-workspace--elisp-config-modules (expand-file-name "lisp/loader.el" root))
+    (should (equal (zettel-workspace--elisp-config-modules (expand-file-name "src/emacs/lisp/loader.el" root))
                    '("core")))))
 
 (ert-deftest zettel-workspace-test-ec-loader-file-is-the-layouts-loader ()
@@ -214,7 +214,7 @@ A fake worker ends as the orchestrator next waits, unless it hangs."
 (ert-deftest zettel-workspace-test-ec-module-file-is-the-el-source ()
   "A module's source is NAME.el in the layout's Lisp directory, never a `.elc'."
   (zettel-workspace-test-ec--with-root root
-    (should (equal (zettel-workspace--elisp-module-file root "core") (concat root "lisp/core.el")))))
+    (should (equal (zettel-workspace--elisp-module-file root "core") (concat root "src/emacs/lisp/core.el")))))
 
 ;;;; ---- What a compile depends on ----
 
@@ -233,7 +233,7 @@ A fake worker ends as the orchestrator next waits, unless it hangs."
   (zettel-workspace-test-ec--with-root root
     (let (seen)
       (dolist (step '(("emacs-a" . ";; one") ("emacs-b" . ";; one") ("emacs-b" . ";; two")))
-        (zettel-workspace-test--write-bytes (expand-file-name "lisp/elisp-cache.el" root) (cdr step))
+        (zettel-workspace-test--write-bytes (expand-file-name "src/emacs/lisp/elisp-cache.el" root) (cdr step))
         (cl-letf (((symbol-function 'zettel-elisp-cache-emacs) (lambda () (car step))))
           (push (zettel-elisp-cache-environment root) seen)))
       (should (= 3 (length (delete-dups seen)))))))
@@ -246,8 +246,8 @@ A fake worker ends as the orchestrator next waits, unless it hangs."
 (ert-deftest zettel-workspace-test-ec-sources-hold-no-suite ()
   "The sources are every Lisp file but the suites, each with its bytes' hash."
   (zettel-workspace-test-ec--with-root root
-    (zettel-workspace-test--write-bytes (expand-file-name "lisp/a.el" root) ";; é\n")
-    (zettel-workspace-test--write-bytes (expand-file-name "lisp/test-a.el" root) ";; a suite\n")
+    (zettel-workspace-test--write-bytes (expand-file-name "src/emacs/lisp/a.el" root) ";; é\n")
+    (zettel-workspace-test--write-bytes (expand-file-name "src/emacs/lisp/test-a.el" root) ";; a suite\n")
     (let ((sources (zettel-elisp-cache--sources root)))
       (should (equal (hash-table-keys sources) '("a")))
       (should (equal (gethash "a" sources)
@@ -474,7 +474,7 @@ the macros refused."
   (zettel-workspace-test-ec--with-root root
     (zettel-workspace-test-ec--with-workers
       (zettel-workspace-test-ec--write-tree root '(("a" . "1") ("ghost" . "2")))
-      (delete-file (expand-file-name "lisp/ghost.el" root))
+      (delete-file (expand-file-name "src/emacs/lisp/ghost.el" root))
       (should (equal (plist-get (zettel-elisp-cache-compile root 2) :build)
                      (zettel-workspace-elisp-build-of (zettel-workspace-elisp-build-entries root '("a" "ghost"))))))))
 
@@ -483,7 +483,7 @@ the macros refused."
   (zettel-workspace-test-ec--with-root root
     (zettel-workspace-test-ec--with-workers
       (zettel-workspace-test-ec--write-tree root '(("ghost" . "1") ("a" . "2")))
-      (delete-file (expand-file-name "lisp/ghost.el" root))
+      (delete-file (expand-file-name "src/emacs/lisp/ghost.el" root))
       (let ((manifest (zettel-workspace-test-ec--manifest (zettel-elisp-cache-compile root 2))))
         (should (equal (car manifest) '(:module "ghost" :absent t)))
         (should (plist-get (cadr manifest) :artifact))
@@ -515,7 +515,7 @@ the macros refused."
       (zettel-workspace-test-ec--write-tree root '(("a" . "(require 'b)") ("b" . "2") ("c" . "3")))
       (zettel-elisp-cache-compile root 2)
       (setq zettel-workspace-test-ec--spawned nil)
-      (zettel-workspace-test--write-bytes (expand-file-name "lisp/b.el" root) "changed")
+      (zettel-workspace-test--write-bytes (expand-file-name "src/emacs/lisp/b.el" root) "changed")
       (zettel-elisp-cache-compile root 2)
       (should (equal (sort zettel-workspace-test-ec--spawned #'string<) '("a" "b"))))))
 
@@ -526,7 +526,7 @@ the macros refused."
       (zettel-workspace-test-ec--write-tree root '(("a" . "(m 1)\n") ("b" . "(defun m (x) x)\n") ("c" . "3")))
       (zettel-elisp-cache-compile root 2)
       (setq zettel-workspace-test-ec--spawned nil)
-      (zettel-workspace-test--write-bytes (expand-file-name "lisp/b.el" root) "(defmacro m (x) x)\n")
+      (zettel-workspace-test--write-bytes (expand-file-name "src/emacs/lisp/b.el" root) "(defmacro m (x) x)\n")
       (let ((manifest (zettel-workspace-test-ec--manifest (zettel-elisp-cache-compile root 2))))
         (should (equal (sort zettel-workspace-test-ec--spawned #'string<) '("a" "b")))
         (should (equal (zettel-elisp-cache--artifact-bytes (plist-get (car manifest) :artifact))
@@ -701,7 +701,7 @@ Told of no macro, the compiler takes the call for a function's."
   (unwind-protect
       (progn
         (zettel-elisp-cache--refuse-macro '("zettel-workspace-test-ec--m" . "b"))
-        (should (string-search "is a macro of lisp/b.el, which this module does not require"
+        (should (string-search "is a macro of src/emacs/lisp/b.el, which this module does not require"
                                (error-message-string
                                 (should-error (macroexpand '(zettel-workspace-test-ec--m 1)))))))
     (fmakunbound 'zettel-workspace-test-ec--m)))
@@ -733,7 +733,7 @@ Told of no macro, the compiler takes the call for a function's."
   (zettel-workspace-test-ec--with-root root
     (should (equal (zettel-elisp-cache-command root 3)
                    (list (expand-file-name invocation-name invocation-directory) "-Q" "--batch"
-                         "-l" (concat root "lisp/home.el") "-l" (concat root "lisp/elisp-cache.el")
+                         "-l" (concat root "src/emacs/lisp/home.el") "-l" (concat root "src/emacs/lisp/elisp-cache.el")
                          "-f" "zettel-elisp-cache-batch" root "3")))))
 
 (ert-deftest zettel-workspace-test-ec-batch-prints-an-answer-the-editor-reads ()

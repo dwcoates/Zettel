@@ -4,7 +4,7 @@
 
 ;; Run with:
 ;;   ZETTEL_FORBID_VENDOR_CALLS=1 emacs -batch -Q -l ert \
-;;     -l lisp/test-worktree.el -f ert-run-tests-batch-and-exit
+;;     -l src/emacs/lisp/test-worktree.el -f ert-run-tests-batch-and-exit
 ;;
 ;; WHAT IS LEFT TO TEST is what is left of the file: the read-only branch
 ;; readers, the async-git boundary, and the workspace-directory reverse

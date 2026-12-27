@@ -4,7 +4,7 @@
 
 ;; Run with:
 ;;   ZETTEL_FORBID_VENDOR_CALLS=1 emacs -batch -Q -l ert \
-;;     -l lisp/test-held-edit.el -f ert-run-tests-batch-and-exit
+;;     -l src/emacs/lisp/test-held-edit.el -f ert-run-tests-batch-and-exit
 ;;
 ;; The composer is a REAL `zettel-workspace-input-mode' buffer, because the edit
 ;; state, the attachments and the history ring are buffer-local; the wire is

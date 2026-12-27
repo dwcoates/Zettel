@@ -4,7 +4,7 @@
 
 ;; Run with:
 ;;   ZETTEL_FORBID_VENDOR_CALLS=1 emacs -batch -Q -l ert \
-;;     -l lisp/test-daemon-link.el -f ert-run-tests-batch-and-exit
+;;     -l src/emacs/lisp/test-daemon-link.el -f ert-run-tests-batch-and-exit
 ;;
 ;; NOTHING IS SPAWNED AND NOTHING SLEEPS.  The transport's own `struct' is
 ;; real (opening a connection opens no socket — Connect exchanges each dial

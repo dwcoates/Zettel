@@ -3,7 +3,7 @@
 // file's parent directory.
 //
 // The packages import from beyond their own directories: the generated
-// protobuf stubs (proto/gen/ts) and the shared images (images/, as `?raw` and
+// protobuf stubs (proto/gen/ts) and the shared images (assets/, as `?raw` and
 // `?inline`). Vite refuses a file outside `server.fs.allow`, and from vite 6 on
 // it refuses a query-suffixed import (`?raw`, `?inline`) outside it too.
 import { fileURLToPath } from "node:url";

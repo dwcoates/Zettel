@@ -241,7 +241,7 @@ export type WebhostPage = Message<"zettel.v1.WebhostPage"> & {
    * THE HOST'S RELOAD GENERATION: how many times the Emacs that owns the web
    * view host has reloaded it since it created it, 0 for the host's first
    * load. The sidebar's document reloads with the host and states the same
-   * generation. Emacs counts the reloads (lisp/webhost.el) and hands each
+   * generation. Emacs counts the reloads (src/emacs/lisp/webhost.el) and hands each
    * document its generation in its URL (`reload=<n>`), which the document
    * states here unchanged.
    *

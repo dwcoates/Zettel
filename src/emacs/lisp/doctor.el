@@ -281,8 +281,8 @@ than checking anything itself.  A runner that refuses the manifests (exit
 (defun zettel-workspace--doctor-page-views-issues ()
   "Return an error issue when this Emacs lacks zettel-emacs's page primitives.
 Every workspace page is a web view of its own, kept live while hidden by
-`xwidget-webkit-attach-hidden' (lisp/webhost.el); the build that has the
-primitives provides `xwidget-zettel-pages'.  Nil when it does."
+`xwidget-webkit-attach-hidden' (src/emacs/lisp/webhost.el); the build that
+has the primitives provides `xwidget-zettel-pages'.  Nil when it does."
   (if (featurep 'xwidget-zettel-pages)
       (progn
         (zettel-workspace--doctor-log "doctor: page-views present")

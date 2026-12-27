@@ -835,7 +835,7 @@ does."
 ;; the file as the file says.
 
 (defconst zettel-workspace-test-command-completion--slash-word
-  (let ((path (expand-file-name "../proto/vocab/slash-word.json"
+  (let ((path (expand-file-name "../../../proto/vocab/slash-word.json"
                                 (file-name-directory (or load-file-name buffer-file-name)))))
     (with-temp-buffer
       (insert-file-contents path)

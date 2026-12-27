@@ -4,7 +4,7 @@
 
 ;; Run with:
 ;;   ZETTEL_FORBID_VENDOR_CALLS=1 emacs -batch -Q -l ert \
-;;     -l lisp/test-wire-chat.el -f ert-run-tests-batch-and-exit
+;;     -l src/emacs/lisp/test-wire-chat.el -f ert-run-tests-batch-and-exit
 ;;
 ;; Fixtures are hand-written from `zettel/v1/endpoint_create_thread.proto'
 ;; in Go's protojson shape.

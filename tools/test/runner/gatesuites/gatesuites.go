@@ -111,10 +111,10 @@ const (
 	// shellcheck lints every shell script of the module and of the
 	// repository's hooks, .claude scripts and bin/ (bin/shellcheck.sh).
 	shellcheck = "shellcheck"
-	// byteCompile byte-compiles lisp/'s and emacs/'s sources, each by itself
+	// byteCompile byte-compiles src/emacs/lisp/'s and src/emacs/init/'s sources, each by itself
 	// (bin/byte-compile.sh).
 	byteCompile = "byte-compile"
-	// compiledModules compiles what lisp/loader.el loads as the editor does,
+	// compiledModules compiles what src/emacs/lisp/loader.el loads as the editor does,
 	// and loads it (bin/compiled-modules.sh).
 	compiledModules = "compiled-modules"
 	// repoScans reads every system's go.mod, Vitest imports, integration
@@ -131,7 +131,7 @@ const (
 var viteServerSuites = append(append([]string(nil), scriptHarnessSuites...),
 	repoScans, "webapp", "webapp-rules", "webapp-webkit", "build-frontend-harness", "shim", "sidecar", "e2e-kit", "e2e")
 
-// lispSuites is what a change to lisp/ selects.
+// lispSuites is what a change to src/emacs/lisp/ selects.
 var lispSuites = []string{"ert", "ert-rules", byteCompile, compiledModules, repoScans, manifestsHarness}
 
 // protoScriptSuites is what a script of bin/ that proto's checks run selects:
@@ -174,8 +174,8 @@ var suiteRules = []suiteRule{
 	{Kind: matchExact, Path: "bin/compiled-modules.sh", Suites: append(append([]string(nil), scriptHarnessSuites...), compiledModules, repoScans)},
 	{Kind: matchExact, Path: "bin/compiled-modules.el", Suites: append(append([]string(nil), scriptHarnessSuites...), compiledModules, repoScans)},
 	// What compiles the modules, which the gate's own harness runs too.
-	{Kind: matchExact, Path: "lisp/elisp-cache.el", Suites: append(append([]string(nil), lispSuites...), "byte-compile-harness")},
-	{Kind: matchExact, Path: "lisp/home.el", Suites: append(append([]string(nil), lispSuites...), "byte-compile-harness")},
+	{Kind: matchExact, Path: "src/emacs/lisp/elisp-cache.el", Suites: append(append([]string(nil), lispSuites...), "byte-compile-harness")},
+	{Kind: matchExact, Path: "src/emacs/lisp/home.el", Suites: append(append([]string(nil), lispSuites...), "byte-compile-harness")},
 	// THE VITE SERVER EVERY VITE AND VITEST CONFIG SERVES THE MODULE THROUGH:
 	// the webapp's and the shim's suites and builds read it, and what runs them.
 	{Kind: matchExact, Path: "bin/vite-server.mjs", Suites: viteServerSuites},
@@ -258,7 +258,7 @@ var suiteRules = []suiteRule{
 	// that parse, the resources and Watcher suites, whose tests link the daemon's
 	// packages, and the scans that read the Go binding's go.mod. Each later
 	// consumer joins this list as it starts parsing with them.
-	{Kind: matchSubtree, Path: "tree-sitter-tldr/", Suites: []string{"tree-sitter-tldr", "daemon", "resources", "watcher", "e2e-kit", "e2e", repoScans, shellcheck}},
+	{Kind: matchSubtree, Path: "src/tree-sitter-tldr/", Suites: []string{"tree-sitter-tldr", "daemon", "resources", "watcher", "e2e-kit", "e2e", repoScans, shellcheck}},
 
 	// The wire contract every producer and consumer is generated from, and the
 	// Go helpers beside it: every system and suite reads it, so every suite
@@ -296,13 +296,13 @@ var suiteRules = []suiteRule{
 	{Kind: matchExact, Path: "prompts", Suites: []string{repoScans}},
 	{Kind: matchDirFile, Path: "", Suffix: ".md", Suites: []string{repoScans}},
 
-	// The module's elisp: every source and suite lives in lisp/, while the
+	// The module's elisp: every source and suite lives in src/emacs/lisp/, while the
 	// files a Doom configuration reads stand at the root and in doom/. `ert` carries Emacs's unit
 	// and integration tests both.
 	{Kind: matchDirFile, Path: "", Suffix: ".el", Suites: []string{"ert", "ert-rules"}},
 	// The repo scans read the wire decoders against the schema
 	// (reposcans/wiredecoders/wire_decoders_test.go).
-	{Kind: matchSubtree, Path: "lisp/", Suites: lispSuites},
+	{Kind: matchSubtree, Path: "src/emacs/lisp/", Suites: lispSuites},
 
 	// OUTSIDE THE MODULE, the paths a roster harness reads select exactly the
 	// suites that read them (roster.Suites spells them with a leading "/").

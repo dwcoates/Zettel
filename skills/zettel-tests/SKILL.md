@@ -40,7 +40,7 @@ THE RULE SUITES RUN FIRST IN THE MERGE GATE. A rule test, one that reads
 the module's sources to hold them to a structural rule, lives in its
 language's rule suite (roster `Rules: true`): the daemon's in
 `daemon/reposcans/daemonrules` (reading sources through
-`reposcans/internal/sourcescan`), the elisp's in `lisp/test-rules-*.el`
+`reposcans/internal/sourcescan`), the elisp's in `src/emacs/lisp/test-rules-*.el`
 (`ert-rules`), the webapp's in `webapp/rules/` (`webapp-rules`); a scan in
 each fails a source-reading test anywhere else. The merge queue's gate runs
 every rule suite it selects before the rest of its suites, in the same tests
@@ -57,7 +57,7 @@ or absolute, inside the workspace's worktree):
 -vitest FILE                   every test of the vitest file
 -vitest 'FILE=suite test'      one test or describe block by its full name; repeat the flag for more
 -ert FILE                      every test of the ERT file
--ert FILE=test-a,test-b        those ert-deftests; a FILE with no directory (test-x.el) is the one in lisp/, from any directory
+-ert FILE=test-a,test-b        those ert-deftests; a FILE with no directory (test-x.el) is the one in src/emacs/lisp/, from any directory
 -harness SCRIPT                the whole shell harness
 -harness SCRIPT=group1,group2  those groups of a harness that lists groups
 -suite NAME                    one roster suite, whole
@@ -102,7 +102,7 @@ The command exits 1 when any run of a repeat failed.
 Example, run from the repository root:
 
 ```bash
-~/.claude/skills/zettel-workspaces/zettel test run -go daemon/internal/merge=TestQueue/front -ert lisp/test-status.el=zettel-status-test-x
+~/.claude/skills/zettel-workspaces/zettel test run -go daemon/internal/merge=TestQueue/front -ert src/emacs/lisp/test-status.el=zettel-status-test-x
 ```
 
 Output: one line of protojson per event as it arrives. A run that has to wait
@@ -454,7 +454,7 @@ section holds the rest.
 - **shim** (`agent-shim/claude/shim`): a case takes the file's shim with `canonicalSession()` (`test/integration-support/canonical.ts`); a shim hosts ONE session, so a case's slice is its turns.
   - Mint ids with `uniqueTurn()`, hand every one to `endsTurn`, and read the store, log and transcript through `since(...)`; a shared precondition is a `groupShim`/`groupSession` key.
   - The rest: `agent-shim/claude/shim/AGENTS.md`, "Integration cases share the canonical shim".
-- **ERT integration (`lisp/test-integration-helpers.el`)**: a scenario takes the shared fake daemon through `zettel-workspace-itest--with-fake-daemon`; there is ONE fake daemon per batch Emacs process, started on the first scenario and reaped at exit, and `zettel-workspace-itest--begin-scenario` resets it on the way IN (two `/_fake/reset`s around the subscriber drain, the state root swept, the address re-published), so a case's slice is the whole fake for its own run, since ERT runs one test at a time.
+- **ERT integration (`src/emacs/lisp/test-integration-helpers.el`)**: a scenario takes the shared fake daemon through `zettel-workspace-itest--with-fake-daemon`; there is ONE fake daemon per batch Emacs process, started on the first scenario and reaped at exit, and `zettel-workspace-itest--begin-scenario` resets it on the way IN (two `/_fake/reset`s around the subscriber drain, the state root swept, the address re-published), so a case's slice is the whole fake for its own run, since ERT runs one test at a time.
   - Newcomers get wrong: production's process-global tables (workspaces, host names, prompt queue, selection slot, timers, log targets) are let-bound per scenario inside the macro, so a new process-global table a feature adds must join that binding list or it leaks between scenarios; only a case whose subject is a daemon's own lifecycle (a bounce, a second daemon, a cold start) starts another, through `zettel-workspace-itest--with-second-daemon` or `zettel-workspace-itest--with-cold-start`.
   - The rest: `AGENTS.md`, "ONE fake daemon serves a whole suite run".
 - **e2e** (`tests/e2e/`): a scenario step takes `stack.SharedWorld(t)` and registers its own workspace (`w.NewWorkspace(t)`); a step whose subject is the daemon's lifecycle (deploy, stop, cold boot) takes `stack.ScenarioLifecycleWorld(t, daemonOpts)`, a fresh daemon and sidecar on its scenario's shared store; only a step that stops or restarts the store builds `stack.NewWorld`.
@@ -501,7 +501,7 @@ They are owned elsewhere; read them, do not restate them:
 - `AGENTS.md`: one test file per source file, one edge
   case per test, every change tested, the test-run cadence, the shared suite
   slot.
-- `daemon/AGENTS.md`, `webapp/AGENTS.md`, `lisp/AGENTS.md`,
+- `daemon/AGENTS.md`, `webapp/AGENTS.md`, `src/emacs/lisp/AGENTS.md`,
   `agent-shim/*/AGENTS.md`: each suite's exact test and lint invocations.
 - Go: table-driven tests in Arrange/Act/Assert.
 - No real git in any test (the fake git); mock external dependencies only.
@@ -705,19 +705,19 @@ coverage impact (always none).
     - Coverage impact: none; every scan keeps its name and assertions, and a scan that reads nothing now fails.
 
 35. **A shared harness loaded again by every test file of one process.**
-    - Evidence (2026-12-23, full ERT runs): every ERT file `load`ed `test-helpers.el`, and with it all of `lisp/`, 0.70s at the median; 83s of the 162s the files cost was loading. Each process also compiled a native trampoline for every built-in its tests stub (0.24-0.34s each) and deleted them as it exited.
-    - Fix: every file `require`s the helpers, held by a rule test (`lisp/test-rules-suites.el`), and the driver keeps native code in `$ZETTEL_HOME/test-eln-cache`. The files cost 79s in the first run after, which itself compiled 94 trampolines.
+    - Evidence (2026-12-23, full ERT runs): every ERT file `load`ed `test-helpers.el`, and with it all of `src/emacs/lisp/`, 0.70s at the median; 83s of the 162s the files cost was loading. Each process also compiled a native trampoline for every built-in its tests stub (0.24-0.34s each) and deleted them as it exited.
+    - Fix: every file `require`s the helpers, held by a rule test (`src/emacs/lisp/test-rules-suites.el`), and the driver keeps native code in `$ZETTEL_HOME/test-eln-cache`. The files cost 79s in the first run after, which itself compiled 94 trampolines.
     - Coverage impact: none; every test runs, and the 115 files passed with no test depending on the reload.
 
 36. **A test that sleeps through another program's startup.**
     - Evidence (2026-12-23): the two terminal tests that interrupt a real shell read its pty for fixed windows of 1.5s, 1s and 2s, 4.7s each, with the user's own startup files loaded.
-    - Fix: read until the prompt, the running command's own word and the finish escape appear (`lisp/test-terminal.el`): 0.07s and 0.14s.
+    - Fix: read until the prompt, the running command's own word and the finish escape appear (`src/emacs/lisp/test-terminal.el`): 0.07s and 0.14s.
     - Coverage impact: none; the same command is interrupted and the same escape asserted.
 
 37. **Every process of one run loading the same program from source.**
     - Evidence (2026-12-23): after pitfall 35 each of a run's 11 to 21 ERT processes still loaded every module once, 0.7 to 1.2s of CPU each, about 20s a run.
     - Fix: the run loads them once and dumps that Emacs (`tools/test/runner/ert/image.el`), and each chunk starts from the image in 0.01s. Making it costs 2.3s, so a run of fewer than three chunks loads as before (`UsePrepared` in `tools/test/runner/internal/suites/suites.go`).
-    - What the image may carry of the process that made it is `lisp/test-helpers.el`'s, "The preloaded image": every value naming the maker's own directory is put back per process, and one it cannot put back fails the dump.
+    - What the image may carry of the process that made it is `src/emacs/lisp/test-helpers.el`'s, "The preloaded image": every value naming the maker's own directory is put back per process, and one it cannot put back fails the dump.
     - Coverage impact: none; the image is never kept for another run, and its unit reads only what its chunks' keys cover.
 
 38. **Shell stubs started through `/usr/bin/env bash`, and a fixture rebuilt per case.**
@@ -757,7 +757,7 @@ coverage impact (always none).
     - Coverage impact: none; the same files run, a file whose test walks a directory still declares it, and one that a confined run refuses a listing fails.
 
 43. **A gate that throws away the cache it was built to fill.**
-    - Evidence (2026-12-26): `compiled-modules` compiled all 97 elisp modules into a cache of its own and deleted it, 18 to 21 CPU-s at the start of each gate that touched `lisp/`, where most landings change two modules or fewer.
+    - Evidence (2026-12-26): `compiled-modules` compiled all 97 elisp modules into a cache of its own and deleted it, 18 to 21 CPU-s at the start of each gate that touched `src/emacs/lisp/`, where most landings change two modules or fewer.
     - Fix: the suite names a directory of Zettel's home that outlives the run (`Suite.Keeps` in `tools/test/runner/roster/roster.go`, `ZETTEL_UNIT_KEPT` to the script). With one module edited: 1.9 s of wall and 1.8 CPU-s.
     - Pitfall inside the fix: a cache made for use keeps what a gate must refuse. The editor's keeps a module that compiled with a warning, so the gate's second run would have passed it. Keep an entry only once its verdict was clean, put every file that decides the verdict in the key, and let a run copy what it uses, so another's pruning cannot fail it.
     - Coverage impact: none; every module is still loaded, and a warning is said at every run until it is fixed.

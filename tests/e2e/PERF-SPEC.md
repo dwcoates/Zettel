@@ -65,7 +65,7 @@ own language and each asserts against the seam in its own tests.
 |---|---|---|
 | daemon, store, sidecar (Go) | `src/logging/go/timestamp.go:Timestamp`, layout `2006-01-02T15:04:05.000000-07:00` | microsecond field, `time.Now()` precision |
 | shim, webapp (TypeScript) | `src/logging/ts/timestamp.ts:logTimestamp` | **millisecond** — the helper's own comment: "JavaScript resolves instants only to milliseconds, so the last three microsecond digits are always zero" |
-| Emacs (elisp) | `lisp/core.el:797 zettel-workspace--log-rfc3339-timestamp`, format `zettel-workspace--log-timestamp-format` = `"%FT%T.%6N%:z"` | microsecond |
+| Emacs (elisp) | `src/emacs/lisp/core.el:797 zettel-workspace--log-rfc3339-timestamp`, format `zettel-workspace--log-timestamp-format` = `"%FT%T.%6N%:z"` | microsecond |
 
 Every record also carries `runtime`, `pid`, `level`, a **stable `operation`
 name**, and a free-form `context` map. `daemon/integration/harness/logs.go:22
@@ -173,7 +173,7 @@ travel as ONE aggregated record at the end of a scenario, never one per event.
 | Emacs edge → Emacs edge | none needed — one process, one variable |
 | Go rpc → Go frame | the `TurnId` / `WorkspaceRef.id` in the response and the frame |
 | daemon log → daemon log | the promoted `workspace_id` field, plus turn identity **inside** `context` |
-| daemon log → Emacs log | `workspace_id` (both runtimes bind workspace identity into every record: `lisp/core.el:1081 zettel-workspace--log-add-workspace-identity`) |
+| daemon log → Emacs log | `workspace_id` (both runtimes bind workspace identity into every record: `src/emacs/lisp/core.el:1081 zettel-workspace--log-add-workspace-identity`) |
 | webapp page → Go test | the `ClientLog` rpc, `operation` matched verbatim, payload in `context` — the rendezvous `webapplayer_e2e_test.go`'s `wlPageMountedOperation` already uses |
 
 **Three correlation hazards, each of which will silently produce zero matches
@@ -260,9 +260,9 @@ is removed.
 
 | hop | site |
 |---|---|
-| origin | `lisp/input.el:931` `(map! :map zettel-workspace-input-mode-map :ni "RET" #'zettel-workspace-send)` |
-| command | `lisp/input.el:855 zettel-workspace-send` → `:813 zettel-workspace--send` (origin `:user-sent`) → `zettel-workspace--input-submit` (rpc call at `input.el:650`) |
-| rpc | `zettel-workspace-rpc-submit-prompt` (`lisp/rpc.el:283`, `defverb` macro) → `SubmitPrompt` (`proto/src/zettel/v1/service.proto:68`, `endpoint_submit_prompt.proto`) |
+| origin | `src/emacs/lisp/input.el:931` `(map! :map zettel-workspace-input-mode-map :ni "RET" #'zettel-workspace-send)` |
+| command | `src/emacs/lisp/input.el:855 zettel-workspace-send` → `:813 zettel-workspace--send` (origin `:user-sent`) → `zettel-workspace--input-submit` (rpc call at `input.el:650`) |
+| rpc | `zettel-workspace-rpc-submit-prompt` (`src/emacs/lisp/rpc.el:283`, `defverb` macro) → `SubmitPrompt` (`proto/src/zettel/v1/service.proto:68`, `endpoint_submit_prompt.proto`) |
 | daemon | `daemon/internal/server/prompt.go:(*server).SubmitPrompt` → `prompthandler/handler.go:(*handler).Submit` → `promptqueue/submit.go:(*queue).Submit`; operations `daemon.server.submit_prompt`, `daemon.prompthandler.submit`, `daemon.promptqueue.submit`, `.deliver`, `.accept` |
 | push | `WatchFeed`, via the ONE feed write path: `promptqueue/deliver.go:(*queue).mirrorAccepted` → `resolve/feed/resolver.go:(*resolver).upsert` → `resolve/feed/tail.go:(*tailSub).enqueue` → `server/feed.go:(*server).WatchFeed`. Also `WatchFooter` (`daemon.footer.set_turn`) and `WatchWorkspaceRoster` (`daemon.sidebar.set_turn`) |
 | webapp receive | `webapp/src/rpc/streams.ts:watchStream.consume` |
@@ -292,7 +292,7 @@ added together with no instrument spanning them.
 These are **two different chains**, and the proposal treated them as one.
 
 - **2a — composer cleared. BUILD.** Clearing rides the UNARY ACK, not a push:
-  `lisp/input.el:628 zettel-workspace--input-on-success` → `:595
+  `src/emacs/lisp/input.el:628 zettel-workspace--input-on-success` → `:595
   zettel-workspace--input-accepted`, which calls `(erase-buffer)` (guarded by
   `from-buffer`, which is `(null prompt)` at `input.el:846`) and logs
   `elisp.input.accepted`. Emacs layer, both stamps in Emacs (A3): advice on
@@ -300,7 +300,7 @@ These are **two different chains**, and the proposal treated them as one.
   PROVISIONAL 15/40 ms. This is the single cleanest row in the document: one
   process, one clock, microsecond resolution, no correlation.
 - **2b — roster arm flips. BUILD, different budget.** The arm is
-  `lisp/roster.el:108 zettel-workspace-roster--status-by-id`, written by
+  `src/emacs/lisp/roster.el:108 zettel-workspace-roster--status-by-id`, written by
   `roster.el:557 zettel-workspace-roster--record-statuses` inside `roster.el:566
   zettel-workspace-roster-apply`, reached from `roster.el:592
   zettel-workspace-roster-on-push` on the `WatchWorkspaceRoster` stream. It does
@@ -311,7 +311,7 @@ These are **two different chains**, and the proposal treated them as one.
   push-carried rows rather than the ack-carried one.
 
 There is **no roster buffer** in Emacs; the roster surface is the tab bar
-(`lisp/status.el:1647 zettel-workspace--tabline-advice`, redraw
+(`src/emacs/lisp/status.el:1647 zettel-workspace--tabline-advice`, redraw
 `status.el:903 zettel-workspace--force-tab-bar-redraw`). 2b asserts on
 `zettel-workspace-roster--status-by-id`, per the readback table's rule "never
 scrape human text where a variable exists".
@@ -401,10 +401,10 @@ exception to N=20). Budget PROVISIONAL 5/15 ms.
 
 **STRUCK, Emacs half:** there is no `Interrupt` client in elisp. `rpc
 Interrupt` is declared (`service.proto:88`) but no `zettel-workspace-rpc-interrupt`
-verb exists in `lisp/rpc.el` and no elisp command calls it; the only elisp
+verb exists in `src/emacs/lisp/rpc.el` and no elisp command calls it; the only elisp
 occurrence of the word is the decoded roster arm `:interrupted`
-(`lisp/wire-roster.el:213`). The closest elisp behavior is
-`zettel-workspace-rpc-restart-workspace` (`lisp/verbs.el:433`), which is a
+(`src/emacs/lisp/wire-roster.el:213`). The closest elisp behavior is
+`zettel-workspace-rpc-restart-workspace` (`src/emacs/lisp/verbs.el:433`), which is a
 different operation. **There is no interrupt keypress in Emacs to time.**
 
 **RESTATE, webapp:** the origin is a click on
@@ -449,7 +449,7 @@ Webapp layer, N=20, budget PROVISIONAL 30/80 ms.
 
 Daemon operations: `daemon.promptqueue.hold` → `daemon.promptqueue.release` →
 `daemon.promptqueue.deliver`. The elisp side has its own finish-edge runner
-(`lisp/roster.el:496 zettel-workspace-roster--run-finish-edges`) but the deferral
+(`src/emacs/lisp/roster.el:496 zettel-workspace-roster--run-finish-edges`) but the deferral
 itself is daemon-owned, so the assertion belongs where both endpoints are
 daemon records (A1) or an rpc/frame pair (A2).
 
@@ -466,14 +466,14 @@ Go layer, N=20, budget PROVISIONAL 30/80 ms.
   30/80 ms.
 - **8b Emacs marker. RESTATE.** There is no ask-specific indicator. What
   exists is the generic, **daemon-owned attention marker** delivered on the
-  roster: variable `lisp/status.el:731 zettel-workspace-status--marker-on`, written
+  roster: variable `src/emacs/lisp/status.el:731 zettel-workspace-status--marker-on`, written
   by `status.el:742 zettel-workspace-status--set-marker` from
   `zettel-workspace-status-sync-attention` (registered on
   `zettel-workspace-roster-update-functions` at `status.el:818`), read by
   `status.el:747 zettel-workspace-status-attention-visible-p`. The assertion is on
   that marker, and says so. Emacs layer, budget PROVISIONAL 30/80 ms.
 - **8c Emacs modeline. STRUCK.** The only modeline segment the module owns is
-  `zettel-workspace-link-drain-segment` (`lisp/daemon-link.el:706`/`:723`), which
+  `zettel-workspace-link-drain-segment` (`src/emacs/lisp/daemon-link.el:706`/`:723`), which
   reports the daemon LINK, not asks. No ask ever reaches a modeline.
 
 ### 9. Ask answered → card retired + next token — BUILD (webapp only)
@@ -518,8 +518,8 @@ only landing site is one variable.
 
 | hop | site |
 |---|---|
-| origin | `lisp/host.el:273 zettel-workspace-host-select`, driven by `host.el:319 zettel-workspace-host--on-workspace-activated` — a tab switch IS the select |
-| rpc | `zettel-workspace-rpc-select-workspace` (`lisp/rpc.el:212`) → `SelectWorkspace` (`service.proto:201`) |
+| origin | `src/emacs/lisp/host.el:273 zettel-workspace-host-select`, driven by `host.el:319 zettel-workspace-host--on-workspace-activated` — a tab switch IS the select |
+| rpc | `zettel-workspace-rpc-select-workspace` (`src/emacs/lisp/rpc.el:212`) → `SelectWorkspace` (`service.proto:201`) |
 | daemon | `server/workspaces.go:(*server).SelectWorkspace` → `workspace/select.go:(*verbs).Select`; operation `daemon.workspace.select` **only** — there is no `daemon.server.select_workspace` |
 | ack | `SelectWorkspaceResponse`, `:success` arm → `(setq zettel-workspace-host-last-selected-id …)` + log `elisp.host.selected`; `:error` → `host.el:251 zettel-workspace-host--on-refused` |
 | push | `workspace/verbs.go:(*verbs).republishRegistry` → `resolve/sidebar/resolver.go:(*resolver).SetRegistry` (`daemon.sidebar.set_registry`) then `SetSelected` (`daemon.sidebar.set_selected`) → `publish.Topic.Publish` — the WHOLE roster is republished, on `WatchWorkspaceRoster` |
@@ -539,18 +539,18 @@ The "both clients" single assertion is retired (§B).
 
 ### 12. Open panel → webview live + first paint — RESTATE, "first paint" STRUCK
 
-**The panel open calls no RPC.** `lisp/panels.el:1112 zettel` (`SPC o C`)
+**The panel open calls no RPC.** `src/emacs/lisp/panels.el:1112 zettel` (`SPC o C`)
 and `:1123 zettel-workspace-simple` (`SPC o c`) dispatch through
 `panels.el:1026 zettel-workspace--toggle` →
 `panels.el:995 zettel-workspace--panels-ensure-host-subscription` (which subscribes
 `WatchHostWorkspace` via `zettel-workspace-rpc-watch-host-workspace`,
-`lisp/rpc.el:322`) → the frontend registry's `:open-fn`, which is
-`lisp/frontend.el:560 zettel-workspace--gui-open`. That builds a URL with
+`src/emacs/lisp/rpc.el:322`) → the frontend registry's `:open-fn`, which is
+`src/emacs/lisp/frontend.el:560 zettel-workspace--gui-open`. That builds a URL with
 `zettel-workspace-frontend-webview-url` and calls
 `frontend.el:372 zettel-workspace--frontend-ensure-webview-buffer` →
 `:169 zettel-workspace--frontend-make-webview-buffer` (an xwidget-webkit buffer) →
 `:472 zettel-workspace--frontend-display-webview`. `zettel-workspace-rpc-open-workspace`
-(`rpc.el:238`) is a different verb, called only from `lisp/verbs.el:416`.
+(`rpc.el:238`) is a different verb, called only from `src/emacs/lisp/verbs.el:416`.
 
 - **STRUCK: "first paint."** Nothing in the suite can observe rendering
   inside an xwidget. The proof-of-life test's strongest available claim is
@@ -577,7 +577,7 @@ in the webapp are **merge bubble tabs** (`feed/merge/merge-body.ts`,
   `daemon.workspace.register`, `daemon.sidebar.row`. Webapp layer, budget
   PROVISIONAL 50/150 ms.
 - **13b. BUILD.** `CloseWorkspace` (`daemon.workspace.close`) → the tab leaves
-  `lisp/roster.el:113 zettel-workspace-roster--tab-order`, via
+  `src/emacs/lisp/roster.el:113 zettel-workspace-roster--tab-order`, via
   `roster.el:382 zettel-workspace-roster-reconcile`. Emacs layer, same budget.
 
 ### 14. Daemon loss → footer disconnected + Emacs modeline — SPLIT, both BUILD
@@ -601,7 +601,7 @@ in the webapp are **merge bubble tabs** (`feed/merge/merge-body.ts`,
   `streams.ts:waitBackoff` is 250 ms doubling to 5000 ms, so nothing on this
   path can be faster than the stream error itself surfaces. Webapp layer,
   budget PROVISIONAL 100/300 ms.
-- **14b Emacs.** `lisp/daemon-link.el:723 zettel-workspace-link--refresh-indicator`
+- **14b Emacs.** `src/emacs/lisp/daemon-link.el:723 zettel-workspace-link--refresh-indicator`
   sets `zettel-workspace-link-drain-segment` (computed by `:706
   zettel-workspace-link--compute-drain-segment`) and calls
   `force-mode-line-update t`; installed into `global-mode-string` by
@@ -678,7 +678,7 @@ Go layer, N=20, budget PROVISIONAL 500/1500 ms, reusing
 
 - **17a Emacs launch → daemon link up, warm build.** Chain:
   `config.el:386 (add-hook 'emacs-startup-hook #'zettel-workspace-daemon-schedule-ensure)`
-  → `lisp/daemon.el:1008 zettel-workspace-daemon-schedule-ensure` (idle timer,
+  → `src/emacs/lisp/daemon.el:1008 zettel-workspace-daemon-schedule-ensure` (idle timer,
   `zettel-workspace-daemon-startup-idle-seconds` default **0**, `daemon.el:130`) →
   `daemon.el:1023 zettel-workspace-daemon-ensure` → `:985 zettel-workspace-daemon--begin`
   → probe/adopt or `zettel-workspace-daemon--build-and-start` →
@@ -988,12 +988,12 @@ and they are cheap, deterministic, and immune to machine load.
 | webapp | `webapp/src/lifecycle/lifecycle.ts:568` | adopt retry | 250 ms → 5000 ms, 60 s budget |
 | webapp | `webapp/src/sidebar/attention.ts:144` | `ATTENTION_PHASE_MS` | 500 ms per blink phase |
 | webapp | `webapp/src/clientlog-throttle.ts:70` | `DEFAULT_INTERVAL_MS` | 2000 ms log flush |
-| Emacs | `lisp/daemon.el:789` | `zettel-workspace-daemon-boot-poll-interval-seconds` | 250 ms (boot poll, 30 s cap) |
-| Emacs | `lisp/daemon-link.el:415` | reconnect backoff | 1.0 s → 5.0 s |
-| Emacs | `lisp/status.el:2313` | `zettel-workspace-ready-view-fade-delay` | 2.0 s (the repeating state-poll timer; comments calling it a "1 Hz heartbeat" are wrong about the period) |
-| Emacs | `lisp/status.el:774` | `zettel-workspace-status-blink-schedule` | 0.0/0.5/1.0/1.5/2.0 s |
-| Emacs | `lisp/autosave.el:120` | autosave | 300 s |
-| Emacs | `lisp/host.el:265` | `zettel-workspace-host-handover-retry-delay` | 200 ms |
+| Emacs | `src/emacs/lisp/daemon.el:789` | `zettel-workspace-daemon-boot-poll-interval-seconds` | 250 ms (boot poll, 30 s cap) |
+| Emacs | `src/emacs/lisp/daemon-link.el:415` | reconnect backoff | 1.0 s → 5.0 s |
+| Emacs | `src/emacs/lisp/status.el:2313` | `zettel-workspace-ready-view-fade-delay` | 2.0 s (the repeating state-poll timer; comments calling it a "1 Hz heartbeat" are wrong about the period) |
+| Emacs | `src/emacs/lisp/status.el:774` | `zettel-workspace-status-blink-schedule` | 0.0/0.5/1.0/1.5/2.0 s |
+| Emacs | `src/emacs/lisp/autosave.el:120` | autosave | 300 s |
+| Emacs | `src/emacs/lisp/host.el:265` | `zettel-workspace-host-handover-retry-delay` | 200 ms |
 
 ### E2. The structural assertions
 
@@ -1009,7 +1009,7 @@ and they are cheap, deterministic, and immune to machine load.
    `clock.ts` — the invariant four files already declare in prose, never
    enforced. This is the assertion that keeps row 23a true over time.
 4. **Every declared timer is registered.** Emacs routes keyed timers through
-   `lisp/core.el:67 zettel-workspace--register-timer` into `zettel-workspace--timers`,
+   `src/emacs/lisp/core.el:67 zettel-workspace--register-timer` into `zettel-workspace--timers`,
    with `zettel-workspace--required-timer-keys` pinning the required set. Assert the
    live set equals the declared set — an unregistered repeating timer is
    exactly the idle-CPU defect row 23 was aimed at.
@@ -1126,7 +1126,7 @@ operation vocabulary is checked. Recommendation: **accept**, as part of F3.
 2. FIXED, and since retired: one bound served every area of the webapp layer.
    Each wait on the layer's child now has its own (`WEBAPP-LAYER-SPEC.md` §E).
 
-3. `lisp/status.el`'s comments describe the state-poll timer as a "1 Hz
+3. `src/emacs/lisp/status.el`'s comments describe the state-poll timer as a "1 Hz
    heartbeat"; the actual period is `zettel-workspace-ready-view-fade-delay` = 2.0 s
    (`status.el:2313`).
 

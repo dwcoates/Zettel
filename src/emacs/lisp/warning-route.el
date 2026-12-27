@@ -13,7 +13,7 @@
 ;; type is keyed as a site of its own, and the tally keeps two packages'
 ;; warnings apart.
 ;;
-;; IT RUNS BEFORE THE LOGGER EXISTS.  emacs/early-init.el loads this file
+;; IT RUNS BEFORE THE LOGGER EXISTS.  src/emacs/init/early-init.el loads this file
 ;; first and HOLDS what is raised; `zettel-warnings-release' writes what was
 ;; held, through the logger when it loaded and into the central sink's own
 ;; files when it did not.  So this file requires nothing but `home' and

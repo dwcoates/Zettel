@@ -4,7 +4,7 @@
 
 ;; Run with:
 ;;   ZETTEL_FORBID_VENDOR_CALLS=1 emacs -batch -Q -l ert \
-;;     -l lisp/test-clipboard-image.el -f ert-run-tests-batch-and-exit
+;;     -l src/emacs/lisp/test-clipboard-image.el -f ert-run-tests-batch-and-exit
 ;;
 ;; Both external boundaries are stubbed per test, so no case reads the real
 ;; clipboard or runs a program: `zettel-workspace--image-clipboard-selection' is a
@@ -369,7 +369,7 @@ capped."
 
 (defconst zettel-workspace-test-image--vocab
   (let* ((dir (file-name-directory (or load-file-name buffer-file-name)))
-         (path (expand-file-name "../proto/vocab/image-thumbnail.json" dir)))
+         (path (expand-file-name "../../../proto/vocab/image-thumbnail.json" dir)))
     (with-temp-buffer
       (insert-file-contents path)
       (let ((json-object-type 'alist)

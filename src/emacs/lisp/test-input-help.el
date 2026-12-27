@@ -4,7 +4,7 @@
 
 ;; Run with:
 ;;   ZETTEL_FORBID_VENDOR_CALLS=1 emacs -batch -Q -l ert \
-;;     -l lisp/test-input-help.el -f ert-run-tests-batch-and-exit
+;;     -l src/emacs/lisp/test-input-help.el -f ert-run-tests-batch-and-exit
 ;;
 ;; input-help.el is the composer's header line of help buttons.  These tests
 ;; pin the buttons, how a command's keys are read out of the keymaps (plain,

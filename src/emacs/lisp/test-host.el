@@ -4,7 +4,7 @@
 
 ;; Run with:
 ;;   ZETTEL_FORBID_VENDOR_CALLS=1 emacs -batch -Q -l ert \
-;;     -l lisp/test-host.el -f ert-run-tests-batch-and-exit
+;;     -l src/emacs/lisp/test-host.el -f ert-run-tests-batch-and-exit
 ;;
 ;; The rpc layer is stubbed with functions that invoke their callbacks
 ;; SYNCHRONOUSLY, so every arm — success, daemon-authored error, transport

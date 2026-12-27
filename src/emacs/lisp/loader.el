@@ -46,7 +46,7 @@ A reload keeps the first load's instant.")
 (declare-function zettel-workspace-schedule-log-retention-sweep "core" ())
 
 ;; FOUR FILES ARE LOADED HERE, BY HAND, because this file uses them.  Every
-;; log call is a log-site macro (lisp/log-site.el), expanded as its form
+;; log call is a log-site macro (src/emacs/lisp/log-site.el), expanded as its form
 ;; loads, elisp-cache.el, which needs home.el, answers the compiled modules,
 ;; and checkout-layout.el says where the checkout keeps them.  Each is pure
 ;; definitions (no state, no logging), and each loads again as a module below,
@@ -118,7 +118,7 @@ A log-site macro like `zettel-workspace--warn', delivered through
 ;; Every process reports its build when it connects, and Emacs's is the
 ;; content hash of the elisp it LOADED (WatchDaemonEmacs.elisp_build).  The
 ;; loader records, in load order, each module's name and the SHA-256 of the
-;; `lisp/<module>.el' bytes it loaded; `lisp/elisp-build.el' turns that list
+;; `src/emacs/lisp/<module>.el' bytes it loaded; `src/emacs/lisp/elisp-build.el' turns that list
 ;; into the build by the proto's algorithm.  The list is RESET on every load
 ;; of this file, exactly like `zettel-workspace--load-errors', so a reload reports
 ;; what the reload loaded rather than an accumulation of every load since
@@ -209,15 +209,15 @@ or the source loaded."
 
 (defmacro zettel-workspace--load-module (file)
   "Load the module FILE, recording any error for collective reporting.
-FILE names a module source WITHOUT its `lisp/' prefix and `.el' suffix.  It
-loads compiled from the cache, or from source
+FILE names a module source WITHOUT its `src/emacs/lisp/' prefix and
+`.el' suffix.  It loads compiled from the cache, or from source
 \(`zettel-workspace--elisp-startup-load').
 THE SOURCE IS LOADED BY ITS FULL NAME, with no suffix search: `load' given
 a name without a suffix prefers a `.elc' beside the `.el', so a stray
-compiled file (one a byte-compile left in `lisp/') would be loaded in the
-source's place, its log sites expanded at compile time rather than at
-load, and the running Emacs would not be the source it reports (the ert
-log-site scan caught exactly that, 2026-12-05).  Loading `lisp/FILE.el'
+compiled file (one a byte-compile left in `src/emacs/lisp/') would be
+loaded in the source's place, its log sites expanded at compile time rather
+than at load, and the running Emacs would not be the source it reports (the
+ert log-site scan caught exactly that, 2026-12-05).  Loading `FILE.el'
 with NOSUFFIX makes that shadowing impossible.
 The per-file success line is background chatter and goes to the quiet sink
 via `zettel-workspace--boot-info'; a load FAILURE is loud, via

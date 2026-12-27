@@ -12,7 +12,7 @@ import (
 )
 
 // The old webapp line parser's own answers, recorded before the grammar
-// replaced it (tree-sitter-tldr/tldr/test/golden/generate.mjs). read.go is
+// replaced it (src/tree-sitter-tldr/tldr/test/golden/generate.mjs). read.go is
 // held to every one of them.
 const goldenPath = "../../../tree-sitter-tldr/tldr/test/golden/golden.json"
 
@@ -161,7 +161,7 @@ func railedTicks(line string) (ticks int, bare bool) {
 // language, where the scanner reads the whole run as the delimiter. The old
 // parser's answer for such a text is no longer the grammar's, and
 // the length rule's own cases hold the grammar's answer instead
-// (tree-sitter-tldr/tldr/test/corpus/fence.txt, mdfence's tests).
+// (src/tree-sitter-tldr/tldr/test/corpus/fence.txt, mdfence's tests).
 func departsFromLengthRule(text string) bool {
 	oldOpen, open := false, 0
 	for _, line := range strings.Split(text, "\n") {

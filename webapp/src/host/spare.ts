@@ -5,7 +5,7 @@
  *
  * A first switch to a workspace used to pay for a web view, its WebKit process,
  * the document and the bundle before the page could ask the daemon for anything.
- * Emacs keeps one spare (lisp/webhost.el) that has paid for all of it, and hands
+ * Emacs keeps one spare (src/emacs/lisp/webhost.el) that has paid for all of it, and hands
  * it the workspace the user switches to: the page then takes that workspace's
  * address and boots exactly as a page loaded at it.
  *

@@ -11,7 +11,7 @@ func TestParseERTReadsEveryResultLine(t *testing.T) {
 	out := []byte(strings.Join([]string{
 		"Running 3 tests (2026-10-23 17:00:54-0400, selector `t')",
 		"   passed  1/3  zettel-test-a (0.000231 sec)",
-		"   FAILED  2/3  zettel-test-b (1.500000 sec) at lisp/test-x.el:12",
+		"   FAILED  2/3  zettel-test-b (1.500000 sec) at src/emacs/lisp/test-x.el:12",
 		"  skipped  3/3  zettel-test-c (0.000010 sec)",
 		"Ran 3 tests, 1 results as expected",
 	}, "\n"))
@@ -23,7 +23,7 @@ func TestParseERTReadsEveryResultLine(t *testing.T) {
 	want := []Test{
 		{Suite: "elisp", Name: "zettel-test-a", Outcome: Pass, Seconds: 0.000231},
 		{Suite: "elisp", Name: "zettel-test-b", Outcome: Fail, Seconds: 1.5,
-			Failure: &Failure{Text: "FAILED  2/3  zettel-test-b (1.500000 sec) at lisp/test-x.el:12"}},
+			Failure: &Failure{Text: "FAILED  2/3  zettel-test-b (1.500000 sec) at src/emacs/lisp/test-x.el:12"}},
 		{Suite: "elisp", Name: "zettel-test-c", Outcome: Skip, Seconds: 0.00001},
 	}
 	if err != nil || !reflect.DeepEqual(got, want) {

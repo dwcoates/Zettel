@@ -4,7 +4,7 @@
 
 ;; Run with:
 ;;   ZETTEL_FORBID_VENDOR_CALLS=1 emacs -batch -Q -l ert \
-;;     -l lisp/test-verbs.el -f ert-run-tests-batch-and-exit
+;;     -l src/emacs/lisp/test-verbs.el -f ert-run-tests-batch-and-exit
 ;;
 ;; Every rpc is stubbed with a function that RECORDS its request and invokes
 ;; the caller's callback SYNCHRONOUSLY, so each of the three answer shapes --

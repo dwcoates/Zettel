@@ -825,9 +825,9 @@ git history keeps.
   logs. An e2e harness that builds its own argv is a SECOND spelling of the
   launch contract and can drift from the one that ships; the e2e daemon start
   should derive its argv from the elisp launcher's own builder
-  (`zettel-workspace-daemon--argv` in `lisp/daemon.el`, and the account roots in
+  (`zettel-workspace-daemon--argv` in `src/emacs/lisp/daemon.el`, and the account roots in
   `daemon/integration/harness/daemon.go`) rather than restating it. Until that
   is settled, the guard against a missing root lives in
   `daemon/cmd/zettel/rundaemon_test.go`
   (`TestRunDaemonRefusesBeforeItTouchesTheStateRoot`) and in
-  `lisp/test-daemon.el`.
+  `src/emacs/lisp/test-daemon.el`.

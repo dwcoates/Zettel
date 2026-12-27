@@ -580,7 +580,7 @@ was being returned instead, which owns no log sink."
 ;;;; ---- Tests: prepare-commit-msg hook installer ----
 ;;
 ;; `zettel-workspace-install-commit-emoji-hook' is an autoloaded interactive command
-;; documented in hooks/prepare-commit-msg-emoji.sh as the way to install that
+;; documented in src/emacs/prepare-commit-msg-emoji.sh as the way to install that
 ;; hook; it has no elisp caller by design.  These pin it.
 
 (ert-deftest zettel-workspace-test-install-commit-emoji-hook-refuses-outside-a-repository ()

@@ -4,7 +4,7 @@
 
 ;; Run with:
 ;;   ZETTEL_FORBID_VENDOR_CALLS=1 emacs -batch -Q -l ert \
-;;     -l lisp/test-wire-host.el -f ert-run-tests-batch-and-exit
+;;     -l src/emacs/lisp/test-wire-host.el -f ert-run-tests-batch-and-exit
 ;;
 ;; Fixtures are hand-written from the .proto files in Go's protojson shape.
 

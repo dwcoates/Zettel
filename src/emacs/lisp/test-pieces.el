@@ -2,7 +2,7 @@
 
 ;;; Commentary:
 
-;; Run through `zettel test run -ert lisp/test-pieces.el'.
+;; Run through `zettel test run -ert src/emacs/lisp/test-pieces.el'.
 ;;
 ;; The timer boundary (`zettel-workspace-pieces-arm-function') is stubbed: a
 ;; test runs each turn itself, on a clock it steps.

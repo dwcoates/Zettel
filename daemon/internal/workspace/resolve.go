@@ -89,7 +89,7 @@ func sidebarRegistry(log dlog.Logger, arrangement viewstate.Arrangement, tasks [
 //
 // A REPOSITORY THAT IS NOT THERE IS NOT A PLACE TO WORK. The roster's
 // repository sections are also the CREATE TARGETS -- `SPC TAB n' reads its
-// repository straight out of them (lisp/verbs.el's
+// repository straight out of them (src/emacs/lisp/verbs.el's
 // `zettel-workspace-verbs--read-repository') -- and nothing ever forgets a
 // repository row, so a repository whose tree has been deleted stayed in the
 // picker for the life of the registry. Two repositories with the same base

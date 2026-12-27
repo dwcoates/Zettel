@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Hermetic tests for bin/zettel-emacs, bin/zettel-emacs-refresh, the order
-# emacs/init.el loads in, and the app's starter (src/launcher/EmacsStarter/starter.c).
+# src/emacs/init/init.el loads in, and the app's starter (src/launcher/EmacsStarter/starter.c).
 #
 # NO WINDOW OPENS AND NO DAEMON STARTS: a case that starts one starts a stand-in
 # that says how it was started and ends. Each case has a checkout and a home of
@@ -26,7 +26,7 @@ trap 'rm -rf "$TMP"' EXIT
 new_case() {
   local case_dir; case_dir="$(mktemp -d "$TMP/case.XXXXXX")"
   CHECKOUT="$case_dir/the checkout"; HOME_DIR="$case_dir/the home"; FAKE_EMACS="$case_dir/an emacs"
-  mkdir -p "$CHECKOUT/bin" "$CHECKOUT/emacs" "$HOME_DIR/emacs/packages" "$HOME_DIR/state"
+  mkdir -p "$CHECKOUT/bin" "$CHECKOUT/src/emacs/init" "$HOME_DIR/emacs/packages" "$HOME_DIR/state"
   cp "$THIS_DIR"/{zettel-emacs,zettel-emacs-refresh,lib-home.sh,lib-emacs.sh,lib-layout.sh} "$CHECKOUT/bin/"
   mkdir -p "$CHECKOUT/.zettel" "$CHECKOUT/daemon/bin"
   cp "$THIS_DIR/../.zettel/layout.json" "$CHECKOUT/.zettel/"
@@ -55,7 +55,7 @@ test_emacs_starts_on_the_checkouts_init_directory_with_the_arguments_given() {
   new_case
   run "$CHECKOUT/bin/zettel-emacs" --eval "(a b)"
   if [ "$RC" -eq 0 ] && has "ZETTEL_HOME=$HOME_DIR" \
-    && [ "$(args)" = "$(printf 'arg:%s\n' --init-directory "$CHECKOUT/emacs" --eval "(a b)")" ]; then
+    && [ "$(args)" = "$(printf 'arg:%s\n' --init-directory "$CHECKOUT/src/emacs/init" --eval "(a b)")" ]; then
     pass "Emacs starts on the init directory of its checkout, with the arguments given"
   else fail "zettel-emacs" "rc=$RC" "$OUT"; fi
 }
@@ -64,7 +64,7 @@ test_emacs_starts_through_a_link() {
   new_case
   ln -s "$CHECKOUT/bin/zettel-emacs" "$TMP/link-emacs"
   run "$TMP/link-emacs"
-  if [ "$RC" -eq 0 ] && has "arg:$CHECKOUT/emacs"; then pass "a link to zettel-emacs starts its own checkout"; else fail "through a link" "rc=$RC" "$OUT"; fi
+  if [ "$RC" -eq 0 ] && has "arg:$CHECKOUT/src/emacs/init"; then pass "a link to zettel-emacs starts its own checkout"; else fail "through a link" "rc=$RC" "$OUT"; fi
 }
 
 test_an_install_that_is_not_whole_is_refused() {
@@ -204,7 +204,7 @@ test_refresh_writes_the_environment_then_installs_the_packages() {
   new_case; installer_stub
   run FAKE_OUT=2 "$CHECKOUT/bin/zettel-emacs-refresh"
   if [ "$RC" -eq 7 ] && has "zettel-emacs-refresh: wrote $HOME_DIR/state/env" && has "installer: install --only emacs-packages" \
-    && [ "$(args)" = "$(printf 'arg:%s\n' --init-directory "$HOME_DIR/emacs" -Q --batch --load "$CHECKOUT/emacs/zettel-env.el" --eval "(zettel-env-write-command)" "$HOME_DIR/state/env")" ]; then
+    && [ "$(args)" = "$(printf 'arg:%s\n' --init-directory "$HOME_DIR/emacs" -Q --batch --load "$CHECKOUT/src/emacs/init/zettel-env.el" --eval "(zettel-env-write-command)" "$HOME_DIR/state/env")" ]; then
     pass "refresh writes the environment file, then installs the packages and answers as the installer does"
   else fail "refresh" "rc=$RC" "$OUT"; fi
 }
@@ -223,20 +223,20 @@ test_refresh_takes_no_argument() {
   if [ "$RC" -eq 2 ] && grep -q "^Usage: zettel-emacs-refresh" <<<"$OUT" && [ -z "$(args)" ]; then pass "refresh given an argument prints its usage"; else fail "usage" "rc=$RC" "$OUT"; fi
 }
 
-# ---- the order emacs/init.el loads in ----
+# ---- the order src/emacs/init/init.el loads in ----
 
 # init_case: a checkout with the real init directory and stand-ins for Zettel's
 # loader and every package. Each stand-in says when it is loaded.
 init_case() {
   new_case
   local dir="$HOME_DIR/emacs/packages"
-  mkdir -p "$CHECKOUT/lisp" "$CHECKOUT/.zettel" "$HOME_DIR/config"
+  mkdir -p "$CHECKOUT/src/emacs/lisp" "$CHECKOUT/.zettel" "$HOME_DIR/config"
   cp "$THIS_DIR"/../.zettel/layout.json "$CHECKOUT/.zettel/"
-  cp "$THIS_DIR"/../emacs/*.el "$CHECKOUT/emacs/"
-  cp "$THIS_DIR"/../lisp/{checkout-layout,home,log-site,warning-route,user-config,keys}.el "$CHECKOUT/lisp/"
+  cp "$THIS_DIR"/../src/emacs/init/*.el "$CHECKOUT/src/emacs/init/"
+  cp "$THIS_DIR"/../src/emacs/lisp/{checkout-layout,home,log-site,warning-route,user-config,keys}.el "$CHECKOUT/src/emacs/lisp/"
   # shellcheck disable=SC2016 # Lisp's own quotes
-  echo '(message "AT zettel, leader %s %s" zettel-keys-leader-key zettel-keys-leader-state-key) (provide (quote zettel))' >"$CHECKOUT/lisp/zettel.el"
-  echo '{"packages": [{"name": "stand-in"}]}' >"$CHECKOUT/emacs/packages.json"
+  echo '(message "AT zettel, leader %s %s" zettel-keys-leader-key zettel-keys-leader-state-key) (provide (quote zettel))' >"$CHECKOUT/src/emacs/lisp/zettel.el"
+  echo '{"packages": [{"name": "stand-in"}]}' >"$CHECKOUT/src/emacs/init/packages.json"
   mkdir -p "$dir/stand-in" "$dir/mine"
   cat >"$dir/stand-in/stand-in-autoloads.el" <<'EOF'
 (message "AT packages, SHELL_SAYS=%s" (getenv "SHELL_SAYS"))
@@ -258,8 +258,8 @@ EOF
 # is what loads init.el, `(load init)' when it is not given.
 run_init() {
   local emacs; emacs="$(command -v emacs)" || { fail "no emacs on PATH ($PATH)"; return 1; }
-  run ZETTEL_STATE_DIR="$HOME_DIR/state" "$emacs" --batch --init-directory "$CHECKOUT/emacs" \
-    --load "$CHECKOUT/emacs/early-init.el" --eval "(defconst init \"$CHECKOUT/emacs/init.el\")" --eval "${1:-(load init)}" \
+  run ZETTEL_STATE_DIR="$HOME_DIR/state" "$emacs" --batch --init-directory "$CHECKOUT/src/emacs/init" \
+    --load "$CHECKOUT/src/emacs/init/early-init.el" --eval "(defconst init \"$CHECKOUT/src/emacs/init/init.el\")" --eval "${1:-(load init)}" \
     --eval '(message "WROTE %s %s" user-emacs-directory custom-file)'
 }
 
@@ -275,9 +275,9 @@ AT zettel, leader M-SPC SPC" ]; then pass "init.el loads the environment, the pa
 test_init_writes_under_the_home_alone() {
   init_case; run_init
   if [ "$RC" -eq 0 ] && has "WROTE $HOME_DIR/emacs/ $HOME_DIR/config/custom.el" && [ ! -e "$TMP/user" ] \
-    && [ "$(ls "$CHECKOUT/emacs")" = "$(cd "$THIS_DIR/../emacs" && ls)" ]; then
+    && [ "$(ls "$CHECKOUT/src/emacs/init")" = "$(cd "$THIS_DIR/../src/emacs/init" && ls)" ]; then
     pass "Emacs keeps its files under Zettel's home, never in the checkout or the user's home"
-  else fail "where Emacs writes" "rc=$RC" "$OUT" "$(ls -A "$TMP/user" "$CHECKOUT/emacs" 2>&1)"; fi
+  else fail "where Emacs writes" "rc=$RC" "$OUT" "$(ls -A "$TMP/user" "$CHECKOUT/src/emacs/init" 2>&1)"; fi
 }
 
 test_an_editor_with_a_broken_user_file_still_loads_zettel() {
@@ -333,7 +333,7 @@ prepared_case() {
   init_case
   local dir="$HOME_DIR/emacs/packages" emacs; emacs="$(command -v emacs)" || { fail "no emacs on PATH ($PATH)"; return 1; }
   mkdir -p "$dir/doom-themes/themes"
-  echo '{"packages": [{"name": "stand-in"}, {"name": "doom-themes"}]}' >"$CHECKOUT/emacs/packages.json"
+  echo '{"packages": [{"name": "stand-in"}, {"name": "doom-themes"}]}' >"$CHECKOUT/src/emacs/init/packages.json"
   rm "$dir/stand-in/doom-tomorrow-night-theme.el"
   echo "(add-to-list 'custom-theme-load-path (expand-file-name \"themes/\" (file-name-directory load-file-name)))" >"$dir/doom-themes/doom-themes-autoloads.el"
   echo ";;; -*- lexical-binding: t -*-" >"$dir/doom-themes/doom-themes-base.el"
@@ -393,8 +393,8 @@ test_a_start_never_runs_what_was_prepared_from_other_files() {
     { [ "$RC" -eq 0 ] && grep -q "^PREPARED nil, ahead nil" <<<"$OUT" && has "$want"; } || bad="$bad [$change: rc=$RC $OUT]"
     rm -r "$CHECKOUT" "$HOME_DIR"; cp -R "$kept/the checkout" "$CHECKOUT"; cp -R "$kept/the home" "$HOME_DIR"
   done <<'CASES'
-echo '(message "AT new defaults")' >>"the checkout/emacs/zettel-defaults.el"|AT new defaults
-echo '(message "AT new keys")' >>"the checkout/lisp/keys.el"|AT new keys
+echo '(message "AT new defaults")' >>"the checkout/src/emacs/init/zettel-defaults.el"|AT new defaults
+echo '(message "AT new keys")' >>"the checkout/src/emacs/lisp/keys.el"|AT new keys
 echo '(message "AT new autoloads")' >>"the home/emacs/packages/stand-in/stand-in-autoloads.el"|AT new autoloads
 echo '(message "AT new theme")' >>"the home/emacs/packages/doom-themes/themes/doom-tomorrow-night-theme.el"|AT new theme
 mkdir "the home/emacs/packages/stand-in/.git"; echo another >"the home/emacs/packages/stand-in/.git/zettel-built"|AT the theme as el
@@ -427,7 +427,7 @@ starter_tests() {
   starter_app
   run env -u ZETTEL_HOME -u ZETTEL_EMACS_PROGRAM "$STARTER" --eval "(a b)"
   if [ "$RC" -eq 0 ] && has "the app's own" && has "ZETTEL_HOME=$HOME_DIR" \
-    && [ "$(args)" = "$(printf 'arg:%s\n' --init-directory "$CHECKOUT/emacs" --eval "(a b)")" ]; then
+    && [ "$(args)" = "$(printf 'arg:%s\n' --init-directory "$CHECKOUT/src/emacs/init" --eval "(a b)")" ]; then
     pass "the app opens its own Emacs on the home it records"
   else fail "starter" "rc=$RC" "$OUT"; fi
 

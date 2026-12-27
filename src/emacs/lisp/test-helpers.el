@@ -50,7 +50,7 @@
 ;; Every test run happens at the host's BACKGROUND priority, so test load
 ;; can never starve the owner's live runtime (daemon, shim, store,
 ;; sidecar, Emacs).  `bin/background.sh' demotes a run and exports
-;; ZETTEL_BACKGROUND_PRIORITY; a bare `emacs -batch -l lisp/test-*.el'
+;; ZETTEL_BACKGROUND_PRIORITY; a bare `emacs -batch -l src/emacs/lisp/test-*.el'
 ;; skips it, so the batch harness refuses to load without the marker
 ;; rather than run at normal priority.  Reading the environment is all
 ;; this does: the priority itself is the helper's to set and verify.
@@ -63,7 +63,7 @@ load (BATCH-P nil) is already inert and is never refused."
     (error (concat "Zettel tests REFUSED TO START: tests run only at "
                    "background priority, through bin/background.sh.  Run "
                    "`bin/background.sh emacs -batch -Q -l ert -l "
-                   "lisp/test-<module>.el -f ert-run-tests-batch-and-exit' "
+                   "src/emacs/lisp/test-<module>.el -f ert-run-tests-batch-and-exit' "
                    "from .  "
                    "ZETTEL_BACKGROUND_PRIORITY is unset, so this run "
                    "was never demoted"))))
@@ -1059,14 +1059,14 @@ has no pid and no group."
 
 (defconst zettel-workspace-test--module-dir
   (file-name-directory (or load-file-name buffer-file-name))
-  "Absolute path of the `lisp/' directory this harness and the sources live in.")
+  "Absolute path of the `src/emacs/lisp/' directory this harness and the sources live in.")
 
 (defconst zettel-workspace-test--module-root
   (file-name-as-directory
-   (expand-file-name ".." (file-name-directory (or load-file-name buffer-file-name))))
+   (expand-file-name "../../.." (file-name-directory (or load-file-name buffer-file-name))))
   "Absolute path of the repository's root directory.
-One level above `zettel-workspace-test--module-dir': the elisp lives in
-`lisp/', while `proto/', `harness/prompts/', `webapp/', `bin/' and friends sit at
+Three levels above `zettel-workspace-test--module-dir': the elisp lives in
+`src/emacs/lisp/', while `proto/', `harness/prompts/', `webapp/', `bin/' and friends sit at
 the root.")
 
 (defun zettel-workspace-test--code-match-lines (file regexp)

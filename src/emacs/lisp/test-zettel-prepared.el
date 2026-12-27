@@ -1,10 +1,10 @@
-;;; test-zettel-prepared.el --- ERT tests for emacs/zettel-prepared.el -*- lexical-binding: t; -*-
+;;; test-zettel-prepared.el --- ERT tests for src/emacs/init/zettel-prepared.el -*- lexical-binding: t; -*-
 
 ;;; Code:
 
 (require 'ert)
 (require 'test-helpers (expand-file-name "test-helpers.el" (file-name-directory (or load-file-name buffer-file-name))))
-(load (expand-file-name "../emacs/zettel-prepared.el" (file-name-directory (or load-file-name buffer-file-name))) nil t)
+(load (expand-file-name "../init/zettel-prepared.el" (file-name-directory (or load-file-name buffer-file-name))) nil t)
 
 (defvar zettel-init-checkout)
 (defvar comp-installed-trampolines-h)
@@ -125,7 +125,7 @@ CHANGES are properties to give another value."
   "A home named with a double slash, or by way of its parent, is the same home."
   (dolist (named '("/home" "x/../home"))
     (zettel-test-prepared--with-files
-        '(("checkout/lisp/zt.el" . "(push 'source zettel-test-prepared-loaded)")
+        '(("checkout/src/emacs/lisp/zt.el" . "(push 'source zettel-test-prepared-loaded)")
           ("home/emacs/prepared/7-x/zt.elc" . "(push 'prepared zettel-test-prepared-loaded)"))
       (let ((process-environment (cons (concat "ZETTEL_HOME=" dir named) process-environment)))
         (ert-info ((format "the home %s" named))
@@ -133,12 +133,12 @@ CHANGES are properties to give another value."
           (setq zettel-prepared--index '(:directory "7-x"))
           (zettel-prepared-load "elisp" "zt.el")
           (should (equal zettel-test-prepared-loaded '(prepared)))
-          (should (assoc (concat checkout "lisp/zt.el") load-history)))))))
+          (should (assoc (concat checkout "src/emacs/lisp/zt.el") load-history)))))))
 
 (ert-deftest zettel-test-prepared-load-takes-the-compiled-file-when-there-is-one ()
   "The checkout's file loads from its source, or as it was prepared."
   (zettel-test-prepared--with-files
-      '(("checkout/lisp/zt.el" . "(push 'source zettel-test-prepared-loaded)")
+      '(("checkout/src/emacs/lisp/zt.el" . "(push 'source zettel-test-prepared-loaded)")
         ("home/emacs/prepared/7-x/zt.elc" . "(push 'prepared zettel-test-prepared-loaded)"))
     (zettel-prepared-load "elisp" "zt.el")
     (setq zettel-prepared--index '(:directory "7-x"))
@@ -148,13 +148,13 @@ CHANGES are properties to give another value."
 (ert-deftest zettel-test-prepared-load-leaves-a-file-known-by-its-source ()
   "A definition is found in the checkout's file, however it was loaded."
   (zettel-test-prepared--with-files
-      '(("checkout/lisp/zt.el" . "")
+      '(("checkout/src/emacs/lisp/zt.el" . "")
         ("home/emacs/prepared/7-x/zt.elc" . "(defalias 'zettel-test-prepared-from-zt #'ignore)"))
     (setq zettel-prepared--index '(:directory "7-x"))
     (unwind-protect
         (progn
           (zettel-prepared-load "elisp" "zt.el")
-          (should (equal (symbol-file 'zettel-test-prepared-from-zt 'defun) (concat checkout "lisp/zt.el")))
+          (should (equal (symbol-file 'zettel-test-prepared-from-zt 'defun) (concat checkout "src/emacs/lisp/zt.el")))
           (should-not (assoc (zettel-prepared-file "zt.elc") load-history)))
       (fmakunbound 'zettel-test-prepared-from-zt))))
 
@@ -270,7 +270,7 @@ INSTALLED gathers each (PRIMITIVE . STUB) Emacs is given, newest first, and
 (ert-deftest zettel-test-prepared-finish-leaves-the-rest-for-a-pause ()
   "An editor's first pause after its start does what the start left over."
   (zettel-test-prepared--with-files
-      '(("checkout/emacs/zettel-after-start.el" . "(push 'after-start zettel-test-prepared-loaded)"))
+      '(("checkout/src/emacs/init/zettel-after-start.el" . "(push 'after-start zettel-test-prepared-loaded)"))
     (let ((emacs-startup-hook nil) timers)
       (cl-letf (((symbol-function 'run-with-idle-timer) (lambda (&rest timer) (push timer timers))))
         (let ((noninteractive nil))

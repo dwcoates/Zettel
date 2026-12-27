@@ -128,7 +128,7 @@ Emacs (lisp) — closed
   durably governed by `ZETTEL_LOG_LEVEL` like every other Emacs record.
   The load-time default is `info`; `zettel-workspace-log-file-level` remains the
   live Elisp knob and is reset from the environment on module reload.
-- `test-core.el` parses every hand-written production `lisp/*.el` form. Each
+- `test-core.el` parses every hand-written production `src/emacs/lisp/*.el` form. Each
   direct `message` call is named in a file/function/template allowlist with a
   user-facing reason; an unlisted diagnostic echo fails the suite.
 

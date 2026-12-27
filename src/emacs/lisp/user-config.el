@@ -2,7 +2,7 @@
 
 ;;; Commentary:
 
-;; Zettel Emacs runs on the init directory Zettel ships, `emacs/'.  What the
+;; Zettel Emacs runs on the init directory Zettel ships, `src/emacs/init/'.  What the
 ;; user adds stands in `config/' under Zettel's home: config.el, custom.el and
 ;; packages.json, each of which init.el reads at its place.
 ;;
@@ -12,7 +12,7 @@
 ;; the load goes on, and Zettel reports it once it is loaded.  In a batch run
 ;; the error ends the run.
 ;;
-;; Loaded by emacs/init.el before any other Zettel source, so it needs home.el
+;; Loaded by src/emacs/init/init.el before any other Zettel source, so it needs home.el
 ;; alone, and log-site.el's macros only where it reports.
 
 ;;; Code:

@@ -3,7 +3,7 @@
 ;;; Commentary:
 
 ;; Run with:
-;;   zettel test run -ert lisp/test-collect.el
+;;   zettel test run -ert src/emacs/lisp/test-collect.el
 
 ;;; Code:
 

@@ -3,7 +3,7 @@
 ;;; Commentary:
 
 ;; Run with:
-;;   zettel test run -ert lisp/test-heap-census.el
+;;   zettel test run -ert src/emacs/lisp/test-heap-census.el
 
 ;;; Code:
 

@@ -100,7 +100,7 @@
 #                            Emacs the manifests configure, the home's
 #                            `checkout` link naming the module, and what every
 #                            start of Emacs repeats done ahead, in the home's
-#                            emacs/prepared (emacs/zettel-prepare.el)
+#                            emacs/prepared (src/emacs/init/zettel-prepare.el)
 #   env_file                 the environment of the user's login shell, written to
 #                            `env` in the state directory (bin/lib-emacs.sh)
 #   download                 files unpacked from a zip at a URL into the cache,
@@ -2267,7 +2267,7 @@ install_package() {
   if [ "$needed" != - ]; then
     while IFS= read -r need; do argv+=("$PACKAGES_DIR/${need%@*}"); done < <(printf '%s\n' "$needed" | tr '\t' '\n')
   fi
-  if ! output="$(emacs_batch "$PACKAGES_EMACS" --load "$PACKAGES_MODULE/emacs/zettel-packages.el" \
+  if ! output="$(emacs_batch "$PACKAGES_EMACS" --load "$(zettel_source "$PACKAGES_MODULE" emacs_init)/zettel-packages.el" \
       --eval '(zettel-packages-build-command)' "${argv[@]}" 2>&1)"; then
     printf '%s\n' "$output" >&2
     err "install: $id: compiling $name in $dir failed; the lines above say why"; return 1

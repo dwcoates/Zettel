@@ -4,7 +4,7 @@
  * A workspace page dials the daemon that served it, at its own origin, for its
  * whole life. The web view host does not: it outlives the daemon that served
  * it, because a handover moves the workspaces to a successor without
- * reloading the host (lisp/webhost.el, `setDaemon`), so the host's sidebar
+ * reloading the host (src/emacs/lisp/webhost.el, `setDaemon`), so the host's sidebar
  * dials whichever daemon Emacs last named. The transport reads the origin at
  * every call (rpc/transport.ts), and every standing stream is TOLD the origin
  * moved (`onMoved`) and reopens at the successor at once.
@@ -62,7 +62,7 @@ export function isDaemonOrigin(value: unknown): value is string {
 /**
  * The web view host's origin on the daemon at ADDRESS (`127.0.0.1:<port>`):
  * `http://host.localhost:<port>`, the host name every daemon serves the host
- * under (lisp/webhost.el `zettel-workspace-webhost-origin`), so a call from the host
+ * under (src/emacs/lisp/webhost.el `zettel-workspace-webhost-origin`), so a call from the host
  * to a daemon it was not loaded from stays on that daemon's host origin and
  * shares no connection budget with any workspace's page.
  *

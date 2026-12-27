@@ -4,7 +4,7 @@
 
 ;; Run with:
 ;;   ZETTEL_FORBID_VENDOR_CALLS=1 emacs -batch -Q -l ert \
-;;     -l lisp/test-prompt-summary.el -f ert-run-tests-batch-and-exit
+;;     -l src/emacs/lisp/test-prompt-summary.el -f ert-run-tests-batch-and-exit
 ;;
 ;; THIS FILE IS THE MODULE'S ONE REAL VENDOR EXEC SITE, and the first thing
 ;; these tests assert is that it REFUSES under

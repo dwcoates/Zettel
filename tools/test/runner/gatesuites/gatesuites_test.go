@@ -59,8 +59,8 @@ func TestSelectNarrowsByBlastRadius(t *testing.T) {
 			want:  []string{"ert", "ert-rules"},
 		},
 		{
-			name:  "lisp/ selects ert, both suites of the byte-compile gate and the repo scans, which read its wire decoders",
-			paths: []string{"lisp/core.el"},
+			name:  "src/emacs/lisp/ selects ert, both suites of the byte-compile gate and the repo scans, which read its wire decoders",
+			paths: []string{"src/emacs/lisp/core.el"},
 			want:  []string{"ert", "ert-rules", "byte-compile", "compiled-modules", "repo-scans", "requirements-manifests-harness"},
 		},
 		{
@@ -74,8 +74,8 @@ func TestSelectNarrowsByBlastRadius(t *testing.T) {
 			want:  append(append([]string(nil), scriptHarnessSuites...), "compiled-modules", "repo-scans"),
 		},
 		{
-			name:  "what compiles the modules selects lisp/'s suites and the byte-compile gate's harness, which runs it",
-			paths: []string{"lisp/elisp-cache.el", "lisp/home.el"},
+			name:  "what compiles the modules selects src/emacs/lisp/'s suites and the byte-compile gate's harness, which runs it",
+			paths: []string{"src/emacs/lisp/elisp-cache.el", "src/emacs/lisp/home.el"},
 			want:  []string{"ert", "ert-rules", "byte-compile", "compiled-modules", "byte-compile-harness", "repo-scans", "requirements-manifests-harness"},
 		},
 		{
@@ -413,14 +413,14 @@ func TestSelectMapsTheSocketHolderToItsSuite(t *testing.T) {
 	}
 }
 
-// TestSelectMapsTheGrammarToItsConsumers covers tree-sitter-tldr/: a
+// TestSelectMapsTheGrammarToItsConsumers covers src/tree-sitter-tldr/: a
 // shared component selects its own suite, its consumer the daemon, the
 // resources and Watcher suites that link the daemon's packages, the
 // end-to-end suites whose real daemon serves the parse, and the scans, in
 // roster order.
 func TestSelectMapsTheGrammarToItsConsumers(t *testing.T) {
 	// Act.
-	got := Select([]string{"tree-sitter-tldr/tldr/grammar.js"})
+	got := Select([]string{"src/tree-sitter-tldr/tldr/grammar.js"})
 
 	// Assert.
 	if got.Full || strings.Join(got.Suites, ",") != "daemon,resources,watcher,repo-scans,tree-sitter-tldr,shellcheck,e2e-kit,e2e" {
@@ -600,7 +600,7 @@ func TestSelectReportsInRosterOrder(t *testing.T) {
 	// Arrange: paths given in the reverse of the roster's order.
 	paths := []string{
 		"webapp/src/App.tsx",
-		"lisp/core.el",
+		"src/emacs/lisp/core.el",
 	}
 
 	// Act.

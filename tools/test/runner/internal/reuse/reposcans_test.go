@@ -57,7 +57,7 @@ func TestALandingRerunsOnlyTheRepoScansItCanAffect(t *testing.T) {
 		{name: "another Go system", change: "src/services/learn/probe.txt", want: []string{".", "checkoutscans", "daemonrules", "goscans"}},
 		{name: "a Go module's go.mod", change: "src/services/learn/go.mod", want: []string{".", "checkoutscans", "daemonrules", "goscans", "selection"}},
 		{name: "the contract", change: "proto/src/zettel/v1/endpoint_prune_storage.proto", want: []string{".", "agreements", "checkoutscans", "goscans"}},
-		{name: "the elisp", change: "lisp/core.el", want: []string{".", "agreements", "checkoutscans", "selection", "wiredecoders"}},
+		{name: "the elisp", change: "src/emacs/lisp/core.el", want: []string{".", "agreements", "checkoutscans", "selection", "wiredecoders"}},
 		{name: "a brief", change: "harness/prompts/probe.txt", want: []string{".", "checkoutscans", "daemonrules"}},
 		{name: "the metrics store's address", change: "src/metrics/store.json", want: []string{".", "agreements", "checkoutscans"}},
 	}

@@ -11,7 +11,7 @@
 ;; THE ALGORITHM IS THE CONTRACT (endpoint_watch_daemon.proto): the lowercase
 ;; hex SHA-256 of the concatenated lines `<module>\t<sha256>\n', one per
 ;; module loader.el loads through `zettel-workspace--load-module', in that load
-;; order, where <sha256> is the SHA-256 of `lisp/<module>.el''s bytes.  A
+;; order, where <sha256> is the SHA-256 of `src/emacs/lisp/<module>.el''s bytes.  A
 ;; module whose file is absent contributes no line.  The daemon computes the
 ;; same answer from the checkout, and `proto/vocab/elisp-build.json' holds
 ;; both implementations to it.  The build is of the SOURCES, also where what
@@ -1004,7 +1004,25 @@ stays."
                                 (file-exists-p moved)
                                 (cons moved (cdr entry)))))))
                    load-history)))
+      (zettel-workspace--elisp-follow-config-file previous dir)
       (setq zettel-workspace--elisp-lisp-dir dir))))
+
+(defvar zettel-workspace--config-file)
+(defvar zettel-workspace--version)
+(defvar zettel-workspace--version-computed)
+
+(defun zettel-workspace--elisp-follow-config-file (previous dir)
+  "Point `zettel-workspace--config-file' into DIR when it stood in PREVIOUS.
+A reload never loads loader.el again, so its path would stay in a
+directory that is gone, and the version git reads beside it would be
+unknown.  A version already asked for is asked again."
+  (when (and zettel-workspace--config-file
+             (zettel-workspace--elisp-same-dir-p
+              (file-name-directory zettel-workspace--config-file) previous))
+    (setq zettel-workspace--config-file
+          (concat dir (file-name-nondirectory zettel-workspace--config-file))
+          zettel-workspace--version nil
+          zettel-workspace--version-computed nil)))
 
 (defun zettel-workspace--elisp-cancel-unarmed-timers (before)
   "Cancel each repeating keyed timer of BEFORE that the loads did not arm again.

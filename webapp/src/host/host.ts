@@ -4,7 +4,7 @@
  * EACH WORKSPACE PAGE IS A WEB VIEW OF ITS OWN (owner ruling, 2026-12-14;
  * host/protocol.ts). Emacs owns one xwidget per loaded page, each in a WebKit
  * web content process of its own, and shows the page in the workspace's view
- * window (lisp/webhost.el). This document holds no page. Emacs displays it in
+ * window (src/emacs/lisp/webhost.el). This document holds no page. Emacs displays it in
  * a workspace's view window only while that workspace has NO page loaded, and
  * it draws what stands there then:
  *
@@ -30,7 +30,7 @@
  *     (`webhostPressed`, webhost-pressed.ts);
  *   - `selection`: the text selected in it (its gate) and whether it has
  *     focus, as each changes, which Emacs mirrors for its copy keys as it
- *     does each page's (lisp/webhost.el `zettel-workspace-webhost-selection').
+ *     does each page's (src/emacs/lisp/webhost.el `zettel-workspace-webhost-selection').
  */
 import { focusLeftReason, focusMovedCause, pageFocusLeft, type FocusLeftSource } from "../focus-left.js";
 import { pageQuiet, type QuietSource } from "../quiet.js";

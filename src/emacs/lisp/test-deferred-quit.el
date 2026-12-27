@@ -2,7 +2,7 @@
 
 ;;; Commentary:
 
-;; Run through `zettel test run -ert lisp/test-deferred-quit.el'.
+;; Run through `zettel test run -ert src/emacs/lisp/test-deferred-quit.el'.
 ;;
 ;; What the guard does around its body.  Where a deferred quit goes from there
 ;; is core.el's (test-core.el), and that every module using the macro requires

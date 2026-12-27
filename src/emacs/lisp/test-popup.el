@@ -4,7 +4,7 @@
 
 ;; Run with:
 ;;   ZETTEL_FORBID_VENDOR_CALLS=1 emacs -batch -Q -l ert \
-;;     -l lisp/test-popup.el -f ert-run-tests-batch-and-exit
+;;     -l src/emacs/lisp/test-popup.el -f ert-run-tests-batch-and-exit
 ;;
 ;; popup.el is the ONE shared popup subroutine; these tests pin what every
 ;; call site inherits from it — the popup takes the view's window and no

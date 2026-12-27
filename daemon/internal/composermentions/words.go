@@ -11,7 +11,7 @@ import (
 // slash word may follow OPENING in its whitespace-bounded run, and drops
 // CLOSING from its end. internal/vocab's slashword_test.go asserts both against
 // the file and runs every case it lists, which is what keeps the daemon, the
-// composer (lisp/command-completion.el) and the webapp
+// composer (src/emacs/lisp/command-completion.el) and the webapp
 // (feed/rows/known-commands.ts) on one rule.
 const (
 	SlashOpening = "([{<\"'`“‘"

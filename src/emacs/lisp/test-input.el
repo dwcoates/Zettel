@@ -4,7 +4,7 @@
 
 ;; Run with:
 ;;   ZETTEL_FORBID_VENDOR_CALLS=1 emacs -batch -Q -l ert \
-;;     -l lisp/test-input.el -f ert-run-tests-batch-and-exit
+;;     -l src/emacs/lisp/test-input.el -f ert-run-tests-batch-and-exit
 ;;
 ;; SubmitPrompt is stubbed with a function that records its request and
 ;; invokes the caller's callback SYNCHRONOUSLY, so each answer arm -- a

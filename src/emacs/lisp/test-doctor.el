@@ -11,7 +11,7 @@
 ;; the reader hunting for faults in a process that does not exist.
 
 (defconst zettel-workspace-test-doctor--checkout
-  (expand-file-name ".." (file-name-directory (or load-file-name buffer-file-name)))
+  (expand-file-name "../../.." (file-name-directory (or load-file-name buffer-file-name)))
   "The checkout, captured at load time, when `load-file-name' is bound.")
 
 (defmacro zettel-workspace-test-doctor--with-doctor (&rest body)
@@ -171,7 +171,7 @@ too, and never signals out of the doctor."
   "Loading doctor.el starts no process."
   (let ((processes 0))
     (cl-letf (((symbol-function 'call-process) (lambda (&rest _) (cl-incf processes) 0)))
-      (load (expand-file-name "lisp/doctor.el" zettel-workspace-test-doctor--checkout) nil t))
+      (load (expand-file-name "src/emacs/lisp/doctor.el" zettel-workspace-test-doctor--checkout) nil t))
     (should (= processes 0))))
 
 (ert-deftest zettel-workspace-test-doctor-reports-no-daemon-addr ()

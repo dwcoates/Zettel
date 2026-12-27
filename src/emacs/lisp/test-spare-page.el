@@ -8,7 +8,7 @@
 ;;
 ;; Run with:
 ;;   ZETTEL_FORBID_VENDOR_CALLS=1 emacs -batch -Q -l ert \
-;;     -l lisp/test-spare-page.el -f ert-run-tests-batch-and-exit
+;;     -l src/emacs/lisp/test-spare-page.el -f ert-run-tests-batch-and-exit
 
 ;;; Code:
 

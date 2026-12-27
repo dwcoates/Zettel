@@ -32,7 +32,7 @@ import (
 // workspace targets, under the product's former name too) are NEVER touched
 // here: Emacs opens them per write and holds no lock, so the shared lock the
 // prune relies on cannot speak for them. Emacs ages those of the current name
-// itself (lisp/core.el). NOTHING AGES ITS TARGETS UNDER THE FORMER NAME: Emacs's
+// itself (src/emacs/lisp/core.el). NOTHING AGES ITS TARGETS UNDER THE FORMER NAME: Emacs's
 // sweep does not match them (`zettel-workspace--emacs-log-file-re'), and the
 // daemon may not remove them, because Emacs still appends to whatever file in
 // this directory a canonical link names

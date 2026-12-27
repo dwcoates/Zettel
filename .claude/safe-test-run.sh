@@ -64,7 +64,7 @@ if [ -z "$REPO_ROOT" ]; then
 fi
 cd "$REPO_ROOT"
 
-TEST_FILE="lisp/test-zettel.el"
+TEST_FILE="src/emacs/lisp/test-zettel.el"
 if [ ! -f "$TEST_FILE" ]; then
   echo "[safe-test-run] FATAL: $TEST_FILE not found" >&2
   exit 3

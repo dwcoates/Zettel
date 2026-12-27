@@ -26,7 +26,7 @@ func sourceCheck(t *testing.T, name, script string, sources ...string) (roster.S
 }
 
 func TestAnEditChecksOnlyTheSourcesThatReadIt(t *testing.T) {
-	elisp := []string{"emacs/init.el", "lisp/base.el", "lisp/boot.el", "lisp/mid.el", "lisp/top.el"}
+	elisp := []string{"src/emacs/init/init.el", "src/emacs/lisp/base.el", "src/emacs/lisp/boot.el", "src/emacs/lisp/mid.el", "src/emacs/lisp/top.el"}
 	shell := []string{"bin/alone.sh", "bin/lib-low.sh", "bin/lib-mid.sh", "bin/run.sh", "scripts/far.sh"}
 	tests := []struct {
 		name    string
@@ -35,10 +35,10 @@ func TestAnEditChecksOnlyTheSourcesThatReadIt(t *testing.T) {
 		file    string
 		want    []string
 	}{
-		{name: "an elisp test file", fixture: compileFixture, all: elisp, file: "lisp/test-base.el"},
-		{name: "a new file of lisp/", fixture: compileFixture, all: elisp, file: "lisp/test-new.el"},
-		{name: "a source nothing requires", fixture: compileFixture, all: elisp, file: "lisp/top.el", want: []string{"lisp/top.el"}},
-		{name: "a source others require", fixture: compileFixture, all: elisp, file: "lisp/base.el", want: []string{"lisp/base.el", "lisp/boot.el", "lisp/mid.el", "lisp/top.el"}},
+		{name: "an elisp test file", fixture: compileFixture, all: elisp, file: "src/emacs/lisp/test-base.el"},
+		{name: "a new file of src/emacs/lisp/", fixture: compileFixture, all: elisp, file: "src/emacs/lisp/test-new.el"},
+		{name: "a source nothing requires", fixture: compileFixture, all: elisp, file: "src/emacs/lisp/top.el", want: []string{"src/emacs/lisp/top.el"}},
+		{name: "a source others require", fixture: compileFixture, all: elisp, file: "src/emacs/lisp/base.el", want: []string{"src/emacs/lisp/base.el", "src/emacs/lisp/boot.el", "src/emacs/lisp/mid.el", "src/emacs/lisp/top.el"}},
 		{name: "the compile's script", fixture: compileFixture, all: elisp, file: "bin/bc.sh", want: elisp},
 		{name: "a script nothing sources", fixture: shellFixture, all: shell, file: "bin/alone.sh", want: []string{"bin/alone.sh"}},
 		{name: "a new script", fixture: shellFixture, all: shell, file: "bin/new.sh"},
@@ -83,11 +83,13 @@ func TestDeriveSourceCheckFailures(t *testing.T) {
 	}{
 		{"a unit that is no batch", func(_ *roster.Suite, u *suites.Units) { u.Atomic = append(u.Atomic, spec("bc:mystery")) }, "bc:mystery is no batch of sources"},
 		{"a group of no batch", func(_ *roster.Suite, u *suites.Units) { u.Splits[0].Group = "bc" }, "is no batch group of bc"},
-		{"a source outside the source directories", func(_ *roster.Suite, u *suites.Units) { u.Splits[0].Items = []string{"bin/bc.sh"} }, "bin/bc.sh, which lies in none of lisp/, emacs/"},
-		{"two sources in one sandbox", func(_ *roster.Suite, u *suites.Units) { u.Splits[0].Items = []string{"lisp/base.el", "lisp/mid.el"} }, "checks lisp/base.el, lisp/mid.el in one sandbox"},
-		{"one source in two batches", func(_ *roster.Suite, u *suites.Units) { u.Splits[1].Items = u.Splits[0].Items }, "runs lisp/base.el in two batches"},
+		{"a source outside the source directories", func(_ *roster.Suite, u *suites.Units) { u.Splits[0].Items = []string{"bin/bc.sh"} }, "bin/bc.sh, which lies in none of src/emacs/lisp/, src/emacs/init/"},
+		{"two sources in one sandbox", func(_ *roster.Suite, u *suites.Units) {
+			u.Splits[0].Items = []string{"src/emacs/lisp/base.el", "src/emacs/lisp/mid.el"}
+		}, "checks src/emacs/lisp/base.el, src/emacs/lisp/mid.el in one sandbox"},
+		{"one source in two batches", func(_ *roster.Suite, u *suites.Units) { u.Splits[1].Items = u.Splits[0].Items }, "runs src/emacs/lisp/base.el in two batches"},
 		{"a language with no scan", func(s *roster.Suite, _ *suites.Units) { s.Sources = &roster.Sources{Dirs: s.Sources.Dirs} }, "bc checks sources in the unknown language 0"},
-		{"a source that is gone", func(_ *roster.Suite, u *suites.Units) { u.Splits[0].Items = []string{"lisp/gone.el"} }, "read lisp/gone.el"},
+		{"a source that is gone", func(_ *roster.Suite, u *suites.Units) { u.Splits[0].Items = []string{"src/emacs/lisp/gone.el"} }, "read src/emacs/lisp/gone.el"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -114,7 +116,7 @@ func TestASourceIsCheckedInASandboxOfItsOwnInputsAlone(t *testing.T) {
 		// file reads other in a spelling the scan does not read.
 		file, body, other string
 	}{
-		{"a compile's load", compileFixture, "lisp/base.el", `(eval-when-compile (load "mid" t))`, "lisp/mid.el"},
+		{"a compile's load", compileFixture, "src/emacs/lisp/base.el", `(eval-when-compile (load "mid" t))`, "src/emacs/lisp/mid.el"},
 		{"a script's source", shellFixture, "bin/alone.sh", `. "$A/$B/lib-low.sh"`, "bin/lib-low.sh"},
 	}
 	for _, tt := range tests {

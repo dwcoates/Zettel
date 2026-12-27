@@ -2,7 +2,7 @@
 
 ;;; Commentary:
 
-;; Run through `zettel test run -ert lisp/test-open-latency.el'.
+;; Run through `zettel test run -ert src/emacs/lisp/test-open-latency.el'.
 
 ;;; Code:
 

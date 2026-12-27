@@ -38,7 +38,7 @@ const SOURCE_MARK =
   /(^|[/"'`])src([/"'`]|$)|\.(?:ts|tsx|css|html|mjs)\b|import\.meta\.(?:url|dirname|filename)|__dirname|__filename|process\.cwd\(\)/;
 
 /** A read of data rather than source: a fixture, the vocabulary, the glyph pictures, a temporary or build directory. */
-const DATA_MARK = /\.(?:json|jsonl|svg|png|log|txt)\b|(^|[/"'`])(?:vocab|images|fixtures|testdata)([/"'`]|$)|\b(?:tmpdir|mkdtempSync|outDir)\b/;
+const DATA_MARK = /\.(?:json|jsonl|svg|png|log|txt)\b|(^|[/"'`])(?:vocab|assets|fixtures|testdata)([/"'`]|$)|\b(?:tmpdir|mkdtempSync|outDir)\b/;
 
 /** An import of a source file as raw text, static or dynamic. */
 const RAW_IMPORT = /(?:\bfrom\s*|\bimport\s*\(\s*)["'`]([^"'`]+\.(?:ts|tsx|css|html|mjs)\?raw)["'`]/g;

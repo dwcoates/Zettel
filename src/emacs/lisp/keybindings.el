@@ -19,7 +19,7 @@
 (defvar zettel-workspace-chesscom-features)
 
 ;; `zettel-workspace--config-file' is defined by loader.el,
-;; which is the loader rather than a lisp/ source.
+;; which is the loader rather than a src/emacs/lisp/ source.
 (defvar zettel-workspace--config-file)
 
 ;; `commands.el' owns `zettel-workspace-switch-numeral-count', and `loader.el'

@@ -150,7 +150,7 @@ export function createWebhostGate(env: WebhostGateEnv): WebhostGate {
     const wanted = shown === null ? undefined : gates.get(shown);
     // THE BAND STANDS ONLY WHILE ADMITTED. Emacs admits a workspace's gate
     // once that workspace's input window is off screen, and withdraws it
-    // before the window is back (lisp/window.el), so a gate not
+    // before the window is back (src/emacs/lisp/window.el), so a gate not
     // admitted stands where the input is still on screen: drawn now, the band
     // would double the composer.
     const slot = shown !== null && admitted.has(shown) ? height : null;

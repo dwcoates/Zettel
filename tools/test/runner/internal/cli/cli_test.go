@@ -2397,7 +2397,7 @@ func TestARunThatStopsBeforeItPlansStatesItsAbort(t *testing.T) {
 			h.deps.Build = packageBuild
 			var stream bytes.Buffer
 			h.deps.Events = events.New(&stream, h.deps.Log)
-			h.reuser.decideErr = errors.New("reuse: read lisp/test-x.el/test-x.el: not a directory")
+			h.reuser.decideErr = errors.New("reuse: read src/emacs/lisp/test-x.el/test-x.el: not a directory")
 
 			// Act
 			code := h.run(t, tc.args(t)...)
@@ -2407,7 +2407,7 @@ func TestARunThatStopsBeforeItPlansStatesItsAbort(t *testing.T) {
 			if code != 1 || len(evs) != 1 || evs[0].GetAborted() == nil {
 				t.Fatalf("exit = %d, events = %v; want 1 and one aborted", code, evs)
 			}
-			wantDetail := "deciding which units an earlier run's pass covers failed: reuse: read lisp/test-x.el/test-x.el: not a directory"
+			wantDetail := "deciding which units an earlier run's pass covers failed: reuse: read src/emacs/lisp/test-x.el/test-x.el: not a directory"
 			if got := evs[0].GetAborted(); got.GetSelection() != tc.selection || got.GetDetail() != wantDetail {
 				t.Fatalf("aborted = %v, want selection %q and detail %q", got, tc.selection, wantDetail)
 			}

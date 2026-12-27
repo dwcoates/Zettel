@@ -10,7 +10,7 @@
 ;; A rule test reads the module's elisp sources as data and holds them to a
 ;; structural rule.  Rule tests are no one module's tests, so they live by
 ;; rule area in `test-rules-*.el', the `ert-rules' suite the merge gate
-;; runs first (lisp/AGENTS.md, "Rule tests").
+;; runs first (src/emacs/lisp/AGENTS.md, "Rule tests").
 
 ;;; Code:
 
@@ -42,7 +42,7 @@ A call is one of the warning functions, or a `funcall' or `apply' of one."
 (defun zettel-workspace-test--elisp-files-with-the-inits ()
   "Every production Elisp file: lisp/, the Zettel Emacs init and Doom's module."
   (append (zettel-workspace-test--production-lisp-files)
-          (directory-files (expand-file-name "../emacs/" zettel-workspace-test--module-dir) t "\\.el\\'")
+          (directory-files (expand-file-name "../init/" zettel-workspace-test--module-dir) t "\\.el\\'")
           (directory-files (expand-file-name "../doom/app/zettel/" zettel-workspace-test--module-dir) t "\\.el\\'")))
 
 (ert-deftest zettel-workspace-test-no-production-file-raises-an-emacs-warning ()

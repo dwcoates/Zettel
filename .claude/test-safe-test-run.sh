@@ -44,8 +44,8 @@ new_case() {
     REPO="$(cd "$(mktemp -d "$TMP/case.XXXXXX")" && pwd)"
     G="$REPO/.fakegit"
     git -C "$REPO" init
-    mkdir -p "$REPO/lisp"
-    : >"$REPO/lisp/test-zettel.el"
+    mkdir -p "$REPO/src/emacs/lisp"
+    : >"$REPO/src/emacs/lisp/test-zettel.el"
     git -C "$REPO" add -A
     git -C "$REPO" commit -m base
     install_checked_in_hook "$REPO" reference-transaction
@@ -205,7 +205,7 @@ t_head_moved_by_the_command_is_drift() {
 # tests run.
 t_a_dirtied_working_tree_is_not_drift() {
     new_case
-    run_net -- sh -c 'echo dirty >"$0"' "$REPO/lisp/test-zettel.el"
+    run_net -- sh -c 'echo dirty >"$0"' "$REPO/src/emacs/lisp/test-zettel.el"
     if [ "$RC" -eq 0 ] && [[ "$OUT" != *"DRIFT DETECTED"* ]] && [ -z "$(checkpoints)" ]; then
         pass "a working tree changed during the run is not drift"
     else

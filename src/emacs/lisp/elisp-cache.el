@@ -208,8 +208,9 @@ module is compiled.  Signals when ROOT has none."
 
 (defun zettel-elisp-cache--sources (root)
   "Return a table of ROOT's Lisp sources, NAME to (BYTES . SHA256).
-Every `lisp/NAME.el' but the test files.  Each is read ONCE: what is hashed
-here is what is compiled, whatever is written to the checkout meanwhile."
+Every `NAME.el' of its Lisp directory but the test files.  Each is read
+ONCE: what is hashed here is what is compiled, whatever is written to the
+checkout meanwhile."
   (let ((sources (make-hash-table :test #'equal)))
     (dolist (file (directory-files (zettel-checkout-source "elisp" root) t "\\`[^.].*\\.el\\'"))
       (let ((name (file-name-base file)))
@@ -419,7 +420,7 @@ with six at once on a host at load 52, which the bound allows for
     (defalias (intern name)
       (cons 'macro
             (lambda (&rest _)
-              (error "`%s' is a macro of lisp/%s.el, which this module does not require" name file))))))
+              (error "`%s' is a macro of src/emacs/lisp/%s.el, which this module does not require" name file))))))
 
 (defun zettel-elisp-cache-worker ()
   "Compile one module, in a batch Emacs of its own.
@@ -648,6 +649,8 @@ without it, on the last line."
   (let* ((root (pop command-line-args-left))
          (jobs (string-to-number (pop command-line-args-left)))
          (answer (zettel-elisp-cache-compile root jobs)))
+    ;; A MARKER, NOT A PATH: the editor that reads it may run the build before
+    ;; this one (`zettel-elisp-cache-said'), so its spelling stays.
     (dolist (said (plist-get answer :said))
       (princ (format "=== lisp/%s.el\n%s\n" (car said) (cdr said))))
     (princ (format "%S\n" (cl-loop for (key value) on answer by #'cddr

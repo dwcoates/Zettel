@@ -1,6 +1,6 @@
 # Zettel
 
-A workspace app for Claude Code agents: an Emacs frontend (`lisp/*.el`), a resident Go daemon (`daemon/`), a
+A workspace app for Claude Code agents: an Emacs frontend (`src/emacs/lisp/*.el`), a resident Go daemon (`daemon/`), a
 per-session TypeScript shim driving the Claude SDK (`agent-shim/claude/shim/`), a
 browser GUI (`webapp/`), two OS-managed services carrying the file plane
 (`src/store/`, `src/sidecar/claude/`), and learn
@@ -83,7 +83,7 @@ Owner rule, 2026-10-14. A test lives at the cheapest tier whose fakes still let 
 - An e2e test (`tests/e2e/`) is warranted only when its assertion needs several real Zettel systems running together: a contract, an ordering or a handover that crosses a seam between two real processes.
 - A test names its seam in its doc comment (`Seam: <producer> -> <consumer>, <what crosses>`). A test that cannot name one does not belong in `tests/e2e/`.
 - A behavior that one system computes alone is proven in that system's own tiers above. That covers a refusal the daemon formats, a row the daemon projects from frames, what the webapp draws for a view, an Emacs-local command and the fake vendor's own output.
-- Emacs's own behavior is proven in ERT against the fake daemon (`lisp/testsupport/fakedaemon`). No e2e layer drives Emacs: the Emacs e2e layer and its Doom tier, which proved what only a booted Doom shows (a `map!` leader binding, a popup's placement, persp-mode's workspace recycling), were removed on 2026-11-13 (`tests/e2e/AGENTS.md`, "The Emacs e2e layer was removed").
+- Emacs's own behavior is proven in ERT against the fake daemon (`src/emacs/lisp/testsupport/fakedaemon`). No e2e layer drives Emacs: the Emacs e2e layer and its Doom tier, which proved what only a booted Doom shows (a `map!` leader binding, a popup's placement, persp-mode's workspace recycling), were removed on 2026-11-13 (`tests/e2e/AGENTS.md`, "The Emacs e2e layer was removed").
 - A behavior that crosses systems is covered three ways:
   - the producer's tier proves what the producer emits;
   - the consumer's tier proves what the consumer does with it;
@@ -100,7 +100,7 @@ Owner rule, 2026-10-14. A table test runs the cases that reach distinct behavior
 - Every arm of an enum is enumerated at the tier that OWNS the per-arm mapping: the switch, table or decoder that maps it, usually a ms unit test. A tier that reaches the mapping through a generic path proves that path with one or two representatives.
 - A row whose input never reaches the code under test is not a row of that test. Example: a vendor scenario whose difference lives only on the stream plane, driven through the file-plane sidecar.
 - A table whose dimensions were justified by a design that has since changed is re-judged against the code as it is now. Example: two resolvers that once decided independently and now share one decision.
-- A hand-picked subset states, in the table's comment, which branch each kept row reaches and where the dropped combinations are pinned (`lisp/test-integration-roster.el` "finish-edge-fires-for-every-running-source…" is the model).
+- A hand-picked subset states, in the table's comment, which branch each kept row reaches and where the dropped combinations are pinned (`src/emacs/lisp/test-integration-roster.el` "finish-edge-fires-for-every-running-source…" is the model).
 - Why: the 2026-10-14 cross-product audit (workspace `test-cross-product-audit`) found the costliest redundancy in full products and per-arm tables. Examples:
   - 133 sidecar rows of four processes each, reaching 79 distinct on-disk shapes;
   - a 5040-row unit walk reaching 44 distinct outcomes;
@@ -139,28 +139,28 @@ Owner rule, 2026-10-14. A table test runs the cases that reach distinct behavior
 
 ## Elisp layout
 
-Every elisp source and every ERT suite lives in `lisp/`. Exactly three files
+Every elisp source and every ERT suite lives in `src/emacs/lisp/`. Exactly three files
 stay at the module root, because Doom's module loader resolves them by exact
 path and would not find them anywhere else:
 
-- `config.el`: a bridge to `doom/app/zettel/`, the Doom module, and the module
+- `config.el`: a bridge to `src/emacs/doom/app/zettel/`, the Doom module, and the module
   list as released daemons read it.
-- `packages.el`: a bridge to `doom/app/zettel/packages.el`, read by Doom's package manager.
-- `doctor.el`: a bridge to `doom/app/zettel/doctor.el`, read by `doom doctor`.
+- `packages.el`: a bridge to `src/emacs/doom/app/zettel/packages.el`, read by Doom's package manager.
+- `doctor.el`: a bridge to `src/emacs/doom/app/zettel/doctor.el`, read by `doom doctor`.
 
-`lisp/loader.el` loads every source, in any Emacs. Nothing in `lisp/` may ask
+`src/emacs/lisp/loader.el` loads every source, in any Emacs. Nothing in `src/emacs/lisp/` may ask
 whether Doom is there. Where Doom has its own version of something Zettel
 does, Zettel has one variable or hook whose default is its own version, and
-the Doom adapter in `doom/app/zettel/` sets it (`adapter-ui.el` sets the ones
+the Doom adapter in `src/emacs/doom/app/zettel/` sets it (`adapter-ui.el` sets the ones
 for the dashboard, popups, the terminal, escape and the environment file).
-`M-x zettel-doctor` (`lisp/doctor.el`) runs the checks `doom doctor` reports.
+`M-x zettel-doctor` (`src/emacs/lisp/doctor.el`) runs the checks `doom doctor` reports.
 
-Sources resolve module-root siblings (`images/`, `hooks/`, `bin/`, `skills/`,
-`webapp/`) by climbing one level out of `lisp/`; the metaprompts and briefs under
+Sources resolve module-root siblings (`assets/`, `bin/`, `skills/`, `webapp/`)
+by climbing from `src/emacs/lisp/` to the root; the metaprompts and briefs under
 `harness/` are found through `.zettel/layout.json`.
 
 An agent runs ERT tests through the daemon (`zettel test run -ert
-lisp/test-<module>.el[=test-a,test-b]`); the `zettel-tests` skill says how.
+src/emacs/lisp/test-<module>.el[=test-a,test-b]`); the `zettel-tests` skill says how.
 
 `bin/test-all.sh` runs without coverage by default; pass `--coverage` only
 when coverage is the question being asked, never for routine verification.
@@ -203,14 +203,14 @@ How each kind of entry point routes through it:
   with the helper; a compound one is wrapped whole as `<helper> sh -c '...'`.
 - The runners that cannot be wrapped from outside refuse to start without the
   marker: every vitest config imports `bin/require-background.mjs`,
-  `lisp/test-helpers.el` signals in batch, and the Go integration harness's
+  `src/emacs/lisp/test-helpers.el` signals in batch, and the Go integration harness's
   `WithRunRoot` (daemon integration and e2e) returns 1.
-  - So a bare `npx vitest`, `emacs -batch -l lisp/test-*.el` or
+  - So a bare `npx vitest`, `emacs -batch -l src/emacs/lisp/test-*.el` or
     `go test -tags integration` fails loudly; an agent runs tests through
     `zettel test run`, which runs them inside the helper.
 - The e2e sandbox entrypoint execs every command through the helper.
 - The live runtime and the deploy builds (the daemon's deploy, `build-frontend.sh`,
-  the services `bin/requirements.sh` renders, the non-test `lisp/*.el`, npm `build`/`dev`) are NEVER demoted.
+  the services `bin/requirements.sh` renders, the non-test `src/emacs/lisp/*.el`, npm `build`/`dev`) are NEVER demoted.
 
 `daemon/reposcans/checkoutscans` (`background_test.go`, in the `repo-scans`
 suite) scans the repository and fails on any entry point that bypasses the
@@ -428,7 +428,7 @@ unit".
   with its config's and the config's setup files' (`tsimports.go`), none of
   which may walk a directory, and the package's manifests, and an integration file's also the graphs of what its
   integration build compiles the bundle it spawns from (the roster's
-  `IntegrationEntries`), since its own imports never reach that code; an ERT file, the helpers and the modules `lisp/loader.el`
+  `IntegrationEntries`), since its own imports never reach that code; an ERT file, the helpers and the modules `src/emacs/lisp/loader.el`
   loads, what the file loads, and the generated Go files it reads as text
   (`ertloads.go`); an elisp source's compile, that source, the script,
   every source it requires or loads, and the directory
@@ -1014,7 +1014,7 @@ Every temp file a test makes lives under a root its runner owns and removes.
   (planning's `go list`/`vitest list` included), and `run.OSExec` hands every
   unit a fresh `TMPDIR` root under it, removed when the unit exits. A root that
   cannot be removed fails the unit.
-- Batch ERT (`lisp/test-helpers.el`) makes one private root per process,
+- Batch ERT (`src/emacs/lisp/test-helpers.el`) makes one private root per process,
   points `temporary-file-directory` and `TMPDIR` at it, and removes it on
   `kill-emacs-hook`, so a direct `emacs -batch` run leaks nothing either.
 - The shim's vitest runs keep their own `/tmp/sv-*` root
@@ -1384,7 +1384,7 @@ is a failure, surfaced, never silently extended. What this module adds:
 ### Test wait/timeout bounds are measured, not guessed
 
 Every synchronization wait in `test-integration-*.el` funnels through
-`zettel-workspace-itest--wait-until` (`lisp/test-integration-helpers.el`), which
+`zettel-workspace-itest--wait-until` (`src/emacs/lisp/test-integration-helpers.el`), which
 polls via `accept-process-output` — never `sleep-for`/`sit-for`, which would
 block the very process I/O a predicate is waiting on. Its bounds were sized
 by running all seven `test-integration-*.el` suites plus the full
@@ -1400,7 +1400,7 @@ number).
 | restart-abandonment message (`test-integration-daemon.el`) | echo-area message after a refused stop | 5s | 3s | the message is written as soon as the refusal is answered; no observed case needs more than a fraction of a second |
 | indicator-names-the-cause loop (`test-integration-link.el`) | per-case wait inside a `dolist` whose whole multi-case test runs in ~0.2s | 2s | 1s | still >3x any single case's real share of that 0.2s |
 | fake-daemon exit on teardown (`test-integration-helpers.el`) | `zettel-workspace-itest--stop-daemon`, runs after EVERY scenario in every suite | 5s | 5s (unchanged) | genuinely needs longer: this reclaims a REAL OS process via its own graceful-shutdown path after every single test, and a slow CI machine is exactly the case a bound exists to tolerate — a spurious failure here still falls through to `delete-process` |
-| fake daemon's own HTTP graceful-shutdown grace (`lisp/testsupport/fakedaemon/main.go`) | `context.WithTimeout` around `httpServer.Shutdown` | 2s | 2s (never reached) | the exit path now aborts every standing stream first (`abortAllStreams`), so `Shutdown` returns on its own rather than waiting this out; the bound survives as the backstop it was always meant to be |
+| fake daemon's own HTTP graceful-shutdown grace (`src/emacs/lisp/testsupport/fakedaemon/main.go`) | `context.WithTimeout` around `httpServer.Shutdown` | 2s | 2s (never reached) | the exit path now aborts every standing stream first (`abortAllStreams`), so `Shutdown` returns on its own rather than waiting this out; the bound survives as the backstop it was always meant to be |
 
 Re-measure before loosening any of these: `git log -p` on this section names
 the run that produced each number, and a bound that creeps back up without a
@@ -1652,7 +1652,7 @@ the daemon with it. The adopt-on-restart path was unreachable in practice
 in practice: restarting Emacs always respawned.
 
 The spawn now goes through a detacher, `zettel-workspace-daemon--spawn-argv`
-(`lisp/daemon.el`): a `/bin/sh` that sets SIGHUP to ignore, redirects the
+(`src/emacs/lisp/daemon.el`): a `/bin/sh` that sets SIGHUP to ignore, redirects the
 child's stdout and stderr to `<state>/logs/daemon.stdio.log`, and then
 EXECs the daemon.
 
@@ -1688,7 +1688,7 @@ alone keeps every open Emacs tab standing: sessions and pages reconnect
 beneath them.
 
 - Emacs, not the daemon, records which tabs are open
-  (`lisp/open-tabs.el`).
+  (`src/emacs/lisp/open-tabs.el`).
 - A daemon that comes back never makes Emacs re-ask for an open tab.
 - Only an open still in flight when its stream ends is asked for again, on
   the next link-up.
@@ -2045,7 +2045,7 @@ like an improvement still needs that conversation. Code:
     reaches the workspace as the gate's fixing attempt.
   - EVERY RULE TEST LIVES IN ITS LANGUAGE'S RULE SUITE, never beside the code
     it holds: the daemon's in `daemon/reposcans/daemonrules` (through
-    `reposcans/internal/sourcescan`), the elisp's in `lisp/test-rules-*.el`
+    `reposcans/internal/sourcescan`), the elisp's in `src/emacs/lisp/test-rules-*.el`
     (`ert-rules`), the webapp's in `webapp/rules/` (`webapp-rules`). Each
     suite holds a scan that fails a source-reading test anywhere else.
 - **A selected suite whose every unit's exact inputs passed before is reused,
@@ -2075,7 +2075,7 @@ like an improvement still needs that conversation. Code:
     system's own suites run every other system as a mock ("A system's
     integration tests run that system alone"), so only the end-to-end suites
     test the systems together:
-    - Emacs elisp (`lisp/` and the module-root `.el` files): `ert` and
+    - Emacs elisp (`src/emacs/lisp/` and the module-root `.el` files): `ert` and
       `ert-rules`;
     - `daemon/`: `daemon`, `e2e-kit` (the e2e world is built on the daemon's
       integration harness) and `e2e`;
@@ -2597,9 +2597,9 @@ How the daemon puts each component into service:
      kind it was asked");
    - a stale Emacs is pushed `reload_elisp`. A child Emacs compiles the
      modules that changed into the cache of compiled modules
-     (`lisp/elisp-cache.el`) while the editor runs on; then the whole module
-     set loads compiled in one short piece, in `lisp/loader.el`'s order, with
-     the heartbeat and timer re-arm check (`lisp/elisp-build.el`). A push of
+     (`src/emacs/lisp/elisp-cache.el`) while the editor runs on; then the whole module
+     set loads compiled in one short piece, in `src/emacs/lisp/loader.el`'s order, with
+     the heartbeat and timer re-arm check (`src/emacs/lisp/elisp-build.el`). A push of
      the build that already runs compiled loads nothing. A
      deploy that moves the daemon pushes none: its successor decides each
      Emacs `WatchDaemon` stream AS IT CONNECTS
@@ -2607,7 +2607,7 @@ How the daemon puts each component into service:
      verdict, `elisp_current` or `reload_elisp` alone, after which a stale
      stream ends. Emacs accepts a link on `elisp_current` only, so it
      reloads and dials again before any stream or call reaches a daemon
-     whose contract is newer than its elisp (`lisp/daemon-link.el`). And a
+     whose contract is newer than its elisp (`src/emacs/lisp/daemon-link.el`). And a
      stale webview `reload_webapp` naming the fresh build. Emacs reloads
      the webapp in every view once per build (the shown page in its own
      view, the webhost's chrome view and the sidebar; a page an adopt or an
@@ -2991,20 +2991,20 @@ Zettel runs on a Linux desktop through freedesktop standards, never one distribu
   - The VM runs only while a smoke does, and a smoke stops it however it ends.
 - **The design is meant to be right, and the details may not be.** A Linux user whose machine answers differently (another tool's output, a polkit rule, a Wayland-only session) fixes the Linux implementation, and keeps the macOS one untouched.
 - **What Linux does without, by design**:
-  - the orange unfocused title bar (`lisp/titlebar.el`): the window manager draws Linux's title bar, and the module logs that it is unavailable;
-  - a clipboard image offered only as TIFF, which only macOS converts (`lisp/clipboard-image.el`); X11 offers PNG beside it;
+  - the orange unfocused title bar (`src/emacs/lisp/titlebar.el`): the window manager draws Linux's title bar, and the module logs that it is unavailable;
+  - a clipboard image offered only as TIFF, which only macOS converts (`src/emacs/lisp/clipboard-image.el`); X11 offers PNG beside it;
   - the test runner's RAM disk: a Linux run's root is on `/tmp`, which most distributions mount as `tmpfs`.
 
 ## Zettel Emacs: the init directory Zettel ships
 
-`emacs/` is the init directory `bin/zettel-emacs` starts Zettel Emacs with:
+`src/emacs/init/` is the init directory `bin/zettel-emacs` starts Zettel Emacs with:
 plain Emacs, with only the packages Zettel uses.
 
-- `early-init.el` points everything Emacs writes at `emacs/` under Zettel's
-  home, and puts `lisp/` last on the load path, since `lisp/magit.el` and
+- `early-init.el` points everything Emacs writes at `src/emacs/init/` under Zettel's
+  home, and puts `src/emacs/lisp/` last on the load path, since `src/emacs/lisp/magit.el` and
   others are named as a package is.
 - `init.el` loads the shell environment, the packages, the defaults, the
-  person's `config.el` and `custom.el` (`lisp/user-config.el`), and Zettel,
+  person's `config.el` and `custom.el` (`src/emacs/lisp/user-config.el`), and Zettel,
   in that order.
   - It runs uncompiled and holds that order alone; the defaults are in
     `zettel-defaults.el`.
@@ -3019,7 +3019,7 @@ plain Emacs, with only the packages Zettel uses.
     first pause (`zettel-after-start.el`).
   - A start runs what was prepared only when the hash of every file it was made
     from is the hash of the files standing there. Otherwise it runs from the
-    sources, so an edit under `emacs/` needs no step of its own.
+    sources, so an edit under `src/emacs/init/` needs no step of its own.
   - A new file that a start loads with `zettel-prepared-load` is named in
     `zettel-prepare-sources`. What else a prepared start follows from goes in
     `zettel-prepare--inputs`.
@@ -3035,13 +3035,13 @@ plain Emacs, with only the packages Zettel uses.
   in `daemon-launch.json` or stands aside. Emacs waits for that process
   (`ZETTEL_EARLY_DAEMON_PID`) before it would start a daemon itself.
 - `packages.json` is the one list of packages. Each has its git repository and
-  a full commit hash. A package is added only when `lisp/` or `init.el` uses it
+  a full commit hash. A package is added only when `src/emacs/lisp/` or `init.el` uses it
   or another package loads it.
   - The installer (`emacs_packages`) clones each into `emacs/packages/` under
     the home, builds its native module, and compiles it (`zettel-packages.el`).
     It builds a package again when its entry, the commit of a package it needs,
     or the Emacs build changes.
-  - `doom/app/zettel/packages.el` pins the same commits for a Doom user;
+  - `src/emacs/doom/app/zettel/packages.el` pins the same commits for a Doom user;
     `bin/test-requirements-manifests.sh` holds the two equal.
   - A person's own packages stand in `config/packages.json` under the home, in
     the same shape (`docs/user/USER-GUIDE.md`, "Zettel Emacs").
@@ -3062,7 +3062,7 @@ manifest, and `bin/requirements.sh` is the one program that reads them.
   - The daemon reads the module root's `requirements.json` at boot (`paths.RequirementsManifest`): its `env` entries are the per-user settings every daemon it spawns refreshes from Emacs's env file (`internal/userenv`, which reads its path from `env-file` in the state root, where Emacs records it at every link), so a checkout without a readable one refuses the daemon's boot rather than its first deploy.
   - The same read names the configured Emacs app (`install.source.<platform>.app` of the `emacs` entry, `internal/emacsapp`), whose executables every merge gate's PATH names first (`gateEnv`; the test runner reads the same entry through the same parse, `tools/test/runner/emacsapp`, for the `PATH` its units run with): the daemon's own PATH is the one the env file held when Emacs started, and after the app's rename (2026-12-19) it named a directory that no longer existed, so every ERT gate failed on `execvp() of 'emacs'` (2026-12-21). A manifest naming no Emacs refuses the boot; a configured app with no executable is a `daemon.merge.gate_emacs` WARN.
   - Every daemon reader of a manifest reads it through `internal/reqmanifest.Read`, never its own `os.ReadFile` and `json.Unmarshal`.
-  - Each system keeps its own `requirements.json` beside its code (`lisp/`, `daemon/`, `webapp/`, `proto/`, `tests/e2e/`, `agent-shim/claude/shim/`, `src/shim/lock/`, `src/shim/vendor-holder/`, `src/store/`, `src/sidecar/claude/`, `src/services/learn/`), and the root's `includes` names every one of them.
+  - Each system keeps its own `requirements.json` beside its code (`src/emacs/lisp/`, `daemon/`, `webapp/`, `proto/`, `tests/e2e/`, `agent-shim/claude/shim/`, `src/shim/lock/`, `src/shim/vendor-holder/`, `src/store/`, `src/sidecar/claude/`, `src/services/learn/`), and the root's `includes` names every one of them.
   - An id two systems share (a toolchain like `go` or `node`) is declared identically in each, and the runner refuses any difference.
 - **Packages come from the platform's own package manager.**
   - macOS uses Homebrew (`brew`, `brew_cask`).
@@ -3136,7 +3136,7 @@ prevented fixes the manifests or the runner, not the machine.
 ## The editor popup is the one place a file opens
 
 Emacs has ONE path that shows a file or directory the system points at, named
-**the editor popup**: `zettel-workspace-popup-open PATH [LINE]` in `lisp/popup.el`. It
+**the editor popup**: `zettel-workspace-popup-open PATH [LINE]` in `src/emacs/lisp/popup.el`. It
 takes the place of the current workspace's view (the webapp's window), leaving
 the composer and the sidebar exactly as they were; it is focused on open and
 closed (buffer killed, the view put back) by `q` in command mode; a file opens at LINE (1-indexed,
@@ -3340,7 +3340,7 @@ NEVER opens in the xwidget.
   interceptor, and the page-wide `installNavigationGuard` for any outward link
   a surface did not route.
 - Emacs's host takes back any navigation that still reaches it, recorded at
-  ERROR (`elisp.webhost.navigated-away`, `lisp/webhost.el`). That record means
+  ERROR (`elisp.webhost.navigated-away`, `src/emacs/lisp/webhost.el`). That record means
   a page drew an unrouted link: fix the page, never the take-back.
 - A Slack permalink is the one link that skips Chrome (owner ruling,
   2026-11-09): on a subdomain `ZETTEL_SLACK_TEAMS` names, `OpenExternal`
@@ -3868,8 +3868,8 @@ and a reader who does not know the code cannot.
 | footer | the progress footer at the bottom of a page (`webapp/src/footer/`); its detail section is the "expanded footer" | status bar |
 | feed | a workspace page's conversation (`webapp/src/feed/`) | transcript view, log |
 | tab bar | Emacs's row of workspace tabs | tab strip |
-| webhost | the chrome view: the web view a workspace's slot shows while it has no page loaded, drawing its gate and load button (`lisp/webhost.el`, `webapp/src/host/host.ts`, the webapp at `?host=1`) | host, host page, wrapper, shell page |
-| spare page | the one page Emacs keeps loaded ahead and tied to no workspace, which the next first switch takes (`lisp/spare-page.el`, `webapp/src/host/spare.ts`, the webapp at `?spare=1` until it is taken) | preloaded page, pool, warm page |
+| webhost | the chrome view: the web view a workspace's slot shows while it has no page loaded, drawing its gate and load button (`src/emacs/lisp/webhost.el`, `webapp/src/host/host.ts`, the webapp at `?host=1`) | host, host page, wrapper, shell page |
+| spare page | the one page Emacs keeps loaded ahead and tied to no workspace, which the next first switch takes (`src/emacs/lisp/spare-page.el`, `webapp/src/host/spare.ts`, the webapp at `?spare=1` until it is taken) | preloaded page, pool, warm page |
 | daemon, shim, sidecar, store, webapp | the cooperating programs (`daemon/`, `agent-shim/`, `shim-claude-sidecar`, `shim-store`, `webapp/`) | backend, server, agent process |
 
 "HOST" ALONE NAMES NOTHING, so it is never written bare (owner ruling,
@@ -3878,9 +3878,9 @@ and a reader who does not know the code cannot.
 - the web view that draws where a workspace has no page loaded (its gate
   and load button), the webapp at `?host=1`: write **webhost**, or the
   webhost's **chrome view**; each workspace page is a web view of its own,
-  a **page view** (`lisp/webhost.el`);
+  a **page view** (`src/emacs/lisp/webhost.el`);
 - Emacs in its role toward the daemon (registering, selecting and watching
-  workspaces, `lisp/host.el`): write **Emacs**, or name the message or rpc in full
+  workspaces, `src/emacs/lisp/host.el`): write **Emacs**, or name the message or rpc in full
   (`zettel.v1.WatchHostWorkspace`, `HostWorkspace.gate`);
 - the computer everything runs on: write **machine**.
 
@@ -3909,7 +3909,7 @@ the three; never use them for the per-workspace
   per process (`zettel-workspace-editor-instance`), and the daemon refuses a watch
   without it.
 - **The editor's opens are NOT on this stream.** Emacs asks for its
-  workspaces with `OpenTabs` (`lisp/open-tabs.el`,
+  workspaces with `OpenTabs` (`src/emacs/lisp/open-tabs.el`,
   `docs/design/protobuf-design/open-tabs.md`): every roster row is asked for with its
   page loaded at once, each tab shows when the daemon answers it `opened`, and
   each step is one minibuffer line. A backlogged workspace is answered at once and
@@ -3923,14 +3923,14 @@ Owner, 2026-10-02. A gate is a choice whose answer replaces the composer;
 only the cold gate is one today. While it stands the daemon states it twice
 from the one cold-gate standing: `HostWorkspace.gate` on the `WatchHostWorkspace` stream and
 the root feed's standing `FeedColdGate` row. Emacs reads the first
-(`zettel-workspace-input-hidden-p`, `lisp/window.el`) and lays the workspace out
+(`zettel-workspace-input-hidden-p`, `src/emacs/lisp/window.el`) and lays the workspace out
 with no input window; the webapp reads the second (`src/feed/gate-dock.ts`)
 and moves the banner into `#gate-dock`, a full-width row at the page's very
 bottom spanning the sidebar's column too (the sidebar keeps its height),
 drawing no inline gate. The card, border included, is exactly the bordered
 composer's height, and that height is one for every workspace (owner,
 2026-12-21): both come from `zettel-workspace-window--input-box-pixels`
-(`lisp/window.el`), Emacs tells every page and the chrome view whenever it
+(`src/emacs/lisp/window.el`), Emacs tells every page and the chrome view whenever it
 changes (`--gate-dock-height`), and never measures it off a window. Only an
 open submenu or an error line grows the card; a short composer takes its
 spacing instead (`src/feed/gate-dock.ts` `setDockHeight`). The
@@ -3942,7 +3942,7 @@ other cannot see.
 
 **A gate and a composer are never on screen together** (owner, 2026-12-22).
 Emacs lays the composer out, so it alone admits a gate:
-`zettel-workspace-window-sync-gate-admission` (`lisp/window.el`) admits a
+`zettel-workspace-window-sync-gate-admission` (`src/emacs/lisp/window.el`) admits a
 workspace's gate only while the gate stands and no window shows its composer,
 withdraws it before the composer is back, and runs again inside every
 redisplay that changes a window's buffer. The page (`gateAdmitted`,
@@ -4242,9 +4242,9 @@ status signal or reads it.
 Every glyph a workspace's status draws before its name -- the merge glyph's
 three bars, the gates' exclamation mark, question mark and snowflake, a
 working one-shot's target, and the Emacs tab bar's dot -- is a picture in
-`images/glyphs/<name>.svg`, named by the `render-colors.json` glyph NAME
+`assets/glyphs/<name>.svg`, named by the `render-colors.json` glyph NAME
 (`merge_glyphs`, `gate_glyphs`; `target` for the one-shot, `dot` for the
-dot). The Emacs tab bar (`lisp/status.el`, "The glyph's image") and the
+dot). The Emacs tab bar (`src/emacs/lisp/status.el`, "The glyph's image") and the
 webapp sidebar (`webapp/src/sidebar/tones.ts`, `GLYPH_IMAGES`) draw the SAME
 files, so both surfaces show the same mark; the sidebar's plain status dot
 stays the stylesheet's disc. Owner rulings, 2026-10-13.
@@ -4252,7 +4252,7 @@ stays the stylesheet's disc. Owner rulings, 2026-10-13.
 - **Every picture is cropped to fill its file's full height** (a viewBox 16
   units tall that its picture touches top and bottom), so drawn at one height
   every glyph is exactly that tall on screen. A new picture keeps this, and
-  `lisp/test-status.el` checks every viewBox. `merge` and `dot` fill with
+  `src/emacs/lisp/test-status.el` checks every viewBox. `merge` and `dot` fill with
   `currentColor`, so the tone or the `glyph_inks` ink colors them; the other
   pictures carry their own colors.
 - **On the tab bar every picture is exactly as tall as a text row, and never
@@ -5014,11 +5014,11 @@ something and drops it, updates both in the same landing.
 
 ## Where new elisp goes
 
-1. Pick the right file in `lisp/` (`core.el`, `panels.el`, `status.el`,
+1. Pick the right file in `src/emacs/lisp/` (`core.el`, `panels.el`, `status.el`,
    `worktree.el`, `input.el`, `keybindings.el`, `magit.el`, and so on) or create
    one there.
-2. Register a new file in `lisp/loader.el` with `(zettel-workspace--load-module
-   "NAME")`, which loads it as `lisp/NAME`.
+2. Register a new file in `src/emacs/lisp/loader.el` with `(zettel-workspace--load-module
+   "NAME")`, which loads it as `src/emacs/lisp/NAME`.
    Add the same line at the same place in the root's `config.el`, whose quoted
    list lets a daemon of version 0.681.5 or earlier deploy the checkout.
 3. A feature bridging Zettel with another package gets an integration file of
@@ -5040,7 +5040,7 @@ State a feature needs is Zettel's own, under its own prefix.
 
 ## Workspace state encapsulation — go through `workspace.el`
 
-The `zettel-workspace--workspaces` hash table is owned by `lisp/workspace.el`. **All new code touching workspace state must go through `workspace.el`'s wrapper API**: `zettel-workspace--ws-get`, `zettel-workspace--ws-put`, `zettel-workspace--ws-del`, `zettel-workspace--ws-live-p`, `zettel-workspace--ws-known-p`, `zettel-workspace--ws-tombstoned-p`, `zettel-workspace--ws-open-p`, `zettel-workspace--ws-render-status`, `zettel-workspace--live-ws-names`, `zettel-workspace--ws-require-known`.
+The `zettel-workspace--workspaces` hash table is owned by `src/emacs/lisp/workspace.el`. **All new code touching workspace state must go through `workspace.el`'s wrapper API**: `zettel-workspace--ws-get`, `zettel-workspace--ws-put`, `zettel-workspace--ws-del`, `zettel-workspace--ws-live-p`, `zettel-workspace--ws-known-p`, `zettel-workspace--ws-tombstoned-p`, `zettel-workspace--ws-open-p`, `zettel-workspace--ws-render-status`, `zettel-workspace--live-ws-names`, `zettel-workspace--ws-require-known`.
 
 **Forbidden in any file other than `workspace.el`:** direct `gethash`, `puthash`, `maphash`, `hash-table-keys`, `hash-table-count`, `remhash`, or `clrhash` against `zettel-workspace--workspaces`. Doc-strings and `:argument` references to the symbol name are fine; runtime hash ops are not.
 
@@ -5239,7 +5239,7 @@ unless the correct resolution requires a user decision.
 You may invoke ert directly if you have a specific reason:
 
 ```bash
-emacs -batch -Q -l ert -l lisp/test-zettel.el -f ert-run-tests-batch-and-exit
+emacs -batch -Q -l ert -l src/emacs/lisp/test-zettel.el -f ert-run-tests-batch-and-exit
 ```
 
 A repo-checked-in pre-commit hook, `.githooks/pre-commit`, checks every commit
@@ -5339,11 +5339,11 @@ There IS one secondary safety net, but it covers a DIFFERENT failure mode:
 
 #### Runtime guards (catch unmocked-WRAPPER test paths only)
 
-`lisp/test-helpers.el' iterates the registry at load time and replaces every wrapper's function cell with a guard that errors with `EXTERNAL BOUNDARY UNMOCKED: ...' if invoked. Tests `cl-letf' over the guard to install their fixture; tests that forget fail loudly.
+`src/emacs/lisp/test-helpers.el' iterates the registry at load time and replaces every wrapper's function cell with a guard that errors with `EXTERNAL BOUNDARY UNMOCKED: ...' if invoked. Tests `cl-letf' over the guard to install their fixture; tests that forget fail loudly.
 
 **test-helpers.el is batch-only.** Every dangerous load-time side effect in it (guard install, `ZETTEL_STATE_DIR` redirect, module reload under stubbed `file-notify-add-watch`, log/merge/defer overrides) is gated on `noninteractive`:
 
-- Loading test-helpers.el in an interactive session is an inert no-op that announces itself with an Emacs warning, which goes to the log (`lisp/warning-route.el`) — hot-reloading test files into a live Emacs is safe.
+- Loading test-helpers.el in an interactive session is an inert no-op that announces itself with an Emacs warning, which goes to the log (`src/emacs/lisp/warning-route.el`) — hot-reloading test files into a live Emacs is safe.
 - `zettel-workspace-test--install-external-guards' refuses (signals) outside batch.
 - If a guard nevertheless leaks into an interactive session, invoking it warns and delegates to the captured original instead of erroring, so the live session keeps working; in batch it errors exactly as documented above.
 - Motivating incident: test-helpers.el hot-loaded into the main Emacs replaced the live wrappers, and the web frontend failed with "daemon at 127.0.0.1:8787 never became ready: EXTERNAL BOUNDARY UNMOCKED".
@@ -5355,7 +5355,7 @@ This does NOT catch: a raw `(shell-command-to-string "git ...")` in production c
 
 #### Wrapper registry (single source of truth)
 
-`zettel-workspace--external-boundary-functions' (defvar in `lisp/core.el') is the canonical list. The runtime guards iterate it. When you introduce a new wrapper, you MUST add it to that list in the same commit — otherwise the guard never installs for it and tests can silently shell out.
+`zettel-workspace--external-boundary-functions' (defvar in `src/emacs/lisp/core.el') is the canonical list. The runtime guards iterate it. When you introduce a new wrapper, you MUST add it to that list in the same commit — otherwise the guard never installs for it and tests can silently shell out.
 
 ### Maintainer rule for new external wrappers
 
@@ -5511,7 +5511,7 @@ instrumentation" section.
 
   Failure mode: AppKit raises an uncaught ObjC exception off-main → `objc_exception_throw` → `std::terminate` → `abort` → Emacs's fatal-signal handler. The worker then sits suspended in that handler **still holding the global Lisp lock**, so the main thread deadlocks forever on its next Lisp form (it appears as a 0%-CPU hang, blocked in `really_call_select` → `pthread_mutex_firstfit_lock_wait`). This wedged Emacs on 2026-07-12: a declined cherry-pick auto-resolve killed its resolver buffer on the merge worker thread.
 
-**Required helpers** (all in `lisp/worktree.el`) — never hand-roll these in worker-reachable code:
+**Required helpers** (all in `src/emacs/lisp/worktree.el`) — never hand-roll these in worker-reachable code:
 
 | Need | Use | Never |
 |---|---|---|

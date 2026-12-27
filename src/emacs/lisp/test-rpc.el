@@ -4,7 +4,7 @@
 
 ;; Run with:
 ;;   ZETTEL_FORBID_VENDOR_CALLS=1 emacs -batch -Q -l ert \
-;;     -l lisp/test-rpc.el -f ert-run-tests-batch-and-exit
+;;     -l src/emacs/lisp/test-rpc.el -f ert-run-tests-batch-and-exit
 ;;
 ;; rpc.el is a seam and is tested as one: BOTH of its neighbours are stubbed.
 ;; The transport (`zettel-workspace-connect-unary' / `-unary-sync' / `-stream') is

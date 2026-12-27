@@ -12,7 +12,7 @@
 ;;
 ;; THE IMAGE IS THE RUN'S OWN, never kept for another: what the modules read
 ;; from the environment as they load is then what the run's chunks would read.
-;; What it may carry of the process that made it is lisp/test-helpers.el's to
+;; What it may carry of the process that made it is src/emacs/lisp/test-helpers.el's to
 ;; say ("The preloaded image").
 
 ;;; Code:

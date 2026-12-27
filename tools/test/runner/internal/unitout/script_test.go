@@ -14,20 +14,20 @@ func TestParseSourceCheckFailsOnlyTheSourcesItNames(t *testing.T) {
 		wantErr string
 	}{
 		{name: "one source warns", lines: []string{
-			"TESTRUN-ITEM lisp/a.el 0.200000",
-			"=== lisp/b.el", "b.el:3:1: Warning: FAIL: lisp/a.el is only quoted here", "FAIL: lisp/b.el",
-			"TESTRUN-ITEM lisp/b.el 0.300000",
+			"TESTRUN-ITEM src/emacs/lisp/a.el 0.200000",
+			"=== src/emacs/lisp/b.el", "b.el:3:1: Warning: FAIL: src/emacs/lisp/a.el is only quoted here", "FAIL: src/emacs/lisp/b.el",
+			"TESTRUN-ITEM src/emacs/lisp/b.el 0.300000",
 		}, want: []Test{
-			{Suite: "bc", Name: "lisp/a.el", File: "lisp/a.el", Outcome: Pass, Seconds: 0.2},
-			{Suite: "bc", Name: "lisp/b.el", File: "lisp/b.el", Outcome: Fail, Seconds: 0.3,
-				Failure: &Failure{Text: "=== lisp/b.el\nb.el:3:1: Warning: FAIL: lisp/a.el is only quoted here"}},
+			{Suite: "bc", Name: "src/emacs/lisp/a.el", File: "src/emacs/lisp/a.el", Outcome: Pass, Seconds: 0.2},
+			{Suite: "bc", Name: "src/emacs/lisp/b.el", File: "src/emacs/lisp/b.el", Outcome: Fail, Seconds: 0.3,
+				Failure: &Failure{Text: "=== src/emacs/lisp/b.el\nb.el:3:1: Warning: FAIL: src/emacs/lisp/a.el is only quoted here"}},
 		}},
-		{name: "a source with no report", lines: []string{"TESTRUN-ITEM lisp/a.el 0.200000"}, wantErr: "no timing reported for [lisp/b.el]"},
+		{name: "a source with no report", lines: []string{"TESTRUN-ITEM src/emacs/lisp/a.el 0.200000"}, wantErr: "no timing reported for [src/emacs/lisp/b.el]"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act
-			got, err := ParseSourceCheck("bc", []byte(strings.Join(tt.lines, "\n")), []string{"lisp/a.el", "lisp/b.el"}, false)
+			got, err := ParseSourceCheck("bc", []byte(strings.Join(tt.lines, "\n")), []string{"src/emacs/lisp/a.el", "src/emacs/lisp/b.el"}, false)
 
 			// Assert
 			if tt.wantErr != "" {

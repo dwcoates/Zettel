@@ -13,7 +13,7 @@
 ;; when compile slices in the editor ran under `while-no-input'.
 ;;
 ;; So no module may use it, nor bind `throw-on-input' by hand: this suite
-;; reads every `lisp/*.el' source (tests aside) form by form and refuses
+;; reads every `src/emacs/lisp/*.el' source (tests aside) form by form and refuses
 ;; either symbol anywhere in code.  Comments and docstrings are not code, so
 ;; explaining the rule stays allowed.
 ;;

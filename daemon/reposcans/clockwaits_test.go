@@ -64,7 +64,7 @@ var ownWaits = map[string]excuse{
 	"src/shared/heldlistenertest/":              {why: "helpers of tests"},
 	"daemon/internal/sessionwatcher/watchtest/": {why: "helpers of tests"},
 	"daemon/internal/turnpath/turnpathtest/":    {why: "helpers of tests"},
-	"lisp/testsupport/":                         {why: "the fake daemon of the elisp tests"},
+	"src/emacs/lisp/testsupport/":               {why: "the fake daemon of the elisp tests"},
 	"bin/logs-reader.go":                        {why: "built as one file outside every module, so it can import nothing of the repository"},
 }
 
@@ -82,7 +82,7 @@ var ownPolls = map[string]excuse{
 
 // testSupport are the directories of code only tests run, beside every _test.go
 // file and every package named as a test's (a directory ending in "test").
-var testSupport = []string{"daemon/integration/", "tests/e2e/", "lisp/testsupport/"}
+var testSupport = []string{"daemon/integration/", "tests/e2e/", "src/emacs/lisp/testsupport/"}
 
 // isTestCode reports whether FILE, a path from the repository's root, is a test
 // or code only tests run.

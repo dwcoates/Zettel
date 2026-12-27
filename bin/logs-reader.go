@@ -1520,8 +1520,8 @@ func (r *groupRenderer) finish([]sinkFinding) error {
 }
 
 // stallLines matches every line a stalls read ranks, as it is written: the
-// editor's record of a stall (lisp/stall.el), its record of a stall the host
-// slept through (lisp/latency-report.el), and the daemon's of the version
+// editor's record of a stall (src/emacs/lisp/stall.el), its record of a stall the host
+// slept through (src/emacs/lisp/latency-report.el), and the daemon's of the version
 // deployed.
 var stallLines = regexp.MustCompile(`"message":"elisp\.stall\.(culprit|slept) |"operation":"daemon\.deployed_version"`)
 

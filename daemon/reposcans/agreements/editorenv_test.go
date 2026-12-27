@@ -16,7 +16,7 @@ import (
 // daemon it starts: a name in one list alone would reach some daemons.
 func TestEditorNamesAreTheOnesTheDoomAdapterNames(t *testing.T) {
 	// Arrange
-	text, err := repofiles.ReadFile(filepath.Join(sourcescan.RepoRoot(t), "doom", "app", "zettel", "adapter-ui.el"))
+	text, err := repofiles.ReadFile(filepath.Join(sourcescan.RepoRoot(t), "src", "emacs", "doom", "app", "zettel", "adapter-ui.el"))
 	if err != nil {
 		t.Fatal(err)
 	}

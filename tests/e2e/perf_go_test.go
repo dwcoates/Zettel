@@ -50,7 +50,7 @@ import (
 //
 // SPEC ROWS 1a AND 2a, GO-OBSERVABLE HALF. §C row 2a establishes that clearing
 // the composer rides the UNARY ACK and not a push
-// (`lisp/input.el:628 zettel-workspace--input-on-success`), so the ack's own latency
+// (`src/emacs/lisp/input.el:628 zettel-workspace--input-on-success`), so the ack's own latency
 // is the whole server-side term of both F1 and F2. The Emacs-side halves —
 // `float-time` at the `zettel-workspace-send` advice, and at
 // `zettel-workspace--input-accepted` — are phase 2.

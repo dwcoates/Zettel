@@ -209,7 +209,7 @@ func ertRunsAlone(s roster.Suite) func(string) bool {
 var fakeDaemonHarness = regexp.MustCompile(`(?m)^\(require 'test-integration-helpers[\s)]`)
 
 // fakeDaemonEnv names the built fake daemon to a chunk, which then never
-// builds one (lisp/test-integration-helpers.el).
+// builds one (src/emacs/lisp/test-integration-helpers.el).
 const fakeDaemonEnv = "ZETTEL_ITEST_FAKEDAEMON"
 
 // noFakeDaemon stands in for the fake daemon's path where no file of a chunk

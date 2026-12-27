@@ -66,7 +66,7 @@
     "THE ONE VALUE OF EACH COLOR, per theme. Every renderer paints a color",
     "from here and holds no hex of its own: the webapp defines its status",
     "tokens from it (src/vocab.ts), and the Emacs tab bar, which is always",
-    "dark, fills its tabs with the 'dark' row (lisp/status.el).",
+    "dark, fills its tabs with the 'dark' row (src/emacs/lisp/status.el).",
     "",
     "The 'dark' row is the pastel set (owner ruling, 2026-10-17): each hue",
     "kept, drawn at one lightness with its strength capped, red the deeper",

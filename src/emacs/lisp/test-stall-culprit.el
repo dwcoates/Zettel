@@ -2,7 +2,7 @@
 
 ;;; Commentary:
 
-;; Run through `zettel test run -ert lisp/test-stall-culprit.el'.
+;; Run through `zettel test run -ert src/emacs/lisp/test-stall-culprit.el'.
 
 ;;; Code:
 

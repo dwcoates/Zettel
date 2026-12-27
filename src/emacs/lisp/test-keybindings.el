@@ -4,7 +4,7 @@
 
 ;; Run with:
 ;;   ZETTEL_FORBID_VENDOR_CALLS=1 emacs -batch -Q -l ert \
-;;     -l lisp/test-keybindings.el -f ert-run-tests-batch-and-exit
+;;     -l src/emacs/lisp/test-keybindings.el -f ert-run-tests-batch-and-exit
 ;;
 ;; Every command a binding names is DEFINED, and every command the overhaul
 ;; retired is NOT: a binding pointing at a deleted command is dead on the
@@ -610,7 +610,7 @@ A map built inside its `defvar' kept the first load's chords forever, so
   "Reloading inside a worktree picks up THAT worktree's checkout."
   (zettel-workspace-test--with-clean-state
     (let* ((root (make-temp-file "zettel-workspace-reload" t))
-           (config (expand-file-name "lisp/loader.el" root)))
+           (config (expand-file-name "src/emacs/lisp/loader.el" root)))
       (unwind-protect
           (progn
             (zettel-workspace-test--write-layout root)

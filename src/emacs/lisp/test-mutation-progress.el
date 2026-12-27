@@ -4,7 +4,7 @@
 
 ;; Run with:
 ;;   ZETTEL_FORBID_VENDOR_CALLS=1 emacs -batch -Q -l ert \
-;;     -l lisp/test-mutation-progress.el -f ert-run-tests-batch-and-exit
+;;     -l src/emacs/lisp/test-mutation-progress.el -f ert-run-tests-batch-and-exit
 ;;
 ;; The correlation seat matches a decoded WorkspaceMutationProgress push to the
 ;; command that minted its op id, dispatches its step to the registered

@@ -27,7 +27,7 @@ var (
 	// quiet host, and 1.53s at worst under a load average of 22 (measured
 	// 2026-12-23, started by vitestArgv, at background priority).
 	vitestFilesLimit = command.Limit{Expected: 1600 * time.Millisecond, Bound: 4500 * time.Millisecond}
-	// ertNamesLimit bounds the batch Emacs listing: loading every lisp/ test
+	// ertNamesLimit bounds the batch Emacs listing: loading every src/emacs/lisp/ test
 	// file took 85.5-89.1s.
 	ertNamesLimit = command.Limit{Expected: 90 * time.Second, Bound: 225 * time.Second}
 	// harnessListLimit bounds a split harness's --list: 0.1s alone, and 2.2s

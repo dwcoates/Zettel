@@ -11,7 +11,7 @@
 //
 // WHY THE EDITOR LOADS IT. Emacs owns the desired state of the host (which
 // pages it holds, and at which URL), and replays it whenever the host loads
-// (lisp/webhost.el). A page the webhost loaded on its own would be one Emacs
+// (src/emacs/lisp/webhost.el). A page the webhost loaded on its own would be one Emacs
 // does not know it holds: never unloaded, never announced unloading, and lost
 // on the next replay. So the click is relayed on the workspace's host stream
 // as `load_page_requested`, and Emacs loads the page through the same path a

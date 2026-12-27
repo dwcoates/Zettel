@@ -7,7 +7,7 @@
  * process held 1.2 GB with one page loaded, above WebKit's memory-pressure
  * line, and its relief stalled every page's main thread every 30 seconds
  * (`daemon.webprocess.stall_beat`). Now Emacs owns one xwidget per loaded
- * page (lisp/webhost.el), each in a process of its own, so a page's memory
+ * page (src/emacs/lisp/webhost.el), each in a process of its own, so a page's memory
  * ends with its process when the page unloads. Emacs attaches every page view
  * to its frame's window the moment it creates it, hidden until shown, so
  * WebKit runs every page as visible and a switch never waits on a frozen page.
@@ -176,7 +176,7 @@ interface EditorNoticeMessage {
  * host -> page: whether the page may draw its workspace's cold gate. THE GATE
  * AND THE COMPOSER ARE NEVER DRAWN TOGETHER: Emacs lays the composer out, so it
  * alone says when the composer is off screen for the gate (ADMITTED), and it
- * withdraws the gate before the composer is back (lisp/window.el,
+ * withdraws the gate before the composer is back (src/emacs/lisp/window.el,
  * `zettel-workspace-window-sync-gate-admission`). A page starts withdrawn. Replayed
  * on hello while admitted.
  */
@@ -189,7 +189,7 @@ interface GateAdmittedMessage {
 /**
  * host -> page: the height every workspace's cold gate takes at the page's
  * bottom, in pixels, border included: the composer's, whose window Emacs hides
- * while a gate stands (lisp/window.el). Told whenever the composer's changes. The page draws its own workspace's gate in
+ * while a gate stands (src/emacs/lisp/window.el). Told whenever the composer's changes. The page draws its own workspace's gate in
  * that band (host/gate.ts) and lays its feed out above it, so a gate that
  * grows (its compact submenu) shrinks the feed rather than covering it (owner
  * ruling, 2026-12-14). Replayed on hello.

@@ -74,7 +74,7 @@
 (declare-function zettel-workspace--async-git "zettel-workspace-worktree" (label root args callback))
 (declare-function zettel-workspace--async-command "zettel-workspace-core" (label dir command callback &optional input))
 ;; `zettel-workspace--checkout-root' is defined by loader.el,
-;; which is the loader rather than a lisp/ source.
+;; which is the loader rather than a src/emacs/lisp/ source.
 (defvar zettel-workspace--checkout-root)
 (declare-function zettel-workspace--send "zettel-workspace-input" (origin &optional prompt ws force))
 (declare-function zettel-workspace--read-input-buffer "zettel-workspace-input" (ws))

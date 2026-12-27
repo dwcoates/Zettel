@@ -145,7 +145,7 @@
   ;; integration suites
   ;;
   ;; These drive the production transport against a REAL zettel.v1 server
-  ;; (lisp/testsupport/fakedaemon, built once per run) over a real loopback
+  ;; (src/emacs/lisp/testsupport/fakedaemon, built once per run) over a real loopback
   ;; socket.  They mock Emacs's one NEIGHBOR and compose no other system, so
   ;; they are integration tests, never end-to-end ones.  test-integration-
   ;; helpers.el loads test-helpers.el itself and inherits its batch-only

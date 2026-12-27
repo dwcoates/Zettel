@@ -3,7 +3,7 @@
 ;;; Commentary:
 
 ;; Run with:
-;;   bin/background.sh emacs -batch -Q -l ert -l lisp/test-stall.el \
+;;   bin/background.sh emacs -batch -Q -l ert -l src/emacs/lisp/test-stall.el \
 ;;     -f ert-run-tests-batch-and-exit
 
 ;;; Code:

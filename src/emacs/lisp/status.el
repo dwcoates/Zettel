@@ -811,7 +811,7 @@ proto/vocab/render-colors.json\='s `merge_glyphs\=' section names WHICH
 glyph a merge state gets -- the `merge\=' glyph for every arm but an
 active merge, which draws `exchange\='; this restates it, and the
 assertion test checks the two agree row for row.  A name is drawn as
-its image from `zettel-workspace-status-glyph-chars\=' and images/glyphs/
+its image from `zettel-workspace-status-glyph-chars\=' and assets/glyphs/
 (see \"The glyph\='s image\" below).
 
 The tab bar DRAWS only the arms in
@@ -835,7 +835,7 @@ proto/vocab/render-colors.json\='s `gate_glyphs\=' section names WHICH
 glyph a gate on the user gets (exclaim, ask, snowflake); this restates
 it, and the assertion test checks the two agree row for row.  The tab
 bar and the webapp sidebar draw each name from the same image in
-images/glyphs/ (owner requests, 2026-10-11 and 2026-10-13).  The arm
+assets/glyphs/ (owner requests, 2026-10-11 and 2026-10-13).  The arm
 keeps its green, so the tab reads `! [N] name\=', `? [N] name\=' or
 `(snowflake) [N] name\='.")
 
@@ -1235,7 +1235,7 @@ says only that the one-shot is working (owner ruling, 2026-10-13)."
 ;; image of that height is measured once beside it: a row that grew is an
 ;; invariant violation and fails hard.  Both are cached per text font.
 ;;
-;; THE PICTURES ARE images/glyphs/<NAME>.svg, one per render-colors.json glyph
+;; THE PICTURES ARE assets/glyphs/<NAME>.svg, one per render-colors.json glyph
 ;; NAME, each cropped so its picture fills the file's full height: drawn at one
 ;; height, every glyph is that tall on screen.  The webapp sidebar draws the
 ;; same files (webapp/src/sidebar/glyph-images.ts), so both surfaces match.
@@ -1255,7 +1255,7 @@ says only that the one-shot is working (owner ruling, 2026-10-13)."
 A graphic frame displays the image over it
 (`zettel-workspace-status-tab-glyph-run');
 a text frame, which cannot draw an image, draws the character itself.  Every
-name here has its picture at images/glyphs/<NAME>.svg, which the suite checks.")
+name here has its picture at assets/glyphs/<NAME>.svg, which the suite checks.")
 
 (defun zettel-workspace-status--glyph-dir ()
   "Return the directory of the glyph pictures, one SVG per glyph NAME."
@@ -1285,7 +1285,7 @@ build ships inconsistent, so it fails hard."
       (zettel-workspace-status--glyph-fail (zettel-workspace--log-msg "elisp.status.glyph-char: glyph {name} has no character" :name (prin1-to-string name)))))
 
 (defun zettel-workspace-status--glyph-file (name)
-  "Return the path of glyph NAME\='s picture, images/glyphs/NAME.svg.
+  "Return the path of glyph NAME\='s picture, assets/glyphs/NAME.svg.
 A missing file is a checkout this build ships broken, so it fails hard."
   (let ((file (expand-file-name (concat name ".svg") (zettel-workspace-status--glyph-dir))))
     (unless (file-exists-p file)
@@ -1407,7 +1407,7 @@ declares one.  On a text frame, the character itself, in that ink."
 ;; `SPC p p' / `SPC p P' switcher.  The drawn order is the proto's field
 ;; order, left to right:
 ;;
-;;   1. the priority icon, the picture `images/<level>.png' the webapp's
+;;   1. the priority icon, the picture `assets/<level>.png' the webapp's
 ;;      sidebar and topbar draw too;
 ;;   2. the emoji-ack glyph, the daemon's emoji drawn verbatim and scaled
 ;;      to the name's own line height (`zettel-workspace-name-glyph-height').

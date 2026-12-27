@@ -2,7 +2,7 @@
 
 ;;; Commentary:
 
-;; The adapter (doom/app/zettel/) is the one place Doom's names are allowed,
+;; The adapter (src/emacs/doom/app/zettel/) is the one place Doom's names are allowed,
 ;; and this is the one test file that stands in for them.  Every name of
 ;; Doom's is bound inside a test, never for the rest of the run.
 

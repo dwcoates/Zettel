@@ -16,7 +16,7 @@
 ;; empty run, and one file's names never narrow another (2026-11-13: two
 ;; `-ert FILE=NAMES' flags checked every name against each file).
 ;;
-;; CHUNK is this process's share of the files `lisp/test-zettel.el' loads, in
+;; CHUNK is this process's share of the files `src/emacs/lisp/test-zettel.el' loads, in
 ;; its order, the helpers included (they define tests too).  The driver loads
 ;; the shared helpers and the chunk's files in that order, exactly as the
 ;; aggregator would, then runs each file's own tests and prints one line per

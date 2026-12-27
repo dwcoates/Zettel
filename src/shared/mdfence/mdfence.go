@@ -1,6 +1,6 @@
 // Package mdfence reads a line as a markdown fence delimiter by CommonMark's
 // length rule, the one rule every daemon reader of fences shares with the
-// tree grammar's scanner (tree-sitter-tldr/tldr/src/scanner.c,
+// tree grammar's scanner (src/tree-sitter-tldr/tldr/src/scanner.c,
 // is_fence_close): a fence opens on a run of at least Min backticks or
 // tildes, and closes only on a bare run of the same character at least as
 // long as the one that opened it. Any other line inside a fence, a shorter

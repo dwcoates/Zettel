@@ -4,7 +4,7 @@
 
 ;; Run with:
 ;;   ZETTEL_FORBID_VENDOR_CALLS=1 emacs -batch -Q -l ert \
-;;     -l lisp/test-kill-ring-picker.el -f ert-run-tests-batch-and-exit
+;;     -l src/emacs/lisp/test-kill-ring-picker.el -f ert-run-tests-batch-and-exit
 ;;
 ;; The completion read is stubbed per test (`completing-read' answers a
 ;; scripted candidate), so no case waits on a minibuffer.

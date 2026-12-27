@@ -4,7 +4,7 @@
 
 ;; Run with:
 ;;   ZETTEL_FORBID_VENDOR_CALLS=1 emacs -batch -Q -l ert \
-;;     -l lisp/test-services.el -f ert-run-tests-batch-and-exit
+;;     -l src/emacs/lisp/test-services.el -f ert-run-tests-batch-and-exit
 ;;
 ;; NO build, NO service, NO daemon.  Every external boundary this file
 ;; reaches — the artifact probe and the build script — is registered in

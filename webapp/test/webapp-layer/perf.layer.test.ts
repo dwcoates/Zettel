@@ -269,7 +269,7 @@ it(
 // THE OWNER'S FRAMING, and what this actually covers: "switching workspaces
 // (Emacs tabs) is reflected in the webapp sidebar more-or-less instantly."
 // The Emacs-originated half — RET on a tab -> `zettel-workspace-host-select` ->
-// `SelectWorkspace` sent (`lisp/host.el:273`) — is phase 2 with the other
+// `SelectWorkspace` sent (`src/emacs/lisp/host.el:273`) — is phase 2 with the other
 // Emacs rows. What this measures is everything after that: the roster frame
 // the daemon publishes (`workspace/verbs.go:(*verbs).republishRegistry` ->
 // `resolve/sidebar/resolver.go` SetRegistry then SetSelected — the WHOLE

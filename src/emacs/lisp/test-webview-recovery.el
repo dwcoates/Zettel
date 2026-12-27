@@ -9,7 +9,7 @@
 ;;
 ;; Run with:
 ;;   ZETTEL_FORBID_VENDOR_CALLS=1 emacs -batch -Q -l ert \
-;;     -l lisp/test-webview-recovery.el -f ert-run-tests-batch-and-exit
+;;     -l src/emacs/lisp/test-webview-recovery.el -f ert-run-tests-batch-and-exit
 
 ;;; Code:
 

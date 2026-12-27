@@ -59,7 +59,7 @@ function drawMark(mark: RosterArmMark): HTMLElement {
   dot.className = STATUS_MARK_CLASS;
   if (mark.toneClass !== "") dot.classList.add(mark.toneClass);
   dot.setAttribute("data-glyph", mark.glyph);
-  // The picture is bundled markup from images/glyphs/, never data off the wire.
+  // The picture is bundled markup from assets/glyphs/, never data off the wire.
   if (mark.image !== "") dot.innerHTML = mark.image;
   if (mark.glyph !== "dot") dot.classList.add("st-glyph");
   if (mark.ink !== undefined) dot.classList.add(`ink-${mark.ink}`);

@@ -3,7 +3,7 @@
 ;;; Commentary:
 
 ;; Run with:
-;;   bin/background.sh emacs -batch -Q -l ert -l lisp/test-open-tabs.el \
+;;   bin/background.sh emacs -batch -Q -l ert -l src/emacs/lisp/test-open-tabs.el \
 ;;     -f ert-run-tests-batch-and-exit
 ;;
 ;; The opens are driven with roster-walk rows and DECODED `OpenTabsResponse'

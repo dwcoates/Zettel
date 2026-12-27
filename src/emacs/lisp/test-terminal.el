@@ -4,7 +4,7 @@
 
 ;; Run with:
 ;;   ZETTEL_FORBID_VENDOR_CALLS=1 emacs -batch -Q -l ert \
-;;     -l lisp/test-terminal.el -f ert-run-tests-batch-and-exit
+;;     -l src/emacs/lisp/test-terminal.el -f ert-run-tests-batch-and-exit
 ;;
 ;; terminal.el runs a shell code block's command in the terminal popup and
 ;; closes the popup when the shell reports the command's exit.  Batch Emacs

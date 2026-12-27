@@ -4,7 +4,7 @@
 
 ;; Run with:
 ;;   bin/background.sh emacs -batch -Q -l ert \
-;;     -l lisp/test-prompt-queue.el -f ert-run-tests-batch-and-exit
+;;     -l src/emacs/lisp/test-prompt-queue.el -f ert-run-tests-batch-and-exit
 ;;
 ;; The submit is stubbed and records what it was handed.  Nothing here uses
 ;; a timer or a sleep.

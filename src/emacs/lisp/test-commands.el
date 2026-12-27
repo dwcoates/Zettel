@@ -4,7 +4,7 @@
 
 ;; Run with:
 ;;   ZETTEL_FORBID_VENDOR_CALLS=1 emacs -batch -Q -l ert \
-;;     -l lisp/test-commands.el -f ert-run-tests-batch-and-exit
+;;     -l src/emacs/lisp/test-commands.el -f ert-run-tests-batch-and-exit
 ;;
 ;; The composer pipeline (`zettel-workspace--send') is stubbed and RECORDS what it
 ;; was handed, because that is exactly what these tests are about: every

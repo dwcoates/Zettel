@@ -1257,7 +1257,7 @@ esac'
 [ "$1" = --init-directory ] && [ "$2" = "$Z/emacs" ] || { echo "stub emacs: $*" >&2; exit 9; }
 if [ "$3" = --batch ]; then
   module="$(cd "$STUB_DIR/../module" && pwd -P)"
-  [ "$4 $5 $6 $7 $8" = "--load $module/emacs/early-init.el --load $module/emacs/zettel-prepare.el --eval" ] || { echo "stub emacs: $*" >&2; exit 9; }
+  [ "$4 $5 $6 $7 $8" = "--load $module/src/emacs/init/early-init.el --load $module/src/emacs/init/zettel-prepare.el --eval" ] || { echo "stub emacs: $*" >&2; exit 9; }
   case "$9" in
     "(zettel-prepare-check-command)")
       [ -z "${STUB_CHECK_EXIT:-}" ] || { echo "the start is unreadable"; exit "$STUB_CHECK_EXIT"; }
@@ -1490,7 +1490,7 @@ EOF
 test_install_writes_the_shells_environment_once() {
   env_case; run install
   local module; module="$(cd "$CASE/module" && pwd -P)"
-  if [ "$RC" -eq 0 ] && ran "[--load] [$module/emacs/zettel-env.el] [--eval] [(zettel-env-write-command)] [$Z/state/env]" && [ -s "$Z/state/env" ]; then
+  if [ "$RC" -eq 0 ] && ran "[--load] [$module/src/emacs/init/zettel-env.el] [--eval] [(zettel-env-write-command)] [$Z/state/env]" && [ -s "$Z/state/env" ]; then
     : >"$CASE/transcript"; run install
     if [ "$RC" -eq 0 ] && ! grep -q '^emacs' "$CASE/transcript"; then
       run uninstall

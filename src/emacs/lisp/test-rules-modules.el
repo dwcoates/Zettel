@@ -9,7 +9,7 @@
 ;; A rule test reads the module's elisp sources as data and holds them to a
 ;; structural rule.  Rule tests are no one module's tests, so they live by
 ;; rule area in `test-rules-*.el', the `ert-rules' suite the merge gate
-;; runs first (lisp/AGENTS.md, "Rule tests").
+;; runs first (src/emacs/lisp/AGENTS.md, "Rule tests").
 
 ;;; Code:
 
@@ -52,7 +52,7 @@ reset must be a top-level `setq' that precedes the first module load."
   ;; Arrange
   (let ((forms (with-temp-buffer
                  (insert-file-contents
-                  (expand-file-name "lisp/loader.el" zettel-workspace-test--module-root))
+                  (expand-file-name "src/emacs/lisp/loader.el" zettel-workspace-test--module-root))
                  (let (acc)
                    (condition-case nil
                        (while t (push (read (current-buffer)) acc))
@@ -71,7 +71,7 @@ reset must be a top-level `setq' that precedes the first module load."
   "Every top-level form of loader.el, in order."
   (with-temp-buffer
     (insert-file-contents
-     (expand-file-name "lisp/loader.el" zettel-workspace-test--module-root))
+     (expand-file-name "src/emacs/lisp/loader.el" zettel-workspace-test--module-root))
     (let (acc)
       (condition-case nil
           (while t (push (read (current-buffer)) acc))
@@ -100,7 +100,7 @@ One only required would be in no elisp build, so its change would reload
 nothing, and a reload would take it for a dropped module and retire its
 functions under the module that requires it."
   (let ((named (zettel-workspace--elisp-config-modules
-                (expand-file-name "lisp/loader.el" zettel-workspace-test--module-root)))
+                (expand-file-name "src/emacs/lisp/loader.el" zettel-workspace-test--module-root)))
         (unnamed nil))
     (should named)
     (dolist (module named)
@@ -122,7 +122,7 @@ beside it."
   ;; Arrange
   (let ((loads nil))
     (with-temp-buffer
-      (insert-file-contents (expand-file-name "lisp/loader.el" zettel-workspace-test--module-root))
+      (insert-file-contents (expand-file-name "src/emacs/lisp/loader.el" zettel-workspace-test--module-root))
       (goto-char (point-min))
       (while (re-search-forward "([[:space:]]*load[[:space:]]" nil t)
         (let ((start (match-beginning 0)))
@@ -172,7 +172,7 @@ a real load of loader.el re-loads every module."
   (should (string-match-p "(zettel-workspace--load-module \"verbs\")"
                           (with-temp-buffer
                             (insert-file-contents
-                             (expand-file-name "lisp/loader.el"
+                             (expand-file-name "src/emacs/lisp/loader.el"
                                                zettel-workspace-test--module-root))
                             (buffer-string)))))
 
@@ -182,7 +182,7 @@ A load of a missing module file is a load ERROR, which fails the whole
 module, so this is the cheapest place to catch a stale load line."
   (let ((text (with-temp-buffer
                 (insert-file-contents
-                 (expand-file-name "lisp/loader.el" zettel-workspace-test--module-root))
+                 (expand-file-name "src/emacs/lisp/loader.el" zettel-workspace-test--module-root))
                 (buffer-string))))
     (dolist (name '("merge-handlers" "workspace-create-client"))
       (should-not (string-match-p (format "(zettel-workspace--load-module \"%s\")" name)
@@ -286,7 +286,7 @@ a checkout whose config.el names none (2026-12-24)."
   (let ((listed (zettel-workspace--elisp-config-modules
                  (expand-file-name "config.el" zettel-workspace-test--module-root)))
         (loaded (zettel-workspace--elisp-config-modules
-                 (expand-file-name "lisp/loader.el" zettel-workspace-test--module-root))))
+                 (expand-file-name "src/emacs/lisp/loader.el" zettel-workspace-test--module-root))))
     ;; Assert
     (should loaded)
     (should (equal listed loaded))))
@@ -309,13 +309,13 @@ Evaluated, it would load every module a second time."
 (ert-deftest zettel-workspace-config-test-doctor-aggregates-the-requirements-provider ()
   "The aggregation names the requirements provider, so the doctor runs it."
   (with-temp-buffer
-    (insert-file-contents (expand-file-name "lisp/doctor.el" zettel-workspace-test--module-root))
+    (insert-file-contents (expand-file-name "src/emacs/lisp/doctor.el" zettel-workspace-test--module-root))
     (should (search-forward "zettel-workspace--doctor-requirements-issues\n" nil t))))
 
 (ert-deftest zettel-workspace-config-test-doctor-aggregates-the-spotlight-provider ()
   "The aggregation names the Spotlight provider, so the doctor runs it."
   (with-temp-buffer
-    (insert-file-contents (expand-file-name "lisp/doctor.el" zettel-workspace-test--module-root))
+    (insert-file-contents (expand-file-name "src/emacs/lisp/doctor.el" zettel-workspace-test--module-root))
     (should (search-forward "zettel-workspace--doctor-spotlight-issues\n" nil t))))
 
 ;;;; ---- core.el ----
@@ -453,7 +453,7 @@ alone stopped the heartbeat."
 (defun zettel-workspace-test-modules--config-order ()
   "Every module loader.el loads, in its load order."
   (zettel-workspace--elisp-config-modules
-   (expand-file-name "lisp/loader.el" zettel-workspace-test--module-root)))
+   (expand-file-name "src/emacs/lisp/loader.el" zettel-workspace-test--module-root)))
 
 (defun zettel-workspace-test-modules--defining-module (variable sources)
   "The module of SOURCES whose top-level `defvar' or `defconst' binds VARIABLE.

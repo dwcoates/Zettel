@@ -3,7 +3,7 @@
 ;;; Commentary:
 
 ;; Run with:
-;;   zettel test run -ert lisp/test-create-prompt-report.el
+;;   zettel test run -ert src/emacs/lisp/test-create-prompt-report.el
 
 ;;; Code:
 

@@ -3,7 +3,7 @@
 ;;; Commentary:
 
 ;; Run with:
-;;   bin/background.sh emacs -batch -Q -l ert -l lisp/test-spell.el \
+;;   bin/background.sh emacs -batch -Q -l ert -l src/emacs/lisp/test-spell.el \
 ;;     -f ert-run-tests-batch-and-exit
 ;;
 ;; Nothing here starts hunspell.  The three boundaries spell.el crosses

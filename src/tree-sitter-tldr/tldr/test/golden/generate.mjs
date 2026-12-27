@@ -8,13 +8,13 @@
 // against, not something to regenerate.
 //
 // Run from this directory:   node generate.mjs
-import { build } from "../../../../webapp/node_modules/esbuild/lib/main.js";
+import { build } from "../../../../../webapp/node_modules/esbuild/lib/main.js";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
-const webapp = path.resolve("../../../../webapp");
+const webapp = path.resolve("../../../../../webapp");
 const source = path.join(webapp, "src/metaprompt-tree.ts");
 const out = path.resolve(".bundle.mjs");
 

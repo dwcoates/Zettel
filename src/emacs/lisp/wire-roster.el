@@ -156,7 +156,8 @@ the registry's slug alone; `:prefix' is the marks drawn before it
           '("p05" "p1" "p2" "p3"))
   "The arms of `WorkspaceNamePriority.level', each decoded as its level string.
 The level string is the arm's own name, which is also the picture's file
-name (`images/<level>.png') and a member of `zettel-workspace-priority-levels'.")
+name (`assets/<level>.png') and a member of
+`zettel-workspace-priority-levels'.")
 
 (defun zettel-workspace-wire-decode-workspace-name-priority (value)
   "Decode VALUE as `WorkspaceNamePriority', its level string.

@@ -4,7 +4,7 @@
 
 ;; Run with:
 ;;   ZETTEL_FORBID_VENDOR_CALLS=1 emacs -batch -Q -l ert \
-;;     -l lisp/test-conversations.el -f ert-run-tests-batch-and-exit
+;;     -l src/emacs/lisp/test-conversations.el -f ert-run-tests-batch-and-exit
 ;;
 ;; Two halves, tested apart because they fail apart:
 ;;

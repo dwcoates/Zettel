@@ -5,9 +5,9 @@
 ;; The composer is spellchecked by `flyspell-mode' running hunspell against
 ;; ONE dictionary: SCOWL size 80, the largest size SCOWL recommends for
 ;; spellchecking.  `bin/requirements.sh' installs it as the `spell-dictionary'
-;; entry of `lisp/requirements.json' (a `download' kind, pinned by sha256),
+;; entry of `src/emacs/lisp/requirements.json' (a `download' kind, pinned by sha256),
 ;; and that manifest's `hunspell' entry installs the program.  The manifest
-;; sits in `lisp/', beside the code that reads it.
+;; sits in `src/emacs/lisp/', beside the code that reads it.
 ;;
 ;; THE MANIFEST IS THE ONE RECORD of where the dictionary lives and what it is
 ;; called.  This file reads the `spell-dictionary' entry rather than naming

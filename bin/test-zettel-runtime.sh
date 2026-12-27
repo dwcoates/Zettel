@@ -18,7 +18,7 @@ THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 RUNTIME="$THIS_DIR/zettel-runtime"
 # The hard bounce asks the running Emacs to hot-load its stale elisp with this form.
 MODULE="$(cd "$THIS_DIR/.." && pwd -P)"
-RELOAD="emacsclient (progn (unless (fboundp (quote zettel-workspace-elisp-reload-if-stale)) (load \"$MODULE/lisp/elisp-build.el\" nil t)) (zettel-workspace-elisp-reload-if-stale \"$MODULE\"))"
+RELOAD="emacsclient (progn (unless (fboundp (quote zettel-workspace-elisp-reload-if-stale)) (load \"$MODULE/src/emacs/lisp/elisp-build.el\" nil t)) (zettel-workspace-elisp-reload-if-stale \"$MODULE\"))"
 TMP="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")" && pwd -P)"
 trap 'rm -rf "$TMP"' EXIT
 # shellcheck source=lib-harness-report.sh
@@ -282,12 +282,12 @@ reset
 mkdir -p "$TMP/lisp"
 : >"$TMP/lisp/panels.el"
 "$RUNTIME" hot-reload "$TMP/lisp/panels.el" >/dev/null 2>&1
-expect_transcript "hot-reload loads the file into the running Emacs, applying its changed defaults" "emacsclient (progn (unless (fboundp (quote zettel-workspace-elisp-hot-load)) (load \"$MODULE/lisp/elisp-build.el\" nil t)) (zettel-workspace-elisp-hot-load (list \"$TMP/lisp/panels.el\")))"
+expect_transcript "hot-reload loads the file into the running Emacs, applying its changed defaults" "emacsclient (progn (unless (fboundp (quote zettel-workspace-elisp-hot-load)) (load \"$MODULE/src/emacs/lisp/elisp-build.el\" nil t)) (zettel-workspace-elisp-hot-load (list \"$TMP/lisp/panels.el\")))"
 
 reset
 : >"$TMP/lisp/input.el"
 "$RUNTIME" hot-reload "$TMP/lisp/panels.el" "$TMP/lisp/input.el" >/dev/null 2>&1
-expect_transcript "hot-reload loads every file in one form, in order" "emacsclient (progn (unless (fboundp (quote zettel-workspace-elisp-hot-load)) (load \"$MODULE/lisp/elisp-build.el\" nil t)) (zettel-workspace-elisp-hot-load (list \"$TMP/lisp/panels.el\" \"$TMP/lisp/input.el\")))"
+expect_transcript "hot-reload loads every file in one form, in order" "emacsclient (progn (unless (fboundp (quote zettel-workspace-elisp-hot-load)) (load \"$MODULE/src/emacs/lisp/elisp-build.el\" nil t)) (zettel-workspace-elisp-hot-load (list \"$TMP/lisp/panels.el\" \"$TMP/lisp/input.el\")))"
 
 reset
 : >"$TMP/lisp/test-panels.el"

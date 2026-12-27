@@ -1,10 +1,10 @@
-;;; test-zettel-packages.el --- ERT tests for emacs/zettel-packages.el -*- lexical-binding: t; -*-
+;;; test-zettel-packages.el --- ERT tests for src/emacs/init/zettel-packages.el -*- lexical-binding: t; -*-
 
 ;;; Code:
 
 (require 'ert)
 (require 'test-helpers (expand-file-name "test-helpers.el" (file-name-directory (or load-file-name buffer-file-name))))
-(load (expand-file-name "../emacs/zettel-packages.el" (file-name-directory (or load-file-name buffer-file-name))) nil t)
+(load (expand-file-name "../init/zettel-packages.el" (file-name-directory (or load-file-name buffer-file-name))) nil t)
 
 (defmacro zettel-test-packages--with-files (files &rest body)
   "Run BODY with `dir' a directory holding FILES, (NAME . TEXT) each.

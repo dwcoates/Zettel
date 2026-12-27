@@ -102,7 +102,7 @@ type Suite struct {
 	// file names in Path. The suite runs exactly the files it matches, each
 	// chunk loading the shared helpers (test-helpers.el) first as every ERT
 	// chunk does, and the helpers' own tests stay the suite's whose roster is
-	// the aggregator's. Empty is every file lisp/test-zettel.el loads; that
+	// the aggregator's. Empty is every file src/emacs/lisp/test-zettel.el loads; that
 	// aggregator may load no file another ERT suite of its directory matches
 	// (suites.ERTFiles), so a file runs in one ERT suite alone. Any other kind
 	// declares none (Check).
@@ -474,7 +474,7 @@ const swiftLinkerLookup = "src/launcher/loader_path"
 // Suites is the roster. Order is report order only; the scheduler decides run
 // order.
 var Suites = []Suite{
-	{Name: "orchestrator-harness", Kind: Script, Path: "bin/test-test-all.sh", Harness: true, Reuse: scripts(fakeGitScripts, "lisp/test-zettel.el", "tools/test/test_time.csv", "tools/test/runner/")},
+	{Name: "orchestrator-harness", Kind: Script, Path: "bin/test-test-all.sh", Harness: true, Reuse: scripts(fakeGitScripts, "src/emacs/lisp/test-zettel.el", "tools/test/test_time.csv", "tools/test/runner/")},
 	{Name: "logging-density-harness", Kind: Script, Path: "bin/test-report-logging-density.sh", Harness: true, Reuse: scripts(moduleScripts)},
 	{Name: "build-frontend-harness", Kind: SplitScript, Path: "bin/test-build-frontend.sh", Harness: true, MinUnits: 4,
 		Reuse: scripts(moduleScripts, "daemon/internal/checkout/checkout.go", "daemon/internal/builtconfig/", "proto/vocab/staged-build.json", "tools/test/runner/internal/reuse/testdata/npm-records.json", ".zettel/layout.json",
@@ -494,7 +494,7 @@ var Suites = []Suite{
 	{Name: "layout-lib-harness", Kind: Script, Path: "bin/test-lib-layout.sh", Harness: true, Reuse: scripts(moduleScripts, "proto/vocab/layout.json", ".zettel/layout.json")},
 	{Name: "zettel-emacs-harness", Kind: Script, Path: "bin/test-zettel-emacs.sh", Harness: true,
 		Reuse: scripts(moduleScripts, "bin/zettel-emacs", "bin/zettel-emacs-refresh", "src/launcher/EmacsStarter/",
-			"emacs/", ".zettel/layout.json", "lisp/checkout-layout.el", "lisp/home.el", "lisp/log-site.el", "lisp/warning-route.el", "lisp/user-config.el", "lisp/keys.el")},
+			"src/emacs/init/", ".zettel/layout.json", "src/emacs/lisp/checkout-layout.el", "src/emacs/lisp/home.el", "src/emacs/lisp/log-site.el", "src/emacs/lisp/warning-route.el", "src/emacs/lisp/user-config.el", "src/emacs/lisp/keys.el")},
 	{Name: "requirements-harness", Kind: SplitScript, Path: "bin/test-requirements.sh", Harness: true, MinUnits: 4, Reuse: scripts(moduleScripts, "src/launcher/EmacsStarter/starter.c", "proto/vocab/staged-build.json", ".zettel/layout.json")},
 	// The module's own manifests, read through the runner requirements-harness
 	// tests on fixtures. A requirements.json added where no manifest includes
@@ -517,7 +517,7 @@ var Suites = []Suite{
 	{Name: "wifi-helper-harness", Kind: Script, Path: "bin/test-wifi-helper.sh", Harness: true, Reuse: scripts(moduleScripts, "wifi-helper/", "src/services/wifi/helper/", "proto/vocab/staged-build.json")},
 	{Name: "harness-report-lib-harness", Kind: Script, Path: "bin/test-lib-harness-report.sh", Harness: true, Reuse: scripts(moduleScripts)},
 	{Name: "harness-stub-lib-harness", Kind: Script, Path: "bin/test-lib-harness-stub.sh", Harness: true, Reuse: scripts(moduleScripts)},
-	{Name: "runtime-harness", Kind: Script, Path: "bin/test-zettel-runtime.sh", Harness: true, Reuse: scripts(moduleScripts, "lisp/elisp-build.el", ".zettel/layout.json")},
+	{Name: "runtime-harness", Kind: Script, Path: "bin/test-zettel-runtime.sh", Harness: true, Reuse: scripts(moduleScripts, "src/emacs/lisp/elisp-build.el", ".zettel/layout.json")},
 	{Name: "contract-check-harness", Kind: Script, Path: "bin/test-daemon-contract-current.sh", Harness: true, Reuse: scripts(moduleScripts)},
 	{Name: "readiness-harness", Kind: SplitScript, Path: "bin/test-readiness-report.sh", Harness: true, Reuse: scripts(moduleScripts, "proto/vocab/staged-build.json", ".zettel/layout.json", "daemon/requirements.json")},
 	{Name: "test-split-harness", Kind: Script, Path: "bin/test-lib-test-split.sh", Harness: true, Reuse: scripts(moduleScripts)},
@@ -539,48 +539,48 @@ var Suites = []Suite{
 	{Name: "personal-values-harness", Kind: Script, Path: "bin/test-check-personal-values.sh", Harness: true,
 		// The check run over the module's own files is repo-scans' checkoutscans.
 		Reuse: &Reuse{Scripts: moduleScripts, Imports: []string{"bin/check-personal-values.mjs"}}},
-	{Name: "byte-compile-harness", Kind: Script, Path: "bin/test-byte-compile.sh", Harness: true, Reuse: scripts(moduleScripts, "bin/compiled-modules.el", "lisp/home.el", "lisp/checkout-layout.el", "lisp/elisp-cache.el", ".zettel/layout.json")},
+	{Name: "byte-compile-harness", Kind: Script, Path: "bin/test-byte-compile.sh", Harness: true, Reuse: scripts(moduleScripts, "bin/compiled-modules.el", "src/emacs/lisp/home.el", "src/emacs/lisp/checkout-layout.el", "src/emacs/lisp/elisp-cache.el", ".zettel/layout.json")},
 	{Name: "shellcheck-harness", Kind: Script, Path: "bin/test-shellcheck.sh", Harness: true, Reuse: scripts(moduleScripts)},
 	{Name: "doctor-harness", Kind: Script, Path: "scripts/test-agent-shim-doctor.sh", Reuse: scripts([]string{"scripts/", "bin/"})},
 	{Name: "bounce-harness", Kind: Script, Path: "scripts/test-bounce-zettel-forcefully.sh", Reuse: scripts([]string{"scripts/", "bin/"}, ".zettel/layout.json")},
 	{Name: "log-discovery-harness", Kind: Script, Path: "scripts/test-zettel-log-discovery.sh", Reuse: scripts([]string{"scripts/", "bin/"})},
 	{Name: "second-install-harness", Kind: Script, Path: "scripts/second-install/test-second-install.sh", Reuse: scripts([]string{"scripts/", "bin/"})},
 	{Name: "precommit-harness", Kind: Script, Path: ".githooks/test-pre-commit.sh", Reuse: scripts(fakeGitScripts)},
-	{Name: "safe-test-run-harness", Kind: Script, Path: ".claude/test-safe-test-run.sh", Reuse: scripts(fakeGitScripts, "lisp/test-zettel.el")},
+	{Name: "safe-test-run-harness", Kind: Script, Path: ".claude/test-safe-test-run.sh", Reuse: scripts(fakeGitScripts, "src/emacs/lisp/test-zettel.el")},
 	{Name: "merge-queue-hook-harness", Kind: Script, Path: ".githooks/test-reference-transaction.sh", Reuse: scripts(fakeGitScripts)},
 	{Name: "release-tag-hook-harness", Kind: Script, Path: ".githooks/test-pre-push.sh", Reuse: scripts(fakeGitScripts)},
 	{Name: "install-harness", Kind: Script, Path: "bin/test-zettel-install.sh", Reuse: scripts(fakeGitScripts, ".zettel/layout.json")},
 	{Name: "workspace-cli-harness", Kind: Script, Path: "bin/test-zettel_workspace.sh", Reuse: scripts(fakeGitScripts)},
 	{Name: "workspace-open-cli-harness", Kind: Script, Path: "bin/test-zettel_workspace_open.sh", Reuse: scripts(fakeGitScripts)},
-	{Name: "ert", Kind: ERT, Path: "lisp", Reuse: &Reuse{Units: map[string][]string{
+	{Name: "ert", Kind: ERT, Path: "src/emacs/lisp", Reuse: &Reuse{Units: map[string][]string{
 		// EACH FILE NAMED HERE RUNS IN A BATCH OF ITS OWN
 		// (suites.ertRunsAlone): a batch's sandbox holds what every file of it
 		// may read, so beside others it would hide their undeclared reads of
 		// the same data. Each entry costs one more Emacs start when it reruns.
 		//
 		// What a test file reads from the suite's directory as data.
-		// A file that lists lisp/ itself belongs in ert-rules, whose every
+		// A file that lists src/emacs/lisp/ itself belongs in ert-rules, whose every
 		// file reads all of it.
-		"test-threads.el": {"lisp/open-chats.zettel-workspace-chats"},
-		"test-spell.el":   {"lisp/requirements.json"},
+		"test-threads.el": {"src/emacs/lisp/open-chats.zettel-workspace-chats"},
+		"test-spell.el":   {"src/emacs/lisp/requirements.json"},
 		// What a test file reads or loads from beside it.
-		"test-emoji.el":                     {"hooks/"},
-		"test-doom-adapter.el":              {"doom/"},
-		"test-doom-adapter-perspectives.el": {"doom/"},
-		"test-zettel-env.el":                {"emacs/"},
-		"test-zettel-packages.el":           {"emacs/"},
-		"test-zettel-prepare.el":            {"emacs/"},
-		"test-zettel-prepared.el":           {"emacs/"},
-		"test-zettel-after-start.el":        {"emacs/"},
+		"test-emoji.el":                     {"src/emacs/prepare-commit-msg-emoji.sh"},
+		"test-doom-adapter.el":              {"src/emacs/doom/"},
+		"test-doom-adapter-perspectives.el": {"src/emacs/doom/"},
+		"test-zettel-env.el":                {"src/emacs/init/"},
+		"test-zettel-packages.el":           {"src/emacs/init/"},
+		"test-zettel-prepare.el":            {"src/emacs/init/"},
+		"test-zettel-prepared.el":           {"src/emacs/init/"},
+		"test-zettel-after-start.el":        {"src/emacs/init/"},
 	}, Inputs: ertInputs}},
 	// THE ELISP RULE TESTS: every ert-deftest that reads the module's elisp
 	// sources as data and holds them to a structural rule ("no file calls X
 	// but Y", "every Z goes through one helper"). Their own suite, so the
-	// merge gate runs them first (Rules) without the whole ERT suite; lisp/test-rules-scan.el fails a source-reading test anywhere
-	// else. They read every elisp source and suite in lisp/, and the Doom
+	// merge gate runs them first (Rules) without the whole ERT suite; src/emacs/lisp/test-rules-scan.el fails a source-reading test anywhere
+	// else. They read every elisp source and suite in src/emacs/lisp/, and the Doom
 	// module files at the root, as data.
-	{Name: "ert-rules", Kind: ERT, Path: "lisp", ERTFiles: "test-rules-*.el", Rules: true,
-		Reuse: &Reuse{Inputs: append([]string{"lisp/", "config.el", "doctor.el", "packages.el", "emacs/", "doom/", "skills/", "hooks/"}, ertInputs...)}},
+	{Name: "ert-rules", Kind: ERT, Path: "src/emacs/lisp", ERTFiles: "test-rules-*.el", Rules: true,
+		Reuse: &Reuse{Inputs: append([]string{"src/emacs/lisp/", "config.el", "doctor.el", "packages.el", "src/emacs/init/", "src/emacs/doom/", "skills/", "src/emacs/prepare-commit-msg-emoji.sh"}, ertInputs...)}},
 	{Name: "testrun", Kind: GoModule, Path: "tools/test/runner", Reuse: &Reuse{
 		// The canonical timing history, which the runner's own test parses.
 		// Its tests find the module's root by listing it, and its scans walk
@@ -697,13 +697,13 @@ var Suites = []Suite{
 	{Name: "protohelpers", Kind: GoModule, Path: "proto/helpers/go", Reuse: &Reuse{Units: map[string][]string{
 		// The elisp codec's guard reads every codec file it holds to the
 		// proto.
-		"elispcodec": {"lisp/"},
+		"elispcodec": {"src/emacs/lisp/"},
 	}}},
 	// THE ERT SUITE'S FAKE DAEMON IS TESTED AS ITS OWN MODULE: the ert suite
 	// only builds the binary, so until 2026-11-15 its Go tests gated no
 	// landing and every change to them was run by hand. Its tests read only
 	// their own package's sources.
-	{Name: "fakedaemon", Kind: GoModule, Path: "lisp/testsupport/fakedaemon", Reuse: &Reuse{}},
+	{Name: "fakedaemon", Kind: GoModule, Path: "src/emacs/lisp/testsupport/fakedaemon", Reuse: &Reuse{}},
 	// The tests that read more than one system's tree: the merge gate's
 	// selection checked against every suite's real dependencies, the
 	// mock-rule source scan, the scans pinning that every Go reader goes
@@ -727,13 +727,13 @@ var Suites = []Suite{
 				"daemon/go.mod", "daemon/reposcans/go.mod", "tests/e2e/go.mod", "tests/e2e/kit/go.mod", "src/shared/go.mod",
 				"src/services/chessboard/go.mod", "src/services/learn/go.mod", "src/services/login/go.mod", "src/services/news-digest/go.mod",
 				"src/services/resources/go.mod", "src/services/watcher/go.mod", "src/services/wifi/go.mod",
-				"lisp/testsupport/fakedaemon/go.mod", "proto/helpers/go/go.mod", "tools/test/runner/go.mod", "tools/test/service/go.mod",
-				"webapp/src/", "webapp/test/", "agent-shim/claude/shim/src/", "agent-shim/claude/shim/test/", "lisp/",
+				"src/emacs/lisp/testsupport/fakedaemon/go.mod", "proto/helpers/go/go.mod", "tools/test/runner/go.mod", "tools/test/service/go.mod",
+				"webapp/src/", "webapp/test/", "agent-shim/claude/shim/src/", "agent-shim/claude/shim/test/", "src/emacs/lisp/",
 				"daemon/integration/", "src/sidecar/claude/integration/", "src/store/integration/",
 			}, ShellcheckRoots...),
 			// The files that restate one fact, each held to the others.
 			"agreements": {
-				"src/logging/go/retention.go", "bin/logs-reader.go", "lisp/core.el", "doom/app/zettel/adapter-ui.el",
+				"src/logging/go/retention.go", "bin/logs-reader.go", "src/emacs/lisp/core.el", "src/emacs/doom/app/zettel/adapter-ui.el",
 				"src/services/resources/AGENTS.md", "src/services/resources/internal/storagesweep/sweep.go", "src/services/resources/internal/storagesweep/buildcache.go",
 				"src/services/resources/internal/storagesweep/growth.go",
 				"src/services/resources/internal/worktreereap/reaper.go", "skills/zettel-runtime/SKILL.md", "skills/zettel-workspaces/",
@@ -742,12 +742,12 @@ var Suites = []Suite{
 			},
 			// Emacs's decoders, held to the schema the package links, and the
 			// file its helpers find the repository's root by.
-			"wiredecoders": {"lisp/", "daemon/go.mod"},
+			"wiredecoders": {"src/emacs/lisp/", "daemon/go.mod"},
 			// The daemon's sources, the briefs the merge queue's rule
 			// loads, the local modules `go list` resolves for the
 			// service-isolation rule, and the test runner's reader of the
 			// Emacs app, which one rule holds to the shared parse.
-			"daemonrules":         {"tools/test/runner/internal/reuse/", "daemon/", "src/services/", "src/shared/", "harness/prompts/", "proto/gen/go/", "proto/helpers/go/", "src/logging/go/", "tree-sitter-tldr/"},
+			"daemonrules":         {"tools/test/runner/internal/reuse/", "daemon/", "src/services/", "src/shared/", "harness/prompts/", "proto/gen/go/", "proto/helpers/go/", "src/logging/go/", "src/tree-sitter-tldr/"},
 			"internal/sourcescan": {"daemon/"},
 			// The scans of every file of the checkout that were each a shell
 			// harness's, one of them asking which values are this machine's
@@ -796,7 +796,7 @@ var Suites = []Suite{
 			// scan read as data. The
 			// vocabulary stays whole here: the lint takes an import it may not
 			// read for one of type any, and says nothing.
-			"proto/vocab/", "images/",
+			"proto/vocab/", "assets/",
 			// The lint (webapp-rules:lint, webapp/bin/lint.mjs) covers the whole
 			// package under its flat config and typed program: the config,
 			// the tsconfig, the package files, the root-level scripts and
@@ -892,21 +892,21 @@ var Suites = []Suite{
 	{Name: "e2e-perf-baseline", Kind: Script, Path: "bin/e2e-perf.sh", Args: []string{"baseline"}, Runs: RunsWhenNamed, NeverReused: perfMeasurement},
 	// The TLDR-tree grammar: its corpus, and the committed parser checked
 	// against what grammar.js generates.
-	{Name: "tree-sitter-tldr", Kind: Script, Path: "tree-sitter-tldr/test-tree-sitter-tldr.sh",
-		Reuse: &Reuse{Inputs: []string{"tree-sitter-tldr/", "bin/"}, Generated: []string{"tree-sitter-tldr/node_modules/"}}},
+	{Name: "tree-sitter-tldr", Kind: Script, Path: "src/tree-sitter-tldr/test-tree-sitter-tldr.sh",
+		Reuse: &Reuse{Inputs: []string{"src/tree-sitter-tldr/", "bin/"}, Generated: []string{"src/tree-sitter-tldr/node_modules/"}}},
 	// THE LINT GATES, each failing on any warning so none lands to
-	// accumulate. The byte-compiler over lisp/'s and emacs/'s sources, each
+	// accumulate. The byte-compiler over src/emacs/lisp/'s and emacs/'s sources, each
 	// reused on what its own compile reads (reuse.elispCompileReads):
 	{Name: "byte-compile", Kind: SourceCheck, Path: "bin/byte-compile.sh", Rules: true,
-		Sources: &Sources{Dirs: []string{"lisp/", "emacs/"}, Language: Elisp}, Reuse: &Reuse{}},
-	// The same compiler over what lisp/loader.el loads: the modules compiled as
+		Sources: &Sources{Dirs: []string{"src/emacs/lisp/", "src/emacs/init/"}, Language: Elisp}, Reuse: &Reuse{}},
+	// The same compiler over what src/emacs/lisp/loader.el loads: the modules compiled as
 	// the editor has them compiled, then loaded, compiled, in its order. One
 	// unit, since the load reads them all, with the vocabularies and the
 	// metaprompt they read as they load. What compiled clean is kept, since a
 	// landing changes few of the 97 modules. Its width is for the run that finds
 	// little kept: two compile at once.
 	{Name: "compiled-modules", Kind: Script, Path: "bin/compiled-modules.sh", Rules: true, Slots: 2, Keeps: "test-elisp-cache",
-		Reuse: harness("bin/byte-compile.sh", "bin/compiled-modules.el", "lisp/", "proto/vocab/", "harness/metaprompt/base.md", ".zettel/layout.json")},
+		Reuse: harness("bin/byte-compile.sh", "bin/compiled-modules.el", "src/emacs/lisp/", "proto/vocab/", "harness/metaprompt/base.md", ".zettel/layout.json")},
 	// shellcheck over every shell script of the module and of the
 	// repository's hooks, .claude scripts and bin/, each reused on itself and
 	// what it sources (reuse.shellReads). They lie in exactly the roots
@@ -974,7 +974,7 @@ var Suites = []Suite{
 // ShellcheckRoots are the directories the shellcheck suite's script walks for
 // shell scripts: `bin/shellcheck.sh --roots`, spelled as Suite.Path is.
 var ShellcheckRoots = []string{
-	"bin/", "scripts/", "hooks/", "proto/scripts/", "skills/", "tree-sitter-tldr/", "wifi-helper/", "src/services/wifi/helper/",
+	"bin/", "scripts/", "src/emacs/", "proto/scripts/", "skills/", "src/tree-sitter-tldr/", "wifi-helper/", "src/services/wifi/helper/",
 	"agent-shim/claude/shim/test/integration-support/", ".githooks/", ".claude/",
 }
 
@@ -983,8 +983,8 @@ var ShellcheckRoots = []string{
 // Suite.Path is. daemon/reposcans fails when a Go file lies outside them.
 var GoTrees = []string{
 	"daemon/", "src/sidecar/claude/", "src/logging/", "src/shim/lock/", "src/store/",
-	"src/sockethold/", "src/shim/vendor-holder/", "tests/e2e/", "lisp/testsupport/", "proto/", "tools/test/runner/",
-	"tools/test/service/", "tree-sitter-tldr/", "bin/", "src/services/", "src/shared/",
+	"src/sockethold/", "src/shim/vendor-holder/", "tests/e2e/", "src/emacs/lisp/testsupport/", "proto/", "tools/test/runner/",
+	"tools/test/service/", "src/tree-sitter-tldr/", "bin/", "src/services/", "src/shared/",
 }
 
 // harness is a script suite's declaration: its one unit, the whole suite,
@@ -1008,8 +1008,8 @@ var manifestInputs = []string{
 	"src/shim/lock/requirements.json", "src/shim/vendor-holder/requirements.json",
 	"src/store/requirements.json", "src/sidecar/claude/requirements.json",
 	"src/services/learn/requirements.json", "tools/test/service/requirements.json", "webapp/requirements.json", "tests/e2e/requirements.json",
-	"lisp/requirements.json", "src/metrics/requirements.json", "src/launcher/requirements.json",
-	"docs/user/USER-GUIDE.md", ".githooks/", "skills/", "skills/zettel-install/SKILL.md", "emacs/packages.json", "doom/app/zettel/packages.el",
+	"src/emacs/lisp/requirements.json", "src/metrics/requirements.json", "src/launcher/requirements.json",
+	"docs/user/USER-GUIDE.md", ".githooks/", "skills/", "skills/zettel-install/SKILL.md", "src/emacs/init/packages.json", "src/emacs/doom/app/zettel/packages.el",
 }
 
 // fakeGitScripts are the script directories a harness built on
@@ -1021,7 +1021,7 @@ var fakeGitScripts = []string{"bin/", "scripts/", ".githooks/", ".claude/"}
 // loggingDensityInputs are the trees the logging-density report scans: every
 // system's logging calls.
 var loggingDensityInputs = []string{"daemon/", "src/services/", "src/shared/", "src/sidecar/claude/", "src/store/", "src/logging/go/",
-	"agent-shim/claude/shim/src/", "webapp/src/", "lisp/"}
+	"agent-shim/claude/shim/src/", "webapp/src/", "src/emacs/lisp/"}
 
 // The reasons shared by several suites that are never reused.
 const (
@@ -1102,7 +1102,7 @@ var webappUnitInputs = func() map[string][]string {
 	}
 	// The vite config's check builds the app from the page's entry, with the
 	// vocabulary and the pictures the app's sources import.
-	out["test/vite-config.test.ts"] = append(out["test/vite-config.test.ts"], "webapp/src/", "images/", "proto/vocab/", "proto/gen/ts/", "proto/ts/", "src/logging/ts/")
+	out["test/vite-config.test.ts"] = append(out["test/vite-config.test.ts"], "webapp/src/", "assets/", "proto/vocab/", "proto/gen/ts/", "proto/ts/", "src/logging/ts/")
 	return out
 }()
 
@@ -1263,7 +1263,7 @@ var daemonUnitInputs = map[string][]string{
 		"src/services/watcher/go.mod", "src/services/wifi/go.mod"},
 	// prose holds the daemon's parse to the old webapp parser's golden
 	// answers, and to the webapp's parsed-prose fixture.
-	"internal/prose": {"tree-sitter-tldr/tldr/test/golden/golden.json", "webapp/test/fixtures/"},
+	"internal/prose": {"src/tree-sitter-tldr/tldr/test/golden/golden.json", "webapp/test/fixtures/"},
 	// The integration pass's sources are the files its test binary and its
 	// programs are compiled from (reuse.AddGoCompiled), so no other daemon
 	// file is an input of it. It boots daemons, and the daemon half of every
@@ -1296,7 +1296,7 @@ var e2eInputs = append([]string{
 	// The webapp layer: the real app under its own vitest config.
 	"webapp/src/", "webapp/test/webapp-layer/", "webapp/test/setup-shared-integration.ts", "webapp/index.html",
 	"webapp/package.json", "webapp/package-lock.json", "webapp/tsconfig.json",
-	"proto/gen/ts/", "proto/ts/", "src/logging/ts/", "proto/vocab/", "images/",
+	"proto/gen/ts/", "proto/ts/", "src/logging/ts/", "proto/vocab/", "assets/",
 	// What a booted daemon and its sessions read: the briefs, the skills, the
 	// vocabulary, the manifest and the repository's lifecycle and hooks.
 	"harness/prompts/", "skills/", "requirements.json", "tests/testdata/", ".zettel/", ".githooks/reference-transaction",
@@ -1320,7 +1320,7 @@ var metapromptFiles = []string{"harness/metaprompt/base.md", "harness/metaprompt
 // unplaced until someone decides who tests it.
 var AlwaysRunRegions = append([]string{
 	// The module's scripts and what their harnesses read.
-	"bin/", "scripts/", "skills/", "hooks/", "images/", "tests/testdata/",
+	"bin/", "scripts/", "skills/", "src/emacs/prepare-commit-msg-emoji.sh", "assets/", "tests/testdata/",
 	// The metrics store's manifest and scrape config, which the requirements
 	// harness reads and installs, as it renders every service's definition
 	// (src/services/AGENTS.md documents them).
@@ -1333,13 +1333,13 @@ var AlwaysRunRegions = append([]string{
 	// grammars, their generated parsers and their corpora; the daemon reads
 	// tldr's binding through its build graph and the golden answers as
 	// declared data.
-	"tree-sitter-tldr/",
+	"src/tree-sitter-tldr/",
 	// The logging module's TS half, which the Vitest suites import.
 	"src/logging/",
 	// The Doom module files and the init directory the ERT suite loads, the
 	// metaprompts the shim suite reads, and the requirement manifest and timing
 	// history the harnesses read.
-	"config.el", "doctor.el", "packages.el", "emacs/", "doom/",
+	"config.el", "doctor.el", "packages.el", "src/emacs/init/", "src/emacs/doom/",
 	"requirements.json", "tools/test/test_time.csv",
 	// The hooks and the .claude scripts each have their harness.
 	".githooks/", ".claude/",
@@ -1730,7 +1730,7 @@ func namesWhere(keep func(Suite) bool) []string {
 // ertInputs are what every ERT file reads beyond its suite's directory: the
 // data the Emacs layer reads as the shared helpers load it. What one file
 // reads is that file's own (Reuse.Units).
-var ertInputs = []string{"proto/vocab/", "images/", "harness/metaprompt/base.md", ".zettel/layout.json"}
+var ertInputs = []string{"proto/vocab/", "assets/", "harness/metaprompt/base.md", ".zettel/layout.json"}
 
 // RuleSuites is the names of the rule suites (Suite.Rules), in roster
 // order: what a merge's gate runs first, before the rest of its suites.

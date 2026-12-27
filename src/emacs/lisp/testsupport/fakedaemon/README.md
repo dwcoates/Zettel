@@ -201,7 +201,7 @@ GOPROXY=off go test ./...
 
 Pins: `connectrpc.com/connect v1.17.0`, `golang.org/x/net v0.43.0`,
 `google.golang.org/protobuf v1.36.11`, `go 1.24.0`, and
-`replace zettel/proto => ../../../proto/gen/go`. connect v1.20.0 needs
+`replace zettel/proto => ../../../../../proto/gen/go`. connect v1.20.0 needs
 Go 1.25 and does **not** build here.
 
 The built binary is never tracked; `test-integration-helpers.el` builds it

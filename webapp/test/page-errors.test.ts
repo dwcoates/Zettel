@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // The page's earliest errors, kept by index.html's inline hook where Emacs
-// reads them (lisp/webhost.el `zettel-workspace--webhost-read-boot`).
+// reads them (src/emacs/lisp/webhost.el `zettel-workspace--webhost-read-boot`).
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { pageErrorHookScript } from "./shell-html.js";

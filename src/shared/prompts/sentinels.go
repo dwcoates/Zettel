@@ -9,7 +9,7 @@ import (
 
 // The metaprompt sentinels, pinned by ARCHITECTURE.md "Cross-system literals
 // the daemon consumes" and spelled by Emacs `zettel-workspace--meta-wrap`
-// (lisp/core.el): an injected span is MetaOpen + text + MetaClose. The daemon
+// (src/emacs/lisp/core.el): an injected span is MetaOpen + text + MetaClose. The daemon
 // wraps its OWN injected spans (one-shot decoration, add-support briefs, merge
 // briefs) with the same markers.
 const (

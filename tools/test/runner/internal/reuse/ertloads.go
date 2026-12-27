@@ -23,7 +23,7 @@ import (
 // a batch-mate can still hide is only what this scan finds for it: a lisp file or
 // a generated Go file it names, or, where it names ertDaemonHelpers, the
 // directories the fake daemon is built from, generated ones among them. The rules
-// in lisp/test-rules-suites.el hold the helpers and the generated .pb.go files to
+// in src/emacs/lisp/test-rules-suites.el hold the helpers and the generated .pb.go files to
 // the spellings read here; no rule finds another lisp file named without its
 // ".el" or put together from parts.
 
@@ -39,7 +39,7 @@ const ertDaemonHelpers = "test-integration-helpers.el"
 var loadModulePattern = regexp.MustCompile(`\(zettel-workspace--load-module\s+"([^"]+)"\)`)
 
 // elFileLiteral finds a quoted lisp file name, whatever directory it is spelled
-// under ("lisp/x.el", "../lisp/x.el"). One of another directory whose name a file
+// under ("src/emacs/lisp/x.el", "../lisp/x.el"). One of another directory whose name a file
 // of the suite's shares is taken too: an input too many, never one too few.
 var elFileLiteral = regexp.MustCompile(`"(?:[^"\s]*/)?([A-Za-z0-9_.-]+\.el)"`)
 

@@ -2,9 +2,9 @@
 
 ;;; Commentary:
 
-;; What bin/byte-compile.sh runs lisp/elisp-cache.el through, after loading it:
+;; What bin/byte-compile.sh runs src/emacs/lisp/elisp-cache.el through, after loading it:
 ;;
-;;   emacs -Q --batch -l lisp/home.el -l lisp/elisp-cache.el \
+;;   emacs -Q --batch -l src/emacs/lisp/home.el -l src/emacs/lisp/elisp-cache.el \
 ;;     -l bin/compiled-modules.el -f zettel-compiled-modules-compile ROOT/ JOBS
 ;;
 ;; compiles the modules, and `zettel-compiled-modules-load' loads what was
@@ -46,7 +46,7 @@
 (defconst zettel-compiled-modules--judges
   (cons load-file-name
         (mapcar (lambda (name) (expand-file-name name (file-name-directory load-file-name)))
-                '("../lisp/home.el" "../lisp/checkout-layout.el")))
+                '("../src/emacs/lisp/home.el" "../src/emacs/lisp/checkout-layout.el")))
   "The files that decide what a clean compile is, beside elisp-cache.el.")
 
 (defun zettel-compiled-modules--environment (environment)
@@ -116,7 +116,7 @@ Deletes what no run used for as long as the cache keeps a key."
                    (zettel-elisp-cache--kept :before zettel-compiled-modules--take)
                    (zettel-elisp-cache-compile :filter-return zettel-compiled-modules--keep)))
     ;; Advice on a name nothing defines says nothing, and would keep them all.
-    (unless (fboundp function) (error "lisp/elisp-cache.el defines no `%s' for the gate to advise" function))
+    (unless (fboundp function) (error "src/emacs/lisp/elisp-cache.el defines no `%s' for the gate to advise" function))
     (advice-add function how advice))
   (zettel-elisp-cache-batch))
 
@@ -134,7 +134,7 @@ exits 3 when there is one."
              (zettel-elisp-cache-forms (plist-get entry :artifact)))
           (error
            (setq failed t)
-           (princ (format "=== lisp/%s.el\nits compiled code does not load: %S\n" (plist-get entry :module) err))))))
+           (princ (format "=== src/emacs/lisp/%s.el\nits compiled code does not load: %S\n" (plist-get entry :module) err))))))
     (setq kill-emacs-hook nil)
     (kill-emacs (if failed 3 0))))
 

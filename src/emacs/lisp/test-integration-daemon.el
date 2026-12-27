@@ -433,7 +433,7 @@ build failed\" would send the user to fix a build that is fine."
 
 (defconst zettel-workspace-itest-daemon--module-root
   (file-name-as-directory
-   (expand-file-name ".." (file-name-directory (or load-file-name
+   (expand-file-name "../../.." (file-name-directory (or load-file-name
                                                    buffer-file-name
                                                    default-directory))))
   "Absolute path to the repository's root directory.

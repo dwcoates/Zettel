@@ -110,7 +110,7 @@ func runnable(rel string) bool {
 		return true
 	}
 	first, _, nested := strings.Cut(rel, "/")
-	return nested && path.Ext(rel) == "" && (first == "bin" || first == "skills" || first == ".githooks" || first == "hooks")
+	return nested && path.Ext(rel) == "" && (first == "bin" || first == "skills" || first == ".githooks")
 }
 
 func TestTheLifecycleReachesNoReleasePush(t *testing.T) {

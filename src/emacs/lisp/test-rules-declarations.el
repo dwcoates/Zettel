@@ -13,7 +13,7 @@
 ;; the gui frontend registry.  Each was a void function at the moment a user
 ;; reached it, and the whole module byte-compiled clean throughout.
 ;;
-;; So this suite audits the promises.  It scans EVERY `lisp/*.el' file for
+;; So this suite audits the promises.  It scans EVERY `src/emacs/lisp/*.el' file for
 ;; `declare-function' forms and, for those naming one of OUR OWN symbols,
 ;; requires the symbol to be defined once the module is loaded.  Declares for
 ;; third-party and built-in functions (`xwidget-get', `evil-define-key*',

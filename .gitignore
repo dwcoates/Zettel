@@ -35,3 +35,9 @@ docs/session-instructions/
 # ignored directory behind when it moves the tracked files out, and unignored it
 # reads as uncommitted work.
 /launcher/.build/
+
+# TEMPORARY, FOR THE DIRECTORY REORGANIZATION: what was built or installed in a
+# directory before it moved stays where it was in every checkout, past the
+# nested .gitignore that moved away. A later landing removes this block with
+# the forwarders.
+/lisp/testsupport/fakedaemon/fakedaemon

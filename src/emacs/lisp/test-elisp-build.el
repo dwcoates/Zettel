@@ -3,7 +3,7 @@
 ;;; Commentary:
 
 ;; Run with:
-;;   zettel test run -ert lisp/test-elisp-build.el
+;;   zettel test run -ert src/emacs/lisp/test-elisp-build.el
 ;;
 ;; The pushed reload is driven with its external boundaries (the `load', the
 ;; compile's child) and the heartbeat assertion stubbed, against a module root
@@ -22,7 +22,7 @@
   `(zettel-workspace-test--with-temp-dir ,var "zettel-workspace-eb-root"
      (zettel-workspace-test--write-layout ,var)
      ;; An Emacs loaded from this root, so a reload of it moves nothing.
-     (let ((zettel-workspace--elisp-lisp-dir (concat ,var "lisp/")))
+     (let ((zettel-workspace--elisp-lisp-dir (concat ,var "src/emacs/lisp/")))
        ,@body)))
 
 (defun zettel-workspace-test-eb--write-root (root modules &optional absent)
@@ -30,18 +30,18 @@
 Every module in ABSENT is named by loader.el but gets no file.  The root
 also gets the three files every compile of it needs."
   (zettel-workspace-test--write-bytes
-   (expand-file-name "lisp/loader.el" root)
+   (expand-file-name "src/emacs/lisp/loader.el" root)
    (concat ";;; loader.el\n"
            (mapconcat (lambda (m) (format "(zettel-workspace--load-module \"%s\")\n" m))
                       modules "")))
   (dolist (m modules)
     (unless (member m absent)
       (zettel-workspace-test--write-bytes
-       (expand-file-name (format "lisp/%s.el" m) root)
+       (expand-file-name (format "src/emacs/lisp/%s.el" m) root)
        (format ";;; %s.el\n" m))))
   (dolist (m '("home" "checkout-layout" "elisp-cache"))
     (zettel-workspace-test--write-bytes
-     (expand-file-name (format "lisp/%s.el" m) root) (format ";;; %s.el\n" m))))
+     (expand-file-name (format "src/emacs/lisp/%s.el" m) root) (format ";;; %s.el\n" m))))
 
 ;;;; ---- Harness for the logger and the reload's boundaries ----
 
@@ -476,7 +476,7 @@ The bound on the child is no step."
       (zettel-workspace-test-eb--push root build done)
       (zettel-workspace-test-eb--settle)
       (let ((output (zettel-workspace-test-eb--compile root)))
-        (delete-file (expand-file-name "lisp/loader.el" root))
+        (delete-file (expand-file-name "src/emacs/lisp/loader.el" root))
         (zettel-workspace-test-eb--child-ends t output))
       (should (equal (list (zettel-workspace-test-eb--loads) (car done))
                      '(((compiled "core") (compiled "status")) (t)))))))
@@ -490,7 +490,7 @@ The bound on the child is no step."
               (before zettel-workspace--elisp-module-builds))
           (zettel-workspace-test-eb--push root build done)
           (zettel-workspace-test-eb--settle)
-          (zettel-workspace-test--write-bytes (expand-file-name "lisp/core.el" root) ";; the next deploy's\n")
+          (zettel-workspace-test--write-bytes (expand-file-name "src/emacs/lisp/core.el" root) ";; the next deploy's\n")
           (if compiled
               (zettel-workspace-test-eb--child-ends t (zettel-workspace-test-eb--compile root))
             (zettel-workspace-test-eb--child-ends nil "died"))
@@ -506,7 +506,7 @@ The bound on the child is no step."
       (zettel-workspace-test-eb--settle)
       ;; The child's end schedules the read; the edit lands before the load.
       (funcall (nth 2 (pop zettel-workspace-test-eb--children)) t (zettel-workspace-test-eb--compile root '("status")))
-      (zettel-workspace-test--write-bytes (expand-file-name "lisp/status.el" root) ";; edited\n")
+      (zettel-workspace-test--write-bytes (expand-file-name "src/emacs/lisp/status.el" root) ";; edited\n")
       (zettel-workspace-test-eb--settle)
       (should (equal (list zettel-workspace-test-eb--loaded (car done)) '(nil (nil)))))))
 
@@ -576,7 +576,7 @@ The bound on the child is no step."
 (ert-deftest zettel-workspace-test-eb-reload-unreadable-cache-asks-the-child ()
   "A cache that cannot be asked is an ERROR, and the child compiles."
   (zettel-workspace-test-eb--with-checkout (root build) '("core")
-    (delete-file (expand-file-name "lisp/elisp-cache.el" root))
+    (delete-file (expand-file-name "src/emacs/lisp/elisp-cache.el" root))
     (zettel-workspace-test-eb--push root build (list nil))
     (zettel-workspace-test-eb--settle)
     (should (zettel-workspace-test-eb--logged-p :error "elisp.elisp-build.cache-unreadable"))
@@ -585,7 +585,7 @@ The bound on the child is no step."
 (ert-deftest zettel-workspace-test-eb-reload-of-an-absent-module-is-a-failure ()
   "A module loader.el names without a file is an ERROR among compiled ones."
   (zettel-workspace-test-eb--with-checkout (root _build) '("core" "ghost")
-    (delete-file (expand-file-name "lisp/ghost.el" root))
+    (delete-file (expand-file-name "src/emacs/lisp/ghost.el" root))
     (let ((done (list nil)))
       (zettel-workspace-test-eb--compile root)
       (zettel-workspace-test-eb--push
@@ -631,7 +631,7 @@ The bound on the child is no step."
     (zettel-workspace-test-eb--push root build (list nil))
     (zettel-workspace-test-eb--settle)
     (setq zettel-workspace-test-eb--loaded nil)
-    (zettel-workspace-test--write-bytes (expand-file-name "lisp/core.el" root) ";; another comment\n")
+    (zettel-workspace-test--write-bytes (expand-file-name "src/emacs/lisp/core.el" root) ";; another comment\n")
     (zettel-workspace-test-eb--compile root)
     (zettel-workspace-test-eb--push
      root (zettel-workspace-elisp-build-of (zettel-workspace-elisp-build-entries root '("core"))) (list nil))
@@ -748,7 +748,7 @@ the signal propagates."
     (setq zettel-workspace--elisp-module-builds (zettel-workspace-elisp-build-entries root '("core")))
     (zettel-workspace--elisp-compile-loaded-begin root)
     (zettel-workspace-test-eb--settle)
-    (zettel-workspace-test--write-bytes (expand-file-name "lisp/core.el" root) ";; the next deploy's\n")
+    (zettel-workspace-test--write-bytes (expand-file-name "src/emacs/lisp/core.el" root) ";; the next deploy's\n")
     (zettel-workspace-test-eb--child-ends t (zettel-workspace-test-eb--compile root))
     (should (equal (list zettel-workspace-test-eb--loaded zettel-workspace--elisp-reload) '(nil nil)))
     (should (zettel-workspace-test-eb--logged-p :info "own-build-gone"))
@@ -788,7 +788,7 @@ the signal propagates."
       (zettel-workspace--elisp-reload-run root "any")
       ;; Assert
       (should (equal (reverse zettel-workspace-test-eb--loaded)
-                     (mapcar (lambda (m) (expand-file-name (format "lisp/%s.el" m) root))
+                     (mapcar (lambda (m) (expand-file-name (format "src/emacs/lisp/%s.el" m) root))
                              '("core" "status" "autosave")))))))
 
 (ert-deftest zettel-workspace-test-eb-reload-runs-the-heartbeat-assertion ()
@@ -1502,7 +1502,7 @@ and succeeds."
       (zettel-workspace-test-eb--write-root root '("core" "status" "autosave"))
       (let ((build (zettel-workspace-elisp-build-of
                     (zettel-workspace-elisp-build-entries root '("core" "status" "autosave"))))
-            (file (lambda (m) (expand-file-name (format "lisp/%s.el" m) root))))
+            (file (lambda (m) (expand-file-name (format "src/emacs/lisp/%s.el" m) root))))
         (zettel-workspace-test-eb--with-breaking-load (funcall file "core") (funcall file "autosave")
           ;; Act
           (let ((answer (zettel-workspace--elisp-reload-run root build)))
@@ -1517,7 +1517,7 @@ afterwards."
     (zettel-workspace-test-eb--with-root root
       ;; Arrange
       (zettel-workspace-test-eb--write-root root '("core" "status" "autosave"))
-      (let ((file (lambda (m) (expand-file-name (format "lisp/%s.el" m) root))))
+      (let ((file (lambda (m) (expand-file-name (format "src/emacs/lisp/%s.el" m) root))))
         (zettel-workspace-test-eb--with-breaking-load (funcall file "core") (funcall file "autosave")
           ;; Act
           (zettel-workspace--elisp-reload-run root "any")
@@ -2020,7 +2020,7 @@ INFO."
     (zettel-workspace-test-eb--with-root root
       (zettel-workspace-test-eb--with-retirable '(zettel-workspace-test-eb--dropped)
         (zettel-workspace-test-eb--write-root root '("core"))
-        (let ((file (expand-file-name "lisp/gone.el" root)))
+        (let ((file (expand-file-name "src/emacs/lisp/gone.el" root)))
           (unwind-protect
               (progn
                 (zettel-elisp-cache-apply file '((defalias 'zettel-workspace-test-eb--dropped #'ignore)))
@@ -2150,6 +2150,26 @@ zettel.el and core.el stand in `new'; `old' is gone."
                          (list (concat new "zettel.el") '(defun . zettel-test-moved-kept))
                          (list "/elsewhere/other.el"))))
     (should (zettel-workspace--elisp-same-dir-p zettel-workspace--elisp-lisp-dir new))))
+
+(ert-deftest zettel-test-elisp-build-a-moved-lisp-dir-takes-the-loader-path-with-it ()
+  "The version is read beside the loader, so its path moves and is asked again."
+  (zettel-test-elisp-build--with-moved-lisp
+    (let ((zettel-workspace--config-file (concat old "loader.el"))
+          (zettel-workspace--version nil)
+          (zettel-workspace--version-computed t))
+      (zettel-workspace--elisp-follow-lisp-dir checkout)
+      (should (equal zettel-workspace--config-file (concat new "loader.el")))
+      (should-not zettel-workspace--version-computed))))
+
+(ert-deftest zettel-test-elisp-build-a-loader-outside-the-moved-lisp-dir-stays ()
+  "A loader that did not stand in the old directory is not repointed."
+  (zettel-test-elisp-build--with-moved-lisp
+    (let ((zettel-workspace--config-file "/elsewhere/loader.el")
+          (zettel-workspace--version "abc")
+          (zettel-workspace--version-computed t))
+      (zettel-workspace--elisp-follow-lisp-dir checkout)
+      (should (equal zettel-workspace--config-file "/elsewhere/loader.el"))
+      (should (equal zettel-workspace--version "abc")))))
 
 (ert-deftest zettel-test-elisp-build-an-unmoved-lisp-dir-changes-nothing ()
   "Neither the load path nor the history is touched."

@@ -325,8 +325,8 @@ its process (2026-12-23: this one did)."
   "Recording appends, so the record stays in load order."
   (zettel-workspace-config-test--with-root root
     ;; Arrange
-    (zettel-workspace-test--write-bytes (expand-file-name "lisp/a.el" root) "a")
-    (zettel-workspace-test--write-bytes (expand-file-name "lisp/b.el" root) "b")
+    (zettel-workspace-test--write-bytes (expand-file-name "src/emacs/lisp/a.el" root) "a")
+    (zettel-workspace-test--write-bytes (expand-file-name "src/emacs/lisp/b.el" root) "b")
     (let ((zettel-workspace--elisp-module-builds nil))
       ;; Act
       (zettel-workspace--elisp-record-module-build root "a")
@@ -350,11 +350,11 @@ its process (2026-12-23: this one did)."
 loads."
   (zettel-workspace-config-test--with-root root
     ;; Arrange
-    (let ((file (expand-file-name "lisp/probe.el" root)))
+    (let ((file (expand-file-name "src/emacs/lisp/probe.el" root)))
       (zettel-workspace-test--write-bytes file ";;; probe.el\n")
       (let ((zettel-workspace--elisp-module-builds nil)
             (zettel-workspace--load-errors nil)
-            (load-file-name (expand-file-name "lisp/loader.el" root)))
+            (load-file-name (expand-file-name "src/emacs/lisp/loader.el" root)))
         ;; Act
         (cl-letf (((symbol-function 'zettel-workspace--boot-emit) #'ignore))
           (eval '(zettel-workspace--load-module "probe") t))
@@ -370,15 +370,15 @@ and its log sites, expanded at compile time, would be missing from the
 load's expansions (the ert log-site scan, 2026-12-05)."
   (zettel-workspace-config-test--with-root root
     ;; Arrange: the source and a file named as its compiled form disagree.
-    (zettel-workspace-test--write-bytes (expand-file-name "lisp/probe.el" root)
+    (zettel-workspace-test--write-bytes (expand-file-name "src/emacs/lisp/probe.el" root)
                                          "(setq zettel-workspace-config-test--probe-loaded 'source)\n")
-    (zettel-workspace-test--write-bytes (expand-file-name "lisp/probe.elc" root)
+    (zettel-workspace-test--write-bytes (expand-file-name "src/emacs/lisp/probe.elc" root)
                                          "(setq zettel-workspace-config-test--probe-loaded 'compiled)\n")
     (defvar zettel-workspace-config-test--probe-loaded nil)
     (let ((zettel-workspace-config-test--probe-loaded nil)
           (zettel-workspace--elisp-module-builds nil)
           (zettel-workspace--load-errors nil)
-          (load-file-name (expand-file-name "lisp/loader.el" root)))
+          (load-file-name (expand-file-name "src/emacs/lisp/loader.el" root)))
       ;; Act
       (cl-letf (((symbol-function 'zettel-workspace--boot-emit) #'ignore))
         (eval '(zettel-workspace--load-module "probe") t))
@@ -390,11 +390,11 @@ load's expansions (the ert log-site scan, 2026-12-05)."
   "A module whose load signals is recorded and reported loudly, never as loaded."
   (zettel-workspace-config-test--with-root root
     ;; Arrange
-    (zettel-workspace-test--write-bytes (expand-file-name "lisp/probe.el" root)
+    (zettel-workspace-test--write-bytes (expand-file-name "src/emacs/lisp/probe.el" root)
                                          "(error \"probe boom\")\n")
     (let ((zettel-workspace--elisp-module-builds nil)
           (zettel-workspace--load-errors nil)
-          (load-file-name (expand-file-name "lisp/loader.el" root))
+          (load-file-name (expand-file-name "src/emacs/lisp/loader.el" root))
           (infos nil)
           (warns nil))
       ;; Act
@@ -414,11 +414,11 @@ load's expansions (the ert log-site scan, 2026-12-05)."
 module); stubbed so here, the failing module is still recorded."
   (zettel-workspace-config-test--with-root root
     ;; Arrange
-    (zettel-workspace-test--write-bytes (expand-file-name "lisp/probe.el" root)
+    (zettel-workspace-test--write-bytes (expand-file-name "src/emacs/lisp/probe.el" root)
                                          "(error \"probe boom\")\n")
     (let ((zettel-workspace--elisp-module-builds nil)
           (zettel-workspace--load-errors nil)
-          (load-file-name (expand-file-name "lisp/loader.el" root)))
+          (load-file-name (expand-file-name "src/emacs/lisp/loader.el" root)))
       ;; Act
       (cl-letf (((symbol-function 'doom-load) #'ignore)
                 ((symbol-function 'zettel-workspace--boot-emit) #'ignore))
@@ -439,7 +439,7 @@ the compiled code's name."
   (declare (indent 0))
   `(zettel-workspace-config-test--with-root root
      (let ((process-environment (cons (concat "ZETTEL_HOME=" (expand-file-name "home" root)) process-environment))
-           (load-file-name (expand-file-name "lisp/loader.el" root))
+           (load-file-name (expand-file-name "src/emacs/lisp/loader.el" root))
            (zettel-workspace--elisp-module-builds nil)
            (zettel-workspace--elisp-loaded-artifacts nil)
            (zettel-workspace--elisp-startup-manifest nil)
@@ -451,7 +451,7 @@ the compiled code's name."
                       '(("loader" . "(zettel-workspace--load-module \"probe\")\n")
                         ("elisp-cache" . ";; the compiler\n")
                         ("probe" . "(setq zettel-workspace-config-test--probe 'source)\n")))
-         (zettel-workspace-test--write-bytes (expand-file-name (format "lisp/%s.el" name) root) text))
+         (zettel-workspace-test--write-bytes (expand-file-name (format "src/emacs/lisp/%s.el" name) root) text))
        (let ((bytes "(setq zettel-workspace-config-test--probe 'compiled)\n")
              (entries (zettel-workspace-elisp-build-entries root '("probe"))))
          (setq artifact (secure-hash 'sha256 bytes))
@@ -465,7 +465,7 @@ the compiled code's name."
                     (when warn (push (zettel-workspace-log-site-render (car message) (cdr message)) warns)))))
          (unwind-protect (progn ,@body)
            (setq load-history
-                 (assoc-delete-all (expand-file-name "lisp/probe.el" root) load-history)))))))
+                 (assoc-delete-all (expand-file-name "src/emacs/lisp/probe.el" root) load-history)))))))
 
 (defun zettel-workspace-config-test--start (root)
   "Load ROOT's probe module as an editor's start does."
@@ -484,7 +484,7 @@ the compiled code's name."
 (ert-deftest zettel-workspace-config-test-a-changed-source-is-never-loaded-compiled ()
   "A source changed since its compile loads itself."
   (zettel-workspace-config-test--with-cached-probe
-    (zettel-workspace-test--write-bytes (expand-file-name "lisp/probe.el" root)
+    (zettel-workspace-test--write-bytes (expand-file-name "src/emacs/lisp/probe.el" root)
                                   "(setq zettel-workspace-config-test--probe 'changed)\n")
     (zettel-workspace-config-test--start root)
     (should (equal (list zettel-workspace-config-test--probe zettel-workspace--elisp-loaded-artifacts) '(changed nil)))))
@@ -500,7 +500,7 @@ the compiled code's name."
 (ert-deftest zettel-workspace-config-test-an-unreadable-cache-loads-the-sources ()
   "A cache that cannot be asked is a warning, and the sources load."
   (zettel-workspace-config-test--with-cached-probe
-    (delete-file (expand-file-name "lisp/elisp-cache.el" root))
+    (delete-file (expand-file-name "src/emacs/lisp/elisp-cache.el" root))
     (zettel-workspace-config-test--start root)
     (should (eq zettel-workspace-config-test--probe 'source))
     (should (string-prefix-p "elisp-cache: the compiled modules cannot be read" (car warns)))))

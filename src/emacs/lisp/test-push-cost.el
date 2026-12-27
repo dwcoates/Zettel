@@ -2,7 +2,7 @@
 
 ;;; Commentary:
 
-;; Run through `zettel test run -ert lisp/test-push-cost.el'.
+;; Run through `zettel test run -ert src/emacs/lisp/test-push-cost.el'.
 ;;
 ;; The clock and the allocation counter are stubbed: a test says what the
 ;; reading and the applying of a push take.

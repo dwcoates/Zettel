@@ -6,7 +6,7 @@
 ;; sources from disk as data and holds them to a structural rule ("no file
 ;; calls X but Y", "every Z goes through one helper").  Every one of them
 ;; lives in a `test-rules-*.el' file, the `ert-rules' suite, which the merge
-;; gate runs first, in a tests round of its own (lisp/AGENTS.md, "Rule
+;; gate runs first, in a tests round of its own (src/emacs/lisp/AGENTS.md, "Rule
 ;; tests").  A rule test left in a module's suite runs only with the rest of
 ;; the gate's suites, after the whole run, which is what this suite exists to
 ;; avoid.
@@ -20,7 +20,7 @@
 ;;   (`zettel-workspace-test-rules-scan--primitive-readers'), or any function a
 ;;   suite defines whose body calls a file reader.
 ;; - A SOURCE MARK is a string literal naming an elisp file (a whole string
-;;   such as "status.el" or "lisp/core.el", with no space in it) or matching
+;;   such as "status.el" or "src/emacs/lisp/core.el", with no space in it) or matching
 ;;   one (a regexp holding "\\.el"), the symbol `symbol-file', or a variable a
 ;;   suite defines whose value holds a source mark.
 ;; - A SOURCE READER is a definition whose body both calls a file reader and

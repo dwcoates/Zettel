@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Hermetic tests for bin/byte-compile.sh, the elisp warning gate: each case
-# copies the script into a fixture module whose lisp/ holds the sources the
+# copies the script into a fixture module whose src/emacs/lisp/ holds the sources the
 # case names, and runs the real Emacs over them.
 
 # shellcheck disable=SC2329
@@ -63,36 +63,36 @@ BREAKS=";;; breaks.el --- breaks compiled -*- lexical-binding: t; -*-
 (provide 'breaks)
 ;;; breaks.el ends here"
 
-# fixture NAME=BODY...: a module directory holding the gate, with lisp/NAME
+# fixture NAME=BODY...: a module directory holding the gate, with src/emacs/lisp/NAME
 # holding BODY for each argument. Prints the module's path.
 fixture() {
   local module
   module="$(mktemp -d "$TMP/module.XXXXXX")"
-  mkdir -p "$module/bin" "$module/lisp"
+  mkdir -p "$module/bin" "$module/src/emacs/lisp"
   cp "$THIS_DIR/byte-compile.sh" "$module/bin/"
   local pair
   for pair in "$@"; do
-    printf '%s\n' "${pair#*=}" >"$module/lisp/${pair%%=*}"
+    printf '%s\n' "${pair#*=}" >"$module/src/emacs/lisp/${pair%%=*}"
   done
   printf '%s\n' "$module"
 }
 
-# with_loader MODULE NAME...: give the fixture a lisp/loader.el that loads the
+# with_loader MODULE NAME...: give the fixture a src/emacs/lisp/loader.el that loads the
 # modules NAME, and the cache they compile through.
 with_loader() {
   local module=$1 name
   shift
-  cp "$THIS_DIR/../lisp/home.el" "$THIS_DIR/../lisp/checkout-layout.el" "$THIS_DIR/../lisp/elisp-cache.el" "$module/lisp/"
+  cp "$THIS_DIR/../src/emacs/lisp/home.el" "$THIS_DIR/../src/emacs/lisp/checkout-layout.el" "$THIS_DIR/../src/emacs/lisp/elisp-cache.el" "$module/src/emacs/lisp/"
   mkdir -p "$module/.zettel"
   cp "$THIS_DIR/../.zettel/layout.json" "$module/.zettel/"
   cp "$THIS_DIR/compiled-modules.el" "$module/bin/"
   {
     printf ';;; loader.el --- a loader -*- lexical-binding: t; -*-\n;;; Code:\n'
     printf '(defmacro zettel-workspace--load-module (name)\n  "Load NAME from its source."\n'
-    printf '  `(load (expand-file-name (concat "lisp/" ,name ".el")) nil t t))\n'
+    printf '  `(load (expand-file-name (concat "src/emacs/lisp/" ,name ".el")) nil t t))\n'
     for name in home elisp-cache "$@"; do printf '(zettel-workspace--load-module "%s")\n' "$name"; done
     printf ';;; loader.el ends here\n'
-  } >"$module/lisp/loader.el"
+  } >"$module/src/emacs/lisp/loader.el"
 }
 
 # run_gate MODULE: the gate's output and exit code, in OUT and RC, with its
@@ -142,7 +142,7 @@ test_an_emacs_that_exits_nonzero_fails_the_file() {
   printf '#!/usr/bin/env bash\necho "the compile blew up with no Warning: in its output"\nexit 3\n' >"$fake/emacs"
   chmod +x "$fake/emacs"
   run_gate_with_path "$module" "$fake:$utilities:/usr/bin:/bin"
-  if [ "$RC" -eq 1 ] && grep -qF '=== lisp/clean.el' <<<"$OUT" && grep -qF 'emacs exited 3' <<<"$OUT" && grep -qF 'blew up' <<<"$OUT"; then
+  if [ "$RC" -eq 1 ] && grep -qF '=== src/emacs/lisp/clean.el' <<<"$OUT" && grep -qF 'emacs exited 3' <<<"$OUT" && grep -qF 'blew up' <<<"$OUT"; then
     pass "an emacs that exits nonzero fails its file, naming the exit status and its output"
   else
     fail "an emacs that exits nonzero fails its file, naming the exit status and its output" "rc=$RC" "$OUT"
@@ -164,7 +164,7 @@ test_a_warning_fails_the_gate_naming_its_file() {
   local module
   module="$(fixture "clean.el=$CLEAN" "warns.el=$WARNS")"
   run_gate "$module"
-  if [ "$RC" -eq 1 ] && grep -qF '=== lisp/warns.el' <<<"$OUT" && grep -qF 'warns-undefined-function-xyz' <<<"$OUT" && ! grep -qF '=== lisp/clean.el' <<<"$OUT"; then
+  if [ "$RC" -eq 1 ] && grep -qF '=== src/emacs/lisp/warns.el' <<<"$OUT" && grep -qF 'warns-undefined-function-xyz' <<<"$OUT" && ! grep -qF '=== src/emacs/lisp/clean.el' <<<"$OUT"; then
     pass "a source that warns fails the gate, which names that file and its warning alone"
   else
     fail "a source that warns fails the gate, which names that file and its warning alone" "rc=$RC" "$OUT"
@@ -174,12 +174,12 @@ test_a_warning_fails_the_gate_naming_its_file() {
 test_the_init_directory_is_compiled_too() {
   local module
   module="$(fixture "clean.el=$CLEAN")"
-  mkdir "$module/emacs"; printf '%s\n' "$WARNS" >"$module/emacs/init.el"
+  mkdir "$module/src/emacs/init"; printf '%s\n' "$WARNS" >"$module/src/emacs/init/init.el"
   run_gate "$module"
-  if [ "$RC" -eq 1 ] && grep -qF '=== emacs/init.el' <<<"$OUT"; then
-    pass "a source of emacs/ that warns fails the gate"
+  if [ "$RC" -eq 1 ] && grep -qF '=== src/emacs/init/init.el' <<<"$OUT"; then
+    pass "a source of src/emacs/init/ that warns fails the gate"
   else
-    fail "a source of emacs/ that warns fails the gate" "rc=$RC" "$OUT"
+    fail "a source of src/emacs/init/ that warns fails the gate" "rc=$RC" "$OUT"
   fi
 }
 
@@ -206,9 +206,9 @@ run_gate_args() {
 test_list_names_the_sources_and_compiles_none() {
   local module
   module="$(fixture "warns.el=$WARNS" "clean.el=$CLEAN" "test-warns.el=$WARNS")"
-  mkdir "$module/emacs"; printf '%s\n' "$CLEAN" >"$module/emacs/init.el"
+  mkdir "$module/src/emacs/init"; printf '%s\n' "$CLEAN" >"$module/src/emacs/init/init.el"
   run_gate_args "$module" --list
-  if [ "$RC" -eq 0 ] && [ "$OUT" = $'lisp/clean.el\nlisp/warns.el\nemacs/init.el' ]; then
+  if [ "$RC" -eq 0 ] && [ "$OUT" = $'src/emacs/lisp/clean.el\nsrc/emacs/lisp/warns.el\nsrc/emacs/init/init.el' ]; then
     pass "--list names every source, no test file, and compiles none"
   else
     fail "--list names every source, no test file, and compiles none" "rc=$RC" "$OUT"
@@ -218,9 +218,9 @@ test_list_names_the_sources_and_compiles_none() {
 test_only_compiles_the_named_sources_and_ends_each_with_its_item_line() {
   local module
   module="$(fixture "clean.el=$CLEAN" "warns.el=$WARNS" "other.el=$WARNS")"
-  run_gate_args "$module" --only lisp/clean.el,lisp/warns.el
-  if [ "$RC" -eq 1 ] && [ "$(grep -cE '^TESTRUN-ITEM lisp/(clean|warns)\.el [0-9]+\.[0-9]{6}$' <<<"$OUT")" -eq 2 ] \
-    && [ "$(grep '^FAIL: ' <<<"$OUT")" = "FAIL: lisp/warns.el" ] && ! grep -qF other.el <<<"$OUT"; then
+  run_gate_args "$module" --only src/emacs/lisp/clean.el,src/emacs/lisp/warns.el
+  if [ "$RC" -eq 1 ] && [ "$(grep -cE '^TESTRUN-ITEM src/emacs/lisp/(clean|warns)\.el [0-9]+\.[0-9]{6}$' <<<"$OUT")" -eq 2 ] \
+    && [ "$(grep '^FAIL: ' <<<"$OUT")" = "FAIL: src/emacs/lisp/warns.el" ] && ! grep -qF other.el <<<"$OUT"; then
     pass "--only compiles the named sources alone, times each, and names the one that warned"
   else
     fail "--only compiles the named sources alone, times each, and names the one that warned" "rc=$RC" "$OUT"
@@ -230,8 +230,8 @@ test_only_compiles_the_named_sources_and_ends_each_with_its_item_line() {
 test_what_is_no_source_is_refused() {
   local module arg refused=1 seen=""
   module="$(fixture "clean.el=$CLEAN" "test-clean.el=$CLEAN")"
-  mkdir "$module/lisp/deep"; printf '%s\n' "$CLEAN" >"$module/lisp/deep/clean.el"
-  for arg in lisp/gone.el lisp/test-clean.el lisp/deep/clean.el bin/byte-compile.sh lisp/clean.el,lisp/gone.el; do
+  mkdir "$module/src/emacs/lisp/deep"; printf '%s\n' "$CLEAN" >"$module/src/emacs/lisp/deep/clean.el"
+  for arg in src/emacs/lisp/gone.el src/emacs/lisp/test-clean.el src/emacs/lisp/deep/clean.el bin/byte-compile.sh src/emacs/lisp/clean.el,src/emacs/lisp/gone.el; do
     run_gate_args "$module" --only "$arg"
     seen+="$arg: rc=$RC $OUT"$'\n'
     if [ "$RC" -ne 2 ] || ! grep -qF 'is no source it compiles' <<<"$OUT" || grep -qF TESTRUN-ITEM <<<"$OUT"; then refused=0; fi
@@ -260,10 +260,10 @@ test_arguments_it_does_not_know_are_refused() {
 
 test_a_source_never_takes_the_place_of_a_library_of_emacs() {
   local module
-  # map.el is a library of Emacs's own, which lisp/ here holds a broken one of.
+  # map.el is a library of Emacs's own, which src/emacs/lisp/ here holds a broken one of.
   module="$(fixture "map.el=(error \"the wrong map\")" "clean.el=$CLEAN
 (require 'map)")"
-  run_gate_args "$module" --only lisp/clean.el
+  run_gate_args "$module" --only src/emacs/lisp/clean.el
   if [ "$RC" -eq 0 ]; then
     pass "a source sharing a library's name is not loaded in its place"
   else
@@ -288,7 +288,7 @@ test_a_module_that_warns_fails_the_gate_naming_its_file() {
   module="$(fixture "clean.el=$CLEAN" "warns.el=$WARNS")"
   with_loader "$module" clean warns
   run_gate "$module"
-  if [ "$RC" -eq 1 ] && grep -qF '=== lisp/warns.el' <<<"$OUT" && grep -qF 'warns-undefined-function-xyz' <<<"$OUT" && ! grep -qF '=== lisp/clean.el' <<<"$OUT" && ! grep -qF ':manifest' <<<"$OUT"; then
+  if [ "$RC" -eq 1 ] && grep -qF '=== src/emacs/lisp/warns.el' <<<"$OUT" && grep -qF 'warns-undefined-function-xyz' <<<"$OUT" && ! grep -qF '=== src/emacs/lisp/clean.el' <<<"$OUT" && ! grep -qF ':manifest' <<<"$OUT"; then
     pass "a module of loader.el's that warns fails the gate, which names that file and its warning alone"
   else
     fail "a module of loader.el's that warns fails the gate, which names that file and its warning alone" "rc=$RC" "$OUT"
@@ -300,7 +300,7 @@ test_a_module_that_needs_a_file_it_does_not_require_fails_the_gate() {
   module="$(fixture "clean.el=$CLEAN" "needy.el=${WARNS//warns-undefined-function-xyz/clean-fn}")"
   with_loader "$module" clean needy
   run_gate "$module"
-  if [ "$RC" -eq 1 ] && grep -qF '=== lisp/needy.el' <<<"$OUT" && grep -qF 'clean-fn' <<<"$OUT"; then
+  if [ "$RC" -eq 1 ] && grep -qF '=== src/emacs/lisp/needy.el' <<<"$OUT" && grep -qF 'clean-fn' <<<"$OUT"; then
     pass "a module that uses another it neither requires nor declares fails the gate"
   else
     fail "a module that uses another it neither requires nor declares fails the gate" "rc=$RC" "$OUT"
@@ -313,7 +313,7 @@ test_a_module_that_uses_a_macro_it_does_not_require_fails_the_gate() {
   module="$(fixture "its-macros.el=$MACROS" "uses.el=${USES/(require \'its-macros)/(declare-function its-macro \"its-macros\")}")"
   with_loader "$module" its-macros uses
   run_gate "$module"
-  if [ "$RC" -eq 1 ] && grep -qF '=== lisp/uses.el' <<<"$OUT" && grep -qF 'is a macro of lisp/its-macros.el' <<<"$OUT"; then
+  if [ "$RC" -eq 1 ] && grep -qF '=== src/emacs/lisp/uses.el' <<<"$OUT" && grep -qF 'is a macro of src/emacs/lisp/its-macros.el' <<<"$OUT"; then
     pass "a module that uses a macro it does not require fails the gate, declared or not"
   else
     fail "a module that uses a macro it does not require fails the gate, declared or not" "rc=$RC" "$OUT"
@@ -325,7 +325,7 @@ test_a_module_whose_compiled_code_does_not_load_fails_the_gate() {
   module="$(fixture "breaks.el=$BREAKS")"
   with_loader "$module" breaks
   run_gate "$module"
-  if [ "$RC" -eq 1 ] && grep -qF '=== lisp/breaks.el' <<<"$OUT" && grep -qxF 'FAIL: lisp/breaks.el' <<<"$OUT" && grep -qF 'Broken compiled' <<<"$OUT"; then
+  if [ "$RC" -eq 1 ] && grep -qF '=== src/emacs/lisp/breaks.el' <<<"$OUT" && grep -qxF 'FAIL: src/emacs/lisp/breaks.el' <<<"$OUT" && grep -qF 'Broken compiled' <<<"$OUT"; then
     pass "a module whose compiled code does not load fails the gate, named with its error"
   else
     fail "a module whose compiled code does not load fails the gate, named with its error" "rc=$RC" "$OUT"
@@ -336,9 +336,9 @@ test_a_cache_that_cannot_compile_fails_the_gate() {
   local module
   module="$(fixture "clean.el=$CLEAN")"
   with_loader "$module" clean
-  printf '(error "No cache today")\n' >"$module/lisp/elisp-cache.el"
+  printf '(error "No cache today")\n' >"$module/src/emacs/lisp/elisp-cache.el"
   run_gate "$module"
-  if [ "$RC" -eq 1 ] && grep -qF '=== lisp/elisp-cache.el' <<<"$OUT" && grep -qF 'No cache today' <<<"$OUT"; then
+  if [ "$RC" -eq 1 ] && grep -qF '=== src/emacs/lisp/elisp-cache.el' <<<"$OUT" && grep -qF 'No cache today' <<<"$OUT"; then
     pass "a compile that cannot begin fails the gate, with what it said"
   else
     fail "a compile that cannot begin fails the gate, with what it said" "rc=$RC" "$OUT"
@@ -362,7 +362,7 @@ test_modules_fails_on_a_module_that_warns() {
   module="$(fixture "warns.el=$WARNS")"
   with_loader "$module" warns
   run_gate_args "$module" --modules
-  if [ "$RC" -eq 1 ] && grep -qF '=== lisp/warns.el' <<<"$OUT" && grep -qxF 'FAIL: lisp/warns.el' <<<"$OUT"; then
+  if [ "$RC" -eq 1 ] && grep -qF '=== src/emacs/lisp/warns.el' <<<"$OUT" && grep -qxF 'FAIL: src/emacs/lisp/warns.el' <<<"$OUT"; then
     pass "--modules fails on a module that warns, naming it"
   else
     fail "--modules fails on a module that warns, naming it" "rc=$RC" "$OUT"
@@ -373,7 +373,7 @@ test_modules_with_no_loader_is_refused() {
   local module
   module="$(fixture "clean.el=$CLEAN")"
   run_gate_args "$module" --modules
-  if [ "$RC" -eq 2 ] && grep -qF 'needs lisp/loader.el' <<<"$OUT"; then
+  if [ "$RC" -eq 2 ] && grep -qF 'needs src/emacs/lisp/loader.el' <<<"$OUT"; then
     pass "--modules in a tree with no loader.el exits 2 instead of passing nothing"
   else
     fail "--modules in a tree with no loader.el exits 2 instead of passing nothing" "rc=$RC" "$OUT"
@@ -395,7 +395,7 @@ run_kept() {
 compiling() {
   printf '%s\n' "${CLEAN//clean/$2}" "(eval-when-compile
   (when (bound-and-true-p byte-compile-current-file)
-    (call-process \"/bin/sh\" nil nil nil \"-c\" \"$3\")))" >"$1/lisp/$2.el"
+    (call-process \"/bin/sh\" nil nil nil \"-c\" \"$3\")))" >"$1/src/emacs/lisp/$2.el"
 }
 
 # compiled_and_kept OUT N M: whether a gate said it compiled N and found M.
@@ -417,11 +417,11 @@ test_what_compiled_clean_is_not_compiled_again_until_it_changes() {
   }
   expect_split "nothing kept" 4 0
   expect_split "nothing changed" 0 4
-  printf ';; edited\n' >>"$module/lisp/clean.el"
+  printf ';; edited\n' >>"$module/src/emacs/lisp/clean.el"
   expect_split "one module edited" 1 3
   printf ';; edited\n' >>"$module/bin/compiled-modules.el"
   expect_split "what judges a compile edited" 4 0
-  printf ';; edited\n' >>"$module/lisp/home.el"
+  printf ';; edited\n' >>"$module/src/emacs/lisp/home.el"
   expect_split "what every compile loads edited" 4 0
   if [ "$ok" -eq 1 ]; then
     pass "a kept module is compiled again only when it, or what every compile goes through, changed"
@@ -439,7 +439,7 @@ test_a_module_that_fails_the_gate_fails_it_again_from_the_kept_modules() {
       warns) module="$(fixture "warns.el=$WARNS")"; want=warns-undefined-function-xyz ;;
       uses)
         module="$(fixture "its-macros.el=$MACROS" "uses.el=${USES/(require \'its-macros)/(declare-function its-macro \"its-macros\")}")"
-        want='is a macro of lisp/its-macros.el' ;;
+        want='is a macro of src/emacs/lisp/its-macros.el' ;;
       breaks) module="$(fixture "breaks.el=$BREAKS")"; want='Broken compiled' ;;
     esac
     if [ "$name" = uses ]; then with_loader "$module" its-macros uses; else with_loader "$module" "$name"; fi
@@ -447,7 +447,7 @@ test_a_module_that_fails_the_gate_fails_it_again_from_the_kept_modules() {
     first="rc=$RC $OUT"
     if [ "$RC" -ne 1 ] || ! grep -qF "$want" <<<"$OUT"; then fail "$name fails with nothing kept" "$first"; continue; fi
     run_kept "$module"
-    if [ "$RC" -eq 1 ] && grep -qxF "FAIL: lisp/$name.el" <<<"$OUT" && grep -qF "$want" <<<"$OUT"; then
+    if [ "$RC" -eq 1 ] && grep -qxF "FAIL: src/emacs/lisp/$name.el" <<<"$OUT" && grep -qF "$want" <<<"$OUT"; then
       pass "$name fails the gate again when the rest is kept, saying the same"
     else
       fail "$name fails the gate again when the rest is kept, saying the same" "first: $first" "second: rc=$RC $OUT"
@@ -474,9 +474,9 @@ test_a_macro_changed_in_a_file_others_use_is_judged_in_them_again() {
   run_kept "$module"
   first="rc=$RC $OUT"
   # The macro still compiles; what it now writes into its user does not.
-  printf '%s\n' "${MACROS/  x)/  (list (quote gone-function-xyz) x))}" >"$module/lisp/its-macros.el"
+  printf '%s\n' "${MACROS/  x)/  (list (quote gone-function-xyz) x))}" >"$module/src/emacs/lisp/its-macros.el"
   run_kept "$module"
-  if [[ "$first" == rc=0* ]] && [ "$RC" -eq 1 ] && [ "$(grep '^FAIL: ' <<<"$OUT")" = "FAIL: lisp/uses.el" ] && grep -qF gone-function-xyz <<<"$OUT"; then
+  if [[ "$first" == rc=0* ]] && [ "$RC" -eq 1 ] && [ "$(grep '^FAIL: ' <<<"$OUT")" = "FAIL: src/emacs/lisp/uses.el" ] && grep -qF gone-function-xyz <<<"$OUT"; then
     pass "a changed macro is judged again in the module that requires it"
   else
     fail "a changed macro is judged again in the module that requires it" "first: $first" "second: rc=$RC $OUT"
@@ -520,7 +520,7 @@ test_two_gates_at_once_share_what_is_kept() {
   wait "$pid" || one=$?
   run_kept "$module"
   if [ "$one" -eq 1 ] && [ "$two" -eq 1 ] && compiled_and_kept "$(cat "$module/one")" 4 0 && compiled_and_kept "$(cat "$module/two")" 4 0 \
-    && [ "$RC" -eq 1 ] && compiled_and_kept "$OUT" 0 4 && [ "$(grep '^FAIL: ' <<<"$OUT")" = "FAIL: lisp/warns.el" ]; then
+    && [ "$RC" -eq 1 ] && compiled_and_kept "$OUT" 0 4 && [ "$(grep '^FAIL: ' <<<"$OUT")" = "FAIL: src/emacs/lisp/warns.el" ]; then
     pass "two gates compiling at once both name the module that warned, and keep every other whole"
   else
     fail "two gates compiling at once both name the module that warned, and keep every other whole" "one=$one $(cat "$module/one")" "two=$two $(cat "$module/two")" "rc=$RC $OUT"
@@ -606,7 +606,7 @@ test_a_cache_the_gate_cannot_filter_fails_it() {
   local module
   module="$(fixture "warns.el=$WARNS")"
   with_loader "$module" warns
-  sed 's/zettel-elisp-cache--collect/zettel-elisp-cache--gather/g' "$THIS_DIR/../lisp/elisp-cache.el" >"$module/lisp/elisp-cache.el"
+  sed 's/zettel-elisp-cache--collect/zettel-elisp-cache--gather/g' "$THIS_DIR/../src/emacs/lisp/elisp-cache.el" >"$module/src/emacs/lisp/elisp-cache.el"
   run_kept "$module"
   if [ "$RC" -eq 1 ] && grep -qF 'zettel-elisp-cache--collect' <<<"$OUT" && [ "$(count_files "$module/kept")" -eq 0 ]; then
     pass "a cache whose compiles the gate cannot filter fails it, and nothing is kept"
@@ -619,11 +619,11 @@ test_no_elc_is_left_in_lisp_or_the_temporary_directory() {
   local module left
   module="$(fixture "clean.el=$CLEAN" "warns.el=$WARNS")"
   run_gate "$module"
-  left="$(find "$module/lisp" -name '*.elc'; find "$module/tmp" -mindepth 1)"
+  left="$(find "$module/src/emacs/lisp" -name '*.elc'; find "$module/tmp" -mindepth 1)"
   if [ -z "$left" ]; then
-    pass "the gate leaves no .elc in lisp/ and removes its own directory"
+    pass "the gate leaves no .elc in src/emacs/lisp/ and removes its own directory"
   else
-    fail "the gate leaves no .elc in lisp/ and removes its own directory" "$left"
+    fail "the gate leaves no .elc in src/emacs/lisp/ and removes its own directory" "$left"
   fi
 }
 

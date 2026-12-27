@@ -290,7 +290,7 @@ func (s *backgroundScan) runtime() error {
 		dir, base := path.Dir(rel), path.Base(rel)
 		live := rel == "bin/build-frontend.sh" || rel == "bin/requirements.sh" ||
 			(dir == "daemon/internal/deploy" && strings.HasSuffix(base, ".go") && !strings.HasSuffix(base, "_test.go")) ||
-			(dir == "lisp" && strings.HasSuffix(base, ".el") && !strings.HasPrefix(base, "test-"))
+			(dir == "src/emacs/lisp" && strings.HasSuffix(base, ".el") && !strings.HasPrefix(base, "test-"))
 		if !live {
 			continue
 		}
@@ -308,12 +308,12 @@ func (s *backgroundScan) runtime() error {
 
 // ert checks that every ERT suite loads the gated batch harness:
 // test-helpers.el makes the gate call at top level, and every other
-// lisp/test-*.el loads it, directly or through test-integration-helpers.el
+// src/emacs/lisp/test-*.el loads it, directly or through test-integration-helpers.el
 // (which loads it).
 func (s *backgroundScan) ert() error {
-	const helpers = "lisp/test-helpers.el"
+	const helpers = "src/emacs/lisp/test-helpers.el"
 	for _, rel := range s.files {
-		if path.Dir(rel) != "lisp" || !strings.HasPrefix(path.Base(rel), "test-") || path.Ext(rel) != ".el" {
+		if path.Dir(rel) != "src/emacs/lisp" || !strings.HasPrefix(path.Base(rel), "test-") || path.Ext(rel) != ".el" {
 			continue
 		}
 		src, err := read(s.root, rel)
@@ -352,8 +352,8 @@ func TestEveryTestEntryPointRunsThroughTheBackgroundHelper(t *testing.T) {
 			t.Errorf("the scan read no %s; it checked nothing of that kind", kind)
 		}
 	}
-	if !slices.Contains(files, "lisp/test-helpers.el") {
-		t.Error("lisp/test-helpers.el, whose gate call every ERT suite relies on, is gone: this scan's name for it moved")
+	if !slices.Contains(files, "src/emacs/lisp/test-helpers.el") {
+		t.Error("src/emacs/lisp/test-helpers.el, whose gate call every ERT suite relies on, is gone: this scan's name for it moved")
 	}
 }
 
@@ -458,10 +458,10 @@ func cleanEntryPoints() map[string]string {
 		"pkg/vitest.config.ts":               "import \"../bin/require-background.mjs\";\nimport { defineConfig } from \"vitest/config\";\n",
 		".githooks/pre-commit":               "#!/usr/bin/env bash\n./lint.sh\n",
 		"daemon/internal/deploy/builder.go":  "package deploy\n",
-		"lisp/daemon.el":                     ";;; daemon.el\n",
-		"lisp/test-helpers.el":               "(defun zettel-workspace-test--require-background-priority (m b))\n(zettel-workspace-test--require-background-priority\n (getenv \"X\") noninteractive)\n",
-		"lisp/test-zettel.el":                "(load (expand-file-name \"test-helpers.el\" dir) nil t)\n",
-		"lisp/test-daemon.el":                "(require 'test-helpers (expand-file-name \"test-helpers.el\" dir))\n",
+		"src/emacs/lisp/daemon.el":           ";;; daemon.el\n",
+		"src/emacs/lisp/test-helpers.el":     "(defun zettel-workspace-test--require-background-priority (m b))\n(zettel-workspace-test--require-background-priority\n (getenv \"X\") noninteractive)\n",
+		"src/emacs/lisp/test-zettel.el":      "(load (expand-file-name \"test-helpers.el\" dir) nil t)\n",
+		"src/emacs/lisp/test-daemon.el":      "(require 'test-helpers (expand-file-name \"test-helpers.el\" dir))\n",
 		"daemon/internal/deploy/x_test.go":   "package deploy // names bin/background.sh\n",
 		"bin/testdata/test-not-a-harness.sh": "#!/bin/sh\n",
 	}
@@ -536,15 +536,15 @@ func TestScanBackground(t *testing.T) {
 			want: "builder.go: live runtime or deploy path references the test background helper"},
 		{name: "the frontend build demoting itself", edit: put("bin/build-frontend.sh", "#!/bin/sh\nnice -n 19 make\n"),
 			want: "bin/build-frontend.sh: live runtime or deploy path references the test background helper"},
-		{name: "a live-runtime spawn demoting the daemon", edit: put("lisp/daemon.el", "(list \"nice\" \"-n\" \"19\" daemon)\n"),
-			want: "lisp/daemon.el: live runtime or deploy path references the test background helper"},
-		{name: "an ERT suite that requires the harness from nowhere", edit: put("lisp/test-daemon.el", "(require 'test-helpers)\n"),
-			want: "lisp/test-daemon.el: does not load the gated batch harness"},
-		{name: "an ERT suite that does not load test-helpers.el", edit: put("lisp/test-daemon.el", "(require (quote ert))\n"),
-			want: "lisp/test-daemon.el: does not load the gated batch harness"},
+		{name: "a live-runtime spawn demoting the daemon", edit: put("src/emacs/lisp/daemon.el", "(list \"nice\" \"-n\" \"19\" daemon)\n"),
+			want: "src/emacs/lisp/daemon.el: live runtime or deploy path references the test background helper"},
+		{name: "an ERT suite that requires the harness from nowhere", edit: put("src/emacs/lisp/test-daemon.el", "(require 'test-helpers)\n"),
+			want: "src/emacs/lisp/test-daemon.el: does not load the gated batch harness"},
+		{name: "an ERT suite that does not load test-helpers.el", edit: put("src/emacs/lisp/test-daemon.el", "(require (quote ert))\n"),
+			want: "src/emacs/lisp/test-daemon.el: does not load the gated batch harness"},
 		{name: "a batch harness that no longer calls its gate",
-			edit: put("lisp/test-helpers.el", "(defun zettel-workspace-test--require-background-priority (m b))\n"),
-			want: "lisp/test-helpers.el: does not call zettel-workspace-test--require-background-priority"},
+			edit: put("src/emacs/lisp/test-helpers.el", "(defun zettel-workspace-test--require-background-priority (m b))\n"),
+			want: "src/emacs/lisp/test-helpers.el: does not call zettel-workspace-test--require-background-priority"},
 		{name: "no helper", edit: func(tree map[string]string) { delete(tree, backgroundHelper) }, want: "bin/background.sh: missing"},
 		{name: "no guard", edit: func(tree map[string]string) { delete(tree, backgroundGuard) }, want: "bin/require-background.mjs: missing"},
 	}

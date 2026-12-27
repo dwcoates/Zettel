@@ -186,11 +186,11 @@ func TestAborted(t *testing.T) {
 			e := New(&buf, &run.Log{Out: io.Discard, Err: io.Discard, Now: time.Now})
 
 			// Act
-			e.Aborted("ERT file test-x.el=a-test", "reuse: read lisp/test-x.el: no such file", treeFault)
+			e.Aborted("ERT file test-x.el=a-test", "reuse: read src/emacs/lisp/test-x.el: no such file", treeFault)
 
 			// Assert
 			got := readAll(t, &buf)
-			if len(got) != 1 || got[0].GetAborted().GetSelection() != "ERT file test-x.el=a-test" || got[0].GetAborted().GetDetail() != "reuse: read lisp/test-x.el: no such file" {
+			if len(got) != 1 || got[0].GetAborted().GetSelection() != "ERT file test-x.el=a-test" || got[0].GetAborted().GetDetail() != "reuse: read src/emacs/lisp/test-x.el: no such file" {
 				t.Fatalf("events = %v, want one aborted naming the selection and its cause", got)
 			}
 			if stated := got[0].GetAborted().GetTreeFault() != nil; stated != treeFault {

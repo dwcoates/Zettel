@@ -3,7 +3,7 @@
 ;;; Commentary:
 
 ;; `bin/zettel-emacs' starts Emacs with this directory as its init directory.
-;; The directory is the checkout's, so everything Emacs writes goes to `emacs/'
+;; The directory is the checkout's, so everything Emacs writes goes to `src/emacs/init/'
 ;; under Zettel's home instead, and nothing of another Emacs on the machine is
 ;; read or written.
 

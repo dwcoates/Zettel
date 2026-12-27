@@ -3,7 +3,7 @@
 ;;; Commentary:
 
 ;; Infrastructure for `test-integration-*.el': a REAL zettel.v1 server
-;; (lisp/testsupport/fakedaemon, Go) that Emacs's production transport talks
+;; (src/emacs/lisp/testsupport/fakedaemon, Go) that Emacs's production transport talks
 ;; to over a real loopback socket, driven from the test through the fake's
 ;; /_fake/ control plane.
 ;;
@@ -37,7 +37,7 @@
 
 (defconst zettel-workspace-itest--lisp-dir
   (file-name-directory (or load-file-name buffer-file-name))
-  "Absolute path of the `lisp/' directory holding this harness.")
+  "Absolute path of the `src/emacs/lisp/' directory holding this harness.")
 
 (defconst zettel-workspace-itest--fakedaemon-source-dir
   (expand-file-name "testsupport/fakedaemon" zettel-workspace-itest--lisp-dir)
@@ -62,7 +62,7 @@ skipped integration suite is a suite everyone believes is running and
 nothing is."
   (or (executable-find "go")
       (error (concat "zettel-workspace-itest: no `go' toolchain on PATH — the integration "
-                     "suite needs it to build lisp/testsupport/fakedaemon.  This is a "
+                     "suite needs it to build src/emacs/lisp/testsupport/fakedaemon.  This is a "
                      "FAILURE, not a skip: the suite cannot be believed without it"))))
 
 (defconst zettel-workspace-itest-prebuilt-env "ZETTEL_ITEST_FAKEDAEMON"

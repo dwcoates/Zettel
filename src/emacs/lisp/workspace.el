@@ -2720,7 +2720,8 @@ buffer open, and is left as it is otherwise."
 A NAMED FUNCTION rather than a bare `with-eval-after-load\=' body, because
 the policy is a claim about how the module behaves and a claim nothing
 can call is a claim nothing can check: this is the one place the settings
-are written, and `lisp/test-workspace.el\=' exercises it directly instead
+are written, and `src/emacs/lisp/test-workspace.el\=' exercises it
+directly instead
 of arranging for persp-mode to load inside a batch Emacs.
 
 Run from the `persp-mode\=' after-load below, which is the only caller in

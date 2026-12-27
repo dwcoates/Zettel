@@ -364,7 +364,7 @@ func TestEverySourceTheScriptListsIsCheckedInAUnitOfItsOwn(t *testing.T) {
 	// Arrange
 	module := t.TempDir()
 	script := filepath.Join(module, "bin", "bc.sh")
-	write(t, script, "#!/bin/sh\n[ \"$1\" = --list ] && printf '%s\\n' lisp/a.el lisp/b.el emacs/init.el\n", 0o755)
+	write(t, script, "#!/bin/sh\n[ \"$1\" = --list ] && printf '%s\\n' src/emacs/lisp/a.el src/emacs/lisp/b.el src/emacs/init/init.el\n", 0o755)
 	s := roster.Suite{Name: "bc", Kind: roster.SourceCheck, Path: "bin/bc.sh", Reuse: &roster.Reuse{}}
 
 	// Act
@@ -378,21 +378,21 @@ func TestEverySourceTheScriptListsIsCheckedInAUnitOfItsOwn(t *testing.T) {
 	for _, sp := range u.Splits {
 		batches[sp.Group] = sp.Items
 	}
-	if want := map[string][]string{"bc/lisp/a.el": {"lisp/a.el"}, "bc/lisp/b.el": {"lisp/b.el"}, "bc/emacs/init.el": {"emacs/init.el"}}; !reflect.DeepEqual(batches, want) || len(u.Atomic) != 0 {
+	if want := map[string][]string{"bc/src/emacs/lisp/a.el": {"src/emacs/lisp/a.el"}, "bc/src/emacs/lisp/b.el": {"src/emacs/lisp/b.el"}, "bc/src/emacs/init/init.el": {"src/emacs/init/init.el"}}; !reflect.DeepEqual(batches, want) || len(u.Atomic) != 0 {
 		t.Fatalf("batches = %v beside %v, want %v alone", batches, u.Atomic, want)
 	}
-	one := u.Splits[2].Chunk("bc/lisp/b.el#00", u.Splits[2].Items)
-	if want := []string{script, "--only", "lisp/b.el"}; !slices.Equal(one.Argv, want) {
+	one := u.Splits[2].Chunk("bc/src/emacs/lisp/b.el#00", u.Splits[2].Items)
+	if want := []string{script, "--only", "src/emacs/lisp/b.el"}; !slices.Equal(one.Argv, want) {
 		t.Errorf("argv = %v, want %v", one.Argv, want)
 	}
 	if !u.Splits[2].OneThread {
 		t.Error("the check is not costed as the one thread it is")
 	}
-	tests, err := one.Tests([]byte("FAIL: lisp/b.el\nTESTRUN-ITEM lisp/b.el 1\n"), false)
-	if err != nil || len(tests) != 1 || tests[0].File != "lisp/b.el" || tests[0].Outcome != unitout.Fail {
+	tests, err := one.Tests([]byte("FAIL: src/emacs/lisp/b.el\nTESTRUN-ITEM src/emacs/lisp/b.el 1\n"), false)
+	if err != nil || len(tests) != 1 || tests[0].File != "src/emacs/lisp/b.el" || tests[0].Outcome != unitout.Fail {
 		t.Errorf("tests = %+v, %v; want b.el failed", tests, err)
 	}
-	if got := u.Invocations[FileInvocation("emacs/init.el")].Specs; len(got) != 1 || !strings.Contains(got[0], `"--only" "emacs/init.el"`) {
+	if got := u.Invocations[FileInvocation("src/emacs/init/init.el")].Specs; len(got) != 1 || !strings.Contains(got[0], `"--only" "src/emacs/init/init.el"`) {
 		t.Errorf("init.el is spelled %q, want its own check", got)
 	}
 }
@@ -461,27 +461,27 @@ func TestERTFiles(t *testing.T) {
 	}{
 		{
 			name:       "an aggregated suite runs its whole roster, the helpers included",
-			suite:      roster.Suite{Name: "ert", Kind: roster.ERT, Path: "lisp"},
+			suite:      roster.Suite{Name: "ert", Kind: roster.ERT, Path: "src/emacs/lisp"},
 			aggregator: aggregator,
 			files:      []string{"test-rules-x.el"},
 			wantItems:  []string{"test-helpers.el", "test-b.el", "test-a.el"},
 		},
 		{
 			name:       "a globbed suite runs its matches in name order",
-			suite:      roster.Suite{Name: "ert-rules", Kind: roster.ERT, Path: "lisp", ERTFiles: "test-rules-*.el"},
+			suite:      roster.Suite{Name: "ert-rules", Kind: roster.ERT, Path: "src/emacs/lisp", ERTFiles: "test-rules-*.el"},
 			aggregator: aggregator,
 			files:      []string{"test-rules-z.el", "test-rules-a.el", "test-a.el"},
 			wantItems:  []string{"test-rules-a.el", "test-rules-z.el"},
 		},
 		{
 			name:    "a glob matching nothing is refused",
-			suite:   roster.Suite{Name: "ert-rules", Kind: roster.ERT, Path: "lisp", ERTFiles: "test-rules-*.el"},
+			suite:   roster.Suite{Name: "ert-rules", Kind: roster.ERT, Path: "src/emacs/lisp", ERTFiles: "test-rules-*.el"},
 			files:   []string{"test-a.el"},
 			wantErr: "match nothing",
 		},
 		{
 			name:  "an aggregator loading a file another suite's glob runs is refused",
-			suite: roster.Suite{Name: "ert", Kind: roster.ERT, Path: "lisp"},
+			suite: roster.Suite{Name: "ert", Kind: roster.ERT, Path: "src/emacs/lisp"},
 			aggregator: `(load (expand-file-name "test-helpers.el" dir) nil t)
 (load (expand-file-name "test-rules-x.el" dir) nil t)`,
 			wantErr: "which the ert-rules suite runs",
@@ -526,10 +526,10 @@ func TestERTRosterOfAMissingAggregatorFails(t *testing.T) {
 }
 
 func TestTheRealERTRosterMatchesEveryTestFile(t *testing.T) {
-	// Arrange: some ERT suite must run every lisp/test-*.el that defines
+	// Arrange: some ERT suite must run every src/emacs/lisp/test-*.el that defines
 	// tests (the aggregator's load list, or a suite's own glob): a file none
 	// runs fails nothing.
-	lisp := filepath.Join("..", "..", "..", "..", "..", "lisp")
+	lisp := filepath.Join("..", "..", "..", "..", "..", "src", "emacs", "lisp")
 	files, err := filepath.Glob(filepath.Join(lisp, "test-*.el"))
 	if err != nil {
 		t.Fatal(err)
@@ -558,7 +558,7 @@ func TestTheRealERTRosterMatchesEveryTestFile(t *testing.T) {
 			t.Fatal(err)
 		}
 		if deftest.Match(data) && !onRoster[filepath.Base(f)] {
-			t.Errorf("%s defines tests but lisp/test-zettel.el does not load it and no ERT suite's glob matches it", filepath.Base(f))
+			t.Errorf("%s defines tests but src/emacs/lisp/test-zettel.el does not load it and no ERT suite's glob matches it", filepath.Base(f))
 		}
 	}
 }
@@ -913,7 +913,7 @@ func TestEveryRosterSuiteHasAKnownKind(t *testing.T) {
 func TestEveryItemChunkReadsTheSharedItemLine(t *testing.T) {
 	// Arrange: an ERT chunk and a split-harness chunk, built by their suites.
 	module := ertModule(t, map[string]string{"x": ""})
-	ert, err := ertUnits(Layout{Repo: module, Work: t.TempDir()}, roster.Suite{Name: "ert", Kind: roster.ERT, Path: "lisp"})
+	ert, err := ertUnits(Layout{Repo: module, Work: t.TempDir()}, roster.Suite{Name: "ert", Kind: roster.ERT, Path: "src/emacs/lisp"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1372,7 +1372,7 @@ func TestEveryChunkKindReadsItsTestTimes(t *testing.T) {
 	// Arrange: one chunk of each kind, built by its suite, and what each
 	// prints for one test.
 	module := ertModule(t, map[string]string{"x": ""})
-	ert, err := ertUnits(Layout{Repo: module, Work: t.TempDir()}, roster.Suite{Name: "ert", Kind: roster.ERT, Path: "lisp"})
+	ert, err := ertUnits(Layout{Repo: module, Work: t.TempDir()}, roster.Suite{Name: "ert", Kind: roster.ERT, Path: "src/emacs/lisp"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1566,7 +1566,7 @@ func TestVitestUnitsForNoBatchIsRefused(t *testing.T) {
 func ertModule(t *testing.T, files map[string]string) string {
 	t.Helper()
 	module := t.TempDir()
-	lisp := filepath.Join(module, "lisp")
+	lisp := filepath.Join(module, "src", "emacs", "lisp")
 	aggregator := "(load (expand-file-name \"test-helpers.el\" dir) nil t)\n"
 	write(t, filepath.Join(lisp, "test-helpers.el"), "", 0o644)
 	for _, f := range slices.Sorted(maps.Keys(files)) {
@@ -1586,7 +1586,7 @@ func TestERTFilesRunInBatches(t *testing.T) {
 	t.Setenv(ELNCacheEnv, "/kept/eln")
 
 	// Act
-	u, err := ertUnits(Layout{Repo: module, Work: t.TempDir()}, roster.Suite{Name: "ert", Kind: roster.ERT, Path: "lisp"})
+	u, err := ertUnits(Layout{Repo: module, Work: t.TempDir()}, roster.Suite{Name: "ert", Kind: roster.ERT, Path: "src/emacs/lisp"})
 
 	// Assert
 	if err != nil {
@@ -1650,7 +1650,7 @@ func TestAnERTFileThatDeclaresInputsRunsInABatchOfItsOwn(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			module := ertModule(t, map[string]string{"test-a.el": "", "test-b.el": "", "test-c.el": ""})
-			s := roster.Suite{Name: "ert", Kind: roster.ERT, Path: "lisp", Reuse: tt.reuse}
+			s := roster.Suite{Name: "ert", Kind: roster.ERT, Path: "src/emacs/lisp", Reuse: tt.reuse}
 
 			// Act
 			u, err := ertUnits(Layout{Repo: module, Work: t.TempDir()}, s)
@@ -1676,7 +1676,7 @@ func TestEveryFileTheERTRosterDeclaresInputsForRunsAlone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	files, err := ERTFiles(filepath.Join(module, "lisp"), s)
+	files, err := ERTFiles(filepath.Join(module, "src", "emacs", "lisp"), s)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1710,7 +1710,7 @@ func TestEveryFileTheERTRosterDeclaresInputsForRunsAlone(t *testing.T) {
 func TestAnERTChunkIsToldItsOwnFilesAloneInTheSuitesOrder(t *testing.T) {
 	// Arrange: a suite of three files, whose aggregator loads the helpers first.
 	module := ertModule(t, map[string]string{"test-a.el": "", "test-b.el": ""})
-	u, err := ertUnits(Layout{Repo: module, Work: t.TempDir()}, roster.Suite{Name: "ert", Kind: roster.ERT, Path: "lisp"})
+	u, err := ertUnits(Layout{Repo: module, Work: t.TempDir()}, roster.Suite{Name: "ert", Kind: roster.ERT, Path: "src/emacs/lisp"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1746,7 +1746,7 @@ func TestOnlyABatchThatTalksToTheFakeDaemonWaitsForItsBuild(t *testing.T) {
 			}
 
 			// Act
-			u, err := ertUnits(Layout{Repo: module, Work: t.TempDir()}, roster.Suite{Name: "ert", Kind: roster.ERT, Path: "lisp"})
+			u, err := ertUnits(Layout{Repo: module, Work: t.TempDir()}, roster.Suite{Name: "ert", Kind: roster.ERT, Path: "src/emacs/lisp"})
 
 			// Assert
 			if err != nil {
@@ -1784,7 +1784,7 @@ func TestEachERTFileIsSpelledAsItRunsItself(t *testing.T) {
 	t.Setenv(ELNCacheEnv, "/kept/eln")
 
 	// Act
-	u, err := Build(Layout{Repo: module, Work: "/work", Self: "/work/testrun"}, roster.Suite{Name: "ert", Kind: roster.ERT, Path: "lisp"})
+	u, err := Build(Layout{Repo: module, Work: "/work", Self: "/work/testrun"}, roster.Suite{Name: "ert", Kind: roster.ERT, Path: "src/emacs/lisp"})
 
 	// Assert
 	if err != nil {
@@ -1815,7 +1815,7 @@ func TestAnERTBatchMayStartFromTheRunsImage(t *testing.T) {
 	t.Setenv(ELNCacheEnv, "/kept/eln")
 
 	// Act
-	u, err := ertUnits(Layout{Repo: module, Work: work}, roster.Suite{Name: "ert", Kind: roster.ERT, Path: "lisp"})
+	u, err := ertUnits(Layout{Repo: module, Work: work}, roster.Suite{Name: "ert", Kind: roster.ERT, Path: "src/emacs/lisp"})
 
 	// Assert
 	if err != nil {
@@ -1909,12 +1909,12 @@ func TestUsePrepared(t *testing.T) {
 func TestAnERTFileThatCannotBeReadIsRefused(t *testing.T) {
 	// Arrange: the aggregator loads a file the checkout does not hold.
 	module := ertModule(t, map[string]string{"test-a.el": ""})
-	if err := os.Remove(filepath.Join(module, "lisp", "test-a.el")); err != nil {
+	if err := os.Remove(filepath.Join(module, "src", "emacs", "lisp", "test-a.el")); err != nil {
 		t.Fatal(err)
 	}
 
 	// Act
-	_, err := ertUnits(Layout{Repo: module, Work: t.TempDir()}, roster.Suite{Name: "ert", Kind: roster.ERT, Path: "lisp"})
+	_, err := ertUnits(Layout{Repo: module, Work: t.TempDir()}, roster.Suite{Name: "ert", Kind: roster.ERT, Path: "src/emacs/lisp"})
 
 	// Assert
 	if err == nil || !strings.Contains(err.Error(), "test-a.el") {
@@ -2483,7 +2483,7 @@ func TestJoinRefusesAUnitBothPassesRun(t *testing.T) {
 func TestEveryChunkKindStreamsItsTests(t *testing.T) {
 	// Arrange
 	module := ertModule(t, map[string]string{"x": ""})
-	ert, err := ertUnits(Layout{Repo: module, Work: t.TempDir()}, roster.Suite{Name: "ert", Kind: roster.ERT, Path: "lisp"})
+	ert, err := ertUnits(Layout{Repo: module, Work: t.TempDir()}, roster.Suite{Name: "ert", Kind: roster.ERT, Path: "src/emacs/lisp"})
 	if err != nil {
 		t.Fatal(err)
 	}

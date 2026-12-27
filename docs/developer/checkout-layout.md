@@ -27,7 +27,7 @@ against it:
 |---|---|
 | Go | `src/shared/layout` (fixtures: `src/shared/layout/layouttest`) |
 | TypeScript | `agent-shim/claude/shim/src/layout.ts` |
-| Emacs Lisp | `lisp/checkout-layout.el` |
+| Emacs Lisp | `src/emacs/lisp/checkout-layout.el` |
 | shell | `bin/lib-layout.sh` |
 
 - `daemon/reposcans/layoutcopies_test.go` fails a compiled copy of a listed
@@ -101,7 +101,7 @@ it restarts. The root's `prompts` and `metaprompt.md` are symbolic links into
   the Lisp directory moved loads the modules, and the byte-compiled cache,
   from the new one.
 
-What still needs an Emacs restart after `emacs/` or `doom/` moves:
+What still needs an Emacs restart after `src/emacs/init/` or `src/emacs/doom/` moves:
 
-- `emacs/`'s init files are read only as Zettel Emacs starts.
-- `doom/`'s files are read as Doom starts, syncs or runs its doctor.
+- `src/emacs/init/`'s init files are read only as Zettel Emacs starts.
+- `src/emacs/doom/`'s files are read as Doom starts, syncs or runs its doctor.

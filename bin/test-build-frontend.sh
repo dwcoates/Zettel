@@ -228,7 +228,7 @@ make_tree() {
              "$root/proto/gen/go" \
              "$root/proto/helpers/go" \
              "$root/webapp/src" "$root/webapp/dist" \
-             "$root/tree-sitter-tldr" \
+             "$root/src/tree-sitter-tldr" \
              "$root/daemon/cmd/zettel" "$root/daemon/bin" "$root/.zettel"
     cp "$THIS_DIR/../.zettel/layout.json" "$root/.zettel/layout.json"
     cp "$THIS_DIR/lib-layout.sh" "$root/bin/lib-layout.sh"
@@ -261,7 +261,7 @@ make_tree() {
     echo 'syntax = "proto3";' > "$root/proto/src/conversation/v1/entry.proto"
     echo '{"scripts":{"build":"true"}}' > "$root/agent-shim/claude/shim/package.json"
     echo '{"scripts":{"build":"true"}}' > "$root/webapp/package.json"
-    echo '{"name":"tree-sitter-tldr"}' > "$root/tree-sitter-tldr/package.json"
+    echo '{"name":"tree-sitter-tldr"}' > "$root/src/tree-sitter-tldr/package.json"
     # Each Go module names the modules it compiles from, as the real go.mod
     # files do: a target's source set follows these `replace` lines (the go
     # stub's `list`), so a target is rebuilt for the code it imports and for
@@ -295,10 +295,10 @@ make_tree() {
     # finished `npm ci` writes), so the stubs are never asked to `npm install`.
     mkdir -p "$root/agent-shim/claude/shim/node_modules" \
              "$root/webapp/node_modules" \
-             "$root/tree-sitter-tldr/node_modules"
+             "$root/src/tree-sitter-tldr/node_modules"
     write_npm_record "$root/agent-shim/claude/shim/node_modules"
     write_npm_record "$root/webapp/node_modules"
-    write_npm_record "$root/tree-sitter-tldr/node_modules"
+    write_npm_record "$root/src/tree-sitter-tldr/node_modules"
 
     [ "$nogit" = "nogit" ] || commit_tree "$root"
 }
@@ -701,10 +701,10 @@ t_deps_linked_from_store() {
 t_deps_links_every_npm_package() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     make_fresh_tree "$root"
-    rm -rf "$root/agent-shim/claude/shim/node_modules" "$root/webapp/node_modules" "$root/tree-sitter-tldr/node_modules"
+    rm -rf "$root/agent-shim/claude/shim/node_modules" "$root/webapp/node_modules" "$root/src/tree-sitter-tldr/node_modules"
     run_script "$root" deps >/dev/null 2>&1
     local bad="" dir
-    for dir in agent-shim/claude/shim webapp tree-sitter-tldr; do
+    for dir in agent-shim/claude/shim webapp src/tree-sitter-tldr; do
         case "$(readlink "$root/$dir/node_modules")" in
             "$root/store/$(basename "$dir")-"*/node_modules) ;;
             *) bad="$bad $dir" ;;
@@ -3776,7 +3776,7 @@ t_seal_an_old_entry_that_cannot_be_locked_fails_loudly() {
 looks_fresh_tree() {
     ROOT="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     make_tree "$ROOT" nogit; make_stubs "$ROOT/stubs"
-    mkdir -p "$ROOT/proto/ts" "$ROOT/proto/gen/ts" "$ROOT/proto/vocab" "$ROOT/src/logging/ts" "$ROOT/images/glyphs" "$ROOT/.zettel"
+    mkdir -p "$ROOT/proto/ts" "$ROOT/proto/gen/ts" "$ROOT/proto/vocab" "$ROOT/src/logging/ts" "$ROOT/assets/glyphs" "$ROOT/.zettel"
     : > "$ROOT/bin/vite-server.mjs"; : > "$ROOT/bin/vite-server.d.mts"; : > "$ROOT/bin/require-background.mjs"
     : > "$ROOT/.zettel/lifecycle.yaml"
     make_fresh_artifacts_files "$ROOT"
@@ -3813,7 +3813,7 @@ the generated messages a bundle takes in|1|later "$ROOT/proto/gen/ts/entry_pb.ts
 the shared vocabulary a page takes in|1|later "$ROOT/proto/vocab/words.json"
 the server helper the page's configuration imports|1|later "$ROOT/bin/vite-server.mjs"
 a helper of that helper|1|later "$ROOT/bin/require-background.mjs"
-an image the page draws|1|later "$ROOT/images/glyphs/idle.svg"
+an image the page draws|1|later "$ROOT/assets/glyphs/idle.svg"
 the deploy configuration the daemon carries|1|later "$ROOT/.zettel/lifecycle.yaml"
 no deploy configuration|0|rm "$ROOT/.zettel/lifecycle.yaml"
 a page test's coverage and caches|0|later "$ROOT/webapp/coverage/a.json" "$ROOT/webapp/.vite-cache/b" "$ROOT/webapp/node_modules/c"

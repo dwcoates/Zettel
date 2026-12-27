@@ -1,4 +1,4 @@
-;;; test-checkout-layout.el --- ERT tests for lisp/checkout-layout.el -*- lexical-binding: t; -*-
+;;; test-checkout-layout.el --- ERT tests for src/emacs/lisp/checkout-layout.el -*- lexical-binding: t; -*-
 
 ;;; Code:
 
@@ -66,7 +66,7 @@
   "A landing that rewrites the file under a running Emacs is followed."
   (zettel-workspace-test--with-temp-dir root "zettel-layout"
     (zettel-workspace-test--write-layout root)
-    (should (equal (zettel-checkout-source "elisp" root) (concat root "lisp")))
+    (should (equal (zettel-checkout-source "elisp" root) (concat root "src/emacs/lisp")))
     (zettel-workspace-test--write-layout root '(("elisp" . "src/elisp")))
     (should (equal (zettel-checkout-source "elisp" root) (concat root "src/elisp")))))
 
@@ -80,7 +80,7 @@
   "The root is the nearest directory holding the file, whatever stands below."
   (zettel-workspace-test--with-temp-dir root "zettel-layout"
     (zettel-workspace-test--write-layout root)
-    (dolist (from '("" "lisp/" "gone/further/"))
+    (dolist (from '("" "src/emacs/lisp/" "gone/further/"))
       (ert-info (from)
         (should (equal (zettel-checkout-find (concat root from)) root))))))
 

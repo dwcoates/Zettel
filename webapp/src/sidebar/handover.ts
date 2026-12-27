@@ -3,7 +3,7 @@
  * web view host's sidebar reads it off a refusal.
  *
  * A handover moves workspaces from one daemon to its successor one at a time,
- * and Emacs points the host at the successor (lisp/webhost.el, `setDaemon`) on
+ * and Emacs points the host at the successor (src/emacs/lisp/webhost.el, `setDaemon`) on
  * its own schedule. So a sidebar call about one workspace can reach either end
  * of the handover before that workspace has moved, and both ends name the one
  * that serves it:

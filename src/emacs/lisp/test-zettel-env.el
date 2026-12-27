@@ -1,10 +1,10 @@
-;;; test-zettel-env.el --- ERT tests for emacs/zettel-env.el -*- lexical-binding: t; -*-
+;;; test-zettel-env.el --- ERT tests for src/emacs/init/zettel-env.el -*- lexical-binding: t; -*-
 
 ;;; Code:
 
 (require 'ert)
 (require 'test-helpers (expand-file-name "test-helpers.el" (file-name-directory (or load-file-name buffer-file-name))))
-(load (expand-file-name "../emacs/zettel-env.el" (file-name-directory (or load-file-name buffer-file-name))) nil t)
+(load (expand-file-name "../init/zettel-env.el" (file-name-directory (or load-file-name buffer-file-name))) nil t)
 
 (defmacro zettel-test-env--with-shell (answer &rest body)
   "Run BODY with `file' free, and a login shell that prints ANSWER.

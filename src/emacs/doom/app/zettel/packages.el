@@ -2,7 +2,7 @@
 ;;; app/zettel/packages.el
 
 ;; The packages Zettel needs that this Doom's modules may not bring, at the
-;; commits emacs/packages.json pins.  A module that brings one keeps its own.
+;; commits src/emacs/init/packages.json pins.  A module that brings one keeps its own.
 (unless (modulep! :ui workspaces)
   (package! persp-mode :pin "40e9993a9711cba5fb56dfec81a507fabeba9668"))
 (unless (modulep! :completion company)

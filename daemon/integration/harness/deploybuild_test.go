@@ -402,7 +402,7 @@ func TestWritePinnedConfigLaysOnlyTheLoader(t *testing.T) {
 		{
 			name: "loader.el carries the pinned loader",
 			check: func(t *testing.T, dir string) {
-				body, err := os.ReadFile(filepath.Join(dir, "lisp", "loader.el"))
+				body, err := os.ReadFile(filepath.Join(dir, "src", "emacs", "lisp", "loader.el"))
 				if err != nil || string(body) != pinnedLoader {
 					t.Fatalf("loader.el = %q, %v; want %q", body, err, pinnedLoader)
 				}

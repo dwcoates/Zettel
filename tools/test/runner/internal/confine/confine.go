@@ -257,7 +257,7 @@ func ParseConfine(args []string) (ConfineArgs, error) {
 // PWD a process asks getcwd, which reads the directory, and a profile refuses
 // that of a directory the unit's key does not list. Emacs then has no
 // default-directory and ends as it starts: so ended every ERT batch, whose
-// directory is lisp/ (2026-12-24). No key holds PWD: it names the checkout.
+// directory is src/emacs/lisp/ (2026-12-24). No key holds PWD: it names the checkout.
 func startEnv(c ConfineArgs, environ []string, dir string) []string {
 	env := slices.DeleteFunc(ConfinedEnv(environ, c.Keep), func(kv string) bool { return strings.HasPrefix(kv, "PWD=") })
 	return append(env, "PWD="+dir)

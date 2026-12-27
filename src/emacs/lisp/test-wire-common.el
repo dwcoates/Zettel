@@ -4,7 +4,7 @@
 
 ;; Run with:
 ;;   ZETTEL_FORBID_VENDOR_CALLS=1 emacs -batch -Q -l ert \
-;;     -l lisp/test-wire-common.el -f ert-run-tests-batch-and-exit
+;;     -l src/emacs/lisp/test-wire-common.el -f ert-run-tests-batch-and-exit
 ;;
 ;; The JSON fixtures are written BY HAND from the .proto files in Go's
 ;; protojson shape (lowerCamel keys, int64 as a decimal string, omitted

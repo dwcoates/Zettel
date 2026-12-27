@@ -1,11 +1,11 @@
 {
   "system": "zettel-workspace-emacs",
-  "about": "What the Emacs layer (lisp/) needs on a machine beyond Emacs itself. lisp/spell.el reads the spell-dictionary entry for the dictionary's dir and name, so this file sits beside the code that reads it. bin/requirements.sh reads it through the root manifest's includes; see the Requirements section of AGENTS.md.",
+  "about": "What the Emacs layer (src/emacs/lisp/) needs on a machine beyond Emacs itself. src/emacs/lisp/spell.el reads the spell-dictionary entry for the dictionary's dir and name, so this file sits beside the code that reads it. bin/requirements.sh reads it through the root manifest's includes; see the Requirements section of AGENTS.md.",
   "requirements": [
     {
       "id": "hunspell",
       "kind": "program",
-      "why": "the composer's spellchecker (lisp/spell.el) runs it with the spell-dictionary below",
+      "why": "the composer's spellchecker (src/emacs/lisp/spell.el) runs it with the spell-dictionary below",
       "profile": "run",
       "platforms": [
         "darwin",
@@ -35,7 +35,7 @@
     {
       "id": "spell-dictionary",
       "kind": "download",
-      "why": "the composer's spellchecker (lisp/spell.el) checks against this hunspell dictionary: SCOWL size 80, the largest size SCOWL recommends for spellchecking (size 95 adds words obscure enough to hide real misspellings), American spelling with common variants, accented forms, hacker words and roman numerals",
+      "why": "the composer's spellchecker (src/emacs/lisp/spell.el) checks against this hunspell dictionary: SCOWL size 80, the largest size SCOWL recommends for spellchecking (size 95 adds words obscure enough to hide real misspellings), American spelling with common variants, accented forms, hacker words and roman numerals",
       "profile": "run",
       "url": "https://app.aspell.net/create?max_size=80&spelling=US&max_variant=1&diacritic=both&special=hacker&special=roman-numerals&download=hunspell&encoding=utf-8&format=inline",
       "archive": "zip",

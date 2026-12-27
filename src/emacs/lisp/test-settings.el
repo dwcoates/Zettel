@@ -4,7 +4,7 @@
 
 ;; Run with:
 ;;   ZETTEL_FORBID_VENDOR_CALLS=1 emacs -batch -Q -l ert \
-;;     -l lisp/test-settings.el -f ert-run-tests-batch-and-exit
+;;     -l src/emacs/lisp/test-settings.el -f ert-run-tests-batch-and-exit
 ;;
 ;; settings.el is the Settings page.  These tests pin the saved file (its
 ;; reading, every refusal, its writing), laying the overrides over the

@@ -33,7 +33,7 @@ import (
 func moveEveryEntry(t *testing.T, checkout string) {
 	t.Helper()
 	moved := filepath.Join(checkout, "moved")
-	if err := os.MkdirAll(filepath.Join(moved, "lisp"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(moved, "src", "emacs", "lisp"), 0o755); err != nil {
 		t.Fatalf("mkdir the moved tree: %v", err)
 	}
 	for _, link := range []string{"proto", "harness/prompts"} {
@@ -49,7 +49,7 @@ func moveEveryEntry(t *testing.T, checkout string) {
 			t.Fatalf("move %s: %v", link, err)
 		}
 	}
-	files := []string{"requirements.json", filepath.Join("lisp", "loader.el")}
+	files := []string{"requirements.json", filepath.Join("src", "emacs", "lisp", "loader.el")}
 	for _, file := range files {
 		body, err := os.ReadFile(filepath.Join(checkout, file))
 		if err != nil {
@@ -61,11 +61,11 @@ func moveEveryEntry(t *testing.T, checkout string) {
 	}
 	// The module the loader names is new in this commit, so the elisp build
 	// read from the new directory differs from every Emacs's.
-	if err := os.WriteFile(filepath.Join(moved, "lisp", "core.el"), []byte("(provide 'core)\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(moved, "src", "emacs", "lisp", "core.el"), []byte("(provide 'core)\n"), 0o644); err != nil {
 		t.Fatalf("write the moved module: %v", err)
 	}
 	layouttest.WriteEntries(t, checkout, layouttest.Moved())
-	for _, old := range []string{"proto", "harness", "requirements.json", "lisp"} {
+	for _, old := range []string{"proto", "harness", "requirements.json", filepath.Join("src", "emacs", "lisp")} {
 		if err := os.RemoveAll(filepath.Join(checkout, old)); err != nil {
 			t.Fatalf("remove the old %s: %v", old, err)
 		}
