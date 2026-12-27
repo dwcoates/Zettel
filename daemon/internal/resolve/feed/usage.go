@@ -160,7 +160,7 @@ func usageStamp(fold *proseState, at int64) *frontendv1.FeedResponseUsageStamp {
 	return &frontendv1.FeedResponseUsageStamp{
 		Text:        fold.usage,
 		AtMs:        at,
-		Heat:        &frontendv1.TokenHeat{Position: figures.TokenHeat(fold.fresh)},
+		Heat:        figures.TokenHeat(fold.fresh),
 		StartedAtMs: fold.sinceMs,
 	}
 }

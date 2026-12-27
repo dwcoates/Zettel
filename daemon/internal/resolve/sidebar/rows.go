@@ -248,9 +248,9 @@ func (r *resolver) buildRow(rec workspacestate.Workspace, rc rowContext, k *kept
 		out.OpenOwnedPullRequest = &frontendv1.RosterRowOpenOwnedPullRequest{}
 	}
 	// PRESENCE IS THE FACT, as `frontend.v1.RosterRowContextHeat` states it:
-	// set while the context holds ContextHeatTokens or more.
+	// set while the context's size is known.
 	if s.contextHeat != nil {
-		out.ContextHeat = &frontendv1.RosterRowContextHeat{WindowFill: *s.contextHeat}
+		out.ContextHeat = &frontendv1.RosterRowContextHeat{Heat: s.contextHeat}
 	}
 	// PRESENCE IS THE FACT, as `frontend.v1.RosterRowOpening` states it: set
 	// while an open of the workspace is in flight, when the status is

@@ -16,6 +16,7 @@ import (
 	"golang.org/x/text/message"
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/figures"
 	"zettel/daemon/internal/sessionapi"
 	"zettel/daemon/internal/sidebarapi"
 	"zettel/daemon/internal/state/faultstate"
@@ -3571,12 +3572,11 @@ func (f *Fleet) raiseColdGate(ws ids.WorkspaceID, vendorSessionID string, cold *
 	// compact too.
 	compact, menu := coldCompactMenu()
 
-	window := f.deps.Topbar.ContextWindow(ws)
 	detail := coldGateCost(cold)
 
 	standing := &frontendv1.FeedColdGateStanding{
 		ContextTokens: &frontendv1.FeedColdGateContextTokens{
-			Tokens: int64(cold.GetContextTokens()), WindowFill: viewapi.WindowFill(int64(cold.GetContextTokens()), window)},
+			Tokens: int64(cold.GetContextTokens()), Heat: figures.TokenHeat(uint64(cold.GetContextTokens()))},
 		LastRequest: &frontendv1.FeedColdGateLastRequest{AtMs: cold.GetLastRequestAtMs()},
 		Model:       &frontendv1.FeedColdGateModel{Model: cold.GetRequestedModel()},
 		Compact:     menu,

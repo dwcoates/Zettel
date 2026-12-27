@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { TokenHeatBand } from "../../../proto/gen/ts/frontend/v1/token_heat_pb";
 import { MergeRecordSchema } from "../../../proto/gen/ts/frontend/v1/merge_record_pb";
 import { mergeRecordInit } from "../merge-record-init.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -562,16 +563,18 @@ describe("drawFooterTokensCell", () => {
   });
 
   it("colors the figure from its heat", () => {
-    const { row } = drawStrip({ tokens: { input: { text: "40k in", heat: { position: 0.5 } } } });
+    const { row } = drawStrip({ tokens: { input: { text: "400k in", heat: { band: TokenHeatBand.ORANGE } } } });
     const input = row.querySelector<HTMLElement>(".footer-tokens-input");
-    expect(input?.getAttribute("data-heat")).toBe("0.5");
-    expect(input?.style.color).toContain("--token-heat-1");
+    expect([input?.getAttribute("data-heat"), input?.style.color]).toEqual([
+      String(TokenHeatBand.ORANGE),
+      "var(--token-heat-2)",
+    ]);
   });
 
-  it("refuses a heat outside the gradient", () => {
+  it("refuses a heat with an unspecified band", () => {
     const h = harness();
     expect(() =>
-      drawFooterStrip(strip({ tokens: { input: { text: "x", heat: { position: 1.5 } } } }), { ctx: h.ctx, stops: createStopControls(h.ctx, () => undefined),
+      drawFooterStrip(strip({ tokens: { input: { text: "x", heat: {} } } }), { ctx: h.ctx, stops: createStopControls(h.ctx, () => undefined),
         selection: null,
         onSelect: () => {},
       }),

@@ -355,6 +355,23 @@ Returns nil when the field is absent — presence is the fact."
   (when (zettel-workspace-wire--present-p object field)
     (funcall decoder (zettel-workspace-wire--raw object field))))
 
+(defconst zettel-workspace-wire--token-heat-bands
+  '(("TOKEN_HEAT_BAND_GREEN" . :green)
+    ("TOKEN_HEAT_BAND_YELLOW" . :yellow)
+    ("TOKEN_HEAT_BAND_ORANGE" . :orange)
+    ("TOKEN_HEAT_BAND_RED" . :red))
+  "The `TokenHeatBand' enum names, each with its keyword.")
+
+(defun zettel-workspace-wire-decode-token-heat (value)
+  "Decode VALUE as `TokenHeat' and return its band keyword.
+The band is one of :green, :yellow, :orange and :red; the daemon never
+sends an unspecified one."
+  (let ((object (zettel-workspace-wire--object "TokenHeat" value)))
+    (zettel-workspace-wire--check-keys "TokenHeat" object '(band))
+    (or (cdr (assoc (zettel-workspace-wire--raw object 'band)
+                    zettel-workspace-wire--token-heat-bands))
+        (zettel-workspace-wire--fail "TokenHeat" 'band "not one of the four bands"))))
+
 (defun zettel-workspace-wire--decode-repeated (message-name field object decoder)
   "Decode OBJECT's repeated message FIELD of MESSAGE-NAME with DECODER."
   (let ((raw (zettel-workspace-wire--raw object field)))

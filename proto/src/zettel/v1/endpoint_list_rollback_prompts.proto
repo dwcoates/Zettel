@@ -10,6 +10,7 @@ syntax = "proto3";
 package zettel.v1;
 import "workspace/v1/workspace.proto";
 import "frontend/v1/feed.proto";
+import "frontend/v1/token_heat.proto";
 option go_package = "zettel/proto/zettel/v1;zettelv1";
 
 message ListRollbackPromptsRequest {
@@ -60,11 +61,12 @@ message RollbackPromptEntry {
   // since the conversation's last clear or compaction, so no honest figure
   // exists; never a zero standing in for one.
   optional uint64 context_tokens = 4;
-  // context_tokens over the context window the topbar's context chip measures
-  // against (TopbarContextChip.window_fill's window), clamped to [0, 1], so a
-  // frontend colors the figure as the chip would color the same count. SET
-  // exactly when context_tokens is.
-  optional double window_fill = 6;
+  // Field 6 (`window_fill`) is RETIRED for `heat`.
+  reserved 6;
+  reserved "window_fill";
+  // The color of context_tokens, the one the topbar's context chip gives the
+  // same count. SET exactly when context_tokens is.
+  optional frontend.v1.TokenHeat heat = 7;
 }
 
 // Arms derived from the daemon's refusal sites, mirroring PlanRollback.

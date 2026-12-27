@@ -1,23 +1,25 @@
+import { create } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
+import { TokenHeatBand, TokenHeatSchema } from "../../proto/gen/ts/frontend/v1/token_heat_pb";
 import { MalformedView } from "../src/rpc/malformed.js";
 import { heatColor } from "../src/heat.js";
 
 describe("heatColor", () => {
   it.each([
-    [0, 0, 1, 0],
-    [1 / 6, 0, 1, 50],
-    [1 / 3, 1, 2, 0],
-    [0.5, 1, 2, 50],
-    [2 / 3, 2, 3, 0],
-    [5 / 6, 2, 3, 50],
-    [1, 2, 3, 100],
-  ])("places %d between heat color %d and %d at %d%%", (position, lower, upper, share) => {
-    expect(heatColor(position, "p")).toBe(
-      `color-mix(in oklab, var(--token-heat-${String(lower)}), var(--token-heat-${String(upper)}) ${String(share)}%)`,
-    );
+    ["green", TokenHeatBand.GREEN, "var(--token-heat-0)"],
+    ["yellow", TokenHeatBand.YELLOW, "var(--token-heat-1)"],
+    ["orange", TokenHeatBand.ORANGE, "var(--token-heat-2)"],
+    ["red", TokenHeatBand.RED, "var(--token-heat-3)"],
+  ])("colors the %s band", (_name, band, color) => {
+    // Act / Assert
+    expect(heatColor(create(TokenHeatSchema, { band }), "p")).toBe(color);
   });
 
-  it.each([[-0.01], [1.01], [Number.NaN], [Number.POSITIVE_INFINITY]])("refuses %d", (position) => {
-    expect(() => heatColor(position, "p")).toThrow(MalformedView);
+  it.each([
+    ["an unspecified band", TokenHeatBand.UNSPECIFIED],
+    ["an unknown band", 9 as TokenHeatBand],
+  ])("refuses %s", (_name, band) => {
+    // Act / Assert
+    expect(() => heatColor(create(TokenHeatSchema, { band }), "p")).toThrow(MalformedView);
   });
 });

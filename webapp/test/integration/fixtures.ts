@@ -21,6 +21,7 @@
  * A new arm landed in the contract therefore fails the suite loudly instead of
  * going quietly untested.
  */
+import { TokenHeatBand } from "../../../proto/gen/ts/frontend/v1/token_heat_pb";
 import { mergeRecordInit } from "../merge-record-init.js";
 import { branchLineInit } from "../feed/branch-line.js";
 import { childHeadInit } from "../feed/child-init.js";
@@ -217,7 +218,7 @@ export function feedRow(row: RowArm, overrides?: Partial<RowInit>): FeedRow {
 export function hoverStamp(label: string, tokens?: string): NonNullable<RowInit["hover"]> {
   return {
     label: { text: label },
-    ...(tokens === undefined ? {} : { tokens: { text: tokens, heat: { position: 0.5 } } }),
+    ...(tokens === undefined ? {} : { tokens: { text: tokens, heat: { band: TokenHeatBand.GREEN } } }),
   };
 }
 
@@ -271,7 +272,7 @@ export const responseUnit = (
 ): ActivityUnit => ({
   case: "response",
   value: {
-    usage: { text: usageText, heat: { position: 0.5 } },
+    usage: { text: usageText, heat: { band: TokenHeatBand.GREEN } },
     result: { case: state, value: { prose: { prose: servedProse(markdown) } } },
     notice: notice === undefined ? undefined : { marker: { label: { text: notice }, family: { case: "neutral", value: {} } } },
   },
@@ -1337,7 +1338,7 @@ export const coldGateStandingRow = (
         state: {
           case: "standing",
           value: {
-            contextTokens: { tokens: init?.contextTokens ?? COLD_GATE_TOKENS },
+            contextTokens: { tokens: init?.contextTokens ?? COLD_GATE_TOKENS, heat: { band: TokenHeatBand.YELLOW } },
             lastRequest: { atMs: init?.lastRequestAtMs ?? COLD_GATE_LAST_REQUEST_MS },
             model: { model: agentModel(COLD_GATE_MODELS[0]) },
             compact: {
@@ -2310,8 +2311,8 @@ type TopbarInit = {
    */
   unselected?: boolean;
   contextText?: string;
-  /** The chip's window fill, 0..1; omitted, an empty window. */
-  windowFill?: number;
+  /** The chip's heat band; omitted, green. */
+  heatBand?: TokenHeatBand;
   breakdown?: boolean;
   /** Omit the per-row share, which is `optional` and drawn only when set. */
   shares?: boolean;
@@ -2403,7 +2404,7 @@ export function topbarView(init?: TopbarInit): TopbarView {
     },
     context: {
       text: init?.contextText ?? "184k",
-      windowFill: init?.windowFill ?? 0,
+      heat: { band: init?.heatBand ?? TokenHeatBand.GREEN },
       sessionTotalText: "1.3m",
       breakdown:
         init?.breakdown === false

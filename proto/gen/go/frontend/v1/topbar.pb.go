@@ -2800,15 +2800,8 @@ type TopbarContextChip struct {
 	// The hover content: the SESSION's token usage. ALWAYS POPULATED so the
 	// hover needs no round-trip.
 	Breakdown *TokenBreakdownView `protobuf:"bytes,2,opt,name=breakdown,proto3" json:"breakdown,omitempty"`
-	// How full the model's context window is, 0..1: the context size `text`
-	// states over the window's size. The window's size is the vendor's figure
-	// for the session's model when the vendor states one, and 1,000,000 tokens
-	// when it does not (owner ruling, 2026-10-01 — the one sanctioned assumed
-	// figure). The client colors `text` by this fraction with EXACTLY the rule
-	// the footer's allowance percentages use, so a chip at 40% of its window
-	// wears the color a 40% allowance wears. Never outside [0, 1]; the daemon
-	// clamps.
-	WindowFill float64 `protobuf:"fixed64,3,opt,name=window_fill,json=windowFill,proto3" json:"window_fill,omitempty"`
+	// The color `text` wears, by its token count. ALWAYS SET.
+	Heat *TokenHeat `protobuf:"bytes,5,opt,name=heat,proto3" json:"heat,omitempty"`
 	// TOTAL SESSION CONTEXT, daemon-formatted ("1.3m"): the chip's own figure
 	// summed across every context cut the session has made. Each /clear or
 	// completed compaction BANKS the context it discards, so a session that
@@ -2865,11 +2858,11 @@ func (x *TopbarContextChip) GetBreakdown() *TokenBreakdownView {
 	return nil
 }
 
-func (x *TopbarContextChip) GetWindowFill() float64 {
+func (x *TopbarContextChip) GetHeat() *TokenHeat {
 	if x != nil {
-		return x.WindowFill
+		return x.Heat
 	}
-	return 0
+	return nil
 }
 
 func (x *TopbarContextChip) GetSessionTotalText() string {
@@ -5233,7 +5226,7 @@ var File_frontend_v1_topbar_proto protoreflect.FileDescriptor
 
 const file_frontend_v1_topbar_proto_rawDesc = "" +
 	"\n" +
-	"\x18frontend/v1/topbar.proto\x12\vfrontend.v1\x1a\x19conversation/v1/api.proto\x1a'frontend/v1/workspace_name_prefix.proto\x1a\x1cworkspace/v1/workspace.proto\"\xaf\t\n" +
+	"\x18frontend/v1/topbar.proto\x12\vfrontend.v1\x1a\x19conversation/v1/api.proto\x1a\x1cfrontend/v1/token_heat.proto\x1a'frontend/v1/workspace_name_prefix.proto\x1a\x1cworkspace/v1/workspace.proto\"\xaf\t\n" +
 	"\n" +
 	"TopbarView\x123\n" +
 	"\x05title\x18\x01 \x01(\v2\x18.frontend.v1.TopbarTitleH\x00R\x05title\x88\x01\x01\x12A\n" +
@@ -5366,13 +5359,12 @@ const file_frontend_v1_topbar_proto_rawDesc = "" +
 	"\aoptions\x18\x02 \x03(\v2'.frontend.v1.TopbarPermissionModeOptionR\aoptions\"S\n" +
 	"\x1aTopbarPermissionModeOption\x12\x12\n" +
 	"\x04mode\x18\x01 \x01(\tR\x04mode\x12!\n" +
-	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayName\"\xb5\x01\n" +
+	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayName\"\xd3\x01\n" +
 	"\x11TopbarContextChip\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x12=\n" +
-	"\tbreakdown\x18\x02 \x01(\v2\x1f.frontend.v1.TokenBreakdownViewR\tbreakdown\x12\x1f\n" +
-	"\vwindow_fill\x18\x03 \x01(\x01R\n" +
-	"windowFill\x12,\n" +
-	"\x12session_total_text\x18\x04 \x01(\tR\x10sessionTotalText\"\xc7\x02\n" +
+	"\tbreakdown\x18\x02 \x01(\v2\x1f.frontend.v1.TokenBreakdownViewR\tbreakdown\x12*\n" +
+	"\x04heat\x18\x05 \x01(\v2\x16.frontend.v1.TokenHeatR\x04heat\x12,\n" +
+	"\x12session_total_text\x18\x04 \x01(\tR\x10sessionTotalTextJ\x04\b\x03\x10\x04R\vwindow_fill\"\xc7\x02\n" +
 	"\rTopbarAccount\x12A\n" +
 	"\tlogged_in\x18\x01 \x01(\v2\".frontend.v1.TopbarAccountLoggedInH\x00R\bloggedIn\x12D\n" +
 	"\n" +
@@ -5611,11 +5603,12 @@ var file_frontend_v1_topbar_proto_goTypes = []any{
 	(*TokenBreakdownHeading)(nil),                             // 81: frontend.v1.TokenBreakdownHeading
 	(*TokenBreakdownRow)(nil),                                 // 82: frontend.v1.TokenBreakdownRow
 	(*v1.RepositoryRef)(nil),                                  // 83: workspace.v1.RepositoryRef
-	(*v1.WorkspaceRef)(nil),                                   // 84: workspace.v1.WorkspaceRef
-	(*WorkspaceNamePrefix)(nil),                               // 85: frontend.v1.WorkspaceNamePrefix
-	(*v11.ModelOption)(nil),                                   // 86: conversation.v1.ModelOption
-	(*v11.AgentModel)(nil),                                    // 87: conversation.v1.AgentModel
-	(v11.AgentEffortLevel)(0),                                 // 88: conversation.v1.AgentEffortLevel
+	(*TokenHeat)(nil),                                         // 84: frontend.v1.TokenHeat
+	(*v1.WorkspaceRef)(nil),                                   // 85: workspace.v1.WorkspaceRef
+	(*WorkspaceNamePrefix)(nil),                               // 86: frontend.v1.WorkspaceNamePrefix
+	(*v11.ModelOption)(nil),                                   // 87: conversation.v1.ModelOption
+	(*v11.AgentModel)(nil),                                    // 88: conversation.v1.AgentModel
+	(v11.AgentEffortLevel)(0),                                 // 89: conversation.v1.AgentEffortLevel
 }
 var file_frontend_v1_topbar_proto_depIdxs = []int32{
 	50, // 0: frontend.v1.TopbarView.title:type_name -> frontend.v1.TopbarTitle
@@ -5673,51 +5666,52 @@ var file_frontend_v1_topbar_proto_depIdxs = []int32{
 	43, // 52: frontend.v1.TopbarPermissionModePicker.current:type_name -> frontend.v1.TopbarPermissionModeOption
 	43, // 53: frontend.v1.TopbarPermissionModePicker.options:type_name -> frontend.v1.TopbarPermissionModeOption
 	79, // 54: frontend.v1.TopbarContextChip.breakdown:type_name -> frontend.v1.TokenBreakdownView
-	47, // 55: frontend.v1.TopbarAccount.logged_in:type_name -> frontend.v1.TopbarAccountLoggedIn
-	48, // 56: frontend.v1.TopbarAccount.logged_out:type_name -> frontend.v1.TopbarAccountLoggedOut
-	49, // 57: frontend.v1.TopbarAccount.options:type_name -> frontend.v1.TopbarAccountOption
-	46, // 58: frontend.v1.TopbarAccount.sign_in_request:type_name -> frontend.v1.TopbarAccountSignInRequest
-	47, // 59: frontend.v1.TopbarAccountOption.logged_in:type_name -> frontend.v1.TopbarAccountLoggedIn
-	48, // 60: frontend.v1.TopbarAccountOption.logged_out:type_name -> frontend.v1.TopbarAccountLoggedOut
-	59, // 61: frontend.v1.TopbarTitle.description:type_name -> frontend.v1.TopbarTitleDescription
-	51, // 62: frontend.v1.TopbarTitle.child_menu:type_name -> frontend.v1.TopbarTitleChildMenu
-	52, // 63: frontend.v1.TopbarTitleChildMenu.items:type_name -> frontend.v1.TopbarTitleChildMenuItem
-	53, // 64: frontend.v1.TopbarTitleChildMenuItem.title:type_name -> frontend.v1.TopbarTitleChildMenuItemTitle
-	54, // 65: frontend.v1.TopbarTitleChildMenuItem.name:type_name -> frontend.v1.TopbarTitleChildMenuItemName
-	55, // 66: frontend.v1.TopbarTitleChildMenuItem.badge:type_name -> frontend.v1.TopbarTitleChildMenuItemBadge
-	58, // 67: frontend.v1.TopbarTitleChildMenuItem.select:type_name -> frontend.v1.TopbarTitleChildMenuItemSelect
-	56, // 68: frontend.v1.TopbarTitleChildMenuItemBadge.merged:type_name -> frontend.v1.TopbarTitleChildMenuItemBadgeMerged
-	57, // 69: frontend.v1.TopbarTitleChildMenuItemBadge.finished:type_name -> frontend.v1.TopbarTitleChildMenuItemBadgeFinished
-	84, // 70: frontend.v1.TopbarTitleChildMenuItemSelect.target:type_name -> workspace.v1.WorkspaceRef
-	61, // 71: frontend.v1.TopbarWorkspaceNameLinks.menu:type_name -> frontend.v1.TopbarWorkspaceNameLinkMenu
-	62, // 72: frontend.v1.TopbarWorkspaceNameLinkMenu.items:type_name -> frontend.v1.TopbarWorkspaceNameLinkMenuItem
-	0,  // 73: frontend.v1.TopbarWorkspaceNameLinkMenuItem.icon:type_name -> frontend.v1.TopbarWorkspaceNameLinkIcon
-	63, // 74: frontend.v1.TopbarWorkspaceNameLinkMenuItem.badge:type_name -> frontend.v1.TopbarWorkspaceNameLinkBadge
-	64, // 75: frontend.v1.TopbarWorkspaceNameLinkBadge.open:type_name -> frontend.v1.TopbarWorkspaceNameLinkBadgeOpen
-	65, // 76: frontend.v1.TopbarWorkspaceNameLinkBadge.draft:type_name -> frontend.v1.TopbarWorkspaceNameLinkBadgeDraft
-	66, // 77: frontend.v1.TopbarWorkspaceNameLinkBadge.merged:type_name -> frontend.v1.TopbarWorkspaceNameLinkBadgeMerged
-	67, // 78: frontend.v1.TopbarWorkspaceNameLinkBadge.closed:type_name -> frontend.v1.TopbarWorkspaceNameLinkBadgeClosed
-	85, // 79: frontend.v1.TopbarWorkspaceName.prefix:type_name -> frontend.v1.WorkspaceNamePrefix
-	60, // 80: frontend.v1.TopbarWorkspaceName.links:type_name -> frontend.v1.TopbarWorkspaceNameLinks
-	86, // 81: frontend.v1.TopbarModelSelector.selected:type_name -> conversation.v1.ModelOption
-	86, // 82: frontend.v1.TopbarModelSelector.options:type_name -> conversation.v1.ModelOption
-	87, // 83: frontend.v1.TopbarModelSelector.default_model:type_name -> conversation.v1.AgentModel
-	72, // 84: frontend.v1.TopbarEffortSelector.supported:type_name -> frontend.v1.TopbarEffortSelectorSupported
-	73, // 85: frontend.v1.TopbarEffortSelector.unsupported:type_name -> frontend.v1.TopbarEffortSelectorUnsupported
-	74, // 86: frontend.v1.TopbarEffortSelectorSupported.current:type_name -> frontend.v1.TopbarEffortOption
-	74, // 87: frontend.v1.TopbarEffortSelectorSupported.options:type_name -> frontend.v1.TopbarEffortOption
-	88, // 88: frontend.v1.TopbarEffortOption.level:type_name -> conversation.v1.AgentEffortLevel
-	76, // 89: frontend.v1.TopbarConnectivity.session:type_name -> frontend.v1.TopbarZettelSession
-	77, // 90: frontend.v1.TopbarZettelSession.login:type_name -> frontend.v1.TopbarSessionBeganLogin
-	78, // 91: frontend.v1.TopbarZettelSession.editor_start:type_name -> frontend.v1.TopbarSessionBeganEditorStart
-	80, // 92: frontend.v1.TokenBreakdownView.sections:type_name -> frontend.v1.TokenBreakdownSection
-	81, // 93: frontend.v1.TokenBreakdownSection.heading:type_name -> frontend.v1.TokenBreakdownHeading
-	82, // 94: frontend.v1.TokenBreakdownSection.rows:type_name -> frontend.v1.TokenBreakdownRow
-	95, // [95:95] is the sub-list for method output_type
-	95, // [95:95] is the sub-list for method input_type
-	95, // [95:95] is the sub-list for extension type_name
-	95, // [95:95] is the sub-list for extension extendee
-	0,  // [0:95] is the sub-list for field type_name
+	84, // 55: frontend.v1.TopbarContextChip.heat:type_name -> frontend.v1.TokenHeat
+	47, // 56: frontend.v1.TopbarAccount.logged_in:type_name -> frontend.v1.TopbarAccountLoggedIn
+	48, // 57: frontend.v1.TopbarAccount.logged_out:type_name -> frontend.v1.TopbarAccountLoggedOut
+	49, // 58: frontend.v1.TopbarAccount.options:type_name -> frontend.v1.TopbarAccountOption
+	46, // 59: frontend.v1.TopbarAccount.sign_in_request:type_name -> frontend.v1.TopbarAccountSignInRequest
+	47, // 60: frontend.v1.TopbarAccountOption.logged_in:type_name -> frontend.v1.TopbarAccountLoggedIn
+	48, // 61: frontend.v1.TopbarAccountOption.logged_out:type_name -> frontend.v1.TopbarAccountLoggedOut
+	59, // 62: frontend.v1.TopbarTitle.description:type_name -> frontend.v1.TopbarTitleDescription
+	51, // 63: frontend.v1.TopbarTitle.child_menu:type_name -> frontend.v1.TopbarTitleChildMenu
+	52, // 64: frontend.v1.TopbarTitleChildMenu.items:type_name -> frontend.v1.TopbarTitleChildMenuItem
+	53, // 65: frontend.v1.TopbarTitleChildMenuItem.title:type_name -> frontend.v1.TopbarTitleChildMenuItemTitle
+	54, // 66: frontend.v1.TopbarTitleChildMenuItem.name:type_name -> frontend.v1.TopbarTitleChildMenuItemName
+	55, // 67: frontend.v1.TopbarTitleChildMenuItem.badge:type_name -> frontend.v1.TopbarTitleChildMenuItemBadge
+	58, // 68: frontend.v1.TopbarTitleChildMenuItem.select:type_name -> frontend.v1.TopbarTitleChildMenuItemSelect
+	56, // 69: frontend.v1.TopbarTitleChildMenuItemBadge.merged:type_name -> frontend.v1.TopbarTitleChildMenuItemBadgeMerged
+	57, // 70: frontend.v1.TopbarTitleChildMenuItemBadge.finished:type_name -> frontend.v1.TopbarTitleChildMenuItemBadgeFinished
+	85, // 71: frontend.v1.TopbarTitleChildMenuItemSelect.target:type_name -> workspace.v1.WorkspaceRef
+	61, // 72: frontend.v1.TopbarWorkspaceNameLinks.menu:type_name -> frontend.v1.TopbarWorkspaceNameLinkMenu
+	62, // 73: frontend.v1.TopbarWorkspaceNameLinkMenu.items:type_name -> frontend.v1.TopbarWorkspaceNameLinkMenuItem
+	0,  // 74: frontend.v1.TopbarWorkspaceNameLinkMenuItem.icon:type_name -> frontend.v1.TopbarWorkspaceNameLinkIcon
+	63, // 75: frontend.v1.TopbarWorkspaceNameLinkMenuItem.badge:type_name -> frontend.v1.TopbarWorkspaceNameLinkBadge
+	64, // 76: frontend.v1.TopbarWorkspaceNameLinkBadge.open:type_name -> frontend.v1.TopbarWorkspaceNameLinkBadgeOpen
+	65, // 77: frontend.v1.TopbarWorkspaceNameLinkBadge.draft:type_name -> frontend.v1.TopbarWorkspaceNameLinkBadgeDraft
+	66, // 78: frontend.v1.TopbarWorkspaceNameLinkBadge.merged:type_name -> frontend.v1.TopbarWorkspaceNameLinkBadgeMerged
+	67, // 79: frontend.v1.TopbarWorkspaceNameLinkBadge.closed:type_name -> frontend.v1.TopbarWorkspaceNameLinkBadgeClosed
+	86, // 80: frontend.v1.TopbarWorkspaceName.prefix:type_name -> frontend.v1.WorkspaceNamePrefix
+	60, // 81: frontend.v1.TopbarWorkspaceName.links:type_name -> frontend.v1.TopbarWorkspaceNameLinks
+	87, // 82: frontend.v1.TopbarModelSelector.selected:type_name -> conversation.v1.ModelOption
+	87, // 83: frontend.v1.TopbarModelSelector.options:type_name -> conversation.v1.ModelOption
+	88, // 84: frontend.v1.TopbarModelSelector.default_model:type_name -> conversation.v1.AgentModel
+	72, // 85: frontend.v1.TopbarEffortSelector.supported:type_name -> frontend.v1.TopbarEffortSelectorSupported
+	73, // 86: frontend.v1.TopbarEffortSelector.unsupported:type_name -> frontend.v1.TopbarEffortSelectorUnsupported
+	74, // 87: frontend.v1.TopbarEffortSelectorSupported.current:type_name -> frontend.v1.TopbarEffortOption
+	74, // 88: frontend.v1.TopbarEffortSelectorSupported.options:type_name -> frontend.v1.TopbarEffortOption
+	89, // 89: frontend.v1.TopbarEffortOption.level:type_name -> conversation.v1.AgentEffortLevel
+	76, // 90: frontend.v1.TopbarConnectivity.session:type_name -> frontend.v1.TopbarZettelSession
+	77, // 91: frontend.v1.TopbarZettelSession.login:type_name -> frontend.v1.TopbarSessionBeganLogin
+	78, // 92: frontend.v1.TopbarZettelSession.editor_start:type_name -> frontend.v1.TopbarSessionBeganEditorStart
+	80, // 93: frontend.v1.TokenBreakdownView.sections:type_name -> frontend.v1.TokenBreakdownSection
+	81, // 94: frontend.v1.TokenBreakdownSection.heading:type_name -> frontend.v1.TokenBreakdownHeading
+	82, // 95: frontend.v1.TokenBreakdownSection.rows:type_name -> frontend.v1.TokenBreakdownRow
+	96, // [96:96] is the sub-list for method output_type
+	96, // [96:96] is the sub-list for method input_type
+	96, // [96:96] is the sub-list for extension type_name
+	96, // [96:96] is the sub-list for extension extendee
+	0,  // [0:96] is the sub-list for field type_name
 }
 
 func init() { file_frontend_v1_topbar_proto_init() }
@@ -5725,6 +5719,7 @@ func file_frontend_v1_topbar_proto_init() {
 	if File_frontend_v1_topbar_proto != nil {
 		return
 	}
+	file_frontend_v1_token_heat_proto_init()
 	file_frontend_v1_workspace_name_prefix_proto_init()
 	file_frontend_v1_topbar_proto_msgTypes[0].OneofWrappers = []any{}
 	file_frontend_v1_topbar_proto_msgTypes[1].OneofWrappers = []any{

@@ -631,9 +631,8 @@ export function drawFooterTokensCellInput(u: FooterTokensCellInput): HTMLElement
   input.className = "footer-tokens-input";
   input.textContent = u.text;
   if (u.heat !== undefined) {
-    const position = u.heat.position;
-    input.setAttribute("data-heat", String(position));
-    input.style.color = heatColor(position, "FooterTokensCellInput.heat.position");
+    input.style.color = heatColor(u.heat, "FooterTokensCellInput.heat");
+    input.setAttribute("data-heat", String(u.heat.band));
   }
   return input;
 }

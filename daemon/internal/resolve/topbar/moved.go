@@ -8,10 +8,6 @@ type (
 	StatusFacts = viewapi.StatusFacts
 )
 
-var (
-	WindowFill = viewapi.WindowFill
-)
-
 type (
 	Account          = viewapi.TopbarAccount
 	AccountOption    = viewapi.TopbarAccountOption

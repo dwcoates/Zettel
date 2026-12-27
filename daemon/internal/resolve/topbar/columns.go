@@ -53,8 +53,8 @@ func (r *resolver) BindSharedColumns(sink SharedColumnsSink) {
 // tellSinksLocked states S's facts to every bound sink. Called under the
 // lock by every mutation, so each sink sees the facts in the order taken.
 func (r *resolver) tellSinksLocked(ws ids.WorkspaceID, s *wsState) {
-	if r.contextFill != nil {
-		r.contextFill(ws, contextTokens(s), windowFill(s))
+	if r.contextSink != nil {
+		r.contextSink(ws, contextTokens(s))
 	}
 	if r.sharedColumns != nil {
 		r.sharedColumns(ws, sharedColumns(s))

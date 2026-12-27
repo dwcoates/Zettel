@@ -158,10 +158,9 @@
      `.token-count` site (the subagent head's figure is the first) shares it. A
      readable amber-yellow on the light ground; the dark block lifts it. */
   --token-yellow: #ca8a04;
-  /* The token figures' heat gradient (TokenHeat), shared by the footer tokens
-     cell and a response bubble's corner figure: four
-     colors evenly spaced along one gradient, green → yellow → orange → red.
-     The daemon states where on it a figure falls; these pick the palette. */
+  /* The four colors a token count wears (TokenHeat), wherever it is drawn:
+     green, yellow, orange, red. The daemon states which band a count falls
+     in; these pick the palette. */
   --token-heat-0: var(--ok);
   --token-heat-1: var(--token-yellow);
   --token-heat-2: var(--thinking);
@@ -1831,7 +1830,6 @@ html.sb-resizing, html.sb-resizing * { cursor: row-resize !important; }
    2026-11-19): an open row whose workspace owns a pull request still open
    (frontend.v1.RosterRowOpenOwnedPullRequest) draws its when-column in the
    green the `ready` arm paints the rest of the row, at full strength. */
-#ws-sidebar .ws:not(.receded) > .row > .when[data-context-heat],
 #ws-sidebar .ws:not(.receded) > .row > .when[data-open-owned-pull-request] {
   color: var(--ok);
   opacity: 1;
@@ -5943,15 +5941,15 @@ html[data-feed-text-live] :is(.mp-tree, .mp-prefix, .mp-content) {
 /* HOW BIG the conversation is. It sits between the cause and the options
    because it is the size of the thing every button below trades against. The
    sentence is the ordinary foreground, the eggshell the sidebar's repository
-   names wear; ONLY its token figure is colored, inline, on the cold-gate
-   gradient (owner, 2026-10-06), so the color reads as the figure's own. */
+   names wear; ONLY its token figure is colored, inline, in its token heat,
+   so the color reads as the figure's own. */
 .cold-gate-context {
   margin-top: 0.35rem;
   color: var(--fg);
   font-variant-numeric: tabular-nums;
 }
 /* The figure is the one emphasized word in the sentence: bold, and colored
-   inline on the cold-gate gradient (owner, 2026-10-06). */
+   inline in its token heat. */
 .cold-gate-tokens { font-weight: 700; }
 /* One ROW per option: its button, and the sentence saying what that option
    keeps. Stacked rather than laid out side by side, because five buttons in a

@@ -71,7 +71,7 @@ import type {
 import { SetWorkspaceBackloggedResponseSchema, type SetWorkspaceBackloggedError } from "../../../proto/gen/ts/zettel/v1/endpoint_set_workspace_backlogged_pb";
 import type { WorkspaceRef } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
 import { formatTickedAge } from "../duration.js";
-import { contextFigureColor } from "../topbar/context-chip.js";
+import { heatColor } from "../heat.js";
 import { sameLocalDate } from "../clock.js";
 import { liveElapsedReading, settledElapsedClock } from "../elapsed-clock.js";
 import { createLogger, type LogMessage } from "../log.js";
@@ -435,13 +435,13 @@ export function drawRosterRow(
   ) {
     duration.setAttribute("data-open-owned-pull-request", "");
   }
-  // A LONG CONTEXT INKS THE DURATION BY HOW FULL THE WINDOW IS (owner request,
-  // 2026-11-21): the topbar chip's own gradient. The daemon states the marker only from 400,000 tokens, so absent means the
-  // ordinary ink. Inline, so it wins over the green an open pull request gives.
+  // THE CONTEXT'S SIZE INKS THE DURATION, in the color the topbar chip gives
+  // the same count (owner request, 2026-11-21; every size since 2026-12-27).
+  // Absent means no size is known, and the ordinary ink. Inline, so it wins
+  // over the green an open pull request gives.
   if (u.contextHeat !== undefined) {
-    const heat = drawRosterRowContextHeat(u.contextHeat, `${path}.contextHeat`);
     duration.setAttribute("data-context-heat", "");
-    duration.style.color = contextFigureColor(heat);
+    duration.style.color = drawRosterRowContextHeat(u.contextHeat, `${path}.contextHeat`);
   }
   line.appendChild(duration);
   const target: VerbTarget = { sc, workspace, name, kind: "workspace" };
@@ -760,13 +760,11 @@ export function drawRosterRowOpenOwnedPullRequest(u: RosterRowOpenOwnedPullReque
 }
 
 /**
- * The CONTEXT-HEAT marker: the workspace's context holds 400,000 tokens or
- * more. Answers the window fill (0..1) the duration is colored by, which the
- * topbar's `contextFigureColor` refuses outside [0, 1].
+ * The CONTEXT-HEAT marker: the workspace's context size is known. Answers the
+ * color the duration wears for it.
  */
-export function drawRosterRowContextHeat(u: RosterRowContextHeat, path: string): number {
-  void path;
-  return u.windowFill;
+export function drawRosterRowContextHeat(u: RosterRowContextHeat, path: string): string {
+  return heatColor(requireMessage(u.heat, `${path}.heat`), `${path}.heat`);
 }
 
 /**

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { TokenHeatBand } from "../../../../proto/gen/ts/frontend/v1/token_heat_pb";
 import { CODE_RUN_CLASS } from "../../../src/run-control.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { create, type MessageInitShape } from "@bufbuild/protobuf";
@@ -136,7 +137,7 @@ describe("a final response's copy control", () => {
     const el = drawFeedResponse(
       response({
         finalAnswer: true,
-        usage: { text: "1.2k", heat: { position: 0.5 } },
+        usage: { text: "1.2k", heat: { band: TokenHeatBand.GREEN } },
         result: { case: "success", value: { prose: { prose: plainProse("done") } } },
       }),
       rowContext(),
@@ -501,7 +502,7 @@ describe("the usage stamp", () => {
   const STATES = ["update", "success", "error"] as const;
 
   /** A response in ARM carrying USAGE, if any. */
-  function stamped(arm: (typeof STATES)[number], usage?: { text: string; atMs?: bigint; heat?: { position: number } }) {
+  function stamped(arm: (typeof STATES)[number], usage?: { text: string; atMs?: bigint; heat?: { band: TokenHeatBand } }) {
     return response({
       ...(usage === undefined ? {} : { usage }),
       result: { case: arm, value: { prose: { prose: plainProse("hi") } } },
@@ -510,7 +511,7 @@ describe("the usage stamp", () => {
 
   it.each(STATES)("draws no figure in the bubble in the %s state", (arm) => {
     // Act
-    const el = drawFeedResponse(stamped(arm, { text: "2.1k", atMs: 1_000n, heat: { position: 0.5 } }), rowContext());
+    const el = drawFeedResponse(stamped(arm, { text: "2.1k", atMs: 1_000n, heat: { band: TokenHeatBand.GREEN } }), rowContext());
     // Assert
     expect(el.textContent).not.toContain("2.1k");
   });
@@ -2533,7 +2534,7 @@ describe("the data-driven final-answer green", () => {
 describe("a re-push updates the bubble in place", () => {
   /** What a re-push may carry besides its prose. */
   interface Extra {
-    usage?: { text: string; atMs?: bigint; heat?: { position: number } };
+    usage?: { text: string; atMs?: bigint; heat?: { band: TokenHeatBand } };
   }
 
   /** An arriving response carrying MARKDOWN. */

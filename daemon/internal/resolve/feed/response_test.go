@@ -295,7 +295,7 @@ func TestTheUsageStampIsColoredByTheSharedTokenHeatOfItsFigure(t *testing.T) {
 		responseFrame("unit-1", &conversationv1.AgentResponseStart{}, usage), nil, nil)
 
 	// Assert: the SAME rule the footer's tokens cell colors by.
-	if got, want := h.response().GetUsage().GetHeat().GetPosition(), figures.TokenHeat(40_000); got != want {
+	if got, want := h.response().GetUsage().GetHeat().GetBand(), figures.TokenHeat(40_000).GetBand(); got != want {
 		t.Fatalf("usage heat = %v, want the shared token heat %v", got, want)
 	}
 }
@@ -312,7 +312,7 @@ func TestTheUsageStampKeepsItsHeatWhenItSettles(t *testing.T) {
 		responseFrame("unit-1", &conversationv1.AgentResponseUpdate{NewMarkdown: "hi"}, nil), nil, nil)
 
 	// Assert
-	if got := h.response().GetUsage().GetHeat().GetPosition(); got != figures.TokenHeat(40_000) {
+	if got := h.response().GetUsage().GetHeat().GetBand(); got != figures.TokenHeat(40_000).GetBand() {
 		t.Fatalf("usage heat after a later frame = %v, want it kept", got)
 	}
 }

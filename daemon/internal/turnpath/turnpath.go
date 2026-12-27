@@ -226,7 +226,7 @@ func New(deps Deps) (*Path, error) {
 	statusChanged.Bind(sidebarResolver)
 	// POSTED: the topbar states a context fill under its own lock, which
 	// must never wait on the roster's render (sidebar combine.go).
-	topbarResolver.BindContextFill(sidebarResolver.Posting().SetContextFill)
+	topbarResolver.BindContextTokens(sidebarResolver.Posting().SetContextTokens)
 	faultSurfaces := newFaultSurfaces(footerResolver, sidebarResolver, deps.LoudFaults)
 	// THE NETWORK'S STATE HANGS OFF THE SAME DOOR: a shim's network fault
 	// opening and closing is what says the network is down and restored

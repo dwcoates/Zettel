@@ -80,6 +80,7 @@
 (declare-function zettel-workspace-wire--decode-optional-uint64 "zettel-workspace-wire-common" (message-name field object))
 (declare-function zettel-workspace-wire--decode-repeated "zettel-workspace-wire-common" (message-name field object decoder))
 (declare-function zettel-workspace-wire--decode-optional-string "zettel-workspace-wire-common" (message-name field object))
+(declare-function zettel-workspace-wire-decode-token-heat "zettel-workspace-wire-common" (value))
 (declare-function zettel-workspace-wire--decode-optional-message "zettel-workspace-wire-common" (message-name field object decoder))
 (declare-function zettel-workspace-wire--decode-message "zettel-workspace-wire-common" (message-name field object decoder))
 (declare-function zettel-workspace-wire-decode-lock-holder-failure "zettel-workspace-wire-common" (value))
@@ -5750,26 +5751,24 @@ REF is required."
 (defun zettel-workspace-wire-decode-rollback-prompt-entry (json)
   "Decode RollbackPromptEntry from JSON into a plist.
 \(:prompt FEEDID :text STRING :sent-at-ms MS-or-nil
-:context-tokens N-or-nil :window-fill FILL-or-nil).  PROMPT is required:
+:context-tokens N-or-nil :heat BAND-or-nil).  PROMPT is required:
 it is what a pick hands back to PlanRollback.  TEXT is the prompt in
-full.  The figures are nil when unset, never zero; FILL, the context
-figure over the topbar chip's window, is set exactly when the context
-figure is, and is never outside [0, 1]."
+full.  The figures are nil when unset, never zero; BAND, the context
+figure's color, is set exactly when the context figure is."
   (let ((message "RollbackPromptEntry"))
     (zettel-workspace-wire-verbs--check-keys
-     message json '(prompt text sentAtMs contextTokens windowFill))
+     message json '(prompt text sentAtMs contextTokens heat))
     (let ((tokens (zettel-workspace-wire--decode-optional-uint64 message 'contextTokens json))
-          (fill (zettel-workspace-wire--decode-optional-double message 'windowFill json)))
-      (unless (eq (null tokens) (null fill))
-        (zettel-workspace-wire--fail message 'windowFill "set exactly when contextTokens is"))
-      (when (and fill (not (<= 0.0 fill 1.0)))
-        (zettel-workspace-wire--fail message 'windowFill "outside [0, 1]"))
+          (heat (zettel-workspace-wire--decode-optional-message
+                 message 'heat json #'zettel-workspace-wire-decode-token-heat)))
+      (unless (eq (null tokens) (null heat))
+        (zettel-workspace-wire--fail message 'heat "set exactly when contextTokens is"))
       (list :prompt (zettel-workspace-wire-verbs--decode-required-message
                      message 'prompt json #'zettel-workspace-wire-decode-feed-id)
             :text (zettel-workspace-wire-verbs--decode-string message 'text json)
             :sent-at-ms (zettel-workspace-wire--decode-optional-int64 message 'sentAtMs json)
             :context-tokens tokens
-            :window-fill fill))))
+            :heat heat))))
 
 (defun zettel-workspace-wire-decode-list-rollback-prompts-success (json)
   "Decode ListRollbackPromptsSuccess from JSON into (:prompts ENTRIES).

@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"sync"
 
+	"zettel/daemon/internal/figures"
 	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/onscreenstate"
@@ -1739,20 +1740,17 @@ func (r *resolver) SetOpenOwnedPullRequest(ws ids.WorkspaceID, open bool) {
 		})
 }
 
-// ContextHeatTokens is the context size from which a row's duration is inked
-// by how full the window is (owner request, 2026-11-21): 400,000 tokens.
-const ContextHeatTokens int64 = 400_000
-
-// SetContextFill installs the workspace's context size and window fill. A
-// change that leaves the marker as it stood renders nothing.
-func (r *resolver) SetContextFill(ws ids.WorkspaceID, tokens int64, fill float64) {
-	var heat *float64
-	if tokens >= ContextHeatTokens {
-		heat = &fill
+// SetContextTokens installs the workspace's context size. A change that leaves
+// the marker's color as it stood renders nothing.
+func (r *resolver) SetContextTokens(ws ids.WorkspaceID, tokens int64) {
+	// ZERO IS NO KNOWN SIZE: the row keeps its ordinary ink.
+	var heat *frontendv1.TokenHeat
+	if tokens > 0 {
+		heat = figures.TokenHeat(uint64(tokens))
 	}
-	r.mutateWorkspaceIf(ws, "daemon.sidebar.set_context_fill", logsite.Msg("the roster took the workspace's context size"),
-		dlog.Context{"tokens": tokens, "fill": fill, "heated": heat != nil}, func(s *wsState, _ dlog.Logger) bool {
-			if (s.contextHeat == nil) == (heat == nil) && (heat == nil || *s.contextHeat == *heat) {
+	r.mutateWorkspaceIf(ws, "daemon.sidebar.set_context_tokens", logsite.Msg("the roster took the workspace's context size"),
+		dlog.Context{"tokens": tokens, "band": heat.GetBand().String()}, func(s *wsState, _ dlog.Logger) bool {
+			if s.contextHeat.GetBand() == heat.GetBand() {
 				return false
 			}
 			s.contextHeat = heat

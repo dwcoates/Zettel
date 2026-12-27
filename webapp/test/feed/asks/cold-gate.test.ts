@@ -41,7 +41,7 @@ import { armsOf } from "../arms.js";
 import { askHarness, ROW_ID, WORKSPACE } from "./harness.js";
 import { settle } from "../../settled.js";
 import { installGateDock } from "../../../src/feed/gate-dock.js";
-import { coldGatePercentColor } from "../../../src/pressure-color.js";
+import { TokenHeatBand } from "../../../../proto/gen/ts/frontend/v1/token_heat_pb";
 import { shellElements } from "../../../src/shell.js";
 import { shellHTML } from "../../shell-html.js";
 import { orderFor } from "../../feed-order.js";
@@ -58,7 +58,7 @@ const SUMMARIZER = "claude-haiku-4";
 function standing(
   opts: {
     tokens?: bigint;
-    windowFill?: number;
+    band?: TokenHeatBand;
     lastRequestMs?: bigint;
     models?: string[];
     scopes?: SessionCompactScope[];
@@ -69,7 +69,7 @@ function standing(
   return {
     case: "standing",
     value: {
-      contextTokens: { tokens: opts.tokens ?? 182_000n, windowFill: opts.windowFill ?? 0.182 },
+      contextTokens: { tokens: opts.tokens ?? 182_000n, heat: { band: opts.band ?? TokenHeatBand.YELLOW } },
       lastRequest: { atMs: opts.lastRequestMs ?? 0n },
       model: { model: { name: MODEL } },
       ...(opts.noCompact
@@ -191,14 +191,11 @@ describe("the standing gate", () => {
     expect(el.querySelector(".cold-gate-context")?.textContent).toContain("182k");
   });
 
-  it("colors the token figure by its window fill on the cold-gate gradient", () => {
-    // Arrange
-    const probe = document.createElement("span");
-    probe.style.color = coldGatePercentColor(50);
+  it("colors the token figure by its heat band", () => {
     // Act
-    const el = drawFeedColdGate(gate(standing({ windowFill: 0.5 })), askHarness().rc);
+    const el = drawFeedColdGate(gate(standing({ band: TokenHeatBand.ORANGE })), askHarness().rc);
     // Assert
-    expect(el.querySelector<HTMLElement>(".cold-gate-tokens")?.style.color).toBe(probe.style.color);
+    expect(el.querySelector<HTMLElement>(".cold-gate-tokens")?.style.color).toBe("var(--token-heat-2)");
   });
 
   it("keeps the figure's color once the card docks", async () => {
@@ -207,15 +204,13 @@ describe("the standing gate", () => {
     const shell = shellElements(document);
     const row = document.createElement("div");
     row.className = "feed-item";
-    row.append(drawFeedColdGate(gate(standing({ windowFill: 0.7 })), askHarness().rc));
+    row.append(drawFeedColdGate(gate(standing({ band: TokenHeatBand.RED })), askHarness().rc));
     shell.feed.append(row);
-    const probe = document.createElement("span");
-    probe.style.color = coldGatePercentColor(70);
     // Act
     const dock = installGateDock(shell.feed, shell.gateDock);
     await Promise.resolve();
     // Assert
-    expect(shell.gateDock.querySelector<HTMLElement>(".cold-gate-tokens")?.style.color).toBe(probe.style.color);
+    expect(shell.gateDock.querySelector<HTMLElement>(".cold-gate-tokens")?.style.color).toBe("var(--token-heat-3)");
     dock.dispose();
   });
 
@@ -902,8 +897,8 @@ describe("drawFeedColdGate malformed input", () => {
     expect(() => drawFeedColdGate(u, askHarness().rc)).toThrow(MalformedView);
   });
 
-  it("refuses a window fill outside [0, 1]", () => {
-    expect(() => drawFeedColdGate(gate(standing({ windowFill: 1.2 })), askHarness().rc)).toThrow(MalformedView);
+  it("refuses a token figure with an unspecified heat band", () => {
+    expect(() => drawFeedColdGate(gate(standing({ band: TokenHeatBand.UNSPECIFIED })), askHarness().rc)).toThrow(MalformedView);
   });
 
   it("refuses a negative token count", () => {

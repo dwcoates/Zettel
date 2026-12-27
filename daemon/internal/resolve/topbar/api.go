@@ -171,18 +171,14 @@ type Resolver interface {
 	// session starts at, false when none is known. MODEL is the model the
 	// workspace is recorded under, read while no session has stated its own.
 	EffortInForce(ws ids.WorkspaceID, model string) (conversationv1.AgentEffortLevel, bool)
-	// ContextWindow answers the window, in tokens, the context chip measures
-	// the workspace's figure against: the vendor's stated window, else the
-	// assumed 1,000,000. The cold gate's figure is measured against it too.
-	ContextWindow(ws ids.WorkspaceID) int64
 	// ContextTokens answers the tokens of context the chip states for the
 	// workspace: the standing cold gate's count, else the last context usage
 	// the vendor reported, 0 when it reported none.
 	ContextTokens(ws ids.WorkspaceID) int64
-	// BindContextFill installs the sink told every workspace's context size
-	// and window fill after each fact the strip takes, in the order the facts
-	// were taken. The sidebar's duration ink reads it. Bound once, at wiring.
-	BindContextFill(sink ContextFillSink)
+	// BindContextTokens installs the sink told every workspace's context size
+	// after each fact the strip takes, in the order the facts were taken. The
+	// sidebar's duration ink reads it. Bound once, at wiring.
+	BindContextTokens(sink ContextTokensSink)
 	// BindSharedColumns installs the sink told every workspace's shared
 	// columns (the title, context chip and model text its strip draws) after
 	// each fact the strip takes, in the order the facts were taken. The
@@ -243,10 +239,10 @@ type Resolver interface {
 type Option func(*options)
 
 // options are the resolver's knobs.
-// ContextFillSink is told a workspace's context size in tokens and its window
-// fill (0..1), exactly as the chip states them. It is called under the
-// resolver's lock so the facts arrive in order, and must not call back into it.
-type ContextFillSink func(ws ids.WorkspaceID, tokens int64, fill float64)
+// ContextTokensSink is told a workspace's context size in tokens, exactly as
+// the chip states it. It is called under the resolver's lock so the facts
+// arrive in order, and must not call back into it.
+type ContextTokensSink func(ws ids.WorkspaceID, tokens int64)
 
 type options struct {
 	clock clock.Clock

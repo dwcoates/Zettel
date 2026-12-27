@@ -3945,10 +3945,8 @@ composer's height, and that height is one for every workspace (owner,
 changes (`--gate-dock-height`), and never measures it off a window. Only an
 open submenu or an error line grows the card; a short composer takes its
 spacing instead (`src/feed/gate-dock.ts` `setDockHeight`). The
-gate's token figure, docked and on the footer's cold-gate line, is colored by
-its window fill on the cold-gate gradient (`coldGateFigureColor`,
-`src/pressure-color.ts`: green under 20%, yellow 35, orange 50, red 70+),
-against the window the context chip measures by. Its buttons sit on one line, equal width, each choice's explanation a
+gate's token figure, docked and on the footer's cold-gate line, wears the color
+every token count does (`frontend.v1.TokenHeat`, `webapp/src/heat.ts`). Its buttons sit on one line, equal width, each choice's explanation a
 hover tooltip. Answering
 or retracting the gate restores both. Never gate either side on a signal the
 other cannot see.

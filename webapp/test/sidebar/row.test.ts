@@ -66,7 +66,7 @@ import {
 import { noteSelectRoute } from "../../src/sidebar/select-workspace.js";
 import { REVEAL_MARGIN_PX } from "../../src/topbar/clamp.js";
 import { drawStatusMark } from "../../src/status-mark.js";
-import { contextFigureColor } from "../../src/topbar/context-chip.js";
+import { TokenHeatBand } from "../../../proto/gen/ts/frontend/v1/token_heat_pb";
 import { GLYPH_IMAGES, NO_MARKERS, type RosterStatusCase } from "../../src/sidebar/tones.js";
 import { RosterRowDetailSchema } from "../../../proto/gen/ts/frontend/v1/sidebar_pb";
 import { WorkspaceRefSchema } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
@@ -3423,14 +3423,14 @@ describe("the open owned pull request's duration", () => {
 });
 
 describe("the context-heat ink on the duration", () => {
-  it("inks the duration with the topbar chip's color for the window fill", () => {
+  it("inks the duration in its context size's heat color", () => {
     // Arrange, Act.
-    const drawn = drawRosterRow(row({ id: "ws-1", contextHeat: 0.55 }), sidebarContext(), "R");
+    const drawn = drawRosterRow(row({ id: "ws-1", contextHeat: TokenHeatBand.YELLOW }), sidebarContext(), "R");
 
     // Assert.
     expect([durationOf(drawn).hasAttribute("data-context-heat"), durationOf(drawn).style.color]).toEqual([
       true,
-      expectedColor(contextFigureColor(0.55)),
+      expectedColor("var(--token-heat-1)"),
     ]);
   });
 
@@ -3444,10 +3444,10 @@ describe("the context-heat ink on the duration", () => {
 
   it("wins over the green an open pull request gives", () => {
     // Arrange, Act.
-    const drawn = drawRosterRow(row({ id: "ws-1", contextHeat: 0.95, openOwnedPullRequest: true }), sidebarContext(), "R");
+    const drawn = drawRosterRow(row({ id: "ws-1", contextHeat: TokenHeatBand.RED, openOwnedPullRequest: true }), sidebarContext(), "R");
 
     // Assert.
-    expect(durationOf(drawn).style.color).toBe(expectedColor(contextFigureColor(0.95)));
+    expect(durationOf(drawn).style.color).toBe(expectedColor("var(--token-heat-3)"));
   });
 
   it.each([
@@ -3455,18 +3455,18 @@ describe("the context-heat ink on the duration", () => {
     { name: "a merged row", click: REVERT_CLICK },
   ])("inks $name's duration as any other's", ({ click }) => {
     // Arrange, Act.
-    const drawn = drawRosterRow(row({ id: "ws-1", contextHeat: 0.5, click }), sidebarContext(), "R");
+    const drawn = drawRosterRow(row({ id: "ws-1", contextHeat: TokenHeatBand.ORANGE, click }), sidebarContext(), "R");
 
     // Assert.
-    expect([drawn.querySelector<HTMLElement>(".when")!.hasAttribute("data-context-heat"), drawn.querySelector<HTMLElement>(".when")!.style.color]).toEqual([
+    expect([durationOf(drawn).hasAttribute("data-context-heat"), durationOf(drawn).style.color]).toEqual([
       true,
-      expectedColor(contextFigureColor(0.5)),
+      expectedColor("var(--token-heat-2)"),
     ]);
   });
 
-  it("refuses a fill outside [0, 1] rather than painting it", () => {
+  it("refuses an unspecified band rather than painting it", () => {
     // Arrange, Act, Assert.
-    expect(() => drawRosterRow(row({ id: "ws-1", contextHeat: 1.5 }), sidebarContext(), "R")).toThrow();
+    expect(() => drawRosterRow(row({ id: "ws-1", contextHeat: TokenHeatBand.UNSPECIFIED }), sidebarContext(), "R")).toThrow();
   });
 });
 

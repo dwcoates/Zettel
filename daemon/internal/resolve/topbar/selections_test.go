@@ -5,6 +5,7 @@ import (
 	"errors"
 	"sync"
 	"testing"
+	frontendv1 "zettel/proto/frontend/v1"
 
 	"google.golang.org/protobuf/proto"
 
@@ -407,10 +408,10 @@ func TestTheRememberedContextReadingIsDrawn(t *testing.T) {
 		name     string
 		started  bool
 		wantText string
-		wantFill float64
+		wantBand frontendv1.TokenHeatBand
 	}{
-		{name: "with no session", wantText: "50k", wantFill: 0.25},
-		{name: "on a revived session with no reading yet", started: true, wantText: "50k", wantFill: 0.25},
+		{name: "with no session", wantText: "50k", wantBand: frontendv1.TokenHeatBand_TOKEN_HEAT_BAND_GREEN},
+		{name: "on a revived session with no reading yet", started: true, wantText: "50k", wantBand: frontendv1.TokenHeatBand_TOKEN_HEAT_BAND_GREEN},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -428,8 +429,8 @@ func TestTheRememberedContextReadingIsDrawn(t *testing.T) {
 
 			// Assert
 			chip := h.view(t).GetContext()
-			if chip.GetText() != tt.wantText || chip.GetWindowFill() != tt.wantFill {
-				t.Fatalf("chip = %q at %v, want %q at %v", chip.GetText(), chip.GetWindowFill(), tt.wantText, tt.wantFill)
+			if chip.GetText() != tt.wantText || chip.GetHeat().GetBand() != tt.wantBand {
+				t.Fatalf("chip = %q at %v, want %q at %v", chip.GetText(), chip.GetHeat().GetBand(), tt.wantText, tt.wantBand)
 			}
 		})
 	}

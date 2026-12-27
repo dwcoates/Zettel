@@ -127,7 +127,7 @@
           "usage": {
             "atMs": "1800000000009",
             "heat": {
-              "position": 0.1078
+              "band": "TOKEN_HEAT_BAND_GREEN"
             },
             "startedAtMs": "${NOW}",
             "text": "9.7k"
@@ -142,7 +142,7 @@
         "startedAtMs": "${NOW}",
         "tokens": {
           "heat": {
-            "position": 0.1078
+            "band": "TOKEN_HEAT_BAND_GREEN"
           },
           "text": "9.7k"
         }

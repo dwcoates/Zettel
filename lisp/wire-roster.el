@@ -31,6 +31,7 @@
 ;; order loader.el establishes and resolve each other's calls at call time,
 ;; so the declarations below exist for the byte-compiler alone.
 (declare-function zettel-workspace-wire--check-keys "wire-common")
+(declare-function zettel-workspace-wire-decode-token-heat "wire-common" (value))
 (declare-function zettel-workspace-wire--require-fields "wire-common" (message-name value fields))
 (declare-function zettel-workspace-wire--decode-bool "wire-common")
 (declare-function zettel-workspace-wire--decode-double "wire-common")
@@ -404,16 +405,13 @@ one dropped every roster push (deploy of 2026-11-20 06:29Z)."
   t)
 
 (defun zettel-workspace-wire-decode-roster-row-context-heat (value)
-  "Decode VALUE as `RosterRowContextHeat' and return its window fill.
-The CONTEXT-HEAT marker: the workspace's context holds at least 400,000
-tokens, and `windowFill' is the fraction of the window it fills.
-
-EMACS DECODES IT AND DRAWS NOTHING FROM IT.  The webapp sidebar inks the
-open row's duration by it.  It is decoded because the codec refuses
-unknown fields."
+  "Decode VALUE as `RosterRowContextHeat' and return its heat band.
+The CONTEXT-HEAT marker: the color the row's duration takes from the
+workspace's context size, present while that size is known."
   (let ((object (zettel-workspace-wire--object "RosterRowContextHeat" value)))
-    (zettel-workspace-wire--check-keys "RosterRowContextHeat" object '(windowFill))
-    (zettel-workspace-wire--decode-double "RosterRowContextHeat" 'windowFill object)))
+    (zettel-workspace-wire--check-keys "RosterRowContextHeat" object '(heat))
+    (zettel-workspace-wire--decode-message
+     "RosterRowContextHeat" 'heat object #'zettel-workspace-wire-decode-token-heat)))
 
 (defun zettel-workspace-wire-decode-roster-row-opening (value)
   "Decode VALUE as `RosterRowOpening' and return t.

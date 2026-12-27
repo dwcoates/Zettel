@@ -251,14 +251,14 @@ See `zettel-workspace-test-wire-roster--row-json'."
                  '("RosterRowMergeTurn" step "unknown field"))))
 
 (ert-deftest zettel-workspace-test-wire-roster-row-decodes-the-context-heat-marker ()
-  "A row carrying `contextHeat\=' decodes its window fill."
+  "A row carrying `contextHeat\\=' decodes its heat band."
   ;; Act
   (let ((row (zettel-workspace-test-wire-roster--decode
               #'zettel-workspace-wire-decode-roster-row
               (zettel-workspace-test-wire-roster--row
-               "\"ready\":{}" "\"contextHeat\":{\"windowFill\":0.5}"))))
+               "\"ready\":{}" "\"contextHeat\":{\"heat\":{\"band\":\"TOKEN_HEAT_BAND_ORANGE\"}}"))))
     ;; Assert
-    (should (equal (plist-get row :context-heat) 0.5))))
+    (should (eq (plist-get row :context-heat) :orange))))
 
 (ert-deftest zettel-workspace-test-wire-roster-row-decodes-the-open-owned-pull-request-marker ()
   "A row carrying `openOwnedPullRequest\=' decodes it as PRESENT."

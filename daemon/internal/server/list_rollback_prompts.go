@@ -7,8 +7,8 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/figures"
 	"zettel/daemon/internal/state"
-	"zettel/daemon/internal/viewapi"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/shared/dlog"
@@ -32,9 +32,6 @@ func (s *server) ListRollbackPrompts(
 	}
 	ws := subject.Record.ID
 	choices := s.deps.Feed.RollbackChoices(ws)
-	// THE CHIP'S WINDOW: each figure is colored as the topbar's context chip
-	// would color the same count.
-	window := s.deps.Topbar.ContextWindow(ws)
 	success := &zettelv1.ListRollbackPromptsSuccess{}
 	for _, choice := range slices.Backward(choices) {
 		entry := &zettelv1.RollbackPromptEntry{
@@ -43,8 +40,7 @@ func (s *server) ListRollbackPrompts(
 			ContextTokens: choice.ContextTokens,
 		}
 		if tokens := choice.ContextTokens; tokens != nil {
-			fill := viewapi.WindowFill(int64(*tokens), window)
-			entry.WindowFill = &fill
+			entry.Heat = figures.TokenHeat(*tokens)
 		}
 		turn, err := s.deps.DB.Turn(ctx, ws, choice.Turn)
 		switch {
@@ -63,7 +59,7 @@ func (s *server) ListRollbackPrompts(
 		return answer(resp, cerr)
 	}
 	subject.Log.Info(opRollback, "listed the prompts a rollback can reach for the reader to choose among",
-		dlog.Context{"prompts": len(success.Prompts), "context_window": window})
+		dlog.Context{"prompts": len(success.Prompts)})
 	resp.Result = &zettelv1.ListRollbackPromptsResponse_Success{Success: success}
 	return connect.NewResponse(resp), nil
 }

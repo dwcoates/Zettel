@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"zettel/daemon/internal/figures"
 	"zettel/daemon/internal/state/linkstate"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
@@ -58,8 +59,8 @@ type resolver struct {
 	// mints each request's id.
 	signInRequests map[string]string
 	signInSeq      uint64
-	// contextFill is the sink BindContextFill installed, nil before it.
-	contextFill ContextFillSink
+	// contextSink is the sink BindContextTokens installed, nil before it.
+	contextSink ContextTokensSink
 	// sharedColumns is the sink BindSharedColumns installed, nil before it.
 	sharedColumns SharedColumnsSink
 	// released is the workspaces another daemon serves for good (release.go),
@@ -599,9 +600,9 @@ func displayMode(mode string) string {
 // repeats.
 func (r *resolver) contextChip(s *wsState, columns SharedColumns) *frontendv1.TopbarContextChip {
 	return &frontendv1.TopbarContextChip{
-		Text:       columns.Tokens,
-		Breakdown:  r.tokenBreakdown(s),
-		WindowFill: windowFill(s),
+		Text:      columns.Tokens,
+		Breakdown: r.tokenBreakdown(s),
+		Heat:      figures.TokenHeat(uint64(contextTokens(s))),
 		// TOTAL SESSION CONTEXT: what every cut banked plus the live context.
 		SessionTotalText: formatTokens(sessionTotalTokens(s)),
 	}

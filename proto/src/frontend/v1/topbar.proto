@@ -59,6 +59,7 @@ syntax = "proto3";
 package frontend.v1;
 
 import "conversation/v1/api.proto";
+import "frontend/v1/token_heat.proto";
 import "frontend/v1/workspace_name_prefix.proto";
 import "workspace/v1/workspace.proto";
 
@@ -515,15 +516,12 @@ message TopbarContextChip {
   // The hover content: the SESSION's token usage. ALWAYS POPULATED so the
   // hover needs no round-trip.
   TokenBreakdownView breakdown = 2;
-  // How full the model's context window is, 0..1: the context size `text`
-  // states over the window's size. The window's size is the vendor's figure
-  // for the session's model when the vendor states one, and 1,000,000 tokens
-  // when it does not (owner ruling, 2026-10-01 — the one sanctioned assumed
-  // figure). The client colors `text` by this fraction with EXACTLY the rule
-  // the footer's allowance percentages use, so a chip at 40% of its window
-  // wears the color a 40% allowance wears. Never outside [0, 1]; the daemon
-  // clamps.
-  double window_fill = 3;
+  // Tag 3 (`window_fill`, the figure colored by how full the window was) is
+  // RETIRED for `heat`.
+  reserved 3;
+  reserved "window_fill";
+  // The color `text` wears, by its token count. ALWAYS SET.
+  TokenHeat heat = 5;
   // TOTAL SESSION CONTEXT, daemon-formatted ("1.3m"): the chip's own figure
   // summed across every context cut the session has made. Each /clear or
   // completed compaction BANKS the context it discards, so a session that

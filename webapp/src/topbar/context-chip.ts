@@ -1,13 +1,12 @@
 /**
  * The context chip and the token-breakdown menu behind it.
  *
- * THE CHIP IS A NUMBER, COLORED BY HOW FULL THE WINDOW IS. "How full is my
+ * THE CHIP IS A NUMBER, COLORED BY HOW MANY TOKENS IT STATES. "How full is my
  * context" is the question the topbar's token presence exists to answer, so the
  * figure stays visible rather than hiding behind an icon — and the figure is
  * the DAEMON'S text ("142.3k"), never a formatting of a count this end did
- * itself. Its color is the footer percentages' own rule (`pressurePercentColor`,
- * owner ruling 2026-10-01) over the daemon's `window_fill`, so a chip at 40% of
- * its window wears the color a 40% allowance wears.
+ * itself. Its color is the one every token count wears (heat.ts), over the
+ * band the daemon states.
  *
  * THE BREAKDOWN IS SESSION-SCOPED, ALWAYS POPULATED. It rides the view so the
  * reveal costs no round trip, and it never carries turn figures: those are the
@@ -30,7 +29,7 @@ import type {
 import { createLogger } from "../log.js";
 import { MalformedView } from "../rpc/malformed.js";
 import { msOf, requireMessage } from "../rpc/strict.js";
-import { pressurePercentColor, windowFillPercent } from "../pressure-color.js";
+import { heatColor } from "../heat.js";
 import type { TopbarContext } from "./context.js";
 import { asAnchor } from "./strip.js";
 
@@ -64,7 +63,7 @@ export function drawTopbarContextChip(u: TopbarContextChip, tc: TopbarContext): 
   // INLINE, so it wins the cascade over every class rule: the figure's color
   // IS its reading, and a stylesheet rule painting it once already cost the
   // strip its one colored number (see styles.css's topbar-button rules).
-  button.style.color = contextFigureColor(u.windowFill);
+  button.style.color = heatColor(requireMessage(u.heat, "TopbarContextChip.heat"), "TopbarContextChip.heat");
   wrap.append(button);
 
   // The wrap is the control; see `drawTopbarModelSelector` for the reasoning.
@@ -75,15 +74,6 @@ export function drawTopbarContextChip(u: TopbarContextChip, tc: TopbarContext): 
     tc.reveals.toggle("context", "context", body);
   });
   return wrap;
-}
-
-/**
- * The figure's color: the window fill (0..1 on the wire) as the whole percent
- * the footer would draw it, through the footer's own rule. A fill outside
- * [0, 1] breaks the contract (the daemon clamps) and is refused, never painted.
- */
-export function contextFigureColor(windowFill: number): string {
-  return pressurePercentColor(windowFillPercent(windowFill, "TopbarContextChip.window_fill"));
 }
 
 /** The label of the dropdown's first row: the daemon's session-wide figure. */

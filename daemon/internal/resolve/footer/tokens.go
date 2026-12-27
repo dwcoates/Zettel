@@ -542,7 +542,7 @@ func (t *tokenState) cell(inFlight bool) *frontendv1.FooterTokensCell {
 	input := &frontendv1.FooterTokensCellInput{Text: idleFigure}
 	if fresh, stated := t.mainFresh(); inFlight || stated {
 		input.Text = figures.Tokens(fresh) + " in"
-		input.Heat = &frontendv1.TokenHeat{Position: figures.TokenHeat(fresh)}
+		input.Heat = figures.TokenHeat(fresh)
 	}
 	out := &frontendv1.FooterTokensCell{Input: input}
 	if t.alarmTripped {

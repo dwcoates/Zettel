@@ -16,7 +16,7 @@ import {
   setRowHover,
   type HoverStamp,
 } from "../../src/feed/hover-stamp.js";
-import { heatColor } from "../../src/heat.js";
+import { TokenHeatBand } from "../../../proto/gen/ts/frontend/v1/token_heat_pb";
 import { MalformedView } from "../../src/rpc/malformed.js";
 import { FEED_ROW_ATTRIBUTE } from "../../src/feed/row-id.js";
 import { createFocusLeft, type FocusLeftSource } from "../../src/focus-left.js";
@@ -106,11 +106,11 @@ function wire(init: MessageInitShape<typeof FeedHoverStampSchema> = {}): FeedHov
 describe("readHoverStamp", () => {
   it("reads the label, the figure in its heat's color, the instant and the span's start", () => {
     // Arrange
-    const stamp = wire({ atMs: 5_000n, startedAtMs: 2_000n, tokens: { text: "2.1k", heat: { position: 0.25 } } });
+    const stamp = wire({ atMs: 5_000n, startedAtMs: 2_000n, tokens: { text: "2.1k", heat: { band: TokenHeatBand.YELLOW } } });
     // Act / Assert
     expect(readHoverStamp(stamp, "p")).toEqual({
       label: "Tool call Bash",
-      tokens: { text: "2.1k", color: heatColor(0.25, "p") },
+      tokens: { text: "2.1k", color: "var(--token-heat-1)" },
       atMs: 5_000,
       startedAtMs: 2_000,
     });
@@ -158,9 +158,9 @@ describe("readHoverStamp", () => {
     expect(() => readHoverStamp(wire({ tokens: { text: "2.1k" } }), "FeedRow.hover")).toThrow("FeedRow.hover.tokens.heat");
   });
 
-  it("refuses a heat outside [0, 1]", () => {
+  it("refuses a heat with an unspecified band", () => {
     // Act / Assert
-    expect(() => readHoverStamp(wire({ tokens: { text: "2.1k", heat: { position: 2 } } }), "p")).toThrow(MalformedView);
+    expect(() => readHoverStamp(wire({ tokens: { text: "2.1k", heat: {} } }), "p")).toThrow(MalformedView);
   });
 
   it("refuses a stamp with no label, naming its field", () => {

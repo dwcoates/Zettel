@@ -1561,41 +1561,20 @@ nil (no figure stands) is a dash, never a zero."
    ((< tokens 1000000) (format "%dk" (round tokens 1000.0)))
    (t (format "%.1fM" (/ tokens 1000000.0)))))
 
-(defconst zettel-workspace--input-pressure-percent-stops
-  '((15 . 140) (30 . 60) (50 . 30) (100 . 0))
-  "Where a pressure percentage's hues sit, as (PERCENT . HUE) stops.
-The webapp's `PRESSURE_PERCENT_STOPS' (webapp/src/pressure-color.ts), the
-rule the topbar's context chip is colored by: green below 15, yellow at
-30, orange at 50, red at 100.  The two tables are one rule
-and change together.")
+(defconst zettel-workspace--input-token-heat-colors
+  '((:green . "#16ce54")
+    (:yellow . "#cece16")
+    (:orange . "#ce7216")
+    (:red . "#ce1616"))
+  "The color of each token-heat band.
+The daemon classifies a token count into its band (`TokenHeat'); this
+picks the color the picker draws it in.")
 
-(defun zettel-workspace--input-pressure-hue (percent)
-  "Return the hue PERCENT (0..100) takes on the pressure stops.
-Below the first stop it is the first stop's hue, at or past the last the
-last's; between two stops it runs linearly, and two stops at one percent
-are a hard step to the later one.  The webapp's `hueAt'
-\(webapp/src/percent-gradient.ts), stop for stop."
-  (let ((stops zettel-workspace--input-pressure-percent-stops))
-    (if (< percent (caar stops))
-        (cdar stops)
-      (or (cl-loop for (from to) on stops
-                   while to
-                   when (and (<= (car from) percent) (< percent (car to)))
-                   return (+ (cdr from)
-                             (/ (* (- (cdr to) (cdr from)) (- percent (car from)))
-                                (float (- (car to) (car from))))))
-          (cdr (car (last stops)))))))
-
-(defun zettel-workspace--input-window-fill-color (fill)
-  "Return FILL's color as a hex string: how the topbar's context chip colors it.
-FILL (0..1) is taken as the whole percent the chip draws, its hue read off
-the pressure stops at the chip's saturation and lightness (80%, 45%).  A
-fill outside [0, 1] breaks the daemon's contract and signals an error."
-  (unless (and (numberp fill) (<= 0.0 fill 1.0))
-    (error "zettel: window fill %S is outside [0, 1]" fill))
-  (let ((hue (round (zettel-workspace--input-pressure-hue (round (* fill 100))))))
-    (apply #'color-rgb-to-hex
-           (append (color-hsl-to-rgb (/ hue 360.0) 0.8 0.45) '(2)))))
+(defun zettel-workspace--input-token-heat-color (band)
+  "Return the color of the token-heat BAND.
+An unknown band breaks the daemon's contract and signals an error."
+  (or (alist-get band zettel-workspace--input-token-heat-colors)
+      (error "zettel: token heat band %S is not one of the four" band)))
 
 (defun zettel-workspace--input-rollback-row (index sent tokens text)
   "Return one picker row of the four column cells INDEX, SENT, TOKENS, TEXT.
@@ -1616,17 +1595,17 @@ Columns: the index (keeping lines distinct), time since the prompt was
 sent (as of NOW, a float time), the context size before it, and the
 prompt's whole text folded onto the one line, never cut.  The index and
 the time are dimmed and the text is plain; the context size alone wears
-the color the topbar's context chip would give it, and a prompt with no
+the color every token count of its size wears, and a prompt with no
 figure leaves that cell uncolored too."
   (let ((sent (plist-get entry :sent-at-ms))
-        (fill (plist-get entry :window-fill))
+        (heat (plist-get entry :heat))
         (tokens (zettel-workspace--input-rollback-tokens-text (plist-get entry :context-tokens))))
     (zettel-workspace--input-rollback-row
      (propertize (number-to-string index) 'face 'shadow)
      (propertize (or (and sent (zettel-workspace--format-summary-relative-time (/ sent 1000.0) now)) "-")
                  'face 'shadow)
-     (if fill
-         (propertize tokens 'face (list :foreground (zettel-workspace--input-window-fill-color fill)))
+     (if heat
+         (propertize tokens 'face (list :foreground (zettel-workspace--input-token-heat-color heat)))
        tokens)
      (string-join (split-string (plist-get entry :text)) " "))))
 

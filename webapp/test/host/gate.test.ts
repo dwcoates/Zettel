@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { TokenHeatBand } from "../../../proto/gen/ts/frontend/v1/token_heat_pb";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { create } from "@bufbuild/protobuf";
 import { createRouterTransport } from "@connectrpc/connect";
@@ -23,7 +24,7 @@ function card(tokens: bigint) {
     state: {
       case: "standing",
       value: {
-        contextTokens: { tokens, windowFill: 0.2 },
+        contextTokens: { tokens, heat: { band: TokenHeatBand.GREEN } },
         lastRequest: { atMs: 0n },
         model: { model: { name: "claude-opus-5" } },
       },
