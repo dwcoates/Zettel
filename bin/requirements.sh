@@ -164,7 +164,6 @@ THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 # shellcheck source=lib-signing.sh
 . "$THIS_DIR/lib-signing.sh"
 MODULE_DIR="${ZETTEL_REQUIREMENTS_ROOT:-$(cd "$THIS_DIR/.." && pwd -P)}"
-ROOT_MANIFEST="$MODULE_DIR/requirements.json"
 SYSTEM_OPENSSL="${ZETTEL_REQUIREMENTS_OPENSSL:-/usr/bin/openssl}"
 BUILD_FRONTEND="${ZETTEL_REQUIREMENTS_BUILD:-}"
 # DEFAULT_CONFIG_ROOT is the Claude config root every session runs under unless
@@ -461,6 +460,7 @@ load_manifests() {
     err "load: jq is not installed, and every manifest is read with it; macOS 15 and later ship /usr/bin/jq, else install it (brew install jq) and re-run"
     exit 2
   fi
+  ROOT_MANIFEST="$(zettel_source "$MODULE_DIR" requirements_manifest)" || exit 2
   [ -f "$ROOT_MANIFEST" ] || { err "load: no root manifest at $ROOT_MANIFEST"; exit 2; }
   local rel loaded line
   local files=("$ROOT_MANIFEST")

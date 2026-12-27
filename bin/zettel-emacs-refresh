@@ -22,4 +22,5 @@ refuse() { printf 'zettel-emacs-refresh: %s\n' "$1" >&2; exit 1; }
 EMACS="$(zettel_emacs_program)" || refuse "there is no Emacs to run ($EMACS); run $MODULE/bin/requirements.sh install"
 ENV_FILE="$(write_env_file "$EMACS" "$MODULE")" || refuse "your shell's environment was not read; the lines above say why"
 printf 'zettel-emacs-refresh: wrote %s\n' "$ENV_FILE"
-exec "$MODULE/bin/requirements.sh" install --only emacs-packages
+REQUIREMENTS="$(zettel_source "$MODULE" requirements_script)"
+exec "$REQUIREMENTS" install --only emacs-packages
