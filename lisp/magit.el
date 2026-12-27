@@ -18,6 +18,7 @@
 ;; `magit-display-buffer-function' to force same-window display, and without
 ;; the special declaration that binding compiles LEXICALLY and never reaches
 ;; `magit-status'.
+(declare-function zettel-workspace--panels-cover-begin "panels-cover" (ws))
 (declare-function magit--insert-log "magit-log")
 (declare-function magit-add-section-hook "magit-section")
 (declare-function magit-diff-visit-file "magit-diff")

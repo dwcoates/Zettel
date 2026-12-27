@@ -52,6 +52,7 @@
 ;; Cross-file forward declarations.  These sources load in the dependency
 ;; order loader.el establishes and resolve each other's calls at call time,
 ;; so the declarations below exist for the byte-compiler alone.
+(declare-function zettel-workspace--panels-cover-end "panels-cover" (ws))
 (declare-function zettel-workspace-input-hidden-p "window" (ws))
 (declare-function zettel-workspace-refill-keymap "core" (map fill))
 (declare-function zettel-workspace--sanitize-ws-name "core" (name))

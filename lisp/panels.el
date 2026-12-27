@@ -11,6 +11,7 @@
 ;; Cross-file forward declarations.  These sources load in the dependency
 ;; order loader.el establishes and resolve each other's calls at call time,
 ;; so the declarations below exist for the byte-compiler alone.
+(declare-function zettel-workspace--panels-cover-end "panels-cover" (ws))
 (declare-function zettel-workspace-open-tabs-backlogged-p "open-tabs" (ws))
 (declare-function zettel-workspace--frontend-precreate-webview "frontend" (ws))
 (declare-function zettel-workspace-input-hidden-p "window" (ws))
