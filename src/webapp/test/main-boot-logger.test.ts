@@ -163,7 +163,7 @@ function captureTheReRaise(): void {
 // run then exhausted.
 // Each is imported by its absolute path: vitest resolves an unanalyzable
 // (`@vite-ignore`) relative specifier against the importer's root-relative id,
-// which clamps one climbing past the webapp root (`../src/../../agent-shim/...`)
+// which clamps one climbing past the webapp root (`../src/../../../proto/...`)
 // to the root.
 await Promise.all(
   bootImports().map((specifier) => import(/* @vite-ignore */ fileURLToPath(new URL(specifier, import.meta.url)))),

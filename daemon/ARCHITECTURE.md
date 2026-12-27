@@ -21,12 +21,9 @@ reference only: `internal/workspace/merge/` (git edge cases),
   `github.com/google/uuid`, `github.com/creack/pty` (login pty),
   `google.golang.org/protobuf`. Replace directives stay:
   `zettel/proto => ../proto/gen/go`, `zettel/logging =>
-  ../src/logging/go`, `zettel/wire => ../agent-shim/wire`.
+  ../src/logging/go`.
 - `proto/gen/go/go.mod` requires `connectrpc.com/connect v1.17.0` (landed by
   the project lead); the daemon pins the same version.
-- `agent-shim/wire` is NOT imported by the rebuild; once nothing in the
-  daemon imports it, the daemon lead deletes `agent-shim/wire` and its
-  `bin/test-all.sh` roster entry (the store lead drops its dependency).
 - store.v1 is never imported (the codegen gate enforces it).
 - Build: `cd daemon && go build ./... && go vet ./... && go test ./...`.
 
@@ -915,8 +912,6 @@ generated arms when the landing merges (one place each):
   "Deploy").
 - `build-frontend.sh` without `--out` builds `daemon/bin/zettel` from
   `./cmd/zettel` for Emacs's cold start.
-- `agent-shim/wire` is deleted with the rewrite (nothing in the daemon
-  imports it) and its `bin/test-all.sh` roster entry dropped.
 
 ## Standing-stream mechanics (connect-go v1.17.0, system-wide rule)
 

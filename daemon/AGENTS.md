@@ -1603,8 +1603,7 @@ one runs is covered by ONE follow-up deploy. Every decision is a record under
 `daemon.deploy.run` / `daemon.deploy.decide` / `daemon.deploy.install` /
 `daemon.deploy.services` / `daemon.deploy.build` / `daemon.deploy.landing`.
 `bin/build-frontend.sh` without `--out` stays Emacs's cold-start build (a
-daemon must exist before it can deploy anything). `agent-shim/wire` is
-DELETED: nothing in the rebuilt daemon imports it.
+daemon must exist before it can deploy anything).
 
 ## A merge runs in the workspace that asked for it, and nothing parks
 
