@@ -16,7 +16,7 @@
 # ZETTEL_UNIT_KEPT keeps: this script is a gate, not a build step, and lisp/
 # holds sources only.
 #
-# The test runner tells the modules' part two things (testrun/roster, the
+# The test runner tells the modules' part two things (tools/test/runner/roster, the
 # suite `compiled-modules'):
 #   ZETTEL_UNIT_SLOTS  how many modules to compile at once, 1 when unset
 #   ZETTEL_UNIT_KEPT   a directory whose compiled modules outlive the run, so

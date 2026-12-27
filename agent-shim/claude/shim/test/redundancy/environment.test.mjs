@@ -1,13 +1,13 @@
 // The environment a fault worker runs its tests in, which it leaves and enters
 // anew between two visits.
 import { afterEach, expect, it, vi } from "vitest";
-import { PAGE } from "../../../../../testrun/internal/redundancy/vitestmeasure/js/names.mjs";
+import { PAGE } from "../../../../../tools/test/runner/internal/redundancy/vitestmeasure/js/names.mjs";
 
 afterEach(() => vi.unstubAllEnvs());
 
 it("is one of vitest's own, left and entered at will", async () => {
   vi.stubEnv("ZETTEL_FAULTS", JSON.stringify({ environment: "node" }));
-  const { default: environment } = await import("../../../../../testrun/internal/redundancy/vitestmeasure/js/environment.mjs?node");
+  const { default: environment } = await import("../../../../../tools/test/runner/internal/redundancy/vitestmeasure/js/environment.mjs?node");
   const page = { console: {} };
 
   const { teardown } = await environment.setup(page, {});
@@ -26,5 +26,5 @@ it("is one of vitest's own, left and entered at will", async () => {
 it("is refused where it is none of vitest's", async () => {
   vi.stubEnv("ZETTEL_FAULTS", JSON.stringify({ environment: "nowhere" }));
 
-  await expect(import("../../../../../testrun/internal/redundancy/vitestmeasure/js/environment.mjs?nowhere")).rejects.toThrow(/nowhere is none of vitest's own \(.*jsdom/);
+  await expect(import("../../../../../tools/test/runner/internal/redundancy/vitestmeasure/js/environment.mjs?nowhere")).rejects.toThrow(/nowhere is none of vitest's own \(.*jsdom/);
 });

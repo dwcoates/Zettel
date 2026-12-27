@@ -342,7 +342,7 @@ const IDE_DIAGNOSTICS_WRITE = scenario({
       userModified: false,
     });
     // The attachment is the harvested one, field for field:
-    // `testdata/corpus/attachments/diagnostics.jsonl`.
+    // `tests/testdata/corpus/attachments/diagnostics.jsonl`.
     // No capture can ground this arm on ANY host — the diagnostics record only
     // exists when an editor integration is connected, which is why
     // `ide-diagnostics-after-edit` holds no attachment at all — so the corpus

@@ -27,7 +27,7 @@ runs the istanbul honesty probes (`webapp-coverage-honesty`,
 version, or the isolation the coverage script buys, run them by name with
 `-coverage`.
 
-Canonical timing history (`test_time.csv`) is recorded only when the owner
+Canonical timing history (`tools/test/test_time.csv`) is recorded only when the owner
 asks: `zettel test run -every-suite -record -as-user` from the main
 checkout's workspace. Each row carries its `measure`, and regressions compare
 only rows of the same measure (see `AGENTS.md`, "Suite

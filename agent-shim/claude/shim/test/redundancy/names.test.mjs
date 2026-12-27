@@ -1,7 +1,7 @@
 // How a run is held to the tests it was asked for, in the measurement's workers
 // and in the oracle its verdicts are held to.
 import { expect, it } from "vitest";
-import { choose, fullName } from "../../../../../testrun/internal/redundancy/vitestmeasure/js/names.mjs";
+import { choose, fullName } from "../../../../../tools/test/runner/internal/redundancy/vitestmeasure/js/names.mjs";
 
 /** A task as vitest collects one: a test's `tasks` are undefined. */
 function task(type, name, tasks, mode = "run") {

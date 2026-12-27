@@ -21,7 +21,7 @@ Its brief names this file, and it is the lead's to write.
   places every directory it names through `new URL(..., import.meta.url)`
   (`ImportGraph.ReadTrees`), so a false race of this kind points at a read the
   file makes some other way, to be declared in `shimUnitInputs` or its
-  suite's list in `testrun/roster/roster.go`.
+  suite's list in `tools/test/runner/roster/roster.go`.
 
 - The Watcher service's first deploy (2026-11-29): the deploy that lands it is
   run by the previous daemon, which knows no Watcher, so the Watcher is built,

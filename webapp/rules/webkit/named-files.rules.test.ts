@@ -3,7 +3,7 @@
  *
  * The runner reruns a webkit test only when something in its import graph
  * changed, and the graph follows two spellings: an import, and a literal
- * `new URL("./x", import.meta.url)` (testrun/internal/reuse/tsimports.go). A
+ * `new URL("./x", import.meta.url)` (tools/test/runner/internal/reuse/tsimports.go). A
  * path built any other way is a file the test reads and the runner does not
  * know of, so an edit to it would leave a stale pass standing. The sandbox does
  * not catch it either: files that run together may each read what any of them
@@ -48,7 +48,7 @@ function hidesAFile(source: string): boolean {
 
 /**
  * What starts a process of its own, whose reads the runner's record of a test
- * file never holds (testrun/vitest/file-reads.mjs): a bundler, or a child.
+ * file never holds (tools/test/runner/vitest/file-reads.mjs): a bundler, or a child.
  */
 const READS_ELSEWHERE = /["'](esbuild|vite|rollup|(node:)?(child_process|worker_threads))["']/;
 

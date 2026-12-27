@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
-import { startsNode } from "../../../../../testrun/internal/redundancy/vitestmeasure/js/room.mjs";
+import { startsNode } from "../../../../../tools/test/runner/internal/redundancy/vitestmeasure/js/room.mjs";
 
 let dir;
 beforeAll(() => {

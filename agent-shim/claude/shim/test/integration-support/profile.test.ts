@@ -16,7 +16,7 @@ afterEach(() => {
 });
 
 describe("profileName", () => {
-  // The same table as testrun/testenv's TestProfileName: a Go harness and this
+  // The same table as tools/test/runner/testenv's TestProfileName: a Go harness and this
   // one name a test's directory alike.
   it.each([
     { input: "TestX", want: "TestX" },

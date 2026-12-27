@@ -11,7 +11,7 @@
  * golden, not as two wrong halves that match.
  *
  * THIS SCRIPT IS NOT RUN THIS WAVE. Until the lead dispatches the capture, the
- * repository's goldens are the existing `testdata/corpus` fixtures plus the
+ * repository's goldens are the existing `tests/testdata/corpus` fixtures plus the
  * pinned SDK's declared types, and `test/sdk-canary.test.ts` guards the pin.
  *
  * THE REFUSAL IS THE POINT. Running it is a deliberate, two-key act: the
@@ -31,7 +31,7 @@
  *   captures/<scenario>/meta.json      what was run, and what refused to run
  *
  * Everything written is passed through `anonymize.mjs` — the walker
- * `testdata/corpus/MANIFEST.md` specifies — before it lands.
+ * `tests/testdata/corpus/MANIFEST.md` specifies — before it lands.
  *
  * Node built-ins only, no build step: this file is run directly with `node`.
  */
@@ -335,7 +335,7 @@ export function permissionResultFor(rule, input, options) {
  * Build the AskUserQuestion answer payload for a scripted question script.
  *
  * The vendor keys answers by question TEXT and comma-joins a multi-select (see
- * `testdata/corpus/tool-results/ask_user_question.jsonl`). The capture answers
+ * `tests/testdata/corpus/tool-results/ask_user_question.jsonl`). The capture answers
  * in exactly that spelling; a scenario that scripts NO answer for a question
  * leaves it out, which is how the "unanswered" arm is provoked.
  */

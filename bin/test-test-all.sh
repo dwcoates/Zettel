@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 #
 # Hermetic tests for test-all.sh, the entry point that builds the test runner
-# (../testrun) and runs it under the git-state net.
+# (../tools/test/runner) and runs it under the git-state net.
 #
 # Everything test-all.sh used to do itself -- the roster, --suites, --record,
 # the summaries, the regression report -- now lives in testrun and is tested
-# there (testrun/internal/cli). What remains here is the wrapper's own
+# there (tools/test/runner/internal/cli). What remains here is the wrapper's own
 # contract, exercised against stubs: a fake `go` that "builds" a recording
 # testrun, and a recording stand-in for safe-test-run.sh.
 
@@ -30,7 +30,7 @@ CSVHeader="run_id,recorded_at_utc,commit,branch,suite,duration_seconds,measure"
 make_tree() {
     local tree="$1"
     local module="$tree"
-    mkdir -p "$module/bin" "$module/testrun" "$tree/.claude" "$tree/stubs"
+    mkdir -p "$module/bin" "$module/tools/test/runner" "$tree/.claude" "$tree/stubs"
     cp "$SCRIPT_SRC" "$module/bin/test-all.sh"
 
     cat >"$tree/.claude/safe-test-run.sh" <<'EOF'
@@ -121,12 +121,12 @@ make_real_net_tree() {
     local tree="$1"
     local repo="$tree/repo"
     local module="$repo"
-    mkdir -p "$module/bin" "$module/testrun" "$module/lisp" "$repo/.claude" "$tree/stubs"
+    mkdir -p "$module/bin" "$module/tools/test/runner" "$module/lisp" "$repo/.claude" "$tree/stubs"
     cp "$SCRIPT_SRC" "$module/bin/test-all.sh"
     cp "$REAL_SAFE_TEST_RUN" "$repo/.claude/safe-test-run.sh"
     # safe-test-run.sh checks this file exists even in `--` command mode.
     : >"$module/lisp/test-zettel.el"
-    printf '%s\n' "$CSVHeader" >"$module/test_time.csv"
+    printf '%s\n' "$CSVHeader" >"$module/tools/test/test_time.csv"
 
     # The checkout is a bin/fake-git.sh repository with the real
     # reference-transaction hook installed, as .claude/test-safe-test-run.sh's
@@ -169,7 +169,7 @@ case "$sub" in
         exit 0
         ;;
     finish-record)
-        printf 'run1,t,1111111111111111111111111111111111111111,main,ert,1.000,unit-wall-sum\n' >>"$MODULE/test_time.csv"
+        printf 'run1,t,1111111111111111111111111111111111111111,main,ert,1.000,unit-wall-sum\n' >>"$MODULE/tools/test/test_time.csv"
         exit 0
         ;;
 esac
@@ -204,12 +204,12 @@ test_integration_clean_record_run_exits_0_with_no_tag() {
     make_real_net_tree "$tree"
     run_test_all_real_net "$tree" --record
     if [ "$RUN_RC" -eq 0 ] \
-        && [ "$(cat "$tree/repo/test_time.csv")" = "$(printf '%s\nrun1,t,1111111111111111111111111111111111111111,main,ert,1.000,unit-wall-sum' "$CSVHeader")" ] \
+        && [ "$(cat "$tree/repo/tools/test/test_time.csv")" = "$(printf '%s\nrun1,t,1111111111111111111111111111111111111111,main,ert,1.000,unit-wall-sum' "$CSVHeader")" ] \
         && [ -z "$(grep '^refs/tags/zettel-test-checkpoint-' "$REFS" 2>/dev/null || true)" ]; then
         pass "a clean --record run exits 0, records the row, and leaves no checkpoint tag"
     else
         fail "a clean --record run exits 0, records the row, and leaves no checkpoint tag" \
-            "rc=$RUN_RC refs=$(cat "$REFS" 2>/dev/null) csv=$(cat "$tree/repo/test_time.csv") out=$RUN_OUT"
+            "rc=$RUN_RC refs=$(cat "$REFS" 2>/dev/null) csv=$(cat "$tree/repo/tools/test/test_time.csv") out=$RUN_OUT"
     fi
     rm -rf "$tree"
 }
@@ -223,11 +223,11 @@ test_integration_real_drift_during_record_run_is_still_caught() {
         && [[ "$RUN_OUT" == *"DRIFT DETECTED"* ]] \
         && [[ "$RUN_OUT" == *"refs this run's own git moved"* ]] \
         && [ -n "$(grep '^refs/tags/zettel-test-checkpoint-' "$REFS" 2>/dev/null || true)" ] \
-        && [ "$(cat "$tree/repo/test_time.csv")" = "$CSVHeader" ]; then
+        && [ "$(cat "$tree/repo/tools/test/test_time.csv")" = "$CSVHeader" ]; then
         pass "a HEAD moved by something other than the record write is still caught, and nothing is recorded"
     else
         fail "real drift during a --record run is still caught" \
-            "rc=$RUN_RC refs=$(cat "$REFS" 2>/dev/null) csv=$(cat "$tree/repo/test_time.csv") out=$RUN_OUT"
+            "rc=$RUN_RC refs=$(cat "$REFS" 2>/dev/null) csv=$(cat "$tree/repo/tools/test/test_time.csv") out=$RUN_OUT"
     fi
     rm -rf "$tree"
 }
@@ -239,12 +239,12 @@ test_integration_failed_suite_records_nothing() {
     STUB_RUN_EXIT=1 run_test_all_real_net "$tree" --record
     if [ "$RUN_RC" -eq 1 ] \
         && ! grep -q '^testrun finish-record ' "$STUB_LOG" \
-        && [ "$(cat "$tree/repo/test_time.csv")" = "$CSVHeader" ] \
+        && [ "$(cat "$tree/repo/tools/test/test_time.csv")" = "$CSVHeader" ] \
         && [ -z "$(grep '^refs/tags/zettel-test-checkpoint-' "$REFS" 2>/dev/null || true)" ]; then
         pass "a failed suite under the real net records nothing and leaves no checkpoint"
     else
         fail "a failed suite under the real net records nothing" \
-            "rc=$RUN_RC csv=$(cat "$tree/repo/test_time.csv") out=$RUN_OUT"
+            "rc=$RUN_RC csv=$(cat "$tree/repo/tools/test/test_time.csv") out=$RUN_OUT"
     fi
     rm -rf "$tree"
 }
@@ -259,11 +259,11 @@ test_integration_moved_commit_during_record_run_records_nothing() {
     STUB_MOVE_HEAD=1 run_test_all_real_net "$tree" --record
     if [ "$RUN_RC" -eq 2 ] \
         && ! grep -q '^testrun finish-record ' "$STUB_LOG" \
-        && [ "$(cat "$tree/repo/test_time.csv")" = "$CSVHeader" ]; then
+        && [ "$(cat "$tree/repo/tools/test/test_time.csv")" = "$CSVHeader" ]; then
         pass "a commit that moves during a --record run records nothing"
     else
         fail "a commit that moves during a --record run records nothing" \
-            "rc=$RUN_RC csv=$(cat "$tree/repo/test_time.csv") out=$RUN_OUT"
+            "rc=$RUN_RC csv=$(cat "$tree/repo/tools/test/test_time.csv") out=$RUN_OUT"
     fi
     rm -rf "$tree"
 }
@@ -361,7 +361,7 @@ test_a_redundancy_request_runs_the_measurement_inside_the_net() {
     module="$(cd "$tree" && pwd)"
     repo="$(cd "$tree" && pwd)"
     if [ "$RUN_RC" -eq 0 ] && [ "$(grep -e '^safe ' -e '^testrun ' "$STUB_LOG")" = "$(printf 'safe --\ntestrun redundancy --request /req.pb --repo %s' "$repo")" ] \
-        && grep -q "^go build .* (in $module/testrun)$" "$STUB_LOG"; then
+        && grep -q "^go build .* (in $module/tools/test/runner)$" "$STUB_LOG"; then
         pass "--redundancy builds the runner and runs the request's measurement inside the net"
     else
         fail "--redundancy (rc=$RUN_RC)" "$(cat "$STUB_LOG")"
@@ -400,7 +400,7 @@ test_builds_the_runner_from_its_own_tree() {
     tree="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     make_tree "$tree"
     run_test_all "$tree" "$(stub_path "$tree")"
-    if grep -q "^go build -buildvcs=false -trimpath -gcflags=all=-dwarf=false -ldflags=-w -o .*/testrun \. (in $(cd "$tree/testrun" && pwd))$" "$STUB_LOG" &&
+    if grep -q "^go build -buildvcs=false -trimpath -gcflags=all=-dwarf=false -ldflags=-w -o .*/testrun \. (in $(cd "$tree/tools/test/runner" && pwd))$" "$STUB_LOG" &&
         grep -q '^godebug=gctrace=1,goindex=0 gowork=off$' "$STUB_LOG"; then
         pass "the runner is built from the checkout test-all.sh lives in, alone, into cache entries every checkout's runner shares, without the module index"
     else
@@ -428,7 +428,7 @@ test_a_failed_build_fails_before_anything_runs() {
     make_tree "$tree"
     STUB_GO_FAIL=1 run_test_all "$tree" "$(stub_path "$tree")"
     if [ "$RUN_RC" -eq 75 ] &&
-        grep -q 'ERROR: building the test runner in .*/testrun failed' "$tree/stdout" &&
+        grep -q 'ERROR: building the test runner in .*/tools/test/runner failed' "$tree/stdout" &&
         ! grep -qE '^(safe|testrun)' "$STUB_LOG"; then
         pass "a runner that does not build fails the run before any suite, as the runner unavailable (75)"
     else
@@ -438,13 +438,13 @@ test_a_failed_build_fails_before_anything_runs() {
 }
 
 # failed_build runs test-all.sh in a fresh tree whose `go build` fails
-# printing ERRORS, the tree holding the source file testrun/internal/reuse/reuse.go,
+# printing ERRORS, the tree holding the source file tools/test/runner/internal/reuse/reuse.go,
 # and leaves the run's status in RUN_RC and its tree in FAILED_BUILD_TREE.
 failed_build() {
     FAILED_BUILD_TREE="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     make_tree "$FAILED_BUILD_TREE"
-    mkdir -p "$FAILED_BUILD_TREE/testrun/internal/reuse"
-    : >"$FAILED_BUILD_TREE/testrun/internal/reuse/reuse.go"
+    mkdir -p "$FAILED_BUILD_TREE/tools/test/runner/internal/reuse"
+    : >"$FAILED_BUILD_TREE/tools/test/runner/internal/reuse/reuse.go"
     STUB_GO_FAIL=1 STUB_GO_ERRORS="$1" run_test_all "$FAILED_BUILD_TREE" "$(stub_path "$FAILED_BUILD_TREE")"
 }
 
@@ -455,7 +455,7 @@ test_a_build_the_compiler_rejected_at_the_trees_source_is_the_trees_failure() {
     while IFS='|' read -r name errors; do
         failed_build "$(printf '%b' "$errors")"
         if [ "$RUN_RC" -eq 65 ] &&
-            grep -q 'ERROR: the test runner in .*/testrun does not compile' "$FAILED_BUILD_TREE/stdout" &&
+            grep -q 'ERROR: the test runner in .*/tools/test/runner does not compile' "$FAILED_BUILD_TREE/stdout" &&
             grep -qF 'internal/reuse/reuse.go:252:37' "$FAILED_BUILD_TREE/stdout" &&
             ! grep -qE '^(safe|testrun)' "$STUB_LOG"; then
             pass "$name is the tree's failure (65), with the compiler's report in the run's output"
@@ -474,7 +474,7 @@ CASES
 # So is a module of the tree that names a newer Go than the host's.
 test_a_module_naming_a_newer_go_is_the_trees_failure() {
     failed_build 'go: module ../agent-shim/logging/go requires go >= 1.24.9 (running go 1.24.6)'
-    if [ "$RUN_RC" -eq 65 ] && grep -q 'ERROR: the test runner in .*/testrun does not compile' "$FAILED_BUILD_TREE/stdout"; then
+    if [ "$RUN_RC" -eq 65 ] && grep -q 'ERROR: the test runner in .*/tools/test/runner does not compile' "$FAILED_BUILD_TREE/stdout"; then
         pass "a module of the tree naming a newer Go is the tree's failure (65)"
     else
         fail "a module naming a newer Go (rc=$RUN_RC): $(cat "$FAILED_BUILD_TREE/stdout")"
@@ -488,7 +488,7 @@ test_a_build_that_failed_for_anything_else_is_the_runner_unavailable() {
     while IFS='|' read -r name errors; do
         failed_build "$(printf '%b' "$errors")"
         if [ "$RUN_RC" -eq 75 ] &&
-            grep -q 'ERROR: building the test runner in .*/testrun failed' "$FAILED_BUILD_TREE/stdout" &&
+            grep -q 'ERROR: building the test runner in .*/tools/test/runner failed' "$FAILED_BUILD_TREE/stdout" &&
             ! grep -q 'does not compile' "$FAILED_BUILD_TREE/stdout" &&
             ! grep -qE '^(safe|testrun)' "$STUB_LOG"; then
             pass "$name is the runner unavailable (75)"
@@ -532,7 +532,7 @@ test_a_select_request_asks_the_trees_runner_outside_the_test_net() {
     run_test_all "$tree" "$(stub_path "$tree")" --select /in/request.pb /out/answer.pb
     if [ "$RUN_RC" -eq 0 ] &&
         grep -qx 'testrun select --request /in/request.pb --answer /out/answer.pb' "$STUB_LOG" &&
-        grep -q "^go build -buildvcs=false -trimpath -gcflags=all=-dwarf=false -ldflags=-w -o .*/testrun \. (in $(cd "$tree/testrun" && pwd))$" "$STUB_LOG" &&
+        grep -q "^go build -buildvcs=false -trimpath -gcflags=all=-dwarf=false -ldflags=-w -o .*/testrun \. (in $(cd "$tree/tools/test/runner" && pwd))$" "$STUB_LOG" &&
         ! grep -q '^safe' "$STUB_LOG" && [ ! -e "$tree/test-runs" ]; then
         pass "--select builds the tree's runner and asks it, with no test net and no run log"
     else
@@ -576,8 +576,8 @@ test_a_select_whose_runner_does_not_build_says_whose_fault_it_is() {
     while IFS='|' read -r name want errors; do
         tree="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
         make_tree "$tree"
-        mkdir -p "$tree/testrun/internal/reuse"
-        : >"$tree/testrun/internal/reuse/reuse.go"
+        mkdir -p "$tree/tools/test/runner/internal/reuse"
+        : >"$tree/tools/test/runner/internal/reuse/reuse.go"
         STUB_GO_FAIL=1 STUB_GO_ERRORS="$(printf '%b' "$errors")" \
             run_test_all "$tree" "$(stub_path "$tree")" --select /in/request.pb /out/answer.pb
         if [ "$RUN_RC" -eq "$want" ] && ! grep -q '^testrun' "$STUB_LOG"; then

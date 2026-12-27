@@ -26,7 +26,7 @@ import { bashResult, conclude, scenario } from "./support.js";
 /**
  * The sentence the vendor puts in a backgrounded Bash's tool_result content.
  *
- * VERBATIM FROM THE CAPTURE (testdata/corpus/tool-results/bash-background.jsonl):
+ * VERBATIM FROM THE CAPTURE (tests/testdata/corpus/tool-results/bash-background.jsonl):
  * `toolUseResult` on a backgrounded shell carries `backgroundTaskId` and
  * nothing else, and this prose is the vendor's ONLY statement of where the
  * output accumulates — the shim reads the path back out of it

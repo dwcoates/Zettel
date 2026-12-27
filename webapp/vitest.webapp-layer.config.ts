@@ -8,7 +8,7 @@ import { zettelViteServer } from "../bin/vite-server.mjs";
 
 /**
  * COVERAGE, IN A COVERAGE RUN ONLY: the Go step hands this child a directory
- * of its own under the run's coverage root (e2e/kit/webapplayer.go), and
+ * of its own under the run's coverage root (tests/e2e/kit/webapplayer.go), and
  * testrun's baseline merges the report with the webapp's other tiers. Unset,
  * nothing here changes the run.
  *
@@ -24,10 +24,10 @@ const COVERAGE_DIR = process.env.ZETTEL_WEBAPP_LAYER_COVERAGE;
  *
  * The third and last vitest project in this package, and the only one that
  * does not start its own server. The Go cross-system e2e world
- * (`e2e/webapplayer_e2e_test.go`) owns the whole quartet's lifecycle — real
+ * (`tests/e2e/webapplayer_e2e_test.go`) owns the whole quartet's lifecycle — real
  * store, real sidecar, real `zettel`, real shim over the fake SDK — and
  * launches this project as a child process with the daemon's loopback address
- * in the environment. See `e2e/WEBAPP-LAYER-SPEC.md` for why lifecycle lives
+ * in the environment. See `tests/e2e/WEBAPP-LAYER-SPEC.md` for why lifecycle lives
  * there and not here (there is exactly ONE bring-up definition, and it is
  * `NewWorld`).
  *
@@ -76,7 +76,7 @@ export default defineConfig({
     // helpers live here too, and a unit test OF a helper (test/webapp-layer/
     // drive.test.ts) must run in the fast unit suite, where there is no daemon
     // to demand. The suffix is the same one the Go scenario-matrix check reads
-    // the directory by (e2e/kit/scans/scenariomatrix_test.go, deriveWebappCoverage).
+    // the directory by (tests/e2e/kit/scans/scenariomatrix_test.go, deriveWebappCoverage).
     include: ["test/webapp-layer/**/*.layer.test.ts"],
     // ONE WORKER, SHARED: a second file run in the same child reuses the app's
     // evaluated module graph. Sharing is safe for the same reasons as the

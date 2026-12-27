@@ -1,7 +1,7 @@
 /**
  * Unit tests for the corpus anonymizer.
  *
- * The rules under test are `testdata/corpus/MANIFEST.md`'s, one test per rule
+ * The rules under test are `tests/testdata/corpus/MANIFEST.md`'s, one test per rule
  * and one test per edge case, so a failure names the rule that broke.
  */
 import { readFileSync } from "node:fs";

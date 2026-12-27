@@ -361,7 +361,7 @@ A rule test reads the module's elisp sources from disk as data and holds them
 to a structural rule ("no file calls X but Y", "every Z goes through one
 helper"). Rule tests are no one module's tests, so the one-file-per-source
 rule does not place them: they live by rule area in `test-rules-*.el`, the
-`ert-rules` suite (`testrun/roster/roster.go`), which the merge gate runs
+`ert-rules` suite (`tools/test/runner/roster/roster.go`), which the merge gate runs
 first, in a tests round of its own: `test-rules-logging.el`,
 `test-rules-modules.el`, `test-rules-wire.el`, `test-rules-views.el`,
 `test-rules-suites.el` (rules over the suites themselves),
@@ -382,7 +382,7 @@ Two module-wide rules govern every `test-*.el` suite (`AGENTS.md`): "Tests NEVER
 - Real: the elisp, the one system under test.
 - Daemon: the fake daemon (`lisp/testsupport/fakedaemon`) in the `test-integration-*.el` suites, and stubs everywhere else. No real `zettel` is started by any ERT suite.
 - Git: stubbed at the process boundary (as `test-core.el` does around `zettel-workspace--capture-process-output`), or the fake git executable (`bin/fake-git.sh`). Never the host's `git`.
-- Emacs against the real daemon runs in no suite: the Emacs e2e layer was removed on 2026-11-13 (`e2e/AGENTS.md`, "The Emacs e2e layer was removed").
+- Emacs against the real daemon runs in no suite: the Emacs e2e layer was removed on 2026-11-13 (`tests/e2e/AGENTS.md`, "The Emacs e2e layer was removed").
 
 ## Performance lessons (living document)
 
@@ -409,6 +409,6 @@ and its commit (or the open item). Test-performance lessons also go into the
 - A key builds no list and no regexp of what the daemon pushed. A table built once per push answers each word with one lookup (`zettel-workspace--workspace-completion-names`). Measured 2026-12-24 in a batch Emacs: comparing each word of a 2,000-character paste with every workspace's name took 3.2 to 3.5 ms; looking it up in the table, 0.6 to 0.7 ms.
 - Tests: an ERT integration file that takes 3.4s alone took 28s inside a loaded full run; bound waits by what is observed under realistic concurrency. The itest fixture's process-global host selection slot is scoped per scenario (efff6f77c).
 - Tests: a suite `require`s `test-helpers.el` and never `load`s it. Loading it loads every module, 0.70s of CPU at the median, and 109 files each did so: 83s of a full run's 162s (2026-12-23). A process loads all its files before it runs any test, so a file's top level never redefines what the harness or a module defined: it would hold for every other file's tests.
-- Tests: stubbing a built-in function costs a native trampoline compile, 0.24s to 0.34s, the first time any Emacs of the build does it, and 0.002s after. The ERT driver keeps them in `$ZETTEL_HOME/test-eln-cache` (`testrun/ert/driver.el`); it used to throw them away with every process.
+- Tests: stubbing a built-in function costs a native trampoline compile, 0.24s to 0.34s, the first time any Emacs of the build does it, and 0.002s after. The ERT driver keeps them in `$ZETTEL_HOME/test-eln-cache` (`tools/test/runner/ert/driver.el`); it used to throw them away with every process.
 - A log record is one look at the log's path and one append (`core.el`, "A LOG FILE IS CHECKED WHEN IT IS TAKEN UP"): 44 µs in the central log, 60 µs in a workspace's. It was 120 and 155 µs while each record proved its path again and `write-region` made and removed a lock file (2026-12-23). Bind `create-lockfiles` to nil around any frequent `write-region` that appends to a file of Zettel's own: the lock was half of the append.
-- Tests: in a run of three or more chunks, a chunk starts from an Emacs image that already holds every module (`testrun/ert/image.el`), so a module's top level ran in another process. `test-helpers.el`, "The preloaded image", gives the chunk its own paths, its timers' due times and its advice on primitives; a top level that starts a process or reads the clock must be put back there too. The dump fails on a path it cannot move.
+- Tests: in a run of three or more chunks, a chunk starts from an Emacs image that already holds every module (`tools/test/runner/ert/image.el`), so a module's top level ran in another process. `test-helpers.el`, "The preloaded image", gives the chunk its own paths, its timers' due times and its advice on primitives; a top level that starts a process or reads the clock must be put back there too. The dump fails on a path it cannot move.

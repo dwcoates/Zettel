@@ -177,7 +177,7 @@ export function scenarioNames(): string[] {
  * the marker in it. Named scenarios still win: an explicit `!scenario` is a
  * stronger statement of intent than a marker buried in prose.
  *
- * THE GATE IS `e2e/mergequeue_e2e_test.go`'s
+ * THE GATE IS `tests/e2e/mergequeue_e2e_test.go`'s
  * TestFailMarkerFailsABeforeActionRunAndRidesAnAfterActionTerminal. It
  * replaces `mergeactions_e2e_test.go`, which this comment cited until that
  * file was deleted — leaving the marker with no caller in any counted e2e

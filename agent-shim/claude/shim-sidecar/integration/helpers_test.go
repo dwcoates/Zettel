@@ -7,7 +7,7 @@
 // NOTHING HERE REACHES INSIDE THE SIDECAR. Every assertion is made on what
 // crossed the wire (store.v1 envelopes around conversation.v1 facts, read back
 // from the store's own read verbs) or on the sidecar's structured log. The
-// vendor's files are BUILT here — copied from testdata/corpus and the captured
+// vendor's files are BUILT here — copied from tests/testdata/corpus and the captured
 // transcript under testdata/projects/ into vendor-shaped trees —
 // and GROWN line by line with an fsync after each append, so the sidecar sees
 // exactly what a writing vendor produces.
@@ -93,7 +93,7 @@ type layout struct {
 	sidecarDir     string // .../agent-shim/claude/shim-sidecar
 	agentShimDir   string // .../agent-shim
 	moduleRoot     string // ...
-	corpusDir      string // .../testdata/corpus
+	corpusDir      string // .../tests/testdata/corpus
 	projectsDir    string // .../testdata/projects
 }
 
@@ -108,8 +108,8 @@ func resolveLayout() (layout, error) {
 	l.sidecarDir = filepath.Dir(l.integrationDir)
 	l.agentShimDir = filepath.Dir(filepath.Dir(l.sidecarDir)) // shim-sidecar -> claude -> agent-shim
 	l.moduleRoot = filepath.Dir(l.agentShimDir)
-	l.corpusDir = filepath.Join(l.moduleRoot, "testdata", "corpus")
-	l.projectsDir = filepath.Join(l.moduleRoot, "testdata", "projects")
+	l.corpusDir = filepath.Join(l.moduleRoot, "tests", "testdata", "corpus")
+	l.projectsDir = filepath.Join(l.sidecarDir, "testdata", "projects")
 	for name, dir := range map[string]string{
 		"sidecar module":         l.sidecarDir,
 		"golden corpus":          l.corpusDir,

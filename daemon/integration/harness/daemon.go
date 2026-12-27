@@ -2202,7 +2202,7 @@ func (d *Daemon) ExpectFileUnchanged(path, want string) {
 // WHY IT EXISTS. strayPIDs keys on "this run's state directory appears in the
 // process's argv", which is an exact key for the shims the daemon spawned —
 // and an OVER-broad one for a world that also routes its own store's and
-// sidecar's log files into that same state root (e2e/world_test.go's logsDir).
+// sidecar's log files into that same state root (tests/e2e/world_test.go's logsDir).
 // Those two processes are not strays: the test starts them, stops them, and
 // asserts that they were still running when it ended. Reaping one SIGKILLs it
 // with no exit record and turns the world's own "exited before cleanup" check
@@ -2233,7 +2233,7 @@ func SpareFromStrayReaping(t testing.TB, pid int) {
 // through SpareFromStrayReaping.
 //
 // IT IS EXPORTED SO THERE IS ONE REGISTRY, NOT TWO. The Emacs layer keeps a
-// reaper of its own (e2e/emacs_test.go's findStrays) because it keys on a
+// reaper of its own (tests/e2e/emacs_test.go's findStrays) because it keys on a
 // scenario ROOT rather than on a state directory, and that reaper also has to
 // know which processes belong to the test. A second list of exemptions would
 // drift from this one the moment either side gained a process, and the drift

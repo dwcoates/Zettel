@@ -691,7 +691,7 @@ shell out to the real binary."
 
 ;; Loading the modules costs a process 0.7s to 1.2s, and a full run has some
 ;; twenty processes (2026-12-23).  So testrun loads this file once, dumps that
-;; Emacs (testrun/ert/image.el), and starts the run's processes from the
+;; Emacs (tools/test/runner/ert/image.el), and starts the run's processes from the
 ;; image, which takes about 0.14s.
 ;;
 ;; AN IMAGE CARRIES NO PATH OF THE PROCESS IT WAS MADE IN.  All of them are

@@ -7,7 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
-const HOOK = new URL("../../../../../testrun/internal/redundancy/vitestmeasure/js/packages.mjs", import.meta.url);
+const HOOK = new URL("../../../../../tools/test/runner/internal/redundancy/vitestmeasure/js/packages.mjs", import.meta.url);
 const ANEW = 'const anew = globalThis[Symbol.for("zettel.redundancy.packages")];\n';
 
 /** Each module counts how often it was evaluated, by a global of its own. */

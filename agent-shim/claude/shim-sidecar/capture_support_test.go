@@ -4,7 +4,7 @@ package main
 // in-process harness's files.
 //
 // A recording is one real session (testdata/projects) or one real record per
-// kind (testdata/corpus). A subject re-points the few fields that name its own
+// kind (tests/testdata/corpus). A subject re-points the few fields that name its own
 // session, call or spool and keeps the rest as the vendor wrote it, so what it
 // proves holds for the shapes the vendor really sends.
 
@@ -22,8 +22,8 @@ import (
 )
 
 const (
-	corpusRoot   = "../../../testdata/corpus"
-	capturedRoot = "../../../testdata/projects"
+	corpusRoot   = "../../../tests/testdata/corpus"
+	capturedRoot = "testdata/projects"
 
 	// What the captured session holds, by line: two API responses, each one
 	// thinking block and one Bash call. The first call is backgrounded.

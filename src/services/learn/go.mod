@@ -31,6 +31,6 @@ replace zettel/proto => ../../../proto/gen/go
 
 replace zettel/logging => ../../../agent-shim/logging/go
 
-replace zettel/testrun => ../../../testrun
+replace zettel/testrun => ../../../tools/test/runner
 
 replace zettel/protohelpers => ../../../proto/helpers/go

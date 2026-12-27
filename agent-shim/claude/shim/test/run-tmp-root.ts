@@ -42,14 +42,14 @@ import { join } from "node:path";
 
 /**
  * Names another directory to make the run's root in. The redundancy
- * measurement sets it (testrun/internal/redundancy/vitestmeasure/command.go):
+ * measurement sets it (tools/test/runner/internal/redundancy/vitestmeasure/command.go):
  * a run it injects faults into may write only beneath a directory made for it.
  */
 export const RUN_TMP_PARENT_ENV = "ZETTEL_VITEST_TMP_PARENT";
 
 /**
  * Names the mount of the RAM disk a scheduled run holds its files on
- * (testrun/internal/ramdisk's `EnvShortBase`). Unset outside such a run.
+ * (tools/test/runner/internal/ramdisk's `EnvShortBase`). Unset outside such a run.
  */
 export const RUN_SHORT_BASE_ENV = "ZETTEL_TEST_SHORT_BASE";
 

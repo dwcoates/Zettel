@@ -60,7 +60,7 @@ func usedModules(work string) []string {
 
 // TestEveryGoModuleIsInTheWorkspace holds go.work to every module of the
 // repository: the runner compares only the modules go.work names
-// (testrun/internal/gowork), so one it leaves out could require another
+// (tools/test/runner/internal/gowork), so one it leaves out could require another
 // version of a shared dependency unseen.
 func TestEveryGoModuleIsInTheWorkspace(t *testing.T) {
 	// Arrange.

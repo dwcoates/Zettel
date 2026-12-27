@@ -938,7 +938,7 @@ function responseFailureReason(
  * the settle instant and dropping it would push the daemon onto its own
  * compose-time `Now()` on every later replay, which is the very reset this
  * avoids. The SDK stamps a `timestamp` on every real assistant/system record
- * (`testdata/corpus/stream/assistant.jsonl`), so the fallback is exercised only
+ * (`tests/testdata/corpus/stream/assistant.jsonl`), so the fallback is exercised only
  * by a genuinely timestamp-less record.
  */
 function recordSettledAt(

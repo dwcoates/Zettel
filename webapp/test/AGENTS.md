@@ -9,4 +9,4 @@ The webapp's unit (`test/`) and integration (`test/integration/`) suites. Two mo
 
 - Real: the webapp, the one system under test.
 - Daemon: the fake daemon (`test/integration/fake-daemon.ts`). No real `zettel` is started by these suites.
-- `test/webapp-layer/` is the exception by design: it runs only under `e2e/`, against the real daemon the e2e suite starts, and is never part of the webapp's own suite.
+- `test/webapp-layer/` is the exception by design: it runs only under `tests/e2e/`, against the real daemon the e2e suite starts, and is never part of the webapp's own suite.

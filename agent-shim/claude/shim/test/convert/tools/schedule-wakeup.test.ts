@@ -16,7 +16,7 @@ import { conversationv1 } from "../../../src/proto.js";
 function corpusOutput(): Record<string, unknown> {
   const path = fileURLToPath(
     new URL(
-      "../../../../../../testdata/corpus/tool-results/schedule_wakeup.jsonl",
+      "../../../../../../tests/testdata/corpus/tool-results/schedule_wakeup.jsonl",
       import.meta.url,
     ),
   );

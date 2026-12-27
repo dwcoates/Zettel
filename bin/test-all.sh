@@ -19,14 +19,14 @@
 # --redundancy runs `testrun redundancy` on a testrun.v1.RedundancyRequest
 # from the module root, inside the same git-state net.
 #
-# THE WORK IS SCHEDULED, NOT RUN SUITE BY SUITE. testrun (../testrun, a Go
+# THE WORK IS SCHEDULED, NOT RUN SUITE BY SUITE. testrun (../tools/test/runner, a Go
 # program this script builds and runs) turns every selected suite into units —
 # one Go package, one chunk of ERT files, one chunk of vitest files, one chunk
 # of e2e tests, one harness script — each pinned to ONE core, and runs them on
 # the host's core budget (at most 35% of its cores, 50% on AC power in High
 # Power Mode, less while the rest of the host is busy, shared by every run on
 # the host),
-# the unit the most of the run waits on first (testrun/internal/sched). How
+# the unit the most of the run waits on first (tools/test/runner/internal/sched). How
 # many chunks a suite is cut into is chosen per run by simulating the schedule
 # against this host's measured timings
 # ($ZETTEL_HOME/test-history.<conditions>.json). ../AGENTS.md has the whole
@@ -39,7 +39,7 @@
 # The merge gate (daemon/internal/merge/testgate.go) parses those lines, and
 # counts each suite's unit verdicts against its planned total.
 #
-# The roster is testrun/roster/roster.go — the one list --suites is validated
+# The roster is tools/test/runner/roster/roster.go — the one list --suites is validated
 # against and the merge gate selects from. --suites narrows the run; WITHOUT IT
 # EVERY SUITE RUNS. An unknown suite name is a hard error, never a silently
 # empty run.
@@ -49,7 +49,7 @@
 # non-zero exit status. No suite may skip: one whose precondition is unmet
 # (the e2e sandbox, say) fails like any other.
 #
-# --record appends one row per passing suite to ../test_time.csv (its own
+# --record appends one row per passing suite to ../tools/test/test_time.csv (its own
 # units' summed wall time, measure unit-wall-sum) and compares the run with
 # recent rows of the same branch and measure. Failed runs never record, and
 # --record refuses --coverage.
@@ -61,7 +61,7 @@
 # .claude/safe-test-run.sh's git-state net, so a ref a unit's own git moved
 # is caught. Every run on the host shares one core
 # budget, held unit by unit in priority order, that keeps the host's total
-# CPU use under its limits (testrun/internal/cores; owner rulings 2026-10-20,
+# CPU use under its limits (tools/test/runner/internal/cores; owner rulings 2026-10-20,
 # 2026-10-26, 2026-10-30, 2026-11-13 and 2026-11-17).
 #
 # --record ITSELF NEVER RUNS INSIDE THAT NET. `testrun run --record` only
@@ -69,7 +69,7 @@
 # script commits them to test_time.csv via `testrun finish-record` only
 # after the net has returned clean, so a run that failed or moved a ref
 # records nothing.
-# See testrun/internal/cli/run.go's "testrun run only STAGES --record".
+# See tools/test/runner/internal/cli/run.go's "testrun run only STAGES --record".
 
 # Tests run only at background priority: re-exec once through bin/background.sh.
 [[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
@@ -82,7 +82,7 @@ err() {
 # built or started for a reason that is not the tree's own: no suite ran, so
 # nothing of the tree was judged. The merge gate reads it as a fault of the
 # HOST, never as a test failure. The runner itself exits it for a failed run
-# during which the host's file table was full (testrun/internal/hostfiles).
+# during which the host's file table was full (tools/test/runner/internal/hostfiles).
 # The gate (daemon/internal/merge/gate.go
 # gateRunnerUnavailable): it holds the queue naming the cause, and spends no
 # fixing attempt (2026-11-14 20:47:31: the build hit "too many open files in
@@ -157,23 +157,23 @@ build_runner() {
     # go.mod of a module the runner does not import, that the go command cannot
     # read would otherwise stop the runner itself, which reads as the host's
     # fault and holds the merge queue. Built alone, the runner refuses such a
-    # workspace as the tree's own failure (testrun/internal/gowork). The price
+    # workspace as the tree's own failure (tools/test/runner/internal/gowork). The price
     # is a second compile of the few modules it imports, which the units
     # compile in the workspace.
-    if ! (cd "$MODULE_ROOT/testrun" && GOWORK=off GODEBUG="${GODEBUG:+$GODEBUG,}goindex=0" go build -buildvcs=false -trimpath -gcflags=all=-dwarf=false -ldflags=-w -o "$TESTRUN" .) 2>"$BUILD_ERRORS"; then
+    if ! (cd "$MODULE_ROOT/tools/test/runner" && GOWORK=off GODEBUG="${GODEBUG:+$GODEBUG,}goindex=0" go build -buildvcs=false -trimpath -gcflags=all=-dwarf=false -ldflags=-w -o "$TESTRUN" .) 2>"$BUILD_ERRORS"; then
         cat "$BUILD_ERRORS" >&2
-        if build_rejected_the_source "$BUILD_ERRORS" "$MODULE_ROOT/testrun"; then
-            err "the test runner in $MODULE_ROOT/testrun does not compile: the tree's own failure, to fix in its source"
+        if build_rejected_the_source "$BUILD_ERRORS" "$MODULE_ROOT/tools/test/runner"; then
+            err "the test runner in $MODULE_ROOT/tools/test/runner does not compile: the tree's own failure, to fix in its source"
             exit "$RUNNER_DOES_NOT_COMPILE"
         fi
-        err "building the test runner in $MODULE_ROOT/testrun failed"
+        err "building the test runner in $MODULE_ROOT/tools/test/runner failed"
         exit "$RUNNER_UNAVAILABLE"
     fi
     cat "$BUILD_ERRORS" >&2
 }
 
 # --select REQUEST ANSWER answers which suites this tree's merge gate runs
-# (testrun/gatesuites; testrun.v1.SuiteSelectionRequest in, SuiteSelection
+# (tools/test/runner/gatesuites; testrun.v1.SuiteSelectionRequest in, SuiteSelection
 # out). The merge gate asks the tree it is about to test, so every suite name
 # it hands back to --suites is one this tree's roster holds. It is no test run:
 # it runs no suite and takes no log directory.

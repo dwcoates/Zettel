@@ -186,7 +186,7 @@ function fetchFromDaemon(
  *
  * Split out of `Harness` so the identical mount can be driven against a
  * daemon this harness did not start — the real `zettel` the Go e2e
- * world spawns (see `e2e/WEBAPP-LAYER-SPEC.md`). Everything a test asserts on
+ * world spawns (see `tests/e2e/WEBAPP-LAYER-SPEC.md`). Everything a test asserts on
  * lives here; only the three fake-daemon-scripting members `Harness` adds do
  * not, so no existing integration file changes.
  */
@@ -422,7 +422,7 @@ export function filedFailureText(arm: string): string {
  *
  * The Go e2e world owns the real quartet's lifecycle and hands its daemon's
  * loopback address to the vitest child that calls this (see
- * `e2e/WEBAPP-LAYER-SPEC.md`). Everything past the endpoint is identical to
+ * `tests/e2e/WEBAPP-LAYER-SPEC.md`). Everything past the endpoint is identical to
  * `startHarness`: the same shell, the same mounts, the same boot order.
  */
 export async function startAppAgainst(

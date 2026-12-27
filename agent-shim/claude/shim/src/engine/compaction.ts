@@ -18,7 +18,7 @@
  *
  * The vendor's per-line field union is internal and undocumented, so the writer
  * copies the shape of real lines rather than inventing one
- * (`testdata/corpus/transcript-lines/system-compact_boundary.jsonl` and the
+ * (`tests/testdata/corpus/transcript-lines/system-compact_boundary.jsonl` and the
  * `isCompactSummary` user line that follows it in real transcripts):
  *
  *   1. a `system`/`compact_boundary` line whose `parentUuid` is NULL and whose
@@ -155,7 +155,7 @@ const AMBIENT_FIELDS = ["sessionId", "cwd", "version", "gitBranch", "userType", 
  * `entrypoint` or `slug`, and, worst of the set, no `logicalParentUuid`, which
  * is the field the vendor's own boundary uses to say where the chain restarts.
  * The observed vendor boundary
- * (`testdata/corpus/transcript-lines/system-compact_boundary.jsonl`) carries
+ * (`tests/testdata/corpus/transcript-lines/system-compact_boundary.jsonl`) carries
  * all seven.
  */
 export function readAmbient(file: string): TranscriptAmbient {

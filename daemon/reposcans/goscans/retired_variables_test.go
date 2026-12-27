@@ -14,7 +14,7 @@ import (
 // setting it would set nothing.
 func TestNoTestSetsTheRetiredTestAllVariable(t *testing.T) {
 	root := sourcescan.RepoRoot(t)
-	for _, dir := range []string{"daemon/integration", "e2e", "e2e/kit"} {
+	for _, dir := range []string{"daemon/integration", "tests/e2e", "tests/e2e/kit"} {
 		t.Run(dir, func(t *testing.T) {
 			// Arrange
 			files, err := repofiles.Glob(filepath.Join(root, filepath.FromSlash(dir), "*.go"))

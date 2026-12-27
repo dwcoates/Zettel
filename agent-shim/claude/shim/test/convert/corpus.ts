@@ -1,18 +1,18 @@
 /**
- * The golden corpus (testdata/corpus/): real, anonymized captures of the actual
+ * The golden corpus (tests/testdata/corpus/): real, anonymized captures of the actual
  * agent binary, never transcribed copies, so a converter that only agrees with
  * our own idea of the shapes fails here rather than in production.
  *
  * A FILE OF ITS OWN, for the tests that read it: naming the directory makes the
  * corpus an input of every test file that imports this one
- * (testrun/internal/reuse/tsimports.go).
+ * (tools/test/runner/internal/reuse/tsimports.go).
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { SdkMessage } from "../../src/sdk/types.js";
 
-const CORPUS = fileURLToPath(new URL("../../../../../testdata/corpus/", import.meta.url));
+const CORPUS = fileURLToPath(new URL("../../../../../tests/testdata/corpus/", import.meta.url));
 
 /** One corpus file's records, in file order. */
 export function corpusLines(relativePath: string): Record<string, unknown>[] {

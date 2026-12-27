@@ -263,7 +263,7 @@ which every runtime stops by itself.
 - **Interaction**: none for the user; wall time and CPU of every full test run.
 - **Budget**: as fast as the machine allows.
 - **Measured**: utility-tier fsync on the run's RAM disk p90 166ms, p99 330ms during a run, against 0.5ms at the default tier, 2026-10-12.
-- **Code paths**: testrun/internal/ramdisk (UnitIOTier), bin/background.sh.
+- **Code paths**: tools/test/runner/internal/ramdisk (UnitIOTier), bin/background.sh.
 - **Contributors**: macOS throttles utility-tier I/O whenever higher-priority I/O hits the same device; the higher-priority writer on the RAM disk is unidentified.
 - **Status / next step**: open; identify the writer with root `fs_usage` (owner keeps the utility tier and the RAM disk).
 - **Flagged by**: the owner, 2026-10-12.

@@ -283,7 +283,7 @@ hand any more:
   entry that existed but had been EMPTIED; on 2026-12-23 an entry's record was
   another lockfile's, so no gate could record a webapp or e2e pass.
   - The test runner holds a run to the same rule before it records a pass. Both
-    run every case of `testrun/internal/reuse/testdata/npm-records.json`, so a
+    run every case of `tools/test/runner/internal/reuse/testdata/npm-records.json`, so a
     change to the rule starts there.
 - A CHANGED LOCKFILE GETS ITS OWN ENTRY. `node_store_link`, the one link path,
   replaces a link to another lockfile's entry with one to this lockfile's,
@@ -1245,7 +1245,7 @@ duration actually observed, never left at a tool default. Measured against
 | `COLD_BOOT_TIMEOUT_MS` (`beforeAll`, `test/main.test.ts`) | 5000ms (the file's test bound, paid by its first test) | 15000ms | 3.15s over 20 runs at a load average of ~112; 5.59s once on the contended host | the first `import("../src/main.js")` in a worker fetches and compiles the whole graph, ~10x a warm import; paid once before any test |
 | `BOOT_TIMEOUT_MS` (`test/main.test.ts`, each test and its `afterEach`) | 5000ms | 4500ms | 536ms at ~112; 1.45s on the contended host | each test re-evaluates the whole mocked graph (`vi.resetModules`), because `main.ts` boots at import time; `afterEach` awaits a boot still in flight so none outlives its test |
 | webkit `hookTimeout` (`vitest.webkit.config.ts`) | 10000ms (default) | 90000ms | 16.7s over three runs of the suite at a load average of 21 to 26 (`anchoring.webkit.test.ts`: its bundle and the 120-step pass, all in `beforeAll`); 29.4s on the contended host, when the hook launched its own browser too | a real browser pass; the tests only read its result, so `testTimeout` stays 850ms |
-| `LAUNCH_TIMEOUT_MS` (`test/webkit/browser-server.ts`) | 180000ms (Playwright's default) | 15000ms | 604ms over 8 launches at ~21; about 4.2s at the 7x a wait takes in a full run (testrun/internal/reuse/limits.go) | `globalSetup` has no bound of vitest's, so a hung launch would hold the unit |
+| `LAUNCH_TIMEOUT_MS` (`test/webkit/browser-server.ts`) | 180000ms (Playwright's default) | 15000ms | 604ms over 8 launches at ~21; about 4.2s at the 7x a wait takes in a full run (tools/test/runner/internal/reuse/limits.go) | `globalSetup` has no bound of vitest's, so a hung launch would hold the unit |
 | `CONNECT_TIMEOUT_MS` (`test/webkit/browser.ts`) | none (Playwright's default) | 5000ms | 193ms over 47 connections at ~21; about 1.35s at the same 7x | a file's connection to a browser already running |
 | `SETTLE_ROUND_CAP` (`test/integration/harness.ts`) | 60 rounds | 60 rounds (unchanged) | 24 rounds (also in `refusals.integration.test.ts`) | already a ~2.5x margin; the 3x rule would ask for 72, which is looser than the current cap, so it stays — a bound is never loosened to fit a formula |
 

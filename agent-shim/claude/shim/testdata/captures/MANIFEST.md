@@ -6,7 +6,7 @@ Real, unedited recordings of supervised runs against the ACTUAL agent binary
 that only agrees with our own idea of the vendor's shapes fails against these
 rather than in production.
 
-Same contract as `testdata/corpus/MANIFEST.md`: every fixture is a real
+Same contract as `tests/testdata/corpus/MANIFEST.md`: every fixture is a real
 artifact, every row says where it came from and what it is the golden for, and
 a scenario without a row here fails `test/convert/goldens/fixtures.test.ts`.
 
@@ -55,7 +55,7 @@ NO CAPTURE CAN GROUND THE `diagnostics` ATTACHMENT, on this or any host. The
 record only exists when an editor integration is connected to the scratch cwd,
 which is why `ide-diagnostics-after-edit` — the capture named for it — holds no
 attachment at all: the run shelled out to `tsc` instead. The attachment's shape
-is grounded in `testdata/corpus/attachments/diagnostics.jsonl` (a real harvested
+is grounded in `tests/testdata/corpus/attachments/diagnostics.jsonl` (a real harvested
 attachment) on both of the mock's diagnostics scenarios alike. `!ide-diagnostics`
 composes it with that capture's real `Edit` result; `!ide-diagnostics-write`
 composes it with the real `Write` `type: "create"` result recorded in

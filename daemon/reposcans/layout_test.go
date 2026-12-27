@@ -23,13 +23,16 @@ var approvedEntries = map[string][]string{
 	"": {
 		".claude", ".gitattributes", ".githooks", ".github", ".gitignore", ".zettel",
 		"AGENTS.md", "CLAUDE.md", "LICENSE", "README.md", "go.work", "go.work.sum", "requirements.json",
-		"agent-shim", "bin", "daemon", "docs", "doom", "e2e", "emacs", "hooks", "images",
-		"lisp", "prompts", "proto", "scripts", "skills", "src", "testdata", "testrun",
-		"testservice", "tree-sitter-tldr", "webapp", "wifi-helper",
+		"agent-shim", "bin", "daemon", "docs", "doom", "emacs", "hooks", "images",
+		"lisp", "prompts", "proto", "scripts", "skills", "src", "tests", "tools",
+		"tree-sitter-tldr", "webapp", "wifi-helper",
 		// Loose files a later move takes elsewhere.
-		"config.el", "doctor.el", "packages.el", "test_time.csv",
+		"config.el", "doctor.el", "packages.el",
 		"metaprompt.md", "metaprompt-lead.md", "metaprompt-merge-queue.md", "metaprompt-queue-bypass.md",
 	},
+	"tests":      {"e2e", "testdata"},
+	"tools":      {"test"},
+	"tools/test": {"runner", "service", "test_time.csv"},
 	"docs": {
 		"archive", "decisions", "design", "developer", "investigations", "operations", "optimization", "plans",
 		"todo.md", "user",

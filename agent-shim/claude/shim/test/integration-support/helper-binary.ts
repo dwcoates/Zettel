@@ -14,7 +14,7 @@ const DIST = path.resolve(import.meta.dirname, "../../dist");
  * A HELPER HAS A MODULE OF ITS OWN, WHICH NAMES ITS SOURCES by
  * `new URL("...", import.meta.url)`. dist/ is a build's output, so no test's
  * reuse key holds it: the URLs are how each test that imports the module is keyed
- * on the program it runs (testrun/internal/reuse/tsimports.go). A directory
+ * on the program it runs (tools/test/runner/internal/reuse/tsimports.go). A directory
  * that is not there would key it on nothing, so it is an error.
  */
 export function helperBinary(name: string, sources: readonly URL[]): string {

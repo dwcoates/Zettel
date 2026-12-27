@@ -517,7 +517,7 @@ func TestTestRunSaysWhatAnAbortedRunWasAskedToRunAndWhy(t *testing.T) {
 
 func TestTestRunSaysWhyARunWhoseUnitsPassedFailed(t *testing.T) {
 	// Arrange
-	failure := "placement: 1 file(s) are read by no suite and listed nowhere (wifi-helper/main.go); place each in testrun/roster"
+	failure := "placement: 1 file(s) are read by no suite and listed nowhere (wifi-helper/main.go); place each in tools/test/runner/roster"
 	daemon := &testRunsDaemon{frames: []*zettelv1.RunTestsResponse{eventFrame(&testrunv1.TestRunEvent{Event: &testrunv1.TestRunEvent_Ended{Ended: &testrunv1.TestRunEnded{
 		Outcome: &testrunv1.TestRunEnded_Failed{Failed: &testrunv1.TestRunEndedFailed{PassedUnits: 3, RunFailures: []string{failure}}}}}})}}
 

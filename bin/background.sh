@@ -10,7 +10,7 @@
 # it: the shim fell four minutes behind reading Claude's output, and one store
 # write took 163s. This bounds what any test may take from the processes the
 # owner is using. How many cores overlapping runs hold together is bounded
-# by testrun's host core budget (testrun/internal/cores, owner ruling
+# by testrun's host core budget (tools/test/runner/internal/cores, owner ruling
 # 2026-10-20), which ranks runs by the niceness this sets.
 # Owner rulings: tests run at background priority (2026-09-23), which on
 # macOS since 2026-11-13 means the run's rank alone, never a demoted CPU or
@@ -77,7 +77,7 @@
 #
 # THIS FILE NAMES NO SCRIPT IT DOES NOT NEED, IN A COMMENT EITHER. Every script
 # harness reads it, and a harness is keyed on every script a script it reads
-# names (testrun/internal/reuse/scriptgraph.go), so one idle name here re-runs
+# names (tools/test/runner/internal/reuse/scriptgraph.go), so one idle name here re-runs
 # all of them on a change to that script (daemon/reposcans/checkoutscans
 # requires it).
 #

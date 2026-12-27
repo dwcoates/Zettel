@@ -534,7 +534,7 @@ func lastEntryByKey(t *testing.T, entries []*storev1.StoreEntry, key string) *st
 // TestTaskStopWithTheVendorsLocalAgentSpellingSettlesTheSpawn pins the spelling
 // the vendor ACTUALLY writes.
 //
-// The captured stop record (testdata/corpus/tool-results/task_stop.jsonl) states
+// The captured stop record (tests/testdata/corpus/tool-results/task_stop.jsonl) states
 // `task_type: "local_agent"` for a stopped Agent task. Matching only "agent"
 // routed every real agent stop into the SHELL branch, where it was reported to a
 // spool that does not exist and the spawn unit was never settled — so a

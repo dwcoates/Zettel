@@ -24,7 +24,7 @@ through `storeread.v1` alone. That is held by construction, never by care:
   `query_only` read pool, so SQLite itself refuses a write.
 - Pages are rendered into `conversation.v1.HistoryPage` by
   `internal/history`, the same mapping the shim's live tail uses in
-  TypeScript; both suites read `testdata/history-golden`.
+  TypeScript; both suites read `tests/testdata/history-golden`.
 
 A verb that would change the store never belongs on the read-only face.
 Retention is the store's own, and a fact the daemon attaches to a conversation

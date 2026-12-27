@@ -2,7 +2,7 @@
 
 The test runner now skips a system's unit and integration suite when every
 input it reads (each file, the toolchain, the environment) is byte-identical to
-inputs an earlier run passed whole (`testrun/internal/reuse`). The merge gate's
+inputs an earlier run passed whole (`tools/test/runner/internal/reuse`). The merge gate's
 Tests tab has to say so: a suite that did not run in this gate is neither
 running, passed in this gate, nor failed, and a reader must be able to tell it
 from a pass in this gate and see which earlier run vouches for it.

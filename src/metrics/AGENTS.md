@@ -66,7 +66,7 @@ series a day), the same queries on each:
 
 ## Where each series comes from
 
-- The test runner (`testrun/internal/testtimes`), pushed through
+- The test runner (`tools/test/runner/internal/testtimes`), pushed through
   `storeimport` when a merge queue gate's run ends:
   `zettel_test_seconds{suite, test, outcome, trigger}` and
   `zettel_test_suite_seconds{suite, outcome, trigger}`, and every unit's

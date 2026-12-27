@@ -321,7 +321,7 @@ func (c *Converter) taskStopTerminal(result map[string]any, at Attribution, env 
 	}
 
 	// BOTH SPELLINGS THE VENDOR USES FOR AN AGENT TASK. The captured stop record
-	// (testdata/corpus/tool-results/task_stop.jsonl) states `task_type:
+	// (tests/testdata/corpus/tool-results/task_stop.jsonl) states `task_type:
 	// "local_agent"`, which is what the harness writes for a spawned Agent;
 	// "agent" is kept because it is the spelling the earlier ruling was written
 	// against. Matching only one of them routed a real agent stop into the SHELL

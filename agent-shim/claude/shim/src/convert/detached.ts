@@ -575,7 +575,7 @@ export function bashDetachmentEntry(
     timeoutMs: typeof timedOut === "number" ? timedOut : undefined,
     // WHERE THE OUTPUT PATH ACTUALLY COMES FROM. `toolUseResult` on a
     // backgrounded Bash carries `backgroundTaskId` and NOTHING ELSE — the
-    // corpus capture (testdata/corpus/tool-results/bash-background.jsonl) has
+    // corpus capture (tests/testdata/corpus/tool-results/bash-background.jsonl) has
     // no `persistedOutputPath` — and the vendor states the path only in the
     // result's PROSE. Reading `persistedOutputPath` alone therefore left every
     // detached shell announced with no output at all, so `readability` was

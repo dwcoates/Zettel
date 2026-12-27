@@ -108,5 +108,5 @@ Where each step sits:
   and a failing test on the running daemon and compares all three surfaces at
   each step, and the bubble every merge of the batch opens, its current step's
   detail included. It sits in the daemon's
-  integration tier, not `e2e/`, because all three surfaces are one system's
-  pushes (`e2e/AGENTS.md`: what one system can prove goes to its tier).
+  integration tier, not `tests/e2e/`, because all three surfaces are one system's
+  pushes (`tests/e2e/AGENTS.md`: what one system can prove goes to its tier).

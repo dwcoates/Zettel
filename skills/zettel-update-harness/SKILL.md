@@ -69,8 +69,8 @@ unlisted entry to the root or directly to `docs/`, `src/` or `src/services/`.
 | `src/shared/` | the Go module the daemon and the services share |
 | `wifi-helper/` | only the forwarder an older daemon's deploy runs |
 | `agent-shim/` | the shim, the store, the sidecar and the processes beside them, one directory each |
-| `e2e/`, `testdata/` | the end-to-end suite, and the test data several systems share |
-| `testrun/`, `testservice/` | the test runner and the test service |
+| `tests/e2e/`, `tests/testdata/` | the end-to-end suite, and the test data several systems share; one system's own test data goes beside that system |
+| `tools/test/` | the test runner (`runner/`), the test service (`service/`) and the timing history (`test_time.csv`) |
 | `bin/`, `scripts/` | commands and the build, deploy, install, diagnose and lint scripts, each script's test beside it |
 | `prompts/`, the `metaprompt*.md` files | the daemon's briefs and the metaprompts |
 | `skills/` | every skill, one copy, linked for each vendor |
@@ -93,8 +93,8 @@ unlisted entry to the root or directly to `docs/`, `src/` or `src/services/`.
 - A new root, `docs/`, `src/` or `src/services/` entry is added to the scan's approved list only when
   these rules give it that place.
 
-The agreed TARGET tree, which later landings move the code to and which DOES NOT
-EXIST YET. `docs/investigations/2026-12-26-directory-move-trace.md` says which
+The agreed TARGET tree, which landings are still moving the code to: the table
+above is where things are today. `docs/investigations/2026-12-26-directory-move-trace.md` says which
 moves need a version deployed first.
 
 | Target | Holds |
