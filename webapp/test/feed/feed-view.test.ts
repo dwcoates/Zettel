@@ -2331,14 +2331,14 @@ describe("createFeedController: a landed thinking row", () => {
       ?.getAttribute("data-cap-lines");
   }
 
-  it("keeps the one-line cap it arrived at", () => {
+  it("keeps the three-line cap it arrived at", () => {
     // Arrange
     const { controller, host } = arriving();
     const before = capOf(host);
     // Act — the daemon re-pushes t1 settled.
     controller.upsert(thinkingRow("t1", true));
     // Assert
-    expect([before, capOf(host)]).toEqual(["1", "1"]);
+    expect([before, capOf(host)]).toEqual(["3", "3"]);
   });
 
   it("moves nothing under a reader below it", () => {

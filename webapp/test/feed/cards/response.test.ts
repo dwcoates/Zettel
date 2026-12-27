@@ -1806,8 +1806,8 @@ describe("the thinking bubble", () => {
   }
 
   it.each([
-    ["a thinking bubble open by default", { thinking: true }, [true, true]],
-    ["an interim response folded", { interim: true }, [false, false]],
+    ["a thinking bubble folded", { thinking: true }, [false, false]],
+    ["an interim response open by default", { interim: true }, [true, true]],
   ] as const)("draws %s", (_name, flags, want) => {
     // Arrange, Act
     const [, box] = drawnBox(flags);
@@ -1817,12 +1817,21 @@ describe("the thinking bubble", () => {
 
   it("keeps the reader's fold across a redraw in place", () => {
     // Arrange
-    const [el, box] = drawnBox({ thinking: true });
+    const [el, box] = drawnBox({ interim: true });
     box.classList.remove(EXPANDED_CLASS);
     // Act
-    const [again, redrawn] = drawnBox({ thinking: true }, el);
+    const [again, redrawn] = drawnBox({ interim: true }, el);
     // Assert
     expect([again === el, redrawn.classList.contains(EXPANDED_CLASS)]).toEqual([true, false]);
+  });
+
+  it("draws a whole response proven interim as an open box", () => {
+    // Arrange — drawn uncapped while it may still be the answer.
+    const [whole] = drawnBox({});
+    // Act
+    const [, box] = drawnBox({ interim: true }, whole);
+    // Assert
+    expect([box.classList.contains(EXPANDED_CLASS), isOpenByDefault(box)]).toEqual([true, true]);
   });
 
   it("draws multiple thinking blocks as separate bubbles", () => {
@@ -1885,10 +1894,10 @@ describe("the thinking bubble", () => {
  * line. Every figure it reads comes from the real stylesheet, so the cap under
  * test is the one the file declares.
  */
-describe("the one-line cap", () => {
+describe("the collapsed line cap", () => {
   const LINE_PX = 20;
-  /** A body that runs past the one line. */
-  const PAST = 3;
+  /** A body that runs past either kind's cap. */
+  const PAST = 5;
 
   /** A `var(--token)` value resolved through `:root`, or the literal itself. */
   function resolvedNumber(value: string): number {
@@ -1925,19 +1934,19 @@ describe("the one-line cap", () => {
     host.append(drawFeedResponse(u, rowContext()));
     document.body.append(host);
     const scroll = host.querySelector(".bubble-scroll") as HTMLElement;
-    // A thinking bubble is drawn open; these cases start from the folded box.
+    // An interim response is drawn open; these cases start from the folded box.
     scroll.classList.remove(EXPANDED_CLASS);
     layOut(scroll, lines);
     refreshHasMore(scroll);
     return scroll;
   }
 
-  /** The two one-line kinds, each in one of its arms. */
+  /** The two capped kinds, each in one of its arms. */
   const KINDS = [
-    { name: "a landed thinking bubble", thinking: true, state: "success" },
-    { name: "an arriving thinking bubble", thinking: true, state: "update" },
-    { name: "a settled interim response", thinking: false, state: "success" },
-    { name: "an arriving interim response", thinking: false, state: "update" },
+    { name: "a landed thinking bubble", thinking: true, state: "success", cap: 3 },
+    { name: "an arriving thinking bubble", thinking: true, state: "update", cap: 3 },
+    { name: "a settled interim response", thinking: false, state: "success", cap: 1 },
+    { name: "an arriving interim response", thinking: false, state: "update", cap: 1 },
   ] as const;
 
   /** A response of KIND carrying a word of prose. */
@@ -1949,12 +1958,12 @@ describe("the one-line cap", () => {
     });
   }
 
-  it("stands a drawn thinking bubble open with no height cap", () => {
+  it("stands a drawn interim response open with no height cap", () => {
     // Arrange
     const teardown = installStylesheet();
     try {
       // Act
-      const bubble = drawFeedResponse(of(KINDS[0]), rowContext());
+      const bubble = drawFeedResponse(of(KINDS[2]), rowContext());
       document.body.append(bubble);
       // Assert
       const scroll = bubble.querySelector(".bubble-scroll") as HTMLElement;
@@ -1964,20 +1973,20 @@ describe("the one-line cap", () => {
     }
   });
 
-  it.each(KINDS)("caps $name's scroll box at one line", (kind) => {
+  it.each(KINDS)("caps $name's scroll box at $cap line(s)", (kind) => {
     // Arrange
     const teardown = installStylesheet();
     try {
       // Act
       const scroll = mounted(of(kind), PAST);
       // Assert
-      expect(cascadedValue(scroll, "--bubble-cap-lines")).toBe("1");
+      expect(cascadedValue(scroll, "--bubble-cap-lines")).toBe(String(kind.cap));
     } finally {
       teardown();
     }
   });
 
-  it.each(KINDS)("marks has-more when $name runs past its one line", (kind) => {
+  it.each(KINDS)("marks has-more when $name runs past its cap", (kind) => {
     // Arrange
     const teardown = installStylesheet();
     try {
@@ -1998,20 +2007,20 @@ describe("the one-line cap", () => {
       const collapsed = scroll.clientHeight;
       // Act
       scroll.click();
-      // Assert — grown from the one line to the full content, nothing left
+      // Assert — grown from the cap to the full content, nothing left
       // below the fold.
       expect([
         collapsed,
         scroll.classList.contains(EXPANDED_CLASS),
         scroll.clientHeight,
         scroll.classList.contains(HAS_MORE_CLASS),
-      ]).toEqual([LINE_PX, true, PAST * LINE_PX, false]);
+      ]).toEqual([kind.cap * LINE_PX, true, PAST * LINE_PX, false]);
     } finally {
       teardown();
     }
   });
 
-  it("collapses an expanded one-line bubble on a second click, restoring has-more", () => {
+  it("collapses an expanded bubble on a second click, restoring has-more", () => {
     // Arrange
     const teardown = installStylesheet();
     try {
@@ -2019,18 +2028,18 @@ describe("the one-line cap", () => {
       scroll.click();
       // Act
       scroll.click();
-      // Assert — back to the one line, with more below it.
+      // Assert — back to the cap, with more below it.
       expect([
         scroll.classList.contains(EXPANDED_CLASS),
         scroll.clientHeight,
         scroll.classList.contains(HAS_MORE_CLASS),
-      ]).toEqual([false, LINE_PX, true]);
+      ]).toEqual([false, 3 * LINE_PX, true]);
     } finally {
       teardown();
     }
   });
 
-  it("marks no has-more on a one-line bubble whose content is that line", () => {
+  it("marks no has-more on a bubble whose content fits its cap", () => {
     // Arrange
     const teardown = installStylesheet();
     try {
@@ -2043,7 +2052,7 @@ describe("the one-line cap", () => {
     }
   });
 
-  it("gives a fitting one-line bubble nothing to expand on a click", () => {
+  it("gives a fitting bubble nothing to expand on a click", () => {
     // Arrange
     const teardown = installStylesheet();
     try {
@@ -2266,16 +2275,16 @@ describe("responseCapLines", () => {
     },
     { name: "an ordinary response cut short", thinking: false, final: false, superseded: false, state: "error", want: BUBBLE_UNCAPPED },
     { name: "the turn's answer", thinking: false, final: true, superseded: false, state: "success", want: BUBBLE_UNCAPPED },
-    { name: "an arriving thinking bubble", thinking: true, final: false, superseded: false, state: "update", want: 1 },
-    { name: "a thinking bubble whose text landed", thinking: true, final: false, superseded: false, state: "success", want: 1 },
-    { name: "a thinking bubble cut short", thinking: true, final: false, superseded: false, state: "error", want: 1 },
+    { name: "an arriving thinking bubble", thinking: true, final: false, superseded: false, state: "update", want: 3 },
+    { name: "a thinking bubble whose text landed", thinking: true, final: false, superseded: false, state: "success", want: 3 },
+    { name: "a thinking bubble cut short", thinking: true, final: false, superseded: false, state: "error", want: 3 },
     {
       name: "an arriving thinking bubble a later response superseded",
       thinking: true,
       final: false,
       superseded: true,
       state: "update",
-      want: 1,
+      want: 3,
     },
   ] as const)("draws $name at cap $want", ({ name, thinking, final, superseded, state, want }) => {
     // Arrange
@@ -2330,7 +2339,7 @@ describe("responseCap", () => {
  * re-push that settles it keeps that same cap: it never changes height when
  * it lands. A reader's expansion survives the re-push.
  */
-describe("the one-line bubble's fixed height", () => {
+describe("the folded bubble's cap across its arms", () => {
   /** A thinking bubble (or, THINKING false, an interim response) in STATE. */
   function said(state: "update" | "success" | "error", thinking = true): FeedResponse {
     return response({
@@ -2355,14 +2364,14 @@ describe("the one-line bubble's fixed height", () => {
     return cascadedValue(bubble.querySelector(".bubble-scroll") as HTMLElement, "--bubble-cap-lines");
   }
 
-  it("wears the one-line cap while a thinking bubble's text is arriving", () => {
+  it("wears the three-line cap while a thinking bubble's text is arriving", () => {
     // Arrange
     const teardown = installStylesheet();
     try {
       // Act
       const { bubble } = mounted(said("update"));
       // Assert
-      expect(capOf(bubble)).toBe("1");
+      expect(capOf(bubble)).toBe("3");
     } finally {
       teardown();
     }
@@ -2371,7 +2380,7 @@ describe("the one-line bubble's fixed height", () => {
   it.each([
     { name: "its own settling re-push", state: "success" },
     { name: "the turn's death cutting it short", state: "error" },
-  ] as const)("keeps a thinking bubble's one-line cap on $name", ({ state }) => {
+  ] as const)("keeps a thinking bubble's three-line cap on $name", ({ state }) => {
     // Arrange
     const teardown = installStylesheet();
     try {
@@ -2379,7 +2388,7 @@ describe("the one-line bubble's fixed height", () => {
       // Act — the daemon re-pushes the row in a terminal arm; it redraws in place.
       const redrawn = drawFeedResponse(said(state), rowContext(bubble));
       // Assert
-      expect([redrawn === bubble, capOf(redrawn)]).toEqual([true, "1"]);
+      expect([redrawn === bubble, capOf(redrawn)]).toEqual([true, "3"]);
     } finally {
       teardown();
     }
@@ -2409,40 +2418,39 @@ describe("the one-line bubble's fixed height", () => {
       // Assert
       expect([redrawn.getAttribute(REVEALED_ATTRIBUTE), capOf(redrawn)]).toEqual([
         renderedLength(redrawn),
-        "1",
+        "3",
       ]);
     } finally {
       teardown();
     }
   });
 
-  it("draws at the one-line cap when it first arrives already settled", () => {
+  it("draws at its cap when it first arrives already settled", () => {
     // Arrange
     const teardown = installStylesheet();
     try {
       // Act — a replayed row: its first draw is its settled one.
       const { bubble } = mounted(said("success"));
       // Assert
-      expect(capOf(bubble)).toBe("1");
+      expect(capOf(bubble)).toBe("3");
     } finally {
       teardown();
     }
   });
 
-  it("stays folded when the reader had folded it before it landed", () => {
-    // Arrange — the reader clicked the arriving thinking bubble shut.
+  it.each([
+    { name: "stays folded when the reader had folded an interim response", thinking: false, open: false },
+    { name: "stays open when the reader had opened a thinking bubble", thinking: true, open: true },
+  ])("$name before it landed", ({ thinking, open }) => {
+    // Arrange — the reader clicked the arriving bubble.
     const teardown = installStylesheet();
     try {
-      const { bubble } = mounted(said("update"));
+      const { bubble } = mounted(said("update", thinking));
       (bubble.querySelector(".bubble-scroll") as HTMLElement).click();
       // Act
-      const redrawn = drawFeedResponse(said("success"), rowContext(bubble));
-      // Assert — only the default limit changed; the reader's toggle stands.
-      const scroll = redrawn.querySelector(".bubble-scroll") as HTMLElement;
-      expect([scroll.classList.contains(EXPANDED_CLASS), cascadedValue(scroll, "max-height")]).toEqual([
-        false,
-        "50vh",
-      ]);
+      const redrawn = drawFeedResponse(said("success", thinking), rowContext(bubble));
+      // Assert — the reader's toggle stands.
+      expect(redrawn.querySelector(".bubble-scroll")?.classList.contains(EXPANDED_CLASS)).toBe(open);
     } finally {
       teardown();
     }

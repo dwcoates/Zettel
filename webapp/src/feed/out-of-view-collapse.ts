@@ -12,7 +12,7 @@
  *     An entry that was already open when the jump landed (the reader opened
  *     it by hand) is never tracked.
  *   - `ownClick` (owner specification, 2026-10-14): a click on a root-feed
- *     THINKING bubble or INTERIM response only expands it, with no selection
+ *     THINKING bubble only expands it, with no selection
  *     (bubble-selection.ts `expandsOnOwnClick`). Scrolling away still closes
  *     it, as it did while the expansion was the selection's (which ended on
  *     leaving the view).

@@ -83,6 +83,7 @@ import {
   BUBBLE_MORE_ELLIPSIS,
   BUBBLE_UNCAPPED,
   ELLIPSIS_CAP_LINES,
+  ELLIPSIS_THREE_CAP_LINES,
   drawBubble,
   type BubbleCapLines,
   type BubbleCapSpec,
@@ -136,12 +137,11 @@ export const REVEALED_ATTRIBUTE = "data-revealed";
 export const THINKING_BUBBLE_CLASS = "thinking-bubble";
 
 /**
- * A thinking bubble's line limit: ONE line under the ellipsis, in EVERY arm
- * (owner request, 2026-10-08, replacing the fixed feed cap of 2026-10-07).
- * Arriving or landed, it is the same height, so its own text landing changes
- * nothing about its box and reflows nothing.
+ * A thinking bubble's line limit: at most THREE lines under the ellipsis, in
+ * EVERY arm (owner request, 2026-12-27). Arriving or landed it has the same
+ * limit, so its own text landing changes nothing about its box.
  */
-export const THINKING_CAP_LINES = ELLIPSIS_CAP_LINES satisfies BubbleCapLines;
+export const THINKING_CAP_LINES = ELLIPSIS_THREE_CAP_LINES satisfies BubbleCapLines;
 
 /**
  * An INTERIM response's line limit: ONE line under the ellipsis (owner
@@ -358,19 +358,19 @@ export function drawFeedResponse(u: FeedResponse, rc: RowContext): HTMLElement {
  * `BUBBLE_UNCAPPED`, shown at their full height with no fade, no scroll and no
  * fold.
  *
- * AN INTERIM RESPONSE IS ONE LINE (owner request, 2026-10-08,
- * `INTERIM_CAP_LINES`): it collapses to its first line, ending in the ellipsis
- * when more follows, and expands to all of it. It is one line once the daemon
- * proves it interim (`isInterimResponse`); until then it is drawn in full,
- * like the answer it may still become. A box never switches mode in place, so
- * the draw that first carries the proof is a fresh, capped bubble
- * (src/bubble/draw.ts).
+ * AN INTERIM RESPONSE IS OPEN BY DEFAULT (owner request, 2026-12-27): it is
+ * drawn unfolded at its full height, and `INTERIM_CAP_LINES` (one line, ending
+ * in the ellipsis when more follows) is what the reader's own click folds it
+ * to. It takes that cap once the daemon proves it interim
+ * (`isInterimResponse`); until then it is drawn uncapped, like the answer it
+ * may still become. A box never switches mode in place, so the draw that first
+ * carries the proof is a fresh, capped bubble (src/bubble/draw.ts), and the
+ * in-place redraws after it keep the reader's fold.
  *
- * A THINKING BUBBLE IS OPEN BY DEFAULT (owner request, 2026-12-26): it is drawn
- * unfolded at its full height, and its arm never changes that, so it never
- * collapses when its own text lands. `THINKING_CAP_LINES` (one line) is what
- * the reader's own click folds it to, and the in-place redraw keeps that
- * (src/bubble/draw.ts), so a folded one stays folded.
+ * A THINKING BUBBLE IS FOLDED BY DEFAULT (owner request, 2026-12-27): at most
+ * three lines from its first fragment to long after it lands (`THINKING_CAP_LINES`), so its
+ * own text landing never changes its height. One the reader opened stays open
+ * across the in-place redraw.
  */
 export function responseCapLines(u: FeedResponse): BubbleCapLines {
   return responseCap(u).capLines;
@@ -378,13 +378,13 @@ export function responseCapLines(u: FeedResponse): BubbleCapLines {
 
 /**
  * The bubble's cap: its collapsed line limit (`responseCapLines`) and its more
- * signal. A thinking or interim bubble is one line, which says "more" with the
- * one bubble's ellipsis (`BUBBLE_MORE_ELLIPSIS`); every other response is
+ * signal. A thinking bubble (three lines) and an interim one (one line) say
+ * "more" with the one bubble's ellipsis (`BUBBLE_MORE_ELLIPSIS`); every other response is
  * uncapped.
  */
 export function responseCap(u: FeedResponse): BubbleCapSpec {
-  if (u.thinking) return { capLines: THINKING_CAP_LINES, more: BUBBLE_MORE_ELLIPSIS, openByDefault: true };
-  if (isInterimResponse(u)) return { capLines: INTERIM_CAP_LINES, more: BUBBLE_MORE_ELLIPSIS };
+  if (u.thinking) return { capLines: THINKING_CAP_LINES, more: BUBBLE_MORE_ELLIPSIS };
+  if (isInterimResponse(u)) return { capLines: INTERIM_CAP_LINES, more: BUBBLE_MORE_ELLIPSIS, openByDefault: true };
   return { capLines: BUBBLE_UNCAPPED };
 }
 

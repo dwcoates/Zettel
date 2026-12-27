@@ -106,9 +106,9 @@ describe("stampSelection", () => {
   });
 
   it.each([
-    ["a root thinking bubble", THINKING, true, [false, false, false]],
+    ["a root thinking bubble", THINKING, true, [false, false, true]],
     ["a sub-feed thinking bubble", THINKING, false, [false, false, false]],
-    ["a root interim response", INTERIM, true, [false, false, true]],
+    ["a root interim response", INTERIM, true, [false, false, false]],
     ["a sub-feed interim response", INTERIM, false, [false, false, false]],
     ["a root response bubble", RESPONSE, true, [true, false, false]],
   ] as const)("stamps the out-of-view collapse on %s", (_name, arm, root, want) => {
@@ -127,7 +127,7 @@ describe("stampSelection", () => {
   it("clears the out-of-view collapse a re-push no longer states", () => {
     // Arrange
     const el = document.createElement("article");
-    stampSelection(el, rowOf(INTERIM), true);
+    stampSelection(el, rowOf(THINKING), true);
     // Act
     stampSelection(el, rowOf(RESPONSE), true);
     // Assert
