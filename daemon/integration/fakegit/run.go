@@ -1473,6 +1473,9 @@ func patchIdentity(c *Commit) string {
 func show(s *State, repo *Repo, wt *Worktree, subject []string) Result {
 	format := formatOf(subject)
 	ref := subject[len(subject)-1]
+	if rev, path, ok := strings.Cut(ref, ":"); ok {
+		return showFile(s, repo, wt, rev, path)
+	}
 	sha := ref
 	if head, ok := repo.BranchHeads[ref]; ok {
 		sha = head
@@ -1485,6 +1488,22 @@ func show(s *State, repo *Repo, wt *Worktree, subject []string) Result {
 		return Result{Stderr: fmt.Sprintf("fatal: bad object %s\n", ref), Exit: 128}
 	}
 	return Result{Stdout: s.render(format, c) + "\n"}
+}
+
+// showFile answers `show <rev>:<path>`: a checked-in file's content, as the main
+// checkout holds it, since the world records no content per commit.
+func showFile(s *State, repo *Repo, wt *Worktree, rev, path string) Result {
+	if _, ok := s.resolve(repo, wt, rev); !ok {
+		return Result{Stderr: fmt.Sprintf("fatal: invalid object name '%s'.\n", rev), Exit: 128}
+	}
+	if !contains(repo.CheckedIn, path) {
+		return Result{Stderr: fmt.Sprintf("fatal: path '%s' does not exist in '%s'\n", path, rev), Exit: 128}
+	}
+	body, err := os.ReadFile(filepath.Join(repo.Dir, filepath.FromSlash(path)))
+	if err != nil {
+		return Result{Stderr: fmt.Sprintf("fatal: %v\n", err), Exit: 128}
+	}
+	return Result{Stdout: string(body)}
 }
 
 // gitLog answers `git log`. Magit reads the HEAD line, the log section and

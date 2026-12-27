@@ -19,6 +19,9 @@
 //     every read again, on the handle it opened before the join;
 //  4. the branch's successor: every read of what the tip wrote.
 //
+// Each build, the tip's probe lookup and its archive find the daemon module
+// where THAT TREE's .zettel/layout.json puts it, so a landing may move it.
+//
 // Any error fails the check, naming the step. A chain with a breaking step is
 // EXEMPT: the deploy restarts across it rather than handing over. A tip that
 // carries no probe yet is SKIPPED: there is nothing of it to run.
@@ -28,6 +31,7 @@ import (
 	"zettel/logging/childgroup"
 	"zettel/logging/clock"
 	"zettel/shared/childproc"
+	"zettel/shared/layout"
 	"zettel/shared/procgroup"
 	"zettel/shared/shorthash"
 
@@ -49,7 +53,7 @@ import (
 	"time"
 )
 
-// ProbePackage is the state probe's package, relative to the module's daemon
+// ProbePackage is the state probe's package, relative to the daemon module's
 // directory.
 const ProbePackage = "./cmd/zettel-wsm-probe"
 
@@ -127,8 +131,8 @@ func Production() *Checker { return New(childproc.CommandContext, Bound) }
 
 // Check runs the check for REQ, bounded by the checker's bound. A Verdict is
 // the branch's; an error is the check's own, such as an unreadable tip, a tip
-// whose probe does not build, or a check past its bound, none of which the
-// branch can repair.
+// whose probe does not build, a tree whose layout does not say where its
+// daemon module is, or a check past its bound.
 func (c *Checker) Check(ctx context.Context, req Request) (Verdict, error) {
 	ctx, cancel := c.clock.WithTimeout(ctx, c.bound)
 	defer cancel()
@@ -248,8 +252,12 @@ func (c *Checker) start(ctx context.Context, dir, name string, args ...string) *
 }
 
 func (c *Checker) check(ctx context.Context, req Request) (Verdict, error) {
-	const daemon = "daemon"
-	probeMain := path.Join(daemon, strings.TrimPrefix(ProbePackage, "./"), "main.go")
+	tipModule, branchModule, err := c.modules(ctx, req)
+	if err != nil {
+		return Verdict{}, err
+	}
+	say(req.Log, "the daemon module: %s in the tip %s, %s in the branch\n", tipModule, shorthash.Of(req.Tip, 10), branchModule)
+	probeMain := path.Join(tipModule, strings.TrimPrefix(ProbePackage, "./"), "main.go")
 	if _, err := c.output(ctx, req, req.Repo, "git", "cat-file", "-e", req.Tip+":"+probeMain); err != nil {
 		var exit *exec.ExitError
 		if errors.As(err, &exit) {
@@ -258,17 +266,53 @@ func (c *Checker) check(ctx context.Context, req Request) (Verdict, error) {
 		return Verdict{}, fmt.Errorf("handovercheck: look for the tip's state probe: %w", err)
 	}
 	tipTree := filepath.Join(req.WorkDir, "tip")
-	if err := c.extractTip(ctx, req, daemon, tipTree); err != nil {
+	if err := c.extractTip(ctx, req, tipModule, tipTree); err != nil {
 		return Verdict{}, err
 	}
 	tipProbe, branchProbe := filepath.Join(req.WorkDir, "tip-probe"), filepath.Join(req.WorkDir, "branch-probe")
-	if err := c.build(ctx, req, tipTree, daemon, tipProbe); err != nil {
+	if err := c.build(ctx, req, tipTree, tipModule, tipProbe); err != nil {
 		return Verdict{}, fmt.Errorf("handovercheck: build the tip's state probe: %w", err)
 	}
-	if err := c.build(ctx, req, req.Repo, daemon, branchProbe); err != nil {
+	if err := c.build(ctx, req, req.Repo, branchModule, branchProbe); err != nil {
 		return Verdict{Failed: fmt.Sprintf("the branch's state probe does not build: %v", err)}, nil
 	}
 	return c.handover(ctx, req, tipProbe, branchProbe)
+}
+
+// modules are the daemon module's directory in the tip and in the branch, each
+// relative to the repository root and read from that tree's own layout.
+func (c *Checker) modules(ctx context.Context, req Request) (tip, branch string, err error) {
+	tipName := "the tip " + shorthash.Of(req.Tip, 10)
+	body, err := c.output(ctx, req, req.Repo, "git", "show", req.Tip+":"+layout.File)
+	if err != nil {
+		return "", "", fmt.Errorf("handovercheck: read %s's %s: %w", tipName, layout.File, err)
+	}
+	entry, err := layout.ParseArtifactEntry(body, tipName+"'s "+layout.File, layout.Daemon)
+	if err != nil {
+		return "", "", fmt.Errorf("handovercheck: find %s's daemon module: %w", tipName, err)
+	}
+	if tip, err = moduleOf(tipName, entry); err != nil {
+		return "", "", err
+	}
+	branchName := "the branch at " + req.Repo
+	if entry, err = layout.ArtifactEntry(req.Repo, layout.Daemon); err != nil {
+		return "", "", fmt.Errorf("handovercheck: find %s's daemon module: %w", branchName, err)
+	}
+	if branch, err = moduleOf(branchName, entry); err != nil {
+		return "", "", err
+	}
+	return tip, branch, nil
+}
+
+// moduleOf is the daemon module's directory, given where TREE's layout puts the
+// daemon's binary: <module>/bin/zettel.
+func moduleOf(tree, binary string) (string, error) {
+	bin := path.Dir(binary)
+	module := path.Dir(bin)
+	if path.Base(binary) != "zettel" || path.Base(bin) != "bin" || module == "." {
+		return "", fmt.Errorf("handovercheck: %s's %s names the daemon %q, not <module>/bin/zettel", tree, layout.File, binary)
+	}
+	return module, nil
 }
 
 // handover runs the four probe steps against one fresh file.
@@ -365,14 +409,14 @@ const workFile = "go.work"
 // only a build in a workspace reuses what the tip's deploy compiled. Which
 // other modules a workspace holds changes neither the packages nor their cache
 // entries.
-func (c *Checker) extractTip(ctx context.Context, req Request, daemon, dest string) error {
-	goMod, err := c.output(ctx, req, req.Repo, "git", "show", req.Tip+":"+path.Join(daemon, "go.mod"))
+func (c *Checker) extractTip(ctx context.Context, req Request, module, dest string) error {
+	goMod, err := c.output(ctx, req, req.Repo, "git", "show", req.Tip+":"+path.Join(module, "go.mod"))
 	if err != nil {
 		return fmt.Errorf("handovercheck: read the tip's daemon go.mod: %w", err)
 	}
-	trees := []string{daemon}
+	trees := []string{module}
 	for _, rel := range localReplacements(goMod) {
-		trees = append(trees, path.Clean(path.Join(daemon, rel)))
+		trees = append(trees, path.Clean(path.Join(module, rel)))
 	}
 	archive := c.start(ctx, req.Repo, "git", append([]string{"archive", "--format=tar", req.Tip, "--"}, trees...)...)
 	capture, err := childproc.CaptureStderr(archive)
@@ -488,13 +532,13 @@ func untar(r io.Reader, dest string) error {
 	}
 }
 
-// build builds the probe of the module DAEMON of the checkout at TREE into OUT,
+// build builds the probe of the daemon module at MODULE of the checkout at TREE into OUT,
 // in TREE's workspace, held to buildCores. -trimpath keeps the build cache's
 // keys free of TREE, and -dwarf=false is how a deploy compiles
 // (tools/build/build-frontend.sh), so the tip's extracted tree reuses what its deploy
 // already compiled.
-func (c *Checker) build(ctx context.Context, req Request, tree, daemon, out string) error {
-	cmd := c.start(ctx, filepath.Join(tree, filepath.FromSlash(daemon)), "go", "build", "-trimpath", "-gcflags=all=-dwarf=false", "-buildvcs=false", "-p", strconv.Itoa(buildCores), "-o", out, ProbePackage)
+func (c *Checker) build(ctx context.Context, req Request, tree, module, out string) error {
+	cmd := c.start(ctx, filepath.Join(tree, filepath.FromSlash(module)), "go", "build", "-trimpath", "-gcflags=all=-dwarf=false", "-buildvcs=false", "-p", strconv.Itoa(buildCores), "-o", out, ProbePackage)
 	// THE BUILD'S TEMPORARY FILES LIE IN THE CHECK'S OWN DIRECTORY, which its
 	// caller removes: a build killed by a cancelled check removes none itself.
 	temp := filepath.Join(req.WorkDir, "gotmp")

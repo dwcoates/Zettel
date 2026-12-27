@@ -4,10 +4,13 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"zettel/daemon/internal/lifecycleconfig"
+	"zettel/shared/layout"
+	"zettel/shared/layout/layouttest"
 )
 
 // EVERY FIXTURE REPOSITORY STATES ITS DEPLOY. A repository with no
@@ -64,6 +67,7 @@ func (r *Repo) DeploysAsZettel() {
 	r.t.Helper()
 	r.WriteDeployConfig(ZettelDeploy)
 	r.seedVersion()
+	r.checkInLayout()
 	source := filepath.Join(RepoRoot(r.t), DeployLandingScript)
 	script, err := os.ReadFile(source)
 	if err != nil {
@@ -73,6 +77,18 @@ func (r *Repo) DeploysAsZettel() {
 	if err := linkFrontDoor(filepath.Join(r.Dir, frontDoorOf(r.t, string(script))), DaemonBinary(r.t)); err != nil {
 		r.t.Fatalf("harness: %v", err)
 	}
+}
+
+// checkInLayout checks the standard layout in, as every commit of Zettel's own
+// repository carries one: the merge queue's handover check reads it from the
+// tip and from the branch. A repository that already carries one keeps it.
+func (r *Repo) checkInLayout() {
+	r.t.Helper()
+	if slices.Contains(r.w.read().Repo(r.Dir).CheckedIn, layout.File) {
+		return
+	}
+	layouttest.WriteEntries(r.t, r.Dir, layouttest.Standard())
+	r.CheckIn(layout.File)
 }
 
 // seedVersion gives a repository holding no tag ZettelSeedVersion.

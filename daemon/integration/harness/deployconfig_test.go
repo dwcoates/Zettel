@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/lifecycleconfig"
+	"zettel/shared/layout"
 )
 
 func TestAFixtureRepositoryDeploysItsHooksAlone(t *testing.T) {
@@ -41,6 +42,24 @@ func TestZettelDeployStatesZettelsPipeline(t *testing.T) {
 	if cfg.GetPreDeploy().GetLocalMerge().GetVersionTag() == nil || cfg.GetDeploy().GetUserOrWorkspace().GetRunsFor().GetMain() == nil ||
 		cfg.GetDeploy().GetUserOrWorkspace().GetHook().GetScript().GetPath() != DeployLandingScript {
 		t.Fatalf("config = %v, want a tagged local merge and the deploy script for main", cfg)
+	}
+}
+
+func TestDeployingAsZettelTwiceChecksTheLayoutInOnce(t *testing.T) {
+	// Arrange
+	repo := NewRepo(t)
+	worktree := repo.AddWorktree("feature")
+
+	// Act
+	repo.checkInLayout()
+	repo.checkInLayout()
+
+	// Assert
+	if got := repo.w.read().Repo(repo.Dir).CheckedIn; !slices.Equal(got, []string{layout.File}) {
+		t.Fatalf("checked in = %v, want the layout once", got)
+	}
+	if _, err := layout.ArtifactEntry(worktree, layout.Daemon); err != nil {
+		t.Fatalf("the linked worktree's layout = %v, want it readable", err)
 	}
 }
 

@@ -143,13 +143,48 @@ func places(at func(Artifact) (string, error)) (Places, error) {
 	return p, nil
 }
 
-// entry reads root's layout file and resolves group's name in it.
-func entry(root, group, name string) (string, error) {
+// ArtifactEntry is artifact a as root's layout names it, relative to the
+// repository root.
+func ArtifactEntry(root string, a Artifact) (string, error) {
+	file, body, err := read(root)
+	if err != nil {
+		return "", err
+	}
+	return ParseArtifactEntry(body, file, a)
+}
+
+// ParseArtifactEntry is ArtifactEntry of a layout file's bytes, read from
+// somewhere other than a checkout on disk, such as a commit. File names those
+// bytes in an error.
+func ParseArtifactEntry(body []byte, file string, a Artifact) (string, error) {
+	return parse(body, file, "artifacts", string(a))
+}
+
+// read is root's layout file, its path and its bytes.
+func read(root string) (string, []byte, error) {
 	file := abs(root, File)
 	body, err := os.ReadFile(file)
 	if err != nil {
-		return "", fmt.Errorf("layout: read %s: %w", file, err)
+		return "", nil, fmt.Errorf("layout: read %s: %w", file, err)
 	}
+	return file, body, nil
+}
+
+// entry reads root's layout file and resolves group's name in it.
+func entry(root, group, name string) (string, error) {
+	file, body, err := read(root)
+	if err != nil {
+		return "", err
+	}
+	rel, err := parse(body, file, group, name)
+	if err != nil {
+		return "", err
+	}
+	return abs(root, rel), nil
+}
+
+// parse is group's name among the bytes of the layout file named file.
+func parse(body []byte, file, group, name string) (string, error) {
 	var doc map[string]json.RawMessage
 	if err := json.Unmarshal(body, &doc); err != nil {
 		return "", fmt.Errorf("layout: %s is not a JSON object: %w", file, err)
@@ -158,11 +193,20 @@ func entry(root, group, name string) (string, error) {
 	if err := json.Unmarshal(doc[group], &entries); err != nil {
 		return "", fmt.Errorf("layout: %s holds no %q object: %w", file, group, err)
 	}
-	return value(root, file, name, entries)
+	return relative(file, name, entries)
 }
 
-// value is name's path among entries, which file holds.
+// value is name's path among entries, which file holds, beneath root.
 func value(root, file, name string, entries map[string]json.RawMessage) (string, error) {
+	rel, err := relative(file, name, entries)
+	if err != nil {
+		return "", err
+	}
+	return abs(root, rel), nil
+}
+
+// relative is name's path among entries, which file holds, as written.
+func relative(file, name string, entries map[string]json.RawMessage) (string, error) {
 	raw, ok := entries[name]
 	if !ok {
 		return "", fmt.Errorf("layout: %s has no %q entry", file, name)
@@ -174,7 +218,7 @@ func value(root, file, name string, entries map[string]json.RawMessage) (string,
 	if err := valid(rel); err != nil {
 		return "", fmt.Errorf("layout: %s's %q entry: %w", file, name, err)
 	}
-	return abs(root, rel), nil
+	return rel, nil
 }
 
 // valid holds rel to the one clean form of a path inside the checkout.

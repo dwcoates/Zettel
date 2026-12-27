@@ -2890,6 +2890,39 @@ func TestAWorktreeAddLinksTheRepositorysCheckedInFiles(t *testing.T) {
 	}
 }
 
+func TestShowAnswersACheckedInFileAtARevision(t *testing.T) {
+	tests := []struct {
+		name string
+		ref  string
+		want Result
+	}{
+		{name: "a checked-in file answers its content", ref: "main:.zettel/layout.json", want: Result{Stdout: "{}\n"}},
+		{name: "a file not checked in is refused", ref: "main:README.md", want: Result{Stderr: "fatal: path 'README.md' does not exist in 'main'\n", Exit: 128}},
+		{name: "an unknown revision is refused", ref: "absent:.zettel/layout.json", want: Result{Stderr: "fatal: invalid object name 'absent'.\n", Exit: 128}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange.
+			s, repo, dir := world(t)
+			if err := os.MkdirAll(filepath.Join(dir, ".zettel"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, ".zettel", "layout.json"), []byte("{}\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			repo.CheckedIn = []string{".zettel/layout.json"}
+
+			// Act.
+			got := Run(s, "/", []string{"-C", dir, "show", tc.ref})
+
+			// Assert.
+			if got != tc.want {
+				t.Fatalf("show %s = %+v, want %+v", tc.ref, got, tc.want)
+			}
+		})
+	}
+}
+
 func TestForEachRefAnswersATagsCreatorDate(t *testing.T) {
 	tests := []struct {
 		name string
