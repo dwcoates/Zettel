@@ -2,12 +2,12 @@
 import { createControl } from "../../src/control.js";
 import { READER_TOGGLE_EVENT } from "../../src/expand.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { clone, create } from "@bufbuild/protobuf";
-import { OpenFeedResponseSchema, type OpenFeedResponse } from "../../../proto/gen/ts/zettel/v1/endpoint_open_feed_pb";
-import { FeedIdSchema, FeedRowOrderPinnedSchema, FeedRowSchema, type FeedRow } from "../../../proto/gen/ts/frontend/v1/feed_pb";
+import { create } from "@bufbuild/protobuf";
+import { OpenFeedResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_open_feed_pb";
+import { FeedIdSchema, FeedRowSchema, type FeedRow } from "../../../proto/gen/ts/frontend/v1/feed_pb";
 import { WorkspaceRefSchema } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
 import { clearClientFailures, onClientVerdict } from "../../src/rpc/link.js";
-import { mountBubble, type BubbleOverlay, type OverlayControls, type SharedFeed, type WireFold } from "../../src/feed/bubble.js";
+import { mountBubble, type BubbleOverlay, type OverlayControls, type SharedFeed } from "../../src/feed/bubble.js";
 import { foldTitle } from "../../src/feed/title-fold.js";
 import { HAS_MORE_CLASS } from "../../src/feed/bubble-more.js";
 import { drawFeedSubagent } from "../../src/feed/rows/subagent.js";
@@ -48,419 +48,54 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-/** The merge row's own fold and its decider, as the feed reads them. */
-function mergeFold(row: FeedRow): WireFold {
-  const fold =
-    row.row.case === "activity" && row.row.value.unit.case === "merge" ? row.row.value.unit.value.head?.fold : undefined;
-  return { folded: fold?.folded ?? true, byReader: fold?.decidedBy.case === "reader" };
-}
-
-describe("mountBubble: a head redraw reads its previous head", () => {
-  it("draws the first head with no previous", () => {
-    // Arrange
-    const previous: (HTMLElement | undefined)[] = [];
-    // Act
-    mount(subagentRow("b1"), harness(), {
-      head: (rc) => {
-        previous.push(rc.previous);
-        return document.createElement("span");
-      },
-    });
-    // Assert
-    expect(previous).toEqual([undefined]);
-  });
-
-  it("hands a re-push's head the head it replaces", () => {
-    // Arrange
-    const drawn: HTMLElement[] = [];
-    const previous: (HTMLElement | undefined)[] = [];
-    const { bubble } = mount(subagentRow("b1"), harness(), {
-      head: (rc) => {
-        previous.push(rc.previous);
-        const el = document.createElement("span");
-        drawn.push(el);
-        return el;
-      },
-    });
-    // Act
-    bubble.update(subagentRow("b1", { tokens: "9k" }));
-    // Assert
-    expect(previous[1]).toBe(drawn[0]);
-  });
-});
-
-describe("mountBubble: the collapsed head", () => {
-  it("starts collapsed for a subagent row, which ships no fold", () => {
-    const { bubble } = mount(subagentRow("b1"));
-    expect(bubble.element.getAttribute("data-expanded")).toBe("false");
-  });
-
-  it("transfers nothing but the head until the reader asks", () => {
-    const { h } = mount(subagentRow("b1"));
-    expect(h.calls.openFeed).toHaveLength(0);
-  });
-
-  it("draws the head through the renderer it was given", () => {
-    const { bubble } = mount(subagentRow("b1"));
-    expect(bubble.element.querySelector(".stub-head")).not.toBeNull();
-  });
-
-  it("offers the head row itself as the expansion control", () => {
-    const { bubble } = mount(subagentRow("b1"));
-    const control = bubble.element.querySelector("[data-expand]");
-    expect(control?.getAttribute("data-expand")).toBe("b1");
-    expect(control?.classList.contains("bubble-head")).toBe(true);
-  });
-
-  it("renders no chevron toggle button, the head being the toggle now", () => {
-    const { bubble } = mount(subagentRow("b1"));
-    expect(bubble.element.querySelector(".bubble-toggle")).toBeNull();
-    expect(bubble.element.querySelector(".agent-caret")).toBeNull();
-  });
-
-  it("makes the head an accessible button, focusable and collapsed", () => {
-    const { bubble } = mount(subagentRow("b1"));
-    const head = bubble.element.querySelector<HTMLElement>(".bubble-head");
-    expect(head?.getAttribute("role")).toBe("button");
-    expect(head?.tabIndex).toBe(0);
-    expect(head?.getAttribute("aria-expanded")).toBe("false");
-  });
-
-  it("marks a merge bubble's element as one", () => {
-    const { bubble } = mount(mergeRow("m1"), harness(), { merge: true });
-    expect(bubble.element.hasAttribute("data-merge-bubble")).toBe(true);
-  });
-
-  it("leaves a subagent bubble's element unmarked", () => {
-    const { bubble } = mount(subagentRow("b1"));
-    expect(bubble.element.hasAttribute("data-merge-bubble")).toBe(false);
-  });
-
-  it("hosts its sub-feed in the marked panel", () => {
-    const { bubble } = mount(subagentRow("b1"));
-    expect(bubble.element.querySelector("[data-subfeed]")).not.toBeNull();
-  });
-
-  it("redraws the head on a re-push", () => {
-    const { bubble, heads } = mount(subagentRow("b1"));
-    bubble.update(subagentRow("b1", { tokens: "9k" }));
-    expect(heads).toHaveLength(2);
-  });
-});
-
-describe("mountBubble: the initial fold (R2)", () => {
-  it("opens a merge bubble the daemon shipped unfolded", async () => {
-    const { bubble } = mount(mergeRow("m1", false), harness(), { folded: false });
+describe("mountBubble: a merge bubble is always open and cannot be folded", () => {
+  /** Mount a merge bubble over ROW. */
+  async function mountMerge(row: FeedRow = mergeRow("m1"), h: Harness = harness()) {
+    const mounted = mount(row, h, { merge: true });
     await settle();
-    expect(bubble.isExpanded()).toBe(true);
-  });
-
-  it("leaves a merge bubble the daemon shipped folded closed", async () => {
-    const { bubble } = mount(mergeRow("m1", true), harness(), { folded: true });
-    await settle();
-    expect(bubble.isExpanded()).toBe(false);
-  });
-
-  it("never re-applies the wire's fold on a re-push, the reader's toggle winning", async () => {
-    const { bubble } = mount(mergeRow("m1", true), harness(), { folded: true });
-    await settle();
-    bubble.element.querySelector<HTMLElement>("[data-expand]")?.click();
-    await settle();
-    bubble.update(mergeRow("m1", true));
-    expect(bubble.isExpanded()).toBe(true);
-  });
-});
-
-describe("mountBubble: a change of the daemon's fold", () => {
-  it("opens a folded merge bubble when the daemon's fold turns open", async () => {
-    // Arrange
-    const { bubble } = mount(mergeRow("m1", true), harness(), { folded: true, foldOf: mergeFold });
-    await settle();
-    // Act
-    bubble.update(mergeRow("m1", false));
-    await settle();
-    // Assert
-    expect(bubble.isExpanded()).toBe(true);
-  });
-
-  it("applies a changed fold once, so the reader's close after it stands", async () => {
-    // Arrange
-    const { bubble } = mount(mergeRow("m1", true), harness(), { folded: true, foldOf: mergeFold });
-    await settle();
-    bubble.update(mergeRow("m1", false));
-    await settle();
-    bubble.element.querySelector<HTMLElement>("[data-expand]")?.click();
-    await settle();
-    // Act
-    bubble.update(mergeRow("m1", false));
-    await settle();
-    // Assert
-    expect(bubble.isExpanded()).toBe(false);
-  });
-
-  it("records the daemon's fold it applied", async () => {
-    // Arrange
-    const { bubble } = mount(mergeRow("m1", true), harness(), { folded: true, foldOf: mergeFold });
-    await settle();
-    const capture = captureLogRecords();
-    // Act
-    bubble.update(mergeRow("m1", false));
-    await settle();
-    // Assert
-    capture.logger.flush();
-    await Promise.resolve();
-    expect(capture.sent.filter((r) => r.operation === "feed.bubble-fold-applied")).toHaveLength(1);
-  });
-});
-
-describe("mountBubble: a merge bubble folds only by the daemon's success default or the reader", () => {
-  it("folds an open merge bubble when the daemon's fold turns folded (the merge succeeded)", async () => {
-    // Arrange
-    const { bubble } = mount(mergeRow("m1", false), harness(), { folded: false, foldOf: mergeFold, merge: true });
-    await settle();
-    // Act
-    bubble.update(mergeRow("m1", true));
-    await settle();
-    // Assert
-    expect(bubble.isExpanded()).toBe(false);
-  });
-
-  it("ends folded when the merge succeeds while the bubble's first open is in flight", async () => {
-    // Arrange: a merge bubble drawn open at its queueing, whose open has not
-    // answered yet (2026-10-10: the success fold landed mid-open and the open
-    // then left the bubble expanded for good).
-    let answer: (response: OpenFeedResponse) => void = () => undefined;
-    const h = harness({
-      openFeed: (req) =>
-        new Promise<OpenFeedResponse>((resolve) => {
-          answer = (response) => resolve(response);
-          void req;
-        }),
-    });
-    const { bubble } = mount(mergeRow("m1", false), h, { folded: false, foldOf: mergeFold, merge: true });
-    await settle();
-    // Act
-    bubble.update(mergeRow("m1", true));
-    await settle();
-    answer(openSuccess(page([]), "tok:m1"));
-    await settle();
-    // Assert
-    expect(bubble.isExpanded()).toBe(false);
-  });
-
-  it("records an open closed again because a fold superseded it", async () => {
-    // Arrange
-    let answer: (response: OpenFeedResponse) => void = () => undefined;
-    const h = harness({
-      openFeed: () =>
-        new Promise<OpenFeedResponse>((resolve) => {
-          answer = resolve;
-        }),
-    });
-    const { bubble } = mount(mergeRow("m1", false), h, { folded: false, foldOf: mergeFold, merge: true });
-    await settle();
-    const capture = captureLogRecords();
-    // Act
-    bubble.update(mergeRow("m1", true));
-    await settle();
-    answer(openSuccess(page([]), "tok:m1"));
-    await settle();
-    // Assert
-    capture.logger.flush();
-    await Promise.resolve();
-    expect(capture.sent.filter((r) => r.operation === "feed.bubble-open-superseded")).toHaveLength(1);
-  });
-
-  it("keeps the reader's open over a push stating the daemon's default folded", async () => {
-    // Arrange
-    const { bubble } = mount(mergeRow("m1", true), harness(), {
-      folded: true,
-      foldOf: mergeFold,
-      merge: true,
-      readerFold: () => undefined,
-    });
-    await settle();
-    bubble.element.querySelector<HTMLElement>("[data-expand]")?.click();
-    await settle();
-    bubble.update(mergeRow("m1", false, undefined, "reader"));
-    await settle();
-    // Act
-    bubble.update(mergeRow("m1", true));
-    await settle();
-    // Assert
-    expect(bubble.isExpanded()).toBe(true);
-  });
-
-  it("records at debug that the reader's fold stood over the daemon's default", async () => {
-    // Arrange
-    const { bubble } = mount(mergeRow("m1", false), harness(), {
-      folded: false,
-      foldOf: mergeFold,
-      merge: true,
-      readerFold: () => undefined,
-    });
-    await settle();
-    bubble.element.querySelector<HTMLElement>("[data-expand]")?.click();
-    await settle();
-    bubble.element.querySelector<HTMLElement>("[data-expand]")?.click();
-    await settle();
-    const capture = captureLogRecords("debug");
-    // Act
-    bubble.update(mergeRow("m1", true));
-    await settle();
-    // Assert
-    const record = await forwardedRecord(capture, "feed.bubble-reader-fold-kept");
-    expect([record.level.case, record.context?.row]).toEqual(["debug", "m1"]);
-  });
-
-  it("applies a fold the reader made on another page after a toggle here", async () => {
-    // Arrange
-    const { bubble } = mount(mergeRow("m1", false), harness(), {
-      folded: false,
-      foldOf: mergeFold,
-      merge: true,
-      readerFold: () => undefined,
-    });
-    await settle();
-    bubble.element.querySelector<HTMLElement>("[data-expand]")?.click();
-    await settle();
-    bubble.element.querySelector<HTMLElement>("[data-expand]")?.click();
-    await settle();
-    // Act
-    bubble.update(mergeRow("m1", true, undefined, "reader"));
-    await settle();
-    // Assert
-    expect(bubble.isExpanded()).toBe(false);
-  });
-});
-
-describe("mountBubble: isHeldOpenByReader", () => {
-  it.each([
-    { name: "a bubble open only by the daemon's fold", clicks: 0, want: false },
-    { name: "a bubble the reader closed and reopened", clicks: 2, want: true },
-    { name: "a bubble the reader closed", clicks: 1, want: false },
-  ])("answers $want for $name", async ({ clicks, want }) => {
-    // Arrange
-    const { bubble } = mount(mergeRow("m1", false), harness(), {
-      folded: false,
-      foldOf: mergeFold,
-      merge: true,
-      readerFold: () => undefined,
-    });
-    await settle();
-    // Act
-    for (let i = 0; i < clicks; i += 1) {
-      bubble.element.querySelector<HTMLElement>("[data-expand]")?.click();
-      await settle();
-    }
-    // Assert
-    expect(bubble.isHeldOpenByReader()).toBe(want);
-  });
-});
-
-describe("mountBubble: the reader's fold is told, and only the reader's", () => {
-  /** Mount a folded merge bubble whose reader folds are collected. */
-  function mountTelling(h: Harness = harness(), folded = true) {
-    const told: boolean[] = [];
-    const mounted = mount(mergeRow("m1", folded), h, {
-      folded,
-      foldOf: mergeFold,
-      merge: true,
-      readerFold: (f) => told.push(f),
-    });
-    const head = mounted.bubble.element.querySelector<HTMLElement>("[data-expand]");
-    if (head === null) throw new Error("the bubble mounted no head");
-    return { ...mounted, told, head };
+    return mounted;
   }
 
-  it("tells the reader's open once the head click opened the bubble", async () => {
-    // Arrange
-    const { told, head } = mountTelling();
-    // Act
-    head.click();
-    await settle();
-    // Assert
-    expect(told).toEqual([false]);
+  it("opens on its first draw", async () => {
+    const { bubble } = await mountMerge();
+    expect(bubble.isExpanded()).toBe(true);
   });
 
-  it("tells the reader's close when the head click closes the bubble", async () => {
-    // Arrange
-    const { told, head } = mountTelling();
-    head.click();
-    await settle();
-    // Act
-    head.click();
-    await settle();
-    // Assert
-    expect(told).toEqual([false, true]);
+  it("offers no toggle on its head", async () => {
+    const { bubble } = await mountMerge();
+    const head = bubble.element.querySelector(".bubble-head");
+    expect([head?.getAttribute("data-expand"), head?.getAttribute("aria-expanded")]).toEqual([null, null]);
   });
 
-  it("tells nothing when an open the reader asked for was refused", async () => {
-    // Arrange
-    const { told, head } = mountTelling(
-      harness({
-        openFeed: () => create(OpenFeedResponseSchema, { result: { case: "error", value: {} } }),
-      }),
-    );
-    // Act
-    head.click();
+  it("stays open through a head click", async () => {
+    const { bubble } = await mountMerge();
+    bubble.element.querySelector<HTMLElement>(".bubble-head")?.click();
     await settle();
-    // Assert
-    expect(told).toEqual([]);
+    expect(bubble.isExpanded()).toBe(true);
   });
 
-  it("tells nothing for an expansion that is not the reader's toggle", async () => {
-    // Arrange
-    const { bubble, told } = mountTelling();
-    // Act
-    await bubble.expand();
-    await settle();
-    // Assert
-    expect(told).toEqual([]);
-  });
-
-  it("tells nothing for a collapse that is not the reader's toggle", async () => {
-    // Arrange
-    const { bubble, told } = mountTelling();
-    await bubble.expand();
-    // Act
+  it("stays open through the collapse handle", async () => {
+    const { bubble } = await mountMerge();
     bubble.collapse();
-    // Assert
-    expect(told).toEqual([]);
+    expect(bubble.isExpanded()).toBe(true);
   });
 
-  it("tells nothing for the fold the daemon shipped at the first draw", async () => {
+  it("is asked open again by the next push when its open was refused", async () => {
     // Arrange
-    const { told } = mountTelling(harness(), false);
+    let calls = 0;
+    const h = harness({
+      openFeed: (req) => {
+        calls += 1;
+        if (calls === 1) return create(OpenFeedResponseSchema, { result: { case: "error", value: {} } });
+        return openSuccess(page([]), tokenFor(req));
+      },
+    });
+    const { bubble } = await mountMerge(mergeRow("m1"), h);
     // Act
+    bubble.update(mergeRow("m1"));
     await settle();
     // Assert
-    expect(told).toEqual([]);
-  });
-
-  it("tells nothing for a fold a push applied", async () => {
-    // Arrange
-    const { bubble, told } = mountTelling();
-    // Act
-    bubble.update(mergeRow("m1", false));
-    await settle();
-    // Assert
-    expect(told).toEqual([]);
-  });
-
-  it("reads the daemon's echo of the reader's fold as a repeat, applying nothing", async () => {
-    // Arrange
-    const { bubble, head } = mountTelling();
-    head.click();
-    await settle();
-    const capture = captureLogRecords();
-    // Act
-    bubble.update(mergeRow("m1", false));
-    await settle();
-    // Assert
-    capture.logger.flush();
-    await Promise.resolve();
-    expect(capture.sent.filter((r) => r.operation === "feed.bubble-fold-applied")).toEqual([]);
+    expect(bubble.isExpanded()).toBe(true);
   });
 });
 
@@ -1688,7 +1323,6 @@ describe("mountBubble: the head carries the subagent's token count", () => {
       bubble: () => {
         throw new Error("no nested bubble in this fixture");
       },
-      initialFolded: true,
     });
     document.body.replaceChildren(bubble.element);
     return { bubble, h };
@@ -1885,90 +1519,6 @@ describe("mountBubble: the non-row frames a sub-feed tail carries", () => {
   });
 });
 
-/** A copy of ROW pinned to its feed's bottom (FeedRowOrder.pinned). */
-function pinned(row: FeedRow): FeedRow {
-  const copy = clone(FeedRowSchema, row);
-  copy.order = { ...copy.order!, pinned: create(FeedRowOrderPinnedSchema, {}) };
-  return copy;
-}
-
-/** A merge bubble's rule: foldable only while placed. */
-const placedOnly = (row: FeedRow): boolean => row.order?.pinned === undefined;
-
-describe("mountBubble: a bubble that cannot be folded now", () => {
-  it("opens a pinned merge bubble the daemon shipped folded", async () => {
-    const { bubble } = mount(pinned(mergeRow("m1", true)), harness(), { folded: true, collapsible: placedOnly, merge: true });
-    await settle();
-    expect(bubble.isExpanded()).toBe(true);
-  });
-
-  it("folds nothing on a head click while pinned", async () => {
-    const { bubble } = mount(pinned(mergeRow("m1", false)), harness(), { folded: false, collapsible: placedOnly, merge: true });
-    await settle();
-    bubble.element.querySelector<HTMLElement>("[data-expand]")?.click();
-    await settle();
-    expect(bubble.isExpanded()).toBe(true);
-  });
-
-  it("tells the reader's fold nothing for a click that folded nothing", async () => {
-    const told: boolean[] = [];
-    const { bubble } = mount(pinned(mergeRow("m1", false)), harness(), {
-      folded: false,
-      collapsible: placedOnly,
-      merge: true,
-      readerFold: (folded) => told.push(folded),
-    });
-    await settle();
-    bubble.element.querySelector<HTMLElement>("[data-expand]")?.click();
-    await settle();
-    expect(told).toEqual([]);
-  });
-
-  it("keeps a pinned bubble open over a daemon fold that turns folded", async () => {
-    const { bubble } = mount(pinned(mergeRow("m1", false)), harness(), {
-      folded: false,
-      collapsible: placedOnly,
-      foldOf: mergeFold,
-      merge: true,
-    });
-    await settle();
-    bubble.update(pinned(mergeRow("m1", true)));
-    await settle();
-    expect(bubble.isExpanded()).toBe(true);
-  });
-
-  it("folds nothing through the collapse handle while pinned", async () => {
-    const { bubble } = mount(pinned(mergeRow("m1", false)), harness(), { folded: false, collapsible: placedOnly, merge: true });
-    await settle();
-    bubble.collapse();
-    expect(bubble.isExpanded()).toBe(true);
-  });
-
-  it("folds on a head click once the bubble settles where it stands", async () => {
-    const { bubble } = mount(pinned(mergeRow("m1", false)), harness(), { folded: false, collapsible: placedOnly, merge: true });
-    await settle();
-    bubble.update(mergeRow("m1", false));
-    bubble.element.querySelector<HTMLElement>("[data-expand]")?.click();
-    await settle();
-    expect(bubble.isExpanded()).toBe(false);
-  });
-
-  it("says on its element whether it can be folded now", async () => {
-    const { bubble } = mount(pinned(mergeRow("m1", false)), harness(), { folded: false, collapsible: placedOnly, merge: true });
-    const pinnedSays = bubble.element.getAttribute("data-collapsible");
-    bubble.update(mergeRow("m1", false));
-    expect([pinnedSays, bubble.element.getAttribute("data-collapsible")]).toEqual(["false", "true"]);
-  });
-
-  it("can always be folded when no rule is given", async () => {
-    const { bubble } = mount(pinned(subagentRow("b1")), harness(), { folded: false });
-    await settle();
-    bubble.element.querySelector<HTMLElement>("[data-expand]")?.click();
-    await settle();
-    expect(bubble.isExpanded()).toBe(false);
-  });
-});
-
 describe("mountBubble: an overlay question in place of the sub-feed", () => {
   /** An overlay keyed by a merge row's label when it starts with "Q:". */
   function questionOverlay(): BubbleOverlay & { draws: number; controls: OverlayControls[] } {
@@ -2001,23 +1551,23 @@ describe("mountBubble: an overlay question in place of the sub-feed", () => {
     bubble.element.querySelector<HTMLElement>("[data-subfeed]")!;
 
   it("draws the question in place of the sub-feed", async () => {
-    const { bubble } = mount(mergeRow("m1", false, "Q: evict?"), harness(), { folded: false, overlay: questionOverlay() });
+    const { bubble } = mount(mergeRow("m1", "Q: evict?"), harness(), { merge: true, overlay: questionOverlay() });
     await settle();
     expect([overlaySlot(bubble).hidden, panel(bubble).hidden, bubble.isExpanded()]).toEqual([false, true, true]);
   });
 
   it("focuses the question's autofocus control when it first appears", async () => {
-    const { bubble } = mount(mergeRow("m1", false), harness(), { folded: false, overlay: questionOverlay() });
+    const { bubble } = mount(mergeRow("m1"), harness(), { merge: true, overlay: questionOverlay() });
     await settle();
-    bubble.update(mergeRow("m1", false, "Q: evict?"));
+    bubble.update(mergeRow("m1", "Q: evict?"));
     expect(document.activeElement).toBe(overlaySlot(bubble).querySelector("[data-autofocus]"));
   });
 
   it("focuses a question drawn before the bubble was placed once it joins the page", async () => {
     // Arrange: the first draw carries the question while the bubble is detached.
     document.body.replaceChildren();
-    const { bubble: late } = mount(mergeRow("m2", false, "Q: evict?"), harness(), {
-      folded: false,
+    const { bubble: late } = mount(mergeRow("m2", "Q: evict?"), harness(), {
+      merge: true,
       overlay: questionOverlay(),
       detached: true,
     });
@@ -2029,7 +1579,7 @@ describe("mountBubble: an overlay question in place of the sub-feed", () => {
 
   it("takes no focus back when the slot re-joins the page", async () => {
     // Arrange
-    const { bubble } = mount(mergeRow("m1", false, "Q: evict?"), harness(), { folded: false, overlay: questionOverlay() });
+    const { bubble } = mount(mergeRow("m1", "Q: evict?"), harness(), { merge: true, overlay: questionOverlay() });
     const elsewhere = document.createElement("input");
     document.body.append(elsewhere);
     elsewhere.focus();
@@ -2042,21 +1592,21 @@ describe("mountBubble: an overlay question in place of the sub-feed", () => {
 
   it("keeps the drawn question on a re-push asking the same", async () => {
     const overlay = questionOverlay();
-    const { bubble } = mount(mergeRow("m1", false, "Q: evict?"), harness(), { folded: false, overlay });
-    bubble.update(mergeRow("m1", false, "Q: evict?"));
+    const { bubble } = mount(mergeRow("m1", "Q: evict?"), harness(), { merge: true, overlay });
+    bubble.update(mergeRow("m1", "Q: evict?"));
     expect(overlay.draws).toBe(1);
   });
 
   it("removes the question and shows the sub-feed once the row carries none", async () => {
-    const { bubble } = mount(mergeRow("m1", false, "Q: evict?"), harness(), { folded: false, overlay: questionOverlay() });
+    const { bubble } = mount(mergeRow("m1", "Q: evict?"), harness(), { merge: true, overlay: questionOverlay() });
     await settle();
-    bubble.update(mergeRow("m1", false));
+    bubble.update(mergeRow("m1"));
     expect([overlaySlot(bubble).hidden, overlaySlot(bubble).childElementCount, panel(bubble).hidden]).toEqual([true, 0, false]);
   });
 
   it("closes the question at once when it is dismissed", async () => {
     const overlay = questionOverlay();
-    const { bubble } = mount(mergeRow("m1", false, "Q: evict?"), harness(), { folded: false, overlay });
+    const { bubble } = mount(mergeRow("m1", "Q: evict?"), harness(), { merge: true, overlay });
     await settle();
     overlay.controls[0].dismiss();
     expect([overlaySlot(bubble).hidden, panel(bubble).hidden]).toEqual([true, false]);
@@ -2064,7 +1614,7 @@ describe("mountBubble: an overlay question in place of the sub-feed", () => {
 
   it("brings a dismissed question back when it is restored", async () => {
     const overlay = questionOverlay();
-    const { bubble } = mount(mergeRow("m1", false, "Q: evict?"), harness(), { folded: false, overlay });
+    const { bubble } = mount(mergeRow("m1", "Q: evict?"), harness(), { merge: true, overlay });
     await settle();
     overlay.controls[0].dismiss();
     overlay.controls[0].restore();
@@ -2073,16 +1623,16 @@ describe("mountBubble: an overlay question in place of the sub-feed", () => {
 
   it("draws the same question afresh once it was retired and asked again", async () => {
     const overlay = questionOverlay();
-    const { bubble } = mount(mergeRow("m1", false, "Q: evict?"), harness(), { folded: false, overlay });
+    const { bubble } = mount(mergeRow("m1", "Q: evict?"), harness(), { merge: true, overlay });
     overlay.controls[0].dismiss();
-    bubble.update(mergeRow("m1", false));
-    bubble.update(mergeRow("m1", false, "Q: evict?"));
+    bubble.update(mergeRow("m1"));
+    bubble.update(mergeRow("m1", "Q: evict?"));
     expect([overlay.draws, overlaySlot(bubble).hidden]).toEqual([2, false]);
   });
 
   it("records the question's arrival", async () => {
     const capture = captureLogRecords();
-    mount(mergeRow("m1", false, "Q: evict?"), harness(), { folded: false, overlay: questionOverlay() });
+    mount(mergeRow("m1", "Q: evict?"), harness(), { merge: true, overlay: questionOverlay() });
     capture.logger.flush();
     await Promise.resolve();
     expect(capture.sent.filter((r) => r.operation === "feed.bubble-overlay-drawn")).toHaveLength(1);
@@ -2120,19 +1670,14 @@ describe("mountBubble: an open that never reached the daemon is tried again", ()
     });
   }
 
-  /** A pinned merge bubble, open by the wire and not foldable by a click. */
-  function pinned(h: Harness) {
-    return mount(mergeRow("m1", false), h, {
-      folded: false,
-      foldOf: mergeFold,
-      merge: true,
-      collapsible: () => false,
-    });
+  /** A merge bubble, which no click can open again. */
+  function merge(h: Harness) {
+    return mount(mergeRow("m1"), h, { merge: true });
   }
 
-  it("opens a pinned merge bubble once the backoff has passed", async () => {
+  it("opens a merge bubble once the backoff has passed", async () => {
     // Arrange
-    const { bubble } = pinned(flaky(1));
+    const { bubble } = merge(flaky(1));
     await settle();
     // Act
     await vi.advanceTimersByTimeAsync(DEFAULT_BACKOFF_INITIAL_MS);
@@ -2143,7 +1688,7 @@ describe("mountBubble: an open that never reached the daemon is tried again", ()
 
   it("takes down the unreachable message once a retried open is answered", async () => {
     // Arrange
-    const { bubble } = pinned(flaky(1));
+    const { bubble } = merge(flaky(1));
     await settle();
     // Act
     await vi.advanceTimersByTimeAsync(DEFAULT_BACKOFF_INITIAL_MS);
@@ -2154,7 +1699,7 @@ describe("mountBubble: an open that never reached the daemon is tried again", ()
 
   it("keeps the unreachable message while every retry fails", async () => {
     // Arrange
-    const { bubble } = pinned(flaky(Number.POSITIVE_INFINITY));
+    const { bubble } = merge(flaky(Number.POSITIVE_INFINITY));
     await settle();
     // Act
     await vi.advanceTimersByTimeAsync(DEFAULT_BACKOFF_INITIAL_MS * 3);
@@ -2166,7 +1711,7 @@ describe("mountBubble: an open that never reached the daemon is tried again", ()
   it("backs off between failed retries", async () => {
     // Arrange
     const h = flaky(Number.POSITIVE_INFINITY);
-    pinned(h);
+    merge(h);
     await settle();
     // Act: the first retry is due after the initial backoff, the second only
     // after twice that again.
@@ -2179,7 +1724,7 @@ describe("mountBubble: an open that never reached the daemon is tried again", ()
   it("retries at once when the page's link comes back", async () => {
     // Arrange
     const h = flaky(1);
-    const { bubble } = pinned(h);
+    const { bubble } = merge(h);
     await settle();
     // Act
     h.ctx.noteLinkRestored();
@@ -2188,23 +1733,10 @@ describe("mountBubble: an open that never reached the daemon is tried again", ()
     expect(bubble.isExpanded()).toBe(true);
   });
 
-  it("stops retrying once the daemon folds the bubble", async () => {
-    // Arrange: an unpinned merge bubble, open by the wire.
-    const h = flaky(Number.POSITIVE_INFINITY);
-    const { bubble } = mount(mergeRow("m1", false), h, { folded: false, foldOf: mergeFold, merge: true });
-    await settle();
-    // Act: its merge succeeded, so the daemon ships it folded.
-    bubble.update(mergeRow("m1", true));
-    await vi.advanceTimersByTimeAsync(DEFAULT_BACKOFF_MAX_MS);
-    await settle();
-    // Assert
-    expect(h.calls.openFeed).toHaveLength(1);
-  });
-
   it("stops retrying once the bubble is disposed", async () => {
     // Arrange
     const h = flaky(Number.POSITIVE_INFINITY);
-    const { bubble } = pinned(h);
+    const { bubble } = merge(h);
     await settle();
     // Act
     bubble.dispose();
@@ -2217,7 +1749,7 @@ describe("mountBubble: an open that never reached the daemon is tried again", ()
   it("records each retry at info with its cause", async () => {
     // Arrange
     const capture = captureLogRecords();
-    pinned(flaky(1));
+    merge(flaky(1));
     await settle();
     // Act
     await vi.advanceTimersByTimeAsync(DEFAULT_BACKOFF_INITIAL_MS);
@@ -2225,5 +1757,62 @@ describe("mountBubble: an open that never reached the daemon is tried again", ()
     // Assert
     const record = await forwardedRecord(capture, "feed.bubble-open-retry");
     expect([record.level.case, record.context?.cause]).toEqual(["info", "backoff"]);
+  });
+});
+
+describe("mountBubble: a merge bubble told to wait opens when it is seen", () => {
+  let report: (seen: boolean) => void = () => undefined;
+  let disconnected = 0;
+
+  beforeEach(() => {
+    disconnected = 0;
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        constructor(callback: IntersectionObserverCallback) {
+          report = (seen) =>
+            callback([{ isIntersecting: seen } as IntersectionObserverEntry], this as unknown as IntersectionObserver);
+        }
+        observe(): void {}
+        unobserve(): void {}
+        disconnect(): void {
+          disconnected += 1;
+        }
+      },
+    );
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  async function deferred() {
+    const mounted = mount(mergeRow("m1"), harness(), { merge: true, deferOpen: () => true });
+    await settle();
+    return mounted;
+  }
+
+  it("stays closed, and reads nothing, until it is seen", async () => {
+    const { bubble, h } = await deferred();
+    expect([bubble.isExpanded(), h.calls.openFeed.length]).toEqual([false, 0]);
+  });
+
+  it("stays closed when reported out of view", async () => {
+    const { bubble } = await deferred();
+    report(false);
+    await settle();
+    expect(bubble.isExpanded()).toBe(false);
+  });
+
+  it("opens once seen, and stops watching", async () => {
+    const { bubble } = await deferred();
+    report(true);
+    await settle();
+    expect([bubble.isExpanded(), disconnected]).toEqual([true, 1]);
+  });
+
+  it("stops watching when disposed", async () => {
+    const { bubble } = await deferred();
+    bubble.dispose();
+    expect(disconnected).toBe(1);
   });
 });

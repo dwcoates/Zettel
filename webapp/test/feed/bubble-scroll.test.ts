@@ -226,7 +226,6 @@ describe("the subagent bubble: the head strip over the sub-feed", () => {
       bubble: () => {
         throw new Error("no nested bubble in this fixture");
       },
-      initialFolded: true,
     }).element;
   }
 

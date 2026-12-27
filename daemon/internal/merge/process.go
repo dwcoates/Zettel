@@ -1287,7 +1287,6 @@ func (r *run) fixesCommittedNothing(ctx context.Context, head string) outcome {
 	summary := fmt.Sprintf("the fixing attempt committed nothing to %s, so the suite is not run again on %s, the head it failed on", r.subject.branch, short(head))
 	r.o.log(ctx, r.ws).Info("daemon.merge.fixes", "the fixing attempt committed nothing; the merge fails without running the suite again", dlog.Context{
 		dlog.KeyWorkspaceID: string(r.ws), "head": head, "branch": r.subject.branch})
-	r.settleTesting(summary)
 	return failedIn(mergefacts.FailedTests, summary)
 }
 
@@ -1301,7 +1300,6 @@ func (r *run) fixesExhausted(ctx context.Context, archive string, extra dlog.Con
 		fields[k] = v
 	}
 	r.o.log(ctx, r.ws).Info("daemon.merge.fixes", "the last fixing attempt left suites failing; the merge fails", fields)
-	r.settleTesting(summary)
 	return failedIn(mergefacts.FailedTests, summary)
 }
 
@@ -1359,6 +1357,7 @@ func (r *run) promptFix(ctx context.Context, attempt int, failing failingRun, ta
 func (r *run) promptFixThen(ctx context.Context, attempt int, failing failingRun, targetBranch string, mayStepAside bool) (*outcome, error) {
 	n := r.testsRound()
 	round := r.openTab(ctx, TabFixes)
+	r.giveSuites(failing.suites)
 	r.drawFixing(ctx, round, n, attempt, failing.suites)
 	text, err := r.fixBrief(attempt, failing, targetBranch)
 	if err != nil {
@@ -1432,8 +1431,8 @@ func (r *run) fixSettled(ctx context.Context, round tabRound, n, attempt int, fa
 		return gaveUp, err
 	}
 	r.settleAgentic()
+	r.readFixCommits(ctx)
 	r.settleFixing(round, n, attempt, "")
-	r.publishTesting(false)
 	r.closeTab(ctx, round, sessionstate.TabOutcomeSucceeded)
 	return nil, nil
 }
@@ -1557,8 +1556,8 @@ func (r *run) promptUntilCommitted(ctx context.Context, ask commitAsk, used *int
 // and the merge fails in its tests.
 func (r *run) fixGaveUp(ctx context.Context, round tabRound, n, attempt int, why string) *outcome {
 	r.settleAgentic()
+	r.readFixCommits(ctx)
 	r.settleFixing(round, n, attempt, why)
-	r.settleTesting(why)
 	r.closeTab(ctx, round, sessionstate.TabOutcomeFailed)
 	r.o.log(ctx, r.ws).Info("daemon.merge.fixes", "the fixing attempt gave up; the merge fails", dlog.Context{
 		dlog.KeyWorkspaceID: string(r.ws), "attempt": attempt, "why": why})

@@ -89,16 +89,12 @@ const (
 	// queue has not accepted. Keyed by the entry's idempotency key, because the
 	// turn it will run as does not exist until it is accepted.
 	KindIngress RowKind = "ingress"
-	// KindLanding is one landing of a merge queue lead (frontend.v1.FeedLanding),
-	// on the lead's root feed. Keyed by the landing's start (internal/leadlanding).
-	KindLanding RowKind = "landing"
-	// KindFixGate is one gate attempt drawn in a bubble of its own, as builds
-	// before the landing's bubble drew it. No row is drawn under it now; the
-	// store still holds those builds' rows.
-	KindFixGate RowKind = "fix_gate"
-	// KindHotReload is the hot reload of a deploy that carries no landing of
-	// the merge queue lead's, a frontend.v1.FeedLanding of that one tab on the
-	// lead's root feed. Keyed by the deploy's start.
+	// KindLanding, KindFixGate and KindHotReload are a merge queue lead's landing,
+	// gate attempt and hot reload as builds before 2026-12-27 drew them, each a
+	// bubble of its own on the lead's root feed. No row is drawn under them now;
+	// the store still holds those builds' rows, which read as merge bubbles.
+	KindLanding   RowKind = "landing"
+	KindFixGate   RowKind = "fix_gate"
 	KindHotReload RowKind = "hot_reload"
 	// KindChild is a child workspace's bubble in its parent's root feed
 	// (frontend.v1.FeedChild), keyed by the child (internal/children). Its
@@ -289,18 +285,6 @@ func Encode(ref Ref) *frontendv1.FeedId {
 	return id
 }
 
-// RootCardRow is a daemon-synthesized card on WS's root feed as its row:
-// addressed by KEY, carrying ACTIVITY. The one shape of every card the daemon
-// draws in a workspace's root feed outside any turn (a merge queue lead's fix
-// at its gate, a deploy's hot reload). An unaddressable KEY is a caller's bug.
-func RootCardRow(ws WorkspaceID, key RowKey, activity *frontendv1.FeedTurnActivity) *frontendv1.FeedRow {
-	id := Encode(Ref{WS: ws, Feed: Feed{Root: true}, Row: key})
-	if id == nil {
-		panic(fmt.Sprintf("feedid: a root card row of %q cannot be addressed by %+v", ws, key))
-	}
-	return &frontendv1.FeedRow{Id: id, Row: &frontendv1.FeedRow_Activity{Activity: activity}}
-}
-
 // Decode parses a FeedId back into its Ref. An id from a different scheme
 // version, or one that does not round-trip, is an error the caller surfaces as
 // a NotFound refusal rather than guessing.
@@ -341,7 +325,9 @@ func DecodeFeed(id *frontendv1.FeedId) (WorkspaceID, Feed, error) {
 	case row.Kind == KindActivity && row.Sub != "":
 		// A subagent bubble row addresses the created agent's sub-feed.
 		return ws, Feed{Agent: &conversationv1.AgentId{Value: row.Sub}}, nil
-	case row.Kind == KindMergeHead:
+	case row.Kind == KindMergeHead, row.Kind == KindLanding, row.Kind == KindFixGate, row.Kind == KindHotReload:
+		// A stored landing of an earlier build reads as a merge bubble, whose
+		// sub-feed holds nothing.
 		if row.ID == "" {
 			return "", Feed{}, fmt.Errorf("feedid: merge head carries no lease id")
 		}

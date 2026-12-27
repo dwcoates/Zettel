@@ -6,7 +6,6 @@ import (
 	"slices"
 	"testing"
 
-	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/state/mergestate"
 	frontendv1 "zettel/proto/frontend/v1"
 
@@ -50,119 +49,6 @@ func (f *fakeFeed) lastHeadOf(ws ids.WorkspaceID, row string) (synthesized, bool
 		}
 	}
 	return last, found
-}
-
-func TestEvictingAQueuedMergeClosesItsBubble(t *testing.T) {
-	// Arrange.
-	h := newHarness(t)
-	enqueue(t, h)
-	head := headRowID(t, h, theWorkspace)
-
-	// Act.
-	if err := h.o.Evict(context.Background(), theWorkspace); err != nil {
-		t.Fatalf("Evict: %v", err)
-	}
-
-	// Assert.
-	folds := h.feed.foldsOf(theWorkspace)
-	if len(folds) != 1 || folds[0].row != head || !folds[0].folded {
-		t.Fatalf("folds = %+v, want the released bubble's head closed once", folds)
-	}
-}
-
-func TestClosingAReleasedMergesBubbleRecordsWhatBecameOfIt(t *testing.T) {
-	const (
-		closed = "closed the released merge's bubble"
-		noHead = "a released merge's bubble could not be closed: its head is not in the feed"
-	)
-	tests := []struct {
-		name    string
-		outcome mergefacts.MergeFoldOutcome
-		infos   []string
-		errors  []string
-	}{
-		{"the fold was kept", mergefacts.MergeFoldKept, []string{closed}, nil},
-		{"the feed holds no such head", mergefacts.MergeFoldNoHead, nil, []string{noHead}},
-		{"the store failed, which the feed recorded", mergefacts.MergeFoldStoreFailed, nil, nil},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// Arrange.
-			h := newHarness(t)
-			h.feed.foldOutcome = tt.outcome
-			before := len(h.logs.Records())
-
-			// Act.
-			h.o.closeReleasedBubble(context.Background(), theWorkspace, "lease-1", CauseUserDrop)
-
-			// Assert.
-			var infos, errs []string
-			for _, rec := range h.logs.Records()[before:] {
-				switch string(rec.Level) {
-				case "info":
-					infos = append(infos, rec.Message)
-				case "error":
-					errs = append(errs, rec.Message)
-				}
-			}
-			if !slices.Equal(infos, tt.infos) || !slices.Equal(errs, tt.errors) {
-				t.Fatalf("infos = %q, errors = %q; want %q and %q", infos, errs, tt.infos, tt.errors)
-			}
-		})
-	}
-}
-
-func TestClosingAReleasedMergesBubblePanicsOnAnUnknownOutcome(t *testing.T) {
-	// Arrange.
-	h := newHarness(t)
-	h.feed.foldOutcome = mergefacts.MergeFoldOutcome(99)
-	defer func() {
-		// Assert.
-		if recover() == nil {
-			t.Fatal("an unknown merge fold outcome was accepted")
-		}
-	}()
-
-	// Act.
-	h.o.closeReleasedBubble(context.Background(), theWorkspace, "lease-1", CauseUserDrop)
-}
-
-func TestDequeuingAMergeClosesItsBubble(t *testing.T) {
-	// Arrange.
-	h := newHarness(t)
-	enqueue(t, h)
-	head := headRowID(t, h, theWorkspace)
-
-	// Act.
-	if err := h.o.dequeue(context.Background(), theWorkspace, CauseUserDequeue); err != nil {
-		t.Fatalf("dequeue: %v", err)
-	}
-
-	// Assert.
-	if folds := h.feed.foldsOf(theWorkspace); len(folds) != 1 || folds[0].row != head || !folds[0].folded {
-		t.Fatalf("folds = %+v, want the released bubble's head closed once", folds)
-	}
-}
-
-func TestEvictingARunningMergeClosesItsBubble(t *testing.T) {
-	// Arrange: the merge holds inside its gate.
-	c := newChain(t)
-	inGate, _ := c.runner.hold(c.dirs[theWorkspace])
-	enqueue(t, c.h)
-	head := headRowID(t, c.h, theWorkspace)
-	done := admitAsync(c.h, context.Background())
-	<-inGate
-
-	// Act.
-	if err := c.h.o.Evict(context.Background(), theWorkspace); err != nil {
-		t.Fatalf("Evict: %v", err)
-	}
-	<-done
-
-	// Assert.
-	if folds := c.h.feed.foldsOf(theWorkspace); len(folds) != 1 || folds[0].row != head || !folds[0].folded {
-		t.Fatalf("folds = %+v, want the running merge's bubble closed once", folds)
-	}
 }
 
 func TestAReleasedMergesBubbleSettlesOutOfItsPinnedSpot(t *testing.T) {

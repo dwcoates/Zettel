@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 
 	"zettel/daemon/internal/mergefacts"
@@ -20,29 +21,24 @@ import (
 	"zettel/shared/ids"
 )
 
-// This file is the bubble's four PARENT tabs (frontend.v1.FeedMergeTab): the
-// ONE rebasing tab, whose subtabs are the commits each replay replays; the ONE
-// resolving-conflicts tab, whose subtabs are the session's resolutions of the
-// commits that conflicted; the ONE tests tab, whose subtabs are the runs of
-// the suites; and the ONE fixing-tests tab, whose subtabs are the fixing
-// attempts that followed the failed runs. AN AGENT DRAWS ONLY IN THE
-// RESOLVING-CONFLICTS AND FIXING-TESTS TABS (owner request, 2026-11-09): a
-// commit's subtab carries only its replay's narration, and a run's only its
-// suites.
+// This file is the detail rows of a merge bubble (frontend.v1.FeedMergeTab) whose
+// steps have many: a rebase's commits, its conflicts' resolutions, the runs of
+// the suites, and the fixing attempts that followed the failed runs. A run is
+// called by its number, a resolution by its commit. AN AGENT DRAWS ONLY IN A
+// RESOLUTION AND A FIXING ATTEMPT (owner request, 2026-11-09): a commit's row
+// carries only its replay's narration, and a run's only its suites.
 //
 // THE VIEW IS THE DAEMON'S OWN BOOKKEEPING OF WHAT IT DREW, kept apart from the
 // ledger's rounds. A round is a ledger interval (a conflict resolution is a
 // `conflicts` round, a fixing attempt a `fixes` round, and the rebase goes on
 // in a new `rebasing` round after each), and the footer and the resume read
-// those rounds unchanged. The view is what the bubble draws: one rebasing tab
-// across every round and replay, one resolving-conflicts tab across every
-// resolution, each resolution's subtab across its attempts at its commit, one
-// tests tab across every run and one fixing-tests tab across every attempt.
-// Each view is recorded in the merge's progress record, so a resumed run
-// draws on from where it stood.
+// those rounds unchanged. The view is what the bubble draws: one rebasing row
+// across every round and replay, and each resolution's row across its attempts at
+// its commit. Each view is recorded in the merge's progress record, so a resumed
+// run draws on from where it stood.
 
-// The row ids of the nested tabs. A subtab's row is keyed by what it is (a
-// commit of a replay, a run), and its parent is the tab it is drawn in.
+// The row ids of those rows, each keyed by what it is (a commit of a replay, a
+// run).
 const (
 	rowRebaseCommit       = "rebase_commit"
 	rowConflictResolution = "conflict_resolution"
@@ -67,15 +63,6 @@ func roundTabKey(kind string, round int) tabKey {
 // rebasingKey is the ONE rebasing tab's key.
 func rebasingKey() tabKey { return roundTabKey(TabRebasing, 1) }
 
-// conflictsKey is the ONE resolving-conflicts tab's key.
-func conflictsKey() tabKey { return roundTabKey(TabConflicts, 1) }
-
-// testsKey is the ONE tests tab's key.
-func testsKey() tabKey { return roundTabKey(TabTests, 1) }
-
-// fixingTestsKey is the ONE fixing-tests tab's key.
-func fixingTestsKey() tabKey { return roundTabKey(TabFixes, 1) }
-
 // commitKey is the subtab of commit i (0-based) of replay `replay`.
 func commitKey(replay, i int) tabKey {
 	parent := rebasingKey()
@@ -85,8 +72,7 @@ func commitKey(replay, i int) tabKey {
 // resolutionKey is the resolving-conflicts tab's subtab of the conflict
 // resolution of commit i (0-based) of replay `replay`.
 func resolutionKey(replay, i int) tabKey {
-	parent := conflictsKey()
-	return tabKey{id: rowConflictResolution, sub: replayCommitSub(replay, i), parent: &parent}
+	return tabKey{id: rowConflictResolution, sub: replayCommitSub(replay, i)}
 }
 
 // replayCommitSub is the secondary key of commit i of replay `replay`, which
@@ -95,15 +81,13 @@ func replayCommitSub(replay, i int) string { return fmt.Sprintf("%d.%d", replay,
 
 // runKey is the subtab of run n (1-based): the n-th tests round.
 func runKey(n int) tabKey {
-	parent := testsKey()
-	return tabKey{id: rowTestsRun, sub: strconv.Itoa(n), parent: &parent}
+	return tabKey{id: rowTestsRun, sub: strconv.Itoa(n)}
 }
 
 // fixingKey is the fixing-tests tab's subtab of the fixing attempt that
 // followed run n.
 func fixingKey(n int) tabKey {
-	parent := fixingTestsKey()
-	return tabKey{id: rowTestsRunFixing, sub: strconv.Itoa(n), parent: &parent}
+	return tabKey{id: rowTestsRunFixing, sub: strconv.Itoa(n)}
 }
 
 // span is one drawn unit's badge as the view records it: when it began, and,
@@ -270,12 +254,24 @@ type conflictView struct {
 	Files []string `json:"files,omitempty"`
 }
 
-// parentView is a parent tab whose subtabs draw themselves: the tests tab
-// (its runs are the tests rounds), the resolving-conflicts tab (its
-// resolutions are the commits' conflictViews) and the fixing-tests tab (its
-// attempts are the fixes rounds). The view is the tab's own badge.
-type parentView struct {
-	Span span `json:"span"`
+// fixingView is what the bubble says of a fixing attempt beside its agent's work:
+// what it was given to fix, and the commits it made, once it ended.
+type fixingView struct {
+	Given []fixFailure `json:"given,omitempty"`
+	Made  []fixCommit  `json:"made,omitempty"`
+}
+
+// fixFailure is one failure a fixing attempt was given: its suite, and its test,
+// empty when the failure could be tied to none.
+type fixFailure struct {
+	Suite string `json:"suite"`
+	Test  string `json:"test,omitempty"`
+}
+
+// fixCommit is one commit a fixing attempt made.
+type fixCommit struct {
+	SHA     string `json:"sha"`
+	Subject string `json:"subject"`
 }
 
 // clone answers a deep copy, so a recorded view never shares slices with the
@@ -310,12 +306,14 @@ func (v *rebaseView) clone() *rebaseView {
 	return &out
 }
 
-// clone answers a copy of the parent view.
-func (v *parentView) clone() *parentView {
+// clone answers a copy that shares no slice with V.
+func (v *fixingView) clone() *fixingView {
 	if v == nil {
 		return nil
 	}
 	out := *v
+	out.Given = slices.Clone(v.Given)
+	out.Made = slices.Clone(v.Made)
 	return &out
 }
 
@@ -471,57 +469,6 @@ func drawEach[T any](lines []T, asLine func(T) rebaseLine) []*frontendv1.FeedMer
 	return out
 }
 
-// testsTab builds the tests tab's kind arm at WAITING.
-func (v *parentView) testsTab(mode tabMode) *frontendv1.FeedMergeTab {
-	inner := &frontendv1.FeedMergeTabTests{}
-	st := v.Span.state(mode)
-	if w := st.waitingOnUser(); w != nil {
-		inner.State = &frontendv1.FeedMergeTabTests_WaitingOnUser{WaitingOnUser: w}
-	} else if live, settled := st.badge(); live != nil {
-		inner.State = &frontendv1.FeedMergeTabTests_Live{Live: live}
-	} else {
-		inner.State = &frontendv1.FeedMergeTabTests_Settled{Settled: settled}
-	}
-	return &frontendv1.FeedMergeTab{
-		Label: tabLabel(TabTests, 1),
-		Kind:  &frontendv1.FeedMergeTab_Tests{Tests: inner},
-	}
-}
-
-// conflictsTab builds the resolving-conflicts tab's kind arm at WAITING.
-func (v *parentView) conflictsTab(mode tabMode) *frontendv1.FeedMergeTab {
-	inner := &frontendv1.FeedMergeTabResolvingConflicts{}
-	st := v.Span.state(mode)
-	if w := st.waitingOnUser(); w != nil {
-		inner.State = &frontendv1.FeedMergeTabResolvingConflicts_WaitingOnUser{WaitingOnUser: w}
-	} else if live, settled := st.badge(); live != nil {
-		inner.State = &frontendv1.FeedMergeTabResolvingConflicts_Live{Live: live}
-	} else {
-		inner.State = &frontendv1.FeedMergeTabResolvingConflicts_Settled{Settled: settled}
-	}
-	return &frontendv1.FeedMergeTab{
-		Label: tabLabel(TabConflicts, 1),
-		Kind:  &frontendv1.FeedMergeTab_ResolvingConflicts{ResolvingConflicts: inner},
-	}
-}
-
-// fixingTestsTab builds the fixing-tests tab's kind arm at WAITING.
-func (v *parentView) fixingTestsTab(mode tabMode) *frontendv1.FeedMergeTab {
-	inner := &frontendv1.FeedMergeTabFixingTests{}
-	st := v.Span.state(mode)
-	if w := st.waitingOnUser(); w != nil {
-		inner.State = &frontendv1.FeedMergeTabFixingTests_WaitingOnUser{WaitingOnUser: w}
-	} else if live, settled := st.badge(); live != nil {
-		inner.State = &frontendv1.FeedMergeTabFixingTests_Live{Live: live}
-	} else {
-		inner.State = &frontendv1.FeedMergeTabFixingTests_Settled{Settled: settled}
-	}
-	return &frontendv1.FeedMergeTab{
-		Label: tabLabel(TabFixes, 1),
-		Kind:  &frontendv1.FeedMergeTab_FixingTests{FixingTests: inner},
-	}
-}
-
 // runTab builds run n's subtab: the run's own badge and its output.
 func runTab(n int, st tabState, output *frontendv1.FeedMergeTestsRunOutput) *frontendv1.FeedMergeTab {
 	inner := &frontendv1.FeedMergeTabTestsRun{Output: output}
@@ -594,11 +541,6 @@ func (p *replay) commitAt() int {
 	return min(p.done, len(p.commits)-1)
 }
 
-// publishConflicts publishes the resolving-conflicts tab at WAITING.
-func (r *run) publishConflicts(waiting bool) {
-	r.publish(conflictsKey(), r.conflicts.conflictsTab(tabModeOf(waiting)))
-}
-
 // publishResolution publishes the subtab of commit i's conflict resolution at
 // WAITING.
 func (r *run) publishResolution(i int, waiting bool) {
@@ -624,8 +566,6 @@ func (r *run) settleConflictAttempt(p *replay, line string) {
 // with failure otherwise.
 func (r *run) settleConflict(i int, nowMS int64, failure string) {
 	r.rebasing.Commits[i].Conflict.Span.settle(nowMS, failure)
-	r.conflicts.Span.settle(nowMS, failure)
-	r.publishConflicts(false)
 	r.publishResolution(i, false)
 }
 
@@ -636,33 +576,12 @@ func (r *run) settleConflict(i int, nowMS int64, failure string) {
 // on the user.
 func (r *run) drawConflict(ctx context.Context, round tabRound, i int, files int) {
 	commit := r.rebasing.Commits[i]
-	r.conflicts.Span.relive(round.started.UnixMilli())
 	r.drawLive(ctx, round, mergefacts.StepConflictResolution, conflictLine(commit.Subject, files), nil,
 		resolutionKey(r.rebasing.Replay, i), func(waiting bool) {
 			r.publishRebasing(waiting)
 			r.publishCommit(i, waiting)
-			r.publishConflicts(waiting)
 			r.publishResolution(i, waiting)
 		})
-}
-
-// openTesting stands the tests tab live for the run of tests round ROUND,
-// from that run's start when the tab had settled or never begun.
-func (r *run) openTesting(round tabRound) {
-	r.testing.Span.relive(round.started.UnixMilli())
-	r.publishTesting(false)
-}
-
-// publishTesting publishes the tests tab at WAITING.
-func (r *run) publishTesting(waiting bool) {
-	r.publish(testsKey(), r.testing.testsTab(tabModeOf(waiting)))
-}
-
-// settleTesting settles the tests tab: the gate passed, or it gave up with
-// failure.
-func (r *run) settleTesting(failure string) {
-	r.testing.Span.settle(r.o.nowMS(), failure)
-	r.publishTesting(false)
 }
 
 // endRun ends the run of tests round ROUND, and the tests tab with it: the
@@ -672,7 +591,6 @@ func (r *run) settleTesting(failure string) {
 // tab and the ledger never disagree about how a run ended.
 func (r *run) endRun(ctx context.Context, round tabRound, line string, suites []*frontendv1.FeedMergeTestSuite, log *frontendv1.FeedMergeTestLog, closed sessionstate.TabOutcome) {
 	r.publishRun(round, round.settled(r.o.nowMS(), line), endedSuites(suites), log)
-	r.settleTesting(line)
 	r.closeTab(ctx, round, closed)
 }
 
@@ -731,15 +649,51 @@ func (r *run) testsRound() int {
 	return r.rounds[TabTests]
 }
 
-// publishFixingTests publishes the fixing-tests tab at WAITING.
-func (r *run) publishFixingTests(waiting bool) {
-	r.publish(fixingTestsKey(), r.fixing.fixingTestsTab(tabModeOf(waiting)))
-}
-
 // publishFixing publishes the subtab of the fixing attempt `attempt` that
 // followed run n, at ST.
 func (r *run) publishFixing(n int, st tabState, attempt int) {
-	r.publish(fixingKey(n), fixingTab(n, st, attempt))
+	tab := fixingTab(n, st, attempt)
+	fixing := tab.GetTestsRunFixing()
+	for _, given := range r.fixing.Given {
+		failure := &frontendv1.FeedMergeFixFailure{Suite: given.Suite}
+		if given.Test != "" {
+			failure.Test = &given.Test
+		}
+		fixing.Failures = append(fixing.Failures, failure)
+	}
+	for _, made := range r.fixing.Made {
+		fixing.Commits = append(fixing.Commits, &frontendv1.FeedMergeRebaseCommitIdentity{ShortSha: short(made.SHA), Subject: made.Subject})
+	}
+	r.publish(fixingKey(n), tab)
+}
+
+// giveSuites lists each of SUITES among what the fixing attempt was given, by the
+// suite alone when no failing test of it was named.
+func (r *run) giveSuites(suites []string) {
+	for _, suite := range suites {
+		if !slices.ContainsFunc(r.fixing.Given, func(f fixFailure) bool { return f.Suite == suite }) {
+			r.fixing.Given = append(r.fixing.Given, fixFailure{Suite: suite})
+		}
+	}
+}
+
+// readFixCommits notes the commits the fixing attempt made: what the worktree's
+// branch holds past the head the attempt was given. A read that fails is an
+// ERROR, and the attempt lists none.
+func (r *run) readFixCommits(ctx context.Context) {
+	if r.failedHead == "" {
+		return
+	}
+	commits, err := r.git.CommitsBetween(ctx, r.subject.dir, r.failedHead, "HEAD")
+	if err != nil {
+		r.o.log(ctx, r.ws).Error("daemon.merge.fixes", "could not read the commits a fixing attempt made; its bubble lists none",
+			dlog.WithCause(dlog.Context{dlog.KeyWorkspaceID: string(r.ws), "from": r.failedHead, "worktree": r.subject.dir}, err))
+		return
+	}
+	r.fixing.Made = nil
+	for _, c := range commits {
+		r.fixing.Made = append(r.fixing.Made, fixCommit{SHA: c.SHA, Subject: c.Subject})
+	}
 }
 
 // settleFixing ends the fixing attempt `attempt` that followed run n in
@@ -747,8 +701,6 @@ func (r *run) publishFixing(n int, st tabState, attempt int) {
 // empty, gave up with failure otherwise.
 func (r *run) settleFixing(round tabRound, n, attempt int, failure string) {
 	now := r.o.nowMS()
-	r.fixing.Span.settle(now, failure)
-	r.publishFixingTests(false)
 	r.publishFixing(n, round.settled(now, failure), attempt)
 }
 
@@ -757,14 +709,11 @@ func (r *run) settleFixing(round tabRound, n, attempt int, failure string) {
 // open ask draws it, the fixing-tests tab and the tests tab waiting on the
 // user.
 func (r *run) drawFixing(ctx context.Context, round tabRound, n, attempt int, suites []string) {
-	r.fixing.Span.relive(round.started.UnixMilli())
 	r.drawLive(ctx, round, mergefacts.StepFixing, fixingLine(suites), func(f *mergefacts.MergeFacts) {
 		f.Attempt, f.MaxAttempts = attempt, MaxFixAttempts
 	}, fixingKey(n), func(waiting bool) {
 		st := round.live()
 		st.waiting = waiting
-		r.publishTesting(waiting)
-		r.publishFixingTests(waiting)
 		r.publishFixing(n, st, attempt)
 	})
 }

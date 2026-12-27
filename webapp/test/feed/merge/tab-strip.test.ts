@@ -6,6 +6,7 @@ import {
   FeedMergeTabSchema,
   FeedMergeTabSettledSchema,
   FeedRowSchema,
+  type FeedRow,
 } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 import { createTicker } from "../../../src/clock.js";
 import { MalformedView } from "../../../src/rpc/malformed.js";
@@ -14,20 +15,24 @@ import {
   NARRATED_KINDS,
   PARENT_KINDS,
   RESOLVED_KINDS,
-  autoSelectedTab,
-  childTabsOf,
   drawFeedMergeTab,
   drawFeedMergeTabLabel,
   drawTabDuration,
-  mergeTabIdsOf,
   readMergeTab,
   roundSuffix,
-  updateFeedMergeTab,
 } from "../../../src/feed/merge/tab-strip.js";
 import { oneofArms } from "../../arms.js";
 import { TAB_STARTED_AT_MS, id, tabRow } from "./fixtures.js";
 import { orderFor } from "../../feed-order.js";
 import { cascadedValue, installStylesheet } from "../../stylesheet.js";
+
+/** Each row read as the tab it is. */
+function tabsOf(rows: readonly FeedRow[]) {
+  return rows.map((row) => {
+    if (row.row.case !== "mergeTab") throw new Error("the fixture is not a tab row");
+    return readMergeTab(row, row.row.value);
+  }) as [ReturnType<typeof readMergeTab>, ...ReturnType<typeof readMergeTab>[]];
+}
 
 /** The shared clock the badges tick on, stepped by each test's fake timers. */
 let TICKER = createTicker(1000);
@@ -40,56 +45,6 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.useRealTimers();
-});
-
-describe("childTabsOf: a strip is the sub-feed's tab rows it holds, in served order", () => {
-  it("takes only the tabs parented to the strip's tab", () => {
-    const tabs = childTabsOf(
-      [
-        tabRow("t-rebase", { kind: "rebasing", state: "live" }),
-        tabRow("c1", { kind: "rebaseCommit", state: "live", parent: "t-rebase" }),
-        tabRow("t-run", { kind: "testsRun", state: "live", parent: "t-tests" }),
-      ],
-      "t-rebase",
-    );
-    expect(tabs.map((t) => t.id)).toEqual(["c1"]);
-  });
-
-  it("takes only the unparented tabs for the bubble's own strip", () => {
-    const tabs = childTabsOf(
-      [
-        tabRow("t-rebase", { kind: "rebasing", state: "live" }),
-        tabRow("c1", { kind: "rebaseCommit", state: "live", parent: "t-rebase" }),
-      ],
-      undefined,
-    );
-    expect(tabs.map((t) => t.id)).toEqual(["t-rebase"]);
-  });
-
-  it("names every tab row at every level in mergeTabIdsOf", () => {
-    const ids = mergeTabIdsOf([
-      tabRow("t-rebase", { kind: "rebasing", state: "live" }),
-      tabRow("c1", { kind: "rebaseCommit", state: "live", parent: "t-rebase" }),
-      create(FeedRowSchema, { id: id("r1"), order: orderFor("r1"), row: { case: "userPrompt", value: {} } }),
-    ]);
-    expect([...ids].sort()).toEqual(["c1", "t-rebase"]);
-  });
-
-  it("keeps the served order rather than sorting by kind", () => {
-    const tabs = childTabsOf([
-      tabRow("t1", { kind: "tests", state: "settled", outcome: "failed" }),
-      tabRow("t2", { kind: "rebasing", state: "live" }),
-    ], undefined);
-    expect(tabs.map((t) => t.kind)).toEqual(["tests", "rebasing"]);
-  });
-
-  it("ignores every row that is not a tab", () => {
-    const tabs = childTabsOf([
-      create(FeedRowSchema, { id: id("r1"), order: orderFor("r1"), row: { case: "userPrompt", value: {} } }),
-      tabRow("t1", { kind: "tests", state: "live" }),
-    ], undefined);
-    expect(tabs.map((t) => t.id)).toEqual(["t1"]);
-  });
 });
 
 describe("readMergeTab: the arms are read from the contract", () => {
@@ -136,7 +91,7 @@ describe("readMergeTab: the arms are read from the contract", () => {
       order: orderFor("t1"),
       row: { case: "mergeTab", value: create(FeedMergeTabSchema, { label: { words: { case: "text", value: "x" } } }) },
     });
-    expect(() => childTabsOf([row], undefined)).toThrow(MalformedView);
+    expect(() => tabsOf([row])).toThrow(MalformedView);
   });
 
   it("refuses a tab whose state oneof is unset", () => {
@@ -151,7 +106,7 @@ describe("readMergeTab: the arms are read from the contract", () => {
         }),
       },
     });
-    expect(() => childTabsOf([row], undefined)).toThrow(MalformedView);
+    expect(() => tabsOf([row])).toThrow(MalformedView);
   });
 
   it("refuses a settled tab whose outcome oneof is unset", () => {
@@ -166,7 +121,7 @@ describe("readMergeTab: the arms are read from the contract", () => {
         }),
       },
     });
-    expect(() => childTabsOf([row], undefined)).toThrow(MalformedView);
+    expect(() => tabsOf([row])).toThrow(MalformedView);
   });
 });
 
@@ -228,7 +183,7 @@ describe("the badge's paint", () => {
   /** A drawn tab of SPEC, in the page with the stylesheet. */
   function painted(spec: Parameters<typeof tabRow>[1]) {
     const teardownCss = installStylesheet();
-    const [tab] = childTabsOf([tabRow("t1", spec)], undefined);
+    const [tab] = tabsOf([tabRow("t1", spec)]);
     const el = drawFeedMergeTab(tab, { active: false, ticker: createTicker(1000) });
     document.body.append(el);
     return {
@@ -281,7 +236,7 @@ describe("the badge's paint", () => {
     { name: "shows how long it ran before it was held", heldSinceMs: TAB_STARTED_AT_MS + 3_000n, want: "3s" },
     { name: "shows no time when its queue's hold holds it", heldSinceMs: 0n, want: "" },
   ])("a tab on hold $name", ({ heldSinceMs, want }) => {
-    const [tab] = childTabsOf([tabRow("t1", { kind: "tests", state: "onHold", heldSinceMs })], undefined);
+    const [tab] = tabsOf([tabRow("t1", { kind: "tests", state: "onHold", heldSinceMs })]);
     expect(drawTabDuration(tab, TICKER).textContent).toBe(want);
   });
 
@@ -324,22 +279,22 @@ describe("drawFeedMergeTab: the badge says label, round and state — no counts 
   });
 
   it("carries no count of any kind in its text", () => {
-    const [tab] = childTabsOf([tabRow("t1", { kind: "tests", state: "live", label: "tests" })], undefined);
+    const [tab] = tabsOf([tabRow("t1", { kind: "tests", state: "live", label: "tests" })]);
     const el = drawFeedMergeTab(tab, { active: false, ticker: TICKER });
     expect(el.textContent).toBe("tests4s●");
   });
 
   it("marks a settled tab with its outcome", () => {
-    const [tab] = childTabsOf([
+    const [tab] = tabsOf([
       tabRow("t1", { kind: "tests", state: "settled", outcome: "failed" }),
-    ], undefined);
+    ]);
     const el = drawFeedMergeTab(tab, { active: false, ticker: TICKER });
     expect(el.getAttribute("data-tab-outcome")).toBe("failed");
     expect(el.querySelector(".merge-tab-glyph")?.textContent).toBe("✗");
   });
 
   it("marks the active tab so the strip shows where the reader is", () => {
-    const [tab] = childTabsOf([tabRow("t1", { kind: "queue", state: "live" })], undefined);
+    const [tab] = tabsOf([tabRow("t1", { kind: "queue", state: "live" })]);
     expect(drawFeedMergeTab(tab, { active: true, ticker: TICKER }).getAttribute("aria-selected")).toBe("true");
   });
 });
@@ -349,10 +304,7 @@ describe("a run tab's tally", () => {
     { name: "unit", state: { case: "failed", value: {} }, counts: { passed, failed: 1, total: 7 } },
   ];
   const run = (passed: number) => {
-    const [tab] = childTabsOf(
-      [tabRow("t-run", { kind: "testsRun", state: "live", payload: { output: { suites: SUITES(passed) } } })],
-      undefined,
-    );
+    const [tab] = tabsOf([tabRow("t-run", { kind: "testsRun", state: "live", payload: { output: { suites: SUITES(passed) } } })]);
     return tab;
   };
 
@@ -372,57 +324,45 @@ describe("a run tab's tally", () => {
     );
   });
 
-  it("moves in place on a push of new counts, keeping its place before the glyph", () => {
-    const first = run(3);
-    const el = drawFeedMergeTab(first, { active: false, ticker: TICKER });
-    const tally = el.querySelector(".merge-run-tally");
-    updateFeedMergeTab(el, run(5), first, { active: false, ticker: TICKER });
-    expect([el.querySelector(".merge-run-tally") === tally, tally?.textContent, tally?.nextElementSibling?.className.split(" ")[0]]).toEqual([
-      true,
-      "5/1/7",
-      "merge-tab-glyph",
-    ]);
-  });
-
   it("is drawn on no other kind of tab", () => {
-    const [tab] = childTabsOf([tabRow("t1", { kind: "tests", state: "live" })], undefined);
+    const [tab] = tabsOf([tabRow("t1", { kind: "tests", state: "live" })]);
     expect(drawFeedMergeTab(tab, { active: false, ticker: TICKER }).querySelector(".merge-run-tally")).toBeNull();
   });
 });
 
 describe("readMergeTab: the instants the tab's duration reads", () => {
   it("reads a live tab's start", () => {
-    const [tab] = childTabsOf([tabRow("t1", { kind: "tests", state: "live", startedAtMs: 2_000n })], undefined);
+    const [tab] = tabsOf([tabRow("t1", { kind: "tests", state: "live", startedAtMs: 2_000n })]);
     expect([tab.startedMs, tab.endedMs]).toEqual([2_000, undefined]);
   });
 
   it("reads a settled tab's start and end", () => {
-    const [tab] = childTabsOf([
+    const [tab] = tabsOf([
       tabRow("t1", { kind: "tests", state: "settled", startedAtMs: 2_000n, endedAtMs: 9_000n }),
-    ], undefined);
+    ]);
     expect([tab.startedMs, tab.endedMs]).toEqual([2_000, 9_000]);
   });
 });
 
 describe("drawTabDuration: how long the tab has been in its state", () => {
   it("ticks a live tab from when its work began", () => {
-    const [tab] = childTabsOf([tabRow("t1", { kind: "tests", state: "live" })], undefined);
+    const [tab] = tabsOf([tabRow("t1", { kind: "tests", state: "live" })]);
     const el = drawTabDuration(tab, TICKER);
     vi.advanceTimersByTime(2_000);
     expect(el.textContent).toBe("6s");
   });
 
   it("shows a settled tab's run time, ended less started, and never ticks it", () => {
-    const [tab] = childTabsOf([
+    const [tab] = tabsOf([
       tabRow("t1", { kind: "tests", state: "settled", startedAtMs: 1_000n, endedAtMs: 91_000n }),
-    ], undefined);
+    ]);
     const el = drawTabDuration(tab, TICKER);
     vi.advanceTimersByTime(5_000);
     expect(el.textContent).toBe("1m 30s");
   });
 
   it("sits beside the tab's label, ahead of its state glyph", () => {
-    const [tab] = childTabsOf([tabRow("t1", { kind: "tests", state: "live" })], undefined);
+    const [tab] = tabsOf([tabRow("t1", { kind: "tests", state: "live" })]);
     const el = drawFeedMergeTab(tab, { active: false, ticker: TICKER });
     expect([...el.children].map((c) => c.className)).toEqual([
       "merge-tab-label",
@@ -436,142 +376,35 @@ describe("drawTabDuration: how long the tab has been in its state", () => {
 // whose agent has an ask open wears a question mark emoji while it stands.
 describe("a tab waiting on the user", () => {
   it.each(["rebasing", "rebaseCommit", "tests", "testsRunFixing"] as const)("draws the %s tab's glyph as ❓", (kind) => {
-    const [tab] = childTabsOf([tabRow("t1", { kind, state: "waitingOnUser" })], undefined);
+    const [tab] = tabsOf([tabRow("t1", { kind, state: "waitingOnUser" })]);
     const glyph = drawFeedMergeTab(tab, { active: false, ticker: TICKER }).querySelector(".merge-tab-glyph");
     expect(glyph?.textContent).toBe("❓");
   });
 
   it("marks the state as the hook the suite targets", () => {
-    const [tab] = childTabsOf([tabRow("t1", { kind: "rebaseCommit", state: "waitingOnUser" })], undefined);
+    const [tab] = tabsOf([tabRow("t1", { kind: "rebaseCommit", state: "waitingOnUser" })]);
     expect(drawFeedMergeTab(tab, { active: false, ticker: TICKER }).getAttribute("data-tab-state")).toBe(
       "waitingOnUser",
     );
   });
 
   it("keeps ticking from when the tab's work began", () => {
-    const [tab] = childTabsOf([tabRow("t1", { kind: "rebaseCommit", state: "waitingOnUser" })], undefined);
+    const [tab] = tabsOf([tabRow("t1", { kind: "rebaseCommit", state: "waitingOnUser" })]);
     expect(drawTabDuration(tab, TICKER).textContent).toBe("4s");
   });
 
-  it("is still where the merge is when the reader has chosen nothing", () => {
-    const tabs = childTabsOf([
-      tabRow("t1", { kind: "rebaseCommit", state: "waitingOnUser" }),
-      tabRow("t2", { kind: "queue", state: "settled", outcome: "succeeded" }),
-    ], undefined);
-    expect(autoSelectedTab(tabs)?.id).toBe("t1");
-  });
 });
 
 describe("a commit the replay has not reached", () => {
   it("draws no clock", () => {
-    const [tab] = childTabsOf([tabRow("c1", { kind: "rebaseCommit", state: "pending" })], undefined);
+    const [tab] = tabsOf([tabRow("c1", { kind: "rebaseCommit", state: "pending" })]);
     expect([tab?.startedMs, drawTabDuration(tab, TICKER).textContent]).toEqual([undefined, ""]);
   });
 
   it("draws no glyph", () => {
-    const [tab] = childTabsOf([tabRow("c1", { kind: "rebaseCommit", state: "pending" })], undefined);
+    const [tab] = tabsOf([tabRow("c1", { kind: "rebaseCommit", state: "pending" })]);
     const glyph = drawFeedMergeTab(tab, { active: false, ticker: TICKER }).querySelector(".merge-tab-glyph");
     expect([glyph?.textContent, glyph?.classList.contains("is-pending")]).toEqual(["", true]);
-  });
-
-  it("is never where the merge is while a commit is live", () => {
-    const tabs = childTabsOf(
-      [
-        tabRow("c1", { kind: "rebaseCommit", state: "live" }),
-        tabRow("c2", { kind: "rebaseCommit", state: "pending" }),
-      ],
-      undefined,
-    );
-    expect(autoSelectedTab(tabs)?.id).toBe("c1");
-  });
-});
-
-describe("autoSelectedTab: the tab whose state changed last", () => {
-  it("picks the live tab even when a settled one follows nothing", () => {
-    const tabs = childTabsOf([
-      tabRow("t1", { kind: "queue", state: "settled", outcome: "succeeded" }),
-      tabRow("t2", { kind: "rebasing", state: "live" }),
-    ], undefined);
-    expect(autoSelectedTab(tabs)?.id).toBe("t2");
-  });
-
-  it("picks the LAST live tab when several are live", () => {
-    const tabs = childTabsOf([
-      tabRow("t1", { kind: "queue", state: "live" }),
-      tabRow("t2", { kind: "tests", state: "live" }),
-    ], undefined);
-    expect(autoSelectedTab(tabs)?.id).toBe("t2");
-  });
-
-  it("falls back to the last tab on a wholly settled run", () => {
-    const tabs = childTabsOf([
-      tabRow("t1", { kind: "queue", state: "settled", outcome: "succeeded" }),
-      tabRow("t2", { kind: "committing", state: "settled", outcome: "succeeded" }),
-    ], undefined);
-    expect(autoSelectedTab(tabs)?.id).toBe("t2");
-  });
-
-  it("selects nothing at all when the sub-feed has no tabs yet", () => {
-    expect(autoSelectedTab([])).toBeUndefined();
-  });
-
-  it("follows a tab that started after the live queue tab", () => {
-    const tabs = childTabsOf([
-      tabRow("q", { kind: "queue", state: "live", startedAtMs: 1_000n }),
-      tabRow("r", { kind: "rebasing", state: "live", startedAtMs: 2_000n }),
-    ], undefined);
-    expect(autoSelectedTab(tabs)?.id).toBe("r");
-  });
-
-  it("goes back to the live queue tab once a tab concludes", () => {
-    const tabs = childTabsOf([
-      tabRow("q", { kind: "queue", state: "live", startedAtMs: 1_000n }),
-      tabRow("r", { kind: "rebasing", state: "settled", outcome: "succeeded", startedAtMs: 2_000n, endedAtMs: 3_000n }),
-    ], undefined);
-    expect(autoSelectedTab(tabs)?.id).toBe("q");
-  });
-
-  it("follows a tab that started after an earlier one concluded", () => {
-    const tabs = childTabsOf([
-      tabRow("q", { kind: "queue", state: "live", startedAtMs: 1_000n }),
-      tabRow("r", { kind: "rebasing", state: "settled", outcome: "succeeded", startedAtMs: 2_000n, endedAtMs: 3_000n }),
-      tabRow("t", { kind: "tests", state: "live", startedAtMs: 4_000n }),
-    ], undefined);
-    expect(autoSelectedTab(tabs)?.id).toBe("t");
-  });
-
-  it("hands a step that settles as the next begins to the next", () => {
-    const tabs = childTabsOf([
-      tabRow("r", { kind: "rebasing", state: "settled", outcome: "succeeded", startedAtMs: 1_000n, endedAtMs: 3_000n }),
-      tabRow("t", { kind: "tests", state: "live", startedAtMs: 3_000n }),
-    ], undefined);
-    expect(autoSelectedTab(tabs)?.id).toBe("t");
-  });
-
-  it("hands a conclusion to the most recently started of several running tabs", () => {
-    const tabs = childTabsOf([
-      tabRow("t", { kind: "tests", state: "live", startedAtMs: 2_000n }),
-      tabRow("q", { kind: "queue", state: "live", startedAtMs: 1_000n }),
-      tabRow("r", { kind: "rebasing", state: "settled", outcome: "succeeded", startedAtMs: 2_500n, endedAtMs: 3_000n }),
-    ], undefined);
-    expect(autoSelectedTab(tabs)?.id).toBe("t");
-  });
-
-  it("keeps the concluded tab shown when nothing is running", () => {
-    const tabs = childTabsOf([
-      tabRow("q", { kind: "queue", state: "settled", outcome: "succeeded", startedAtMs: 1_000n, endedAtMs: 2_000n }),
-      tabRow("c", { kind: "committing", state: "settled", outcome: "failed", startedAtMs: 2_000n, endedAtMs: 4_000n }),
-      tabRow("u", { kind: "updatingMain", state: "settled", outcome: "succeeded", startedAtMs: 2_000n, endedAtMs: 3_000n }),
-    ], undefined);
-    expect(autoSelectedTab(tabs)?.id).toBe("c");
-  });
-
-  it("shows the last tab when no tab has begun", () => {
-    const tabs = childTabsOf([
-      tabRow("c1", { kind: "rebaseCommit", state: "pending" }),
-      tabRow("c2", { kind: "rebaseCommit", state: "pending" }),
-    ], undefined);
-    expect(autoSelectedTab(tabs)?.id).toBe("c2");
   });
 });
 
@@ -591,54 +424,3 @@ describe("drawTabStateGlyph: a state this build has no glyph for", () => {
   });
 });
 
-/**
- * A TAB IS DRAWN IN PLACE (owner request, 2026-10-10): a push repaints only
- * what moved, so a live tab's breathing dot is never a fresh element.
- */
-describe("updateFeedMergeTab", () => {
-  /** TAB drawn, then updated to NEXT; answers the element and its parts before and after. */
-  function updated(tab: Parameters<typeof tabRow>[1], next: Parameters<typeof tabRow>[1], active = false) {
-    const before = readMergeTab(tabRow("t1", tab), tabRow("t1", tab).row.value as never);
-    const after = readMergeTab(tabRow("t1", next), tabRow("t1", next).row.value as never);
-    const el = drawFeedMergeTab(before, { active: false, ticker: TICKER });
-    const glyph = el.querySelector(".merge-tab-glyph");
-    const duration = el.querySelector(".merge-tab-duration");
-    updateFeedMergeTab(el, after, before, { active, ticker: TICKER });
-    return { el, glyph, duration };
-  }
-
-  it("keeps the live glyph's element when its state did not move", () => {
-    const u = updated({ kind: "tests", state: "live" }, { kind: "tests", state: "live", round: 2 });
-    expect(u.el.querySelector(".merge-tab-glyph")).toBe(u.glyph);
-  });
-
-  it("repaints the glyph in place when the tab settles", () => {
-    const u = updated({ kind: "tests", state: "live" }, { kind: "tests", state: "settled", outcome: "failed" });
-    const glyph = u.el.querySelector(".merge-tab-glyph");
-    expect([glyph, glyph?.className, u.el.getAttribute("data-tab-outcome")]).toEqual([
-      u.glyph,
-      "merge-tab-glyph is-failed",
-      "failed",
-    ]);
-  });
-
-  it("keeps the duration's element while its instants did not move", () => {
-    const u = updated({ kind: "tests", state: "live" }, { kind: "tests", state: "live", round: 2 });
-    expect(u.el.querySelector(".merge-tab-duration")).toBe(u.duration);
-  });
-
-  it("redraws the duration when the tab's instants moved", () => {
-    const u = updated({ kind: "tests", state: "live" }, { kind: "tests", state: "settled" });
-    expect(u.el.querySelector(".merge-tab-duration")).not.toBe(u.duration);
-  });
-
-  it("redraws the label when the round moved", () => {
-    const u = updated({ kind: "tests", state: "live" }, { kind: "tests", state: "live", round: 2 });
-    expect(u.el.querySelector(".merge-tab-label")?.textContent).toBe("tests (2)");
-  });
-
-  it("marks the tab active when it became the shown one", () => {
-    const u = updated({ kind: "tests", state: "live" }, { kind: "tests", state: "live" }, true);
-    expect([u.el.classList.contains("is-active"), u.el.getAttribute("aria-selected")]).toEqual([true, "true"]);
-  });
-});

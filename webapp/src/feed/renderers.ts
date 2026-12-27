@@ -48,7 +48,6 @@ import type {
   FeedFindings,
   FeedHook,
   FeedId,
-  FeedLanding,
   FeedMerge,
   FeedPermission,
   FeedPlan,
@@ -96,8 +95,6 @@ export interface RowRenderers {
   chessBoard(unit: FeedChessBoard, rc: RowContext): HTMLElement;
   /** A subagent's returned result, drawn inside its own card (its feed). */
   subagentResult(unit: FeedSubagentResult, rc: RowContext): HTMLElement;
-  /** A merge queue lead's landing: a merge-styled head over a tab per phase. */
-  landing(unit: FeedLanding, rc: RowContext): HTMLElement;
   /** The detached shell bubble's spool BODY (on its sub-feed); the head is `shellHead`. */
   shell(unit: FeedShell, rc: RowContext): HTMLElement;
   /** The detached shell bubble's collapsed HEAD line; its body is `shell`. */

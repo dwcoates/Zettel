@@ -164,18 +164,25 @@ func (s *requestLoggingServer) SubmitPrompt(
 	return serveUnary(s, ctx, "SubmitPrompt", req, s.server.SubmitPrompt)
 }
 
-func (s *requestLoggingServer) FoldMergeBubble(
-	ctx context.Context,
-	req *connect.Request[zettelv1.FoldMergeBubbleRequest],
-) (*connect.Response[zettelv1.FoldMergeBubbleResponse], error) {
-	return serveUnary(s, ctx, "FoldMergeBubble", req, s.server.FoldMergeBubble)
-}
-
 func (s *requestLoggingServer) ReadMergeTestsRunOutput(
 	ctx context.Context,
 	req *connect.Request[zettelv1.ReadMergeTestsRunOutputRequest],
 ) (*connect.Response[zettelv1.ReadMergeTestsRunOutputResponse], error) {
 	return serveUnary(s, ctx, "ReadMergeTestsRunOutput", req, s.server.ReadMergeTestsRunOutput)
+}
+
+func (s *requestLoggingServer) ReadMergeCommitFiles(
+	ctx context.Context,
+	req *connect.Request[zettelv1.ReadMergeCommitFilesRequest],
+) (*connect.Response[zettelv1.ReadMergeCommitFilesResponse], error) {
+	return serveUnary(s, ctx, "ReadMergeCommitFiles", req, s.server.ReadMergeCommitFiles)
+}
+
+func (s *requestLoggingServer) ReadMergeTestsRunTests(
+	ctx context.Context,
+	req *connect.Request[zettelv1.ReadMergeTestsRunTestsRequest],
+) (*connect.Response[zettelv1.ReadMergeTestsRunTestsResponse], error) {
+	return serveUnary(s, ctx, "ReadMergeTestsRunTests", req, s.server.ReadMergeTestsRunTests)
 }
 
 func (s *requestLoggingServer) ReportComposerEntries(

@@ -7,6 +7,16 @@
  * the same four verbs the same way, and so a row fixture is built once from the
  * generated schemas rather than a dozen times by hand.
  */
+import {
+  ReadMergeCommitFilesResponseSchema,
+  type ReadMergeCommitFilesRequest,
+  type ReadMergeCommitFilesResponse,
+} from "../../../proto/gen/ts/zettel/v1/endpoint_read_merge_commit_files_pb";
+import {
+  ReadMergeTestsRunTestsResponseSchema,
+  type ReadMergeTestsRunTestsRequest,
+  type ReadMergeTestsRunTestsResponse,
+} from "../../../proto/gen/ts/zettel/v1/endpoint_read_merge_tests_run_tests_pb";
 import { childHeadInit } from "./child-init.js";
 import { drawFeedChild } from "../../src/feed/child.js";
 import { branchLineInit } from "./branch-line.js";
@@ -40,11 +50,6 @@ import {
   type SelectFeedRowRequest,
   type SelectFeedRowResponse,
 } from "../../../proto/gen/ts/zettel/v1/endpoint_select_feed_row_pb";
-import {
-  FoldMergeBubbleResponseSchema,
-  type FoldMergeBubbleRequest,
-  type FoldMergeBubbleResponse,
-} from "../../../proto/gen/ts/zettel/v1/endpoint_fold_merge_bubble_pb";
 import type {
   ReadMergeTestsRunOutputRequest,
   ReadMergeTestsRunOutputResponse,
@@ -226,12 +231,14 @@ export interface FeedScript {
   loadFeedThrough?: (req: LoadFeedThroughRequest) => AsyncIterable<LoadFeedThroughResponse>;
   /** Answers SelectFeedRow; a success selecting nothing when unscripted. */
   selectFeedRow?: (req: SelectFeedRowRequest) => SelectFeedRowResponse;
-  /** Answers FoldMergeBubble; a success when unscripted. */
-  foldMergeBubble?: (req: FoldMergeBubbleRequest) => FoldMergeBubbleResponse;
   /** Answers ReadMergeTestsRunOutput; a run whose row marks stored output must script it. */
   readMergeTestsRunOutput?: (
     req: ReadMergeTestsRunOutputRequest,
   ) => ReadMergeTestsRunOutputResponse | Promise<ReadMergeTestsRunOutputResponse>;
+  readMergeCommitFiles?: (req: ReadMergeCommitFilesRequest) => ReadMergeCommitFilesResponse;
+  readMergeTestsRunTests?: (
+    req: ReadMergeTestsRunTestsRequest,
+  ) => ReadMergeTestsRunTestsResponse | Promise<ReadMergeTestsRunTestsResponse>;
   /** Answers SubmitPrompt (an outcome marker's resend); a minted turn when unscripted. */
   submitPrompt?: (req: SubmitPromptRequest) => SubmitPromptResponse;
   /** Answers OpenFeedImage; a success when unscripted. A throw is a transport failure. */
@@ -250,8 +257,9 @@ export interface FeedCalls {
   interrupt: InterruptRequest[];
   loadFeedThrough: LoadFeedThroughRequest[];
   selectFeedRow: SelectFeedRowRequest[];
-  foldMergeBubble: FoldMergeBubbleRequest[];
   readMergeTestsRunOutput: ReadMergeTestsRunOutputRequest[];
+  readMergeTestsRunTests: ReadMergeTestsRunTestsRequest[];
+  readMergeCommitFiles: ReadMergeCommitFilesRequest[];
   submitPrompt: SubmitPromptRequest[];
   openFeedImage: OpenFeedImageRequest[];
   closeFeedImage: CloseFeedImageRequest[];
@@ -266,7 +274,7 @@ export interface Harness {
 
 /** A context whose client speaks to the scripted daemon. */
 export function harness(script: FeedScript = {}): Harness {
-  const calls: FeedCalls = { openFeed: [], watchFeed: [], getFeedPage: [], interrupt: [], loadFeedThrough: [], selectFeedRow: [], foldMergeBubble: [], readMergeTestsRunOutput: [], submitPrompt: [], openFeedImage: [], closeFeedImage: [] };
+  const calls: FeedCalls = { openFeed: [], watchFeed: [], getFeedPage: [], interrupt: [], loadFeedThrough: [], selectFeedRow: [], readMergeTestsRunOutput: [], readMergeTestsRunTests: [], readMergeCommitFiles: [], submitPrompt: [], openFeedImage: [], closeFeedImage: [] };
   const channels = script.channels ?? new Map<string, Channel<WatchFeedResponse>>();
   const sink = new RecordingSink();
   const transport = createRouterTransport(({ service }) => {
@@ -318,17 +326,26 @@ export function harness(script: FeedScript = {}): Harness {
           })
         );
       },
-      foldMergeBubble: (req) => {
-        calls.foldMergeBubble.push(req);
-        return (
-          script.foldMergeBubble?.(req) ??
-          create(FoldMergeBubbleResponseSchema, { result: { case: "success", value: {} } })
-        );
-      },
       readMergeTestsRunOutput: (req) => {
         calls.readMergeTestsRunOutput.push(req);
         if (script.readMergeTestsRunOutput === undefined) throw new Error("the harness was asked for a run's output it was not scripted for");
         return script.readMergeTestsRunOutput(req);
+      },
+      readMergeCommitFiles: (req) => {
+        calls.readMergeCommitFiles.push(req);
+        // A commit a case scripts no files for is one the repository pruned.
+        return (
+          script.readMergeCommitFiles?.(req) ??
+          create(ReadMergeCommitFilesResponseSchema, { result: { case: "error", value: { cause: { case: "unknownCommit", value: {} } } } })
+        );
+      },
+      readMergeTestsRunTests: (req) => {
+        calls.readMergeTestsRunTests.push(req);
+        // A run a case scripts no tests for is one that wrote none.
+        return (
+          script.readMergeTestsRunTests?.(req) ??
+          create(ReadMergeTestsRunTestsResponseSchema, { result: { case: "error", value: { cause: { case: "noResults", value: {} } } } })
+        );
       },
       openFeedImage: (req) => {
         calls.openFeedImage.push(req);
@@ -881,9 +898,7 @@ export function subagentRow(
 /** A merge bubble row, its fold decided BY the daemon unless said. */
 export function mergeRow(
   id: string,
-  folded = true,
   label = "branch → master",
-  by: "daemon" | "reader" = "daemon",
 ): FeedRow {
   return create(FeedRowSchema, {
     id: feedId(id),
@@ -898,8 +913,7 @@ export function mergeRow(
               glyph: { icon: "merge" },
               branchLine: branchLineInit(label),
               runtime: { startedAtMs: 0n },
-              fold: { folded, decidedBy: { case: by, value: {} } },
-            },
+              },
             result: { case: "update", value: {} },
           }),
         },
@@ -1026,7 +1040,6 @@ export function stubRenderers(overrides: Partial<RowRenderers> = {}): RowRendere
     simpleToolCall: stub("simpleToolCall"),
     hook: stub("hook"),
     skill: stub("skill"),
-    landing: stub("landing"),
     artifact: stub("artifact"),
     plan: stub("plan"),
     findings: stub("findings"),

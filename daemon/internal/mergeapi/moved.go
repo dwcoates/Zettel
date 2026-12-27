@@ -5,12 +5,11 @@ import (
 )
 
 type (
-	BriefLoader      = mergefacts.BriefLoader
-	MergeFacts       = mergefacts.MergeFacts
-	MergeFailedArea  = mergefacts.MergeFailedArea
-	MergeFoldOutcome = mergefacts.MergeFoldOutcome
-	MergeStep        = mergefacts.MergeStep
-	Originator       = mergefacts.Originator
+	BriefLoader     = mergefacts.BriefLoader
+	MergeFacts      = mergefacts.MergeFacts
+	MergeFailedArea = mergefacts.MergeFailedArea
+	MergeStep       = mergefacts.MergeStep
+	Originator      = mergefacts.Originator
 )
 
 const (
@@ -18,9 +17,6 @@ const (
 	FailedHook                = mergefacts.FailedHook
 	FailedOther               = mergefacts.FailedOther
 	FailedTests               = mergefacts.FailedTests
-	MergeFoldKept             = mergefacts.MergeFoldKept
-	MergeFoldNoHead           = mergefacts.MergeFoldNoHead
-	MergeFoldStoreFailed      = mergefacts.MergeFoldStoreFailed
 	OriginatorEmojiAck        = mergefacts.OriginatorEmojiAck
 	OriginatorUserOrWorkspace = mergefacts.OriginatorUserOrWorkspace
 	StepAwaitingFree          = mergefacts.StepAwaitingFree

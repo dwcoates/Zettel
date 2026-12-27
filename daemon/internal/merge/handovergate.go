@@ -301,12 +301,10 @@ func (r *run) handoverOutcome(ctx context.Context, check *handoverCheck) (*outco
 	switch {
 	case err != nil:
 		summary := err.Error()
-		r.settleTesting(summary)
 		out := failedIn(mergefacts.FailedOther, summary)
 		return &out, nil
 	case result.Failed != "":
 		summary := fmt.Sprintf("the handover check failed: %s; its log is %s", result.Failed, result.Log)
-		r.settleTesting(summary)
 		out := failedIn(mergefacts.FailedTests, summary)
 		return &out, nil
 	}

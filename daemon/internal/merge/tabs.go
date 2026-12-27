@@ -180,9 +180,6 @@ func headRow(ws ids.WorkspaceID, lease ids.LeaseID, line branchLine, pullRequest
 			Glyph:      &frontendv1.FeedMergeGlyph{Icon: vocab.MergeHeadGlyph},
 			BranchLine: line.view(pullRequest),
 			Runtime:    &frontendv1.FeedMergeRuntime{StartedAtMs: startedMS},
-			// NO FOLD: the feed resolver settles it on publication, the
-			// reader's recorded fold or the daemon's default, at its one
-			// deciding site (resolve/feed/mergefold.go).
 		},
 	}
 	switch r := result.(type) {
@@ -430,6 +427,7 @@ func (o *orchestrator) publishRoundTab(ws ids.WorkspaceID, lease ids.LeaseID, ki
 // redraws it when the hold moves (republishBubbles). It answers whether the
 // feed wrote it: false when the record holds the row exactly as drawn.
 func (o *orchestrator) publishTab(ws ids.WorkspaceID, lease ids.LeaseID, key tabKey, tab *frontendv1.FeedMergeTab) bool {
+	o.stampStep(ws, lease, key, tab)
 	kept, hold := o.bubbleTabs.keep(ws, lease, key, tab)
 	// A LATER PUBLICATION OF THE SAME TAB is its own publisher's to draw;
 	// only a hold that moved meanwhile is drawn again here.
@@ -457,8 +455,9 @@ func drawnAs(kept publishedTab, hold bubbleHold) func(publishedTab, bubbleHold) 
 }
 
 // upsertTab writes one drawn tab row, under KEY, in the bubble's feed, BATCH's when
-// that is not nil (batchbubble.go): the one writer of a tab row, which only drawTab
-// and a merge's move to another bubble call.
+// that is not nil (batchbubble.go): the one writer of a tab row, which only drawTab,
+// a merge's move to another bubble, and a landing's or a deploy's bubble
+// (leadbubble.go) call.
 func (o *orchestrator) upsertTab(batch *batchBubble, ws ids.WorkspaceID, lease ids.LeaseID, key tabKey, tab *frontendv1.FeedMergeTab) bool {
 	ws, lease, key, tab = batch.placed(ws, lease, key, tab)
 	return o.deps.Feed.UpsertDurable(ws, mergeFeed(lease), tabRow(ws, lease, key, tab))

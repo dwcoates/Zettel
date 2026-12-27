@@ -72,7 +72,7 @@ func TestARunLandsFromItsCommitUntilItsRolloutIsAskedFor(t *testing.T) {
 		{name: "at its rebase and its gate it does not", arrange: fresh(passes), act: admitted,
 			want: map[string]bool{TabRebasing: false, atGate: false}},
 		{name: "in a fixing turn it does not", arrange: fresh(func(h *harness) { h.gateFails("daemon"); passes(h) }), act: admitted,
-			want: map[string]bool{TabFixes: false, atGate: false}},
+			want: map[string]bool{rowTestsRunFixing: false, atGate: false}},
 		{name: "from its commit to its rollout it does", arrange: fresh(passes), act: admitted,
 			want: map[string]bool{TabCommitting: true, TabDeploy: true, atRollout: true}},
 		{name: "a landing that fails is over", arrange: fresh(func(h *harness) {

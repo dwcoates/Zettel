@@ -304,67 +304,29 @@ func TestTheConflictsCommitIsDrawnWaitingWithItsResolution(t *testing.T) {
 	}
 }
 
-func TestTheParentTabsAreDrawnWaitingWhileLive(t *testing.T) {
+func TestTheRebasingTabIsDrawnWaitingWhileLive(t *testing.T) {
 	// Arrange
 	rebasing := rebaseView{Span: span{StartedMS: 7}}
-	conflicts, gate, fixing := parentView{Span: span{StartedMS: 8}}, parentView{Span: span{StartedMS: 9}}, parentView{Span: span{StartedMS: 10}}
 
 	// Act
 	r := rebasing.rebasingTab(modeWaitingOnUser).GetRebasing()
-	c := conflicts.conflictsTab(modeWaitingOnUser).GetResolvingConflicts()
-	tt := gate.testsTab(modeWaitingOnUser).GetTests()
-	f := fixing.fixingTestsTab(modeWaitingOnUser).GetFixingTests()
 
 	// Assert
-	if r.GetWaitingOnUser().GetStartedAtMs() != 7 || c.GetWaitingOnUser().GetStartedAtMs() != 8 ||
-		tt.GetWaitingOnUser().GetStartedAtMs() != 9 || f.GetWaitingOnUser().GetStartedAtMs() != 10 {
-		t.Fatalf("rebasing %+v, conflicts %+v, tests %+v, fixing %+v; want all waiting from their starts", r, c, tt, f)
+	if r.GetWaitingOnUser().GetStartedAtMs() != 7 {
+		t.Fatalf("rebasing %+v, want it waiting from its start", r)
 	}
 }
 
-func TestTheNewParentTabsSettle(t *testing.T) {
-	tests := []struct {
-		name   string
-		span   span
-		failed bool
-	}{
-		{name: "succeeded", span: span{StartedMS: 1, EndedMS: 2}},
-		{name: "failed", span: span{StartedMS: 1, EndedMS: 2, Failure: "gave up"}, failed: true},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// Arrange
-			v := parentView{Span: tt.span}
-
-			// Act
-			c := v.conflictsTab(modeRunning).GetResolvingConflicts().GetSettled()
-			f := v.fixingTestsTab(modeRunning).GetFixingTests().GetSettled()
-
-			// Assert
-			if (c.GetFailed() != nil) != tt.failed || (f.GetFailed() != nil) != tt.failed || c.GetStartedAtMs() != 1 || f.GetEndedAtMs() != 2 {
-				t.Fatalf("conflicts %+v, fixing %+v; want both settled failed=%v", c, f, tt.failed)
-			}
-		})
-	}
-}
-
-func TestTheParentTabsCarryTheirOwnLabels(t *testing.T) {
+func TestTheRebasingTabCarriesItsOwnLabel(t *testing.T) {
 	// Arrange
-	rebasing, parent := rebaseView{Span: span{StartedMS: 1}}, parentView{Span: span{StartedMS: 1}}
+	rebasing := rebaseView{Span: span{StartedMS: 1}}
 
 	// Act
-	labels := map[string]*frontendv1.FeedMergeTabLabel{
-		"rebasing":            rebasing.rebasingTab(modeRunning).GetLabel(),
-		"resolving conflicts": parent.conflictsTab(modeRunning).GetLabel(),
-		"testing":             parent.testsTab(modeRunning).GetLabel(),
-		"fixing tests":        parent.fixingTestsTab(modeRunning).GetLabel(),
-	}
+	label := rebasing.rebasingTab(modeRunning).GetLabel()
 
 	// Assert
-	for want, label := range labels {
-		if label.GetText() != want || label.GetRound() != 1 {
-			t.Fatalf("label = %+v, want %q at round 1", label, want)
-		}
+	if label.GetText() != "rebasing" || label.GetRound() != 1 {
+		t.Fatalf("label = %+v, want rebasing at round 1", label)
 	}
 }
 
@@ -428,22 +390,28 @@ func TestFixingTabIsLabelledWithTheRunItFixes(t *testing.T) {
 	}
 }
 
-func TestTheSubtabKeysNestUnderTheirTabs(t *testing.T) {
+func TestOnlyACommitsRowIsParented(t *testing.T) {
 	tests := []struct {
 		name   string
 		key    tabKey
-		parent tabKey
+		parent string
 	}{
-		{name: "a commit under the rebasing tab", key: commitKey(2, 3), parent: rebasingKey()},
-		{name: "a run under the tests tab", key: runKey(4), parent: testsKey()},
-		{name: "a conflict resolution under the resolving-conflicts tab", key: resolutionKey(2, 3), parent: conflictsKey()},
-		{name: "a fixing attempt under the fixing-tests tab", key: fixingKey(4), parent: fixingTestsKey()},
+		{name: "a commit, to its rebase", key: commitKey(2, 3), parent: TabRebasing},
+		{name: "a run", key: runKey(4)},
+		{name: "a conflict resolution", key: resolutionKey(2, 3)},
+		{name: "a fixing attempt", key: fixingKey(4)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			// Act / Assert
-			if tt.key.parent == nil || tt.key.parent.id != tt.parent.id || tt.key.parent.sub != tt.parent.sub {
-				t.Fatalf("parent = %+v, want %+v", tt.key.parent, tt.parent)
+			// Act
+			got := ""
+			if tt.key.parent != nil {
+				got = tt.key.parent.id
+			}
+
+			// Assert
+			if got != tt.parent {
+				t.Fatalf("parent = %q, want %q", got, tt.parent)
 			}
 		})
 	}
@@ -452,7 +420,7 @@ func TestTheSubtabKeysNestUnderTheirTabs(t *testing.T) {
 func TestEverySubtabKeyIsDistinct(t *testing.T) {
 	// Arrange
 	keys := []tabKey{commitKey(1, 0), commitKey(1, 1), commitKey(2, 0), resolutionKey(1, 0), resolutionKey(2, 0), runKey(1), runKey(2),
-		fixingKey(1), fixingKey(2), rebasingKey(), conflictsKey(), testsKey(), fixingTestsKey()}
+		fixingKey(1), fixingKey(2), rebasingKey(), reloadKey(1), reloadKey(2)}
 
 	// Act
 	seen := map[[2]string]bool{}
@@ -613,12 +581,12 @@ func TestRebaseLineDrawsItsArm(t *testing.T) {
 }
 
 func TestTheProgressRecordCarriesTheViewsAcrossARestore(t *testing.T) {
-	// Arrange: a run that drew a replay and a tests tab.
+	// Arrange: a run that drew a replay and a fixing attempt.
 	h := newHarness(t)
 	r := ledgeredRun(t, h)
 	r.rebasing.beginReplay([]gitclient.Commit{{SHA: "a1b2c3d", Subject: "fix"}}, 10)
 	r.rebasing.Commits[0].Lines = []string{"conflicted in 1 file(s)"}
-	r.testing.Span = span{StartedMS: 20}
+	r.fixing = fixingView{Given: []fixFailure{{Suite: "daemon", Test: "TestA"}}, Made: []fixCommit{{SHA: "c0ffee0000001", Subject: "the fix"}}}
 
 	// Act
 	if err := r.checkpoint(context.Background(), TabRebasing, nil); err != nil {
@@ -631,8 +599,8 @@ func TestTheProgressRecordCarriesTheViewsAcrossARestore(t *testing.T) {
 	if restored.rebasing.Replay != 1 || len(restored.rebasing.Commits) != 1 || restored.rebasing.Commits[0].Lines[0] != "conflicted in 1 file(s)" {
 		t.Fatalf("rebasing = %+v, want the replay as drawn", restored.rebasing)
 	}
-	if restored.testing.Span != (span{StartedMS: 20}) {
-		t.Fatalf("testing = %+v, want the tests tab as drawn", restored.testing)
+	if !reflect.DeepEqual(restored.fixing, r.fixing) {
+		t.Fatalf("fixing = %+v, want what the attempt was given and made", restored.fixing)
 	}
 }
 
@@ -675,19 +643,15 @@ func TestAMergeThatStartsOverReplaysUnderTheSameRebasingTab(t *testing.T) {
 	if rounds := h.feed.roundsOfKind(rowRebaseCommit); !slices.Equal(rounds, []int{1, 2}) {
 		t.Fatalf("commit subtab rounds = %v, want replay 1 and replay 2", rounds)
 	}
-	if rounds := h.feed.roundsOfKind(TabTests); !slices.Equal(rounds, []int{1}) {
-		t.Fatalf("tests rounds = %v, want the one tests tab", rounds)
-	}
 	if runs := h.feed.labelsOfKind(rowTestsRun); !slices.Equal(runs, []string{"run 1"}) {
 		t.Fatalf("runs = %v, want the one run both gates share, for neither failed", runs)
 	}
 }
 
-func TestFixesExhaustedFailsTheMergeRecordsItAndSettlesTheTestsTab(t *testing.T) {
+func TestFixesExhaustedFailsTheMergeAndRecordsIt(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	r := ledgeredRun(t, h)
-	r.testing.Span = span{StartedMS: 1}
 
 	// Act
 	out := r.fixesExhausted(context.Background(), "/a/log", dlog.Context{"speculative": true})
@@ -701,12 +665,9 @@ func TestFixesExhaustedFailsTheMergeRecordsItAndSettlesTheTestsTab(t *testing.T)
 	if !found || record.Context["archive"] != "/a/log" || record.Context["speculative"] != true {
 		t.Fatalf("record = %+v, want the archive and the extra field", record)
 	}
-	if !r.testing.Span.settled() || r.testing.Span.Failure != want {
-		t.Fatalf("tests tab = %+v, want it settled failed with the summary", r.testing.Span)
-	}
 }
 
-func TestEndRunSettlesTheRunTheTestsTabAndTheRoundAsOne(t *testing.T) {
+func TestEndRunSettlesTheRunAndTheRoundAsOne(t *testing.T) {
 	// Arrange.
 	tests := []struct {
 		name, line string
@@ -722,19 +683,14 @@ func TestEndRunSettlesTheRunTheTestsTabAndTheRoundAsOne(t *testing.T) {
 			h := newHarness(t)
 			r := ledgeredRun(t, h)
 			round := r.openTab(context.Background(), TabTests)
-			r.openTesting(round)
 
 			// Act.
 			r.endRun(context.Background(), round, tt.line, nil, nil, tt.closed)
 
 			// Assert.
 			run := h.feed.lastTabOfKind(rowTestsRun).GetTestsRun().GetSettled()
-			tests := h.feed.lastTabOfKind(TabTests).GetTests().GetSettled()
-			if run == nil || tests == nil {
-				t.Fatalf("run settled %v, tests tab settled %v; want both settled", run, tests)
-			}
-			if got := run.GetFailed() != nil; got != tt.failed || (tests.GetFailed() != nil) != tt.failed {
-				t.Fatalf("run failed %v, tests tab failed %v; want both %v", got, tests.GetFailed() != nil, tt.failed)
+			if run == nil || (run.GetFailed() != nil) != tt.failed {
+				t.Fatalf("run settled %v, want it settled failed %v", run, tt.failed)
 			}
 			intervals := ledgerIntervals(h)
 			if last := intervals[len(intervals)-1]; last.Kind != TabTests || last.Outcome != tt.closed {

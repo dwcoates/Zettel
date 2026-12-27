@@ -130,10 +130,19 @@ describe("drawHotReloadPanel: a service's detail", () => {
     expect(el.querySelector(".hot-reload-builds")).toBeNull();
   });
 
-  it("goes back to the list from the back control", () => {
+  it("opens again on the service the reader opened, with no panel standing", () => {
+    const opened = { services: new Map<string, string>(), key: "row" };
+    const rc = rowContext(harness().ctx, mergeRow("h1"));
+    const el = document.createElement("div");
+    el.append(drawHotReloadPanel(card(), rc, null, opened));
+    el.querySelector<HTMLElement>('[data-service="shim"]')?.click();
+    expect(drawHotReloadPanel(card(), rc, null, opened).getAttribute(SELECTED_SERVICE_ATTRIBUTE)).toBe("shim");
+  });
+
+  it("goes back to the list from the path", () => {
     const el = draw(card());
     select(el, "shim");
-    el.querySelector<HTMLElement>("[data-hot-reload-back]")?.click();
+    el.querySelector<HTMLElement>(".merge-path-back")?.click();
     expect(el.querySelector(".hot-reload-list")).not.toBeNull();
     expect(el.hasAttribute(SELECTED_SERVICE_ATTRIBUTE)).toBe(false);
   });

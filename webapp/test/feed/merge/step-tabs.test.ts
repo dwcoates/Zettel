@@ -160,12 +160,32 @@ describe("drawFeedMergeTabUpdatingMain", () => {
 describe("drawFeedMergeTabFixingAttempt", () => {
   it("draws the attempt as 'attempt 2/3'", () => {
     const u = create(FeedMergeTabTestsRunFixingSchema, { state: LIVE, attempt: { attempt: 2, maxAttempts: 3 } });
-    expect(drawFeedMergeTabFixingAttempt(u, "tests_run_fixing").textContent).toBe("attempt 2/3");
+    expect(drawFeedMergeTabFixingAttempt(u, "tests_run_fixing", harness().ctx).textContent).toBe("attempt 2/3");
+  });
+
+  it("lists the failures it was given, by suite and test", () => {
+    const u = create(FeedMergeTabTestsRunFixingSchema, {
+      state: LIVE,
+      attempt: { attempt: 1, maxAttempts: 3 },
+      failures: [{ suite: "daemon", test: "merge.TestA" }, { suite: "webapp" }],
+    });
+    const el = drawFeedMergeTabFixingAttempt(u, "tests_run_fixing", harness().ctx);
+    expect([...el.querySelectorAll(".merge-fix-failure")].map((e) => e.textContent)).toEqual(["daemon / merge.TestA", "webapp"]);
+  });
+
+  it("lists the commits it made, each a control into its files", () => {
+    const u = create(FeedMergeTabTestsRunFixingSchema, {
+      state: LIVE,
+      attempt: { attempt: 1, maxAttempts: 3 },
+      commits: [{ shortSha: "abcdef0", subject: "the fix" }],
+    });
+    const el = drawFeedMergeTabFixingAttempt(u, "tests_run_fixing", harness().ctx);
+    expect([...el.querySelectorAll(".merge-commit-files-toggle")].map((e) => e.textContent)).toEqual(["abcdef0 the fix"]);
   });
 
   it("refuses a fixes tab with no attempt", () => {
     const u = create(FeedMergeTabTestsRunFixingSchema, { state: LIVE });
-    expect(() => drawFeedMergeTabFixingAttempt(u, "tests_run_fixing")).toThrow(MalformedView);
+    expect(() => drawFeedMergeTabFixingAttempt(u, "tests_run_fixing", harness().ctx)).toThrow(MalformedView);
   });
 });
 

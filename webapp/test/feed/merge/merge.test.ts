@@ -252,7 +252,6 @@ describe("drawFeedMerge: malformed views", () => {
         glyph: { icon: "merge" },
         branchLine: { source: { text: "x" } },
         runtime: { startedAtMs: 0n },
-        fold: { folded: true, decidedBy: { case: "daemon", value: {} } },
       },
     });
     expect(() => draw(msg)).toThrow(MalformedView);
@@ -269,7 +268,6 @@ describe("drawFeedMerge: malformed views", () => {
         glyph: { icon: "merge" },
         branchLine: { source: { text: "x" } },
         runtime: { startedAtMs: 0n },
-        fold: { folded: true, decidedBy: { case: "daemon", value: {} } },
       },
       result: { case: "error", value: { endedAtMs: 1n } },
     });
@@ -548,5 +546,21 @@ describe("drawBranchTarget: where every merge-styled head says the work lands", 
     const h = harness();
     const node = drawBranchTarget("/repo", PR, rowContext(h.ctx, mergeRow("m1"))) as HTMLAnchorElement;
     expect([node.textContent, node.getAttribute("href"), node.classList.contains(BRANCH_LINE_TARGET_LINK_CLASS)]).toEqual(["/repo", PR, true]);
+  });
+});
+
+describe("drawFeedMerge: a batch's head lists its merges", () => {
+  const members = (...names: string[]) => {
+    const init = mergeRecordInit("testing");
+    init.members = names.map((name) => ({ workspace: { ref: { id: name, dir: `/w/${name}` }, name } }));
+    return draw(mergeHead({ case: "update" }, { record: init }));
+  };
+
+  it("names each merge of a batch", () => {
+    expect([...members("one", "two").querySelectorAll(".merge-members > *")].map((e) => e.textContent)).toEqual(["one", "two"]);
+  });
+
+  it("lists nothing for a single merge", () => {
+    expect(members("one").querySelector(".merge-members")).toBeNull();
   });
 });

@@ -24,7 +24,6 @@ const REGISTRY_KEYS: readonly (keyof RowRenderers)[] = [
   "findings",
   "chessBoard",
   "subagentResult",
-  "landing",
   "shell",
   "shellHead",
   "permission",

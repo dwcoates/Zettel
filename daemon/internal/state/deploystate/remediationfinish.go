@@ -59,7 +59,7 @@ type RemediationFinish struct {
 	// LandingStartedAt is when the landing under way began: the first
 	// finish's instant, and a restored workspace's own finish's after each
 	// deploy. A finish sent back to fix is the same landing. The lead's bubble
-	// of the landing is keyed by it (internal/leadlanding).
+	// of the landing is keyed by it (internal/merge/leadbubble.go).
 	LandingStartedAt time.Time
 	// LandedHead is the main branch's head the last landing made, empty
 	// before one; LandedPaths every path the workspace's landings changed.

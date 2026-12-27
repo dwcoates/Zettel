@@ -855,15 +855,12 @@ message FeedTurnActivity {
     // A CHESS BOARD the agent showed the reader: a CEE CLI session's game,
     // drawn as the CEE CLI webapp's own widget. See chess_board.proto.
     FeedChessBoard chess_board = 12;
-    // A MERGE QUEUE LEAD'S LANDING: one bubble for its gate attempts and the
-    // hot reload of the deploy that carries it, a tab each, drawn in the
-    // lead's own feed. See FeedLanding.
-    FeedLanding landing = 15;
   }
-  // Tags 13 and 14 are RETIRED: a gate attempt and a deploy's hot reload are
-  // tabs of one landing.
-  reserved 13, 14;
-  reserved "fix_gate", "hot_reload";
+  // Tags 13, 14 and 15 are RETIRED (2026-12-27): a merge queue lead's landing
+  // and a deploy's hot reload are merge bubbles (FeedMerge). The store still
+  // holds rows of all three, which the daemon reads as merge bubbles.
+  reserved 13, 14, 15;
+  reserved "fix_gate", "hot_reload", "landing";
 }
 
 // A subagent's returned result, as the subagent's own feed draws it.
@@ -3823,7 +3820,10 @@ message FeedMergeHead {
   reserved 2;
   reserved "label";
   FeedMergeRuntime runtime = 3;
-  FeedMergeFold fold = 4;
+  // Tag 4 (`fold`) is RETIRED: a merge bubble is always expanded and cannot be
+  // folded (owner ruling, 2026-12-26).
+  reserved 4;
+  reserved "fold";
   // Tag 5 RETIRED (optional FeedMergeWorkspaceSwitch workspace_switch): the
   // switch to a hidden merge workspace went with the async merge.
   reserved 5;
@@ -4024,44 +4024,6 @@ message FeedContextCutCompactionFailed {
   FeedOutcomeMarker marker = 2;
 }
 
-// The bubble's ▸/▾ state, and who decided it.
-//
-// A MERGE BUBBLE IS OPEN BY DEFAULT AND NEVER COLLAPSES AUTOMATICALLY (owner
-// ruling, 2026-10-08, superseding the same day's "folded until it fails").
-// Queued, running, waiting on the user, in conflicts, failed or abandoned, it
-// is drawn open, and nothing folds it: not a push, a page reload, a jump, a
-// scroll, a sweep or a daemon restart.
-//
-// THE ONE EXCEPTION: a merge that ended in SUCCESS is drawn folded, both when
-// it lands live and when its row is restored or repainted from history after
-// a reload or a daemon restart. The daemon alone decides this default, at one
-// site (daemon/internal/resolve/feed/mergefold.go).
-//
-// THE READER'S FOLD ALWAYS WINS. Each fold or unfold the reader makes
-// (zettel.v1.FoldMergeBubble) is recorded on this durable row with the
-// `reader` arm, and from then on every push, page, reload and restart carries
-// it, over any default, a success included. A client applies this message at
-// the bubble's first draw and again whenever a push CHANGES `folded`.
-message FeedMergeFold {
-  // True for a folded bubble, false for an open one.
-  bool folded = 1;
-  // WHO DECIDED `folded`. Unset is a malformed row.
-  oneof decided_by {
-    // The daemon's default for the merge: folded for a success, open for
-    // everything else.
-    FeedMergeFoldByDaemon daemon = 2;
-    // The reader's explicit fold or unfold, recorded through
-    // zettel.v1.FoldMergeBubble; it outranks every default.
-    FeedMergeFoldByReader reader = 3;
-  }
-}
-
-// `FeedMergeFold.folded` is the daemon's default for the merge's state.
-message FeedMergeFoldByDaemon {}
-
-// `FeedMergeFold.folded` is the reader's own fold, recorded on the durable row.
-message FeedMergeFoldByReader {}
-
 // THE TAB FAMILY — one row per drawn tab of a merge bubble's sub-feed, at
 // every level of its strips.
 //
@@ -4134,6 +4096,10 @@ message FeedMergeFoldByReader {}
 message FeedMergeTab {
   // The tab's badge label in whichever strip it is drawn in.
   FeedMergeTabLabel label = 1;
+  // THE STEP OF THE MERGE'S RECORD (frontend.v1.MergeStep.id) whose detail
+  // this row is: the bubble draws the row under that step's subtab. Empty on a
+  // row written before the record, which the bubble says it cannot place.
+  string step_id = 21;
   // WHICH TAB THIS IS. The arm is the tab's kind, and it fixes both where the
   // tab is drawn (top-level, or as a subtab of rebasing or tests) and what
   // its content is.
@@ -4155,6 +4121,9 @@ message FeedMergeTab {
     FeedMergeTabHookPrompt hook_prompt = 16;
     // A script hook of any stage: resolved, its content the script's run.
     FeedMergeTabHookScript hook_script = 17;
+    // DETAIL of the deploying step: every service the deploy that carries the
+    // merge builds and puts back into service.
+    FeedMergeTabHotReload hot_reload = 22;
   }
   // Tags 3 (`pre_prompt`) and 8 (`post_prompt`) are RETIRED: every prompt a
   // deploy runs from its repository's config or from its request is a prompt
@@ -4530,26 +4499,11 @@ message FeedMergeTestsRunOutput {
   optional FeedMergeTestsRunSeatWait seat_wait = 3;
 }
 
-// ---- A merge queue lead's landing ----
+// ---- A stored landing of a merge queue lead ----
 
-// A MERGE QUEUE LEAD'S LANDING: everything one landing of the lead's does,
-// in ONE BUBBLE of the lead's own feed. Drawn in the merge bubble's frame
-// (head, badge, clock) over a tab strip, a tab per phase in the order they
-// began, and the selected tab's panel. Replaced whole on every push.
-//
-//   │ ⇡ landing                                       [reloading]  12m 4s │
-//   │ [testing 3m ✗] [testing 2 4m ✓] [reloading 1m ●]                    │
-//   │ ✓ store            restarted                                  14s   │
-//   │ ● daemon           handing over · 6 workspaces                41s   │
-//
-// ONE ROW PER LANDING, pinned to the feed's bottom while the lead is still
-// testing or fixing, and placed for good once it deploys or is given up. A
-// deploy that carries no landing of the lead's has a bubble of its own, whose
-// one tab is the reload.
-//
-// WHICH TAB IS SHOWN IS THE READER'S: the newest, until the reader picks
-// another; a pick is let go once a tab appears or changes state. The selection
-// is the client's and never reaches the daemon.
+// RETIRED, IN STORED ROWS ALONE (2026-12-27). A merge queue lead's landing was
+// a bubble of its own kind until it became a merge bubble. No row carries one
+// to a client: the daemon reads a stored one as a FeedMerge.
 message FeedLanding {
   FeedLandingHead head = 1;
   // Where the whole landing stands; the badge's tone and the head's clock.
@@ -4614,8 +4568,8 @@ message FeedLandingTabId {
 
 // ONE ATTEMPT OF A MERGE QUEUE LEAD'S BRANCH AT ITS GATE: the full suite the
 // daemon runs on the branch once the lead finishes, before it lands directly
-// (zettel.v1.FinishWorkspaceSuccess.landing_directly). A tab of FeedLanding,
-// whose panel is the attempt's line over the tests tab's run output.
+// (zettel.v1.FinishWorkspaceSuccess.landing_directly). In stored rows alone, as
+// FeedLanding is.
 message FeedFixGate {
   FeedFixGateHead head = 1;
   // Where the attempt stands; its tab's glyph and clock. Exactly one is set.
@@ -5002,6 +4956,35 @@ message FeedMergeTabTestsRunFixing {
   reserved "held";
   // Which attempt this is, drawn "attempt 2/3".
   FeedMergeFixAttempt attempt = 4;
+  // The failures the attempt was given, in the order its brief lists them.
+  // Empty for an attempt drawn before they were kept.
+  repeated FeedMergeFixFailure failures = 7;
+  // The commits the attempt made, oldest first, each opening into its files as
+  // a replayed commit does. Set once the attempt ended.
+  repeated FeedMergeRebaseCommitIdentity commits = 8;
+}
+
+// One failure a fixing attempt was given.
+message FeedMergeFixFailure {
+  // The suite that failed.
+  string suite = 1;
+  // The failing test, as the brief names it. UNSET when the suite's failure
+  // could be tied to no test.
+  optional string test = 2;
+}
+
+// DETAIL of a merge's deploying step: the hot reload of the deploy that carries
+// the merge. The merge's own part ends with its deploy, while the reload may go
+// on (a shim waits for its turn to end): the tab is then SETTLED and keeps the
+// reload as it last stood.
+message FeedMergeTabHotReload {
+  oneof state {
+    FeedMergeTabLive live = 1;
+    FeedMergeTabSettled settled = 2;
+    // Held: its queue holds every merge in it; drawn grey and still.
+    FeedMergeTabHeld on_hold = 4;
+  }
+  FeedHotReload reload = 3;
 }
 
 // A link to a test run's full log. Clicking it calls OpenInEditor with the

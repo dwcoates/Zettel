@@ -1715,7 +1715,7 @@ Owner rulings, 2026-09-30 (`internal/merge`; the contract is
     configuration outside the module run nothing; an unmapped module path runs
     everything;
   - an empty selection passes without starting the runner, at INFO, drawn as
-    a settled tests tab with no suites (`gate.go`, `gateNothing`);
+    a settled run with no suites (`gate.go`, `gateNothing`);
   - a fixing attempt is handed the failing tests by name in
     `.zettel-merge-failing-tests` (`failingtests.go`), kept out of commits
     through the repository's `info/exclude`, and the selected suites run again

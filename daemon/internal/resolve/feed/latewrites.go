@@ -77,41 +77,6 @@ func (r *resolver) recordLateSent(sender ids.WorkspaceID, at placement, compose 
 	})
 }
 
-// foldReleased queues the reader's FOLDED on merge head ID of released WS, and
-// sets OUTCOME once its write has run: THE FOLD IS KEPT ONLY WHEN THE STORE
-// TOOK IT, since nothing else holds it here. Called with r.mu held.
-func (r *resolver) foldReleased(ws ids.WorkspaceID, id *frontendv1.FeedId, folded bool, outcome *MergeFoldOutcome) {
-	root := feedid.Feed{Root: true}
-	r.afterUnlock(func(hold storeHold) {
-		unkept := MergeFoldNoHead
-		kept := r.recordReleased(hold, ws, "SetMergeFold", func(s *wsState, recorded recordedRows) *durableWrite {
-			if recorded.err != nil {
-				r.logger(ws).Error(opRelease,
-					"the rows of a workspace this daemon released could not be read; a merge bubble's fold was not recorded",
-					dlog.WithCause(dlog.Context{"row": id.GetValue(), "folded": folded}, recorded.err))
-				unkept = MergeFoldStoreFailed
-				return nil
-			}
-			if !r.standRecorded(s, root, recorded, id.GetValue()) {
-				unkept = MergeFoldStoreFailed
-				return nil
-			}
-			if _, ok := r.foldMergeHead(s, id, folded); !ok {
-				return nil
-			}
-			// The head is held, so only its write can fail from here.
-			unkept = MergeFoldStoreFailed
-			write, _ := r.encodeDurable(s, root, id.GetValue(), "")
-			return write
-		})
-		if kept {
-			*outcome = MergeFoldKept
-		} else {
-			*outcome = unkept
-		}
-	})
-}
-
 // recordLateRollback queues the record of TURNS as rolled back for released
 // WS, whose serving daemon refuses their rows from its next start on. Called
 // with r.mu held.

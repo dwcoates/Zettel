@@ -42,7 +42,8 @@ export interface TabSpec {
     | "testsRunFixing"
     | "committing"
     | "updatingMain"
-    | "hookScript";
+    | "hookScript"
+    | "hotReload";
   /**
    * `waitingOnUser` only for the kinds that carry it (rebasing, a commit,
    * resolving conflicts, a conflict resolution, tests, fixing tests, a fixing
@@ -209,7 +210,6 @@ export function mergeHead(
       ...(record === undefined ? {} : { record }),
       branchLine: branchLineInit(opts.label ?? "branch → master"),
       runtime: { startedAtMs: opts.startedAtMs ?? 0n },
-      fold: { folded: true, decidedBy: { case: "daemon", value: {} } },
       version:
         opts.version === undefined
           ? undefined

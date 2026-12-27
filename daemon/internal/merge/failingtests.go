@@ -661,6 +661,23 @@ func (f failingTests) render(intro, archive string) string {
 	return b.String()
 }
 
+// given is every failure of the run, as the bubble's fixing step lists it: each
+// failing test, then each failure no test could be named for.
+func (f failingTests) given() []fixFailure {
+	var out []fixFailure
+	for _, s := range f.suites {
+		for _, g := range s.groups {
+			for _, test := range g.shown {
+				out = append(out, fixFailure{Suite: s.name, Test: test})
+			}
+		}
+		if len(s.unnamed)+len(s.cutShort) > 0 {
+			out = append(out, fixFailure{Suite: s.name})
+		}
+	}
+	return out
+}
+
 // readInArchive tells the agent how to find UNIT's output in ARCHIVE.
 func readInArchive(unit, archive string) string {
 	return fmt.Sprintf("read its output in the archive: grep -n %s %s", shellword.Quote(regexp.QuoteMeta(unit)), archive)
@@ -722,6 +739,7 @@ func (r *run) writeFailingTests(ctx context.Context, archive string, roster tree
 		return "", err
 	}
 	logWidened(r.o.log(ctx, r.ws), op, dlog.Context{dlog.KeyWorkspaceID: string(r.ws), "archive": archive}, found)
+	r.fixing.Given, r.fixing.Made = found.given(), nil
 	named, unnamed, cut := 0, 0, 0
 	for _, s := range found.suites {
 		for _, g := range s.groups {

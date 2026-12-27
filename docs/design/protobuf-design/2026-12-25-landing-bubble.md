@@ -1,5 +1,9 @@
 # One bubble for a merge queue lead's landing
 
+SUPERSEDED (2026-12-27): a lead's landing draws the merge bubble of its record
+(`docs/design/merge-bubble/README.md`), and `FeedLanding` is read from stored rows
+alone.
+
 The merge queue lead's feed drew one landing as several bubbles: one per gate
 attempt (`frontend.v1.FeedFixGate`) and one for its deploy's hot reload
 (`frontend.v1.FeedHotReload`). The owner ruled (2026-12-25) that one landing is

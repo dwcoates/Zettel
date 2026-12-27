@@ -683,9 +683,6 @@ func (o *orchestrator) drawBackInLine(ctx context.Context, ws ids.WorkspaceID, r
 	round := v.activeRound()
 	switch why {
 	case AsideForTests:
-		v.fixing.Span.settle(now, "")
-		v.publishTesting(false)
-		v.publishFixingTests(false)
 		v.publishFixing(v.testsRound(), round.settled(now, ""), doc.FixAttempt)
 	case AsideForConflicts:
 		if len(v.rebasing.Commits) > 0 {
@@ -693,8 +690,6 @@ func (o *orchestrator) drawBackInLine(ctx context.Context, ws ids.WorkspaceID, r
 			if c := v.rebasing.Commits[i].Conflict; c != nil {
 				c.Span.settle(now, "")
 			}
-			v.conflicts.Span.settle(now, "")
-			v.publishConflicts(false)
 			v.publishResolution(i, false)
 		}
 	}
@@ -710,7 +705,7 @@ func (o *orchestrator) drawBackInLine(ctx context.Context, ws ids.WorkspaceID, r
 		standing.BackInLine = true
 		standing.Brief = ""
 		standing.Facts.Step = string(mergefacts.StepEnqueued)
-		standing.Fixing, standing.Conflicts, standing.Rebasing = v.fixing.clone(), v.conflicts.clone(), v.rebasing.clone()
+		standing.Fixing, standing.Rebasing = v.fixing.clone(), v.rebasing.clone()
 		o.resumes[ws] = standing
 	}
 	o.mu.Unlock()

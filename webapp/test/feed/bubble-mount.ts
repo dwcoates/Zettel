@@ -5,7 +5,7 @@
  * (rules/feed/bubble.rules.test.ts).
  */
 import type { FeedRow } from "../../../proto/gen/ts/frontend/v1/feed_pb";
-import { mountBubble, type BubbleOverlay, type SharedFeed, type WireFold } from "../../src/feed/bubble.js";
+import { mountBubble, type BubbleOverlay, type SharedFeed } from "../../src/feed/bubble.js";
 import { defaultBubbleBody, type Handle } from "../../src/feed/renderers.js";
 import type { RowContext } from "../../src/feed/cards/context.js";
 import type { TailFollow } from "../../src/scroll.js";
@@ -16,7 +16,6 @@ export function mount(
   row: FeedRow,
   h: Harness = harness(),
   opts: {
-    folded?: boolean;
     composerFactory?: (host: HTMLElement) => Handle;
     /** What the head states about itself, per draw. */
     states?: (string | null)[];
@@ -24,13 +23,9 @@ export function mount(
     head?: (rc: RowContext) => HTMLElement;
     /** The page's scroll box and tail owner. */
     scroll?: { box: Element; tail: TailFollow };
-    /** The daemon's fold, read off each push (a merge row ships one). */
-    foldOf?: (row: FeedRow) => WireFold;
     merge?: boolean;
-    /** Told each fold the reader makes with the head's toggle. */
-    readerFold?: (folded: boolean) => void;
-    /** Whether the reader may fold the bubble as its row stands. */
-    collapsible?: (row: FeedRow) => boolean;
+    /** Whether a merge bubble waits to be seen before it opens. */
+    deferOpen?: (row: FeedRow) => boolean;
     /** The feed the bubble opens in place of its own. */
     sharedFeed?: (row: FeedRow) => SharedFeed | undefined;
     /** The question drawn in place of the sub-feed. */
@@ -65,11 +60,8 @@ export function mount(
       opts.composerFactory === undefined
         ? undefined
         : (host) => opts.composerFactory!(host),
-    initialFolded: opts.folded ?? true,
-    foldOf: opts.foldOf,
     merge: opts.merge,
-    readerFold: opts.readerFold,
-    collapsible: opts.collapsible,
+    deferOpen: opts.deferOpen,
     sharedFeed: opts.sharedFeed,
     overlay: opts.overlay,
     scroll: opts.scroll,

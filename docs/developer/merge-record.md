@@ -20,7 +20,12 @@ design is `docs/design/merge-bubble/README.md`.
   before the surfaces or the work see it, and it reconciles the live records at
   boot (`reconcileRecords`).
 - `daemon/internal/merge/leadrecord.go`: the record of a merge queue lead's
-  landing.
+  landing. Its finish's facts never move that record.
+- `daemon/internal/merge/leadbubble.go`: the bubble of a lead's landing and of a
+  deploy, and the hot reload under every deploying step.
+- `daemon/internal/merge/stepstamp.go`: which step each detail row is under.
+- `webapp/src/feed/merge/record-tabs.ts` and `merge-body.ts`: the bubble's tabs,
+  read off the record, over the shown step's detail rows.
 - `webapp/src/merge-record.ts`: what the page reads off a record, and the
   out-of-date mark.
 
@@ -31,6 +36,26 @@ A record's id is its merge's ledger lease, `batch-<mediator>` for a batch,
 `landing-<workspace>-<ms>` for a lead's landing. A record that ended and whose
 merge goes on continues as `<id>~2`.
 
+A landing's bubble is keyed by its record's id, and a deploy that carries no
+landing by `deploy-<lead>-<ms>`, whose record is read off its hot reload and
+never stored.
+
+## Detail
+
+A detail row (`FeedMergeTab`) names its step and states nothing of the merge.
+
+| Step | Detail | Opens to |
+| --- | --- | --- |
+| waiting | the queue's line, dragged to reorder | |
+| rebasing | its progress and its commits | a commit's narration and files (`ReadMergeCommitFiles`) |
+| resolving conflicts | the files and the agent's work | |
+| running tests | suites, the log | a suite's tests, a test's failure (`ReadMergeTestsRunTests`) |
+| fixing tests | the failures given, the agent's work, the commits made | a commit's files |
+| deploying | the deploy's services, the deploy hook's log | a service's steps and copies |
+
+What opens replaces its list under one path (`webapp/src/feed/merge/drill-path.ts`),
+and the page remembers what was open.
+
 ## Adding a step
 
 1. A `Step` and its row in `mergerecord`'s table (tab, subtab label, word,
@@ -38,5 +63,6 @@ merge goes on continues as `<id>~2`.
 2. Its `MergeStep` arm in `proto/src/frontend/v1/merge_record.proto`.
 3. The `mergefacts.MergeStep` that maps to it (`RecordStep`).
 4. Its case in the generated-history tests.
+5. The rows it is detailed by, in `tabCanBeOf` (`merge/stepstamp.go`).
 
 No surface changes: each draws the record's word.

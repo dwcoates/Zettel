@@ -82,6 +82,12 @@ func (o *orchestrator) recordFacts(ctx context.Context, ws ids.WorkspaceID, fact
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	o.loadRecordsLocked(ctx)
+	// A LEAD'S LANDING IS WRITTEN BY ITS OWN STEPS ALONE (leadrecord.go): the
+	// finish its facts are composed of says less than its record does.
+	if id := r.of[ws]; r.liveLandingLocked(id) {
+		r.states[ws] = facts.State
+		return mergerecord.Project(id, r.histories[id])
+	}
 	switch facts.State {
 	case StateQueued, StateMerging:
 		id := r.of[ws]
@@ -113,6 +119,11 @@ func (o *orchestrator) recordFacts(ctx context.Context, ws ids.WorkspaceID, fact
 		return nil
 	}
 	return mergerecord.Project(id, r.histories[id])
+}
+
+// liveLandingLocked reports whether record ID is a lead's landing under way.
+func (r *recorder) liveLandingLocked(id string) bool {
+	return strings.HasPrefix(id, landingRecordPrefix) && r.histories[id].Current() != "" && !r.histories[id].Ended()
 }
 
 // openLocked is ID, or its first successor whose record has not ended: a merge
@@ -258,7 +269,7 @@ func (o *orchestrator) forgetMerge(ctx context.Context, ws ids.WorkspaceID) ids.
 	o.loadRecordsLocked(ctx)
 	delete(r.states, ws)
 	id, ok := r.of[ws]
-	if !ok || r.deploying[id] {
+	if !ok || r.deploying[id] || r.liveLandingLocked(id) {
 		return ""
 	}
 	if !o.anotherLiveLocked(id, ws) {
@@ -374,14 +385,19 @@ func (o *orchestrator) recordDeployEnded(ctx context.Context, ws ids.WorkspaceID
 	o.loadRecordsLocked(ctx)
 	id, ok := r.of[ws]
 	var members []ids.WorkspaceID
+	var ended mergerecord.History
 	if ok {
 		delete(r.deploying, id)
 		o.appendLocked(ctx, id, func(h mergerecord.History) (mergerecord.Event, bool) {
 			return h.End(mergerecord.ResultMerged, o.deps.Now().UnixMilli())
 		})
-		members = recordWorkspaces(r.histories[id])
+		ended = r.histories[id]
+		members = recordWorkspaces(ended)
 	}
 	r.mu.Unlock()
+	if ok {
+		o.settleReloads(ctx, id, ended)
+	}
 	for _, member := range members {
 		o.surface(member)
 	}

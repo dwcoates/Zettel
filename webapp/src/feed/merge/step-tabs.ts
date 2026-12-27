@@ -21,6 +21,8 @@
  */
 import { armButtonRole, onOwnClick } from "../../control.js";
 import { renderMergeCommitLink } from "../../link.js";
+import type { AppContext } from "../../rpc/context.js";
+import { commitFiles } from "./commit-files.js";
 import { createLogger } from "../../log.js";
 import { guardMalformed } from "../../rpc/guard.js";
 import type { RowContext } from "../renderers.js";
@@ -233,9 +235,36 @@ export function drawFeedMergeUpdatingMainStep(u: FeedMergeUpdatingMainStep, path
   }
 }
 
-/** The attempt a fixing attempt's subtab is, read off its tab message. */
-export function drawFeedMergeTabFixingAttempt(u: FeedMergeTabTestsRunFixing, path: string): HTMLElement {
-  return drawFeedMergeFixAttempt(requireMessage(u.attempt, `${path}.attempt`));
+/**
+ * A fixing attempt over its agent's work: which attempt it is, the failures it was
+ * given by suite, and, once it ended, the commits it made, each opening into its
+ * files.
+ */
+export function drawFeedMergeTabFixingAttempt(u: FeedMergeTabTestsRunFixing, path: string, ctx: AppContext): HTMLElement {
+  const el = document.createElement("div");
+  el.className = "merge-fix";
+  el.append(drawFeedMergeFixAttempt(requireMessage(u.attempt, `${path}.attempt`)));
+  if (u.failures.length > 0) {
+    el.append(heading("Failures it was given"));
+    for (const failure of u.failures) {
+      const line = document.createElement("div");
+      line.className = "merge-fix-failure";
+      line.textContent = failure.test === undefined ? failure.suite : `${failure.suite} / ${failure.test}`;
+      el.append(line);
+    }
+  }
+  if (u.commits.length > 0) {
+    el.append(heading("Commits it made"));
+    for (const commit of u.commits) el.append(commitFiles(ctx, commit.shortSha, `${commit.shortSha} ${commit.subject}`));
+  }
+  return el;
+}
+
+function heading(text: string): HTMLElement {
+  const el = document.createElement("div");
+  el.className = "merge-note";
+  el.textContent = text;
+  return el;
 }
 
 /** A fixing attempt's place among the attempts allowed: "attempt 2/3". */

@@ -17,6 +17,7 @@
  */
 import type { FeedId, FeedRow } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 import type { AppContext } from "../../rpc/context.js";
+import type { WorkspaceRef } from "../../../../proto/gen/ts/workspace/v1/workspace_pb";
 import type { ResponseDraws } from "../response-draws.js";
 
 /**
@@ -51,6 +52,16 @@ export interface RowContext {
    * whose scroll box the reader is inside keeps its position across a push.
    */
   previous?: HTMLElement;
+  /**
+   * The row of the BUBBLE whose sub-feed this body draws: its latest push, a
+   * subscription to the next ones, and the workspace the reader views it from
+   * (not the one a shared sub-feed is read in). Absent outside a bubble.
+   */
+  readonly bubbleRow?: {
+    row(): FeedRow;
+    subscribe(fn: () => void): () => void;
+    readonly own: WorkspaceRef;
+  };
   /**
    * Where a response's draw is counted while a page of the feed is being
    * placed (response-draws.ts); absent for every other draw, which keeps its

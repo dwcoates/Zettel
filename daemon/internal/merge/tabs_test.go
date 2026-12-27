@@ -78,9 +78,6 @@ func TestHeadLivesOnTheRootFeed(t *testing.T) {
 	}
 }
 
-// TestHeadShipsNoFold covers the producer's half of the bubble's fold: the
-// orchestrator composes every head with NO fold, in every state, because the
-// feed resolver alone decides it (resolve/feed/mergefold.go).
 func TestHeadCarriesTheMergeHeadGlyph(t *testing.T) {
 	// Arrange and act.
 	row := headRow(theWorkspace, "lease-1", branchLineOf("branch", "master"), "", 1, liveHead{})
@@ -88,29 +85,6 @@ func TestHeadCarriesTheMergeHeadGlyph(t *testing.T) {
 	// Assert.
 	if got := row.GetActivity().GetMerge().GetHead().GetGlyph().GetIcon(); got != vocab.MergeHeadGlyph {
 		t.Fatalf("the head's glyph = %q, want %q (vocab.MergeHeadGlyph)", got, vocab.MergeHeadGlyph)
-	}
-}
-
-func TestHeadShipsNoFold(t *testing.T) {
-	tests := []struct {
-		name   string
-		result any
-	}{
-		{"merging", liveHead{}},
-		{"success", &frontendv1.FeedMergeSuccess{}},
-		{"failed", &frontendv1.FeedMergeError{Reason: &frontendv1.FeedMergeError_Failed{Failed: &frontendv1.FeedMergeFailed{}}}},
-		{"abandoned", &frontendv1.FeedMergeError{Reason: &frontendv1.FeedMergeError_Abandoned{Abandoned: &frontendv1.FeedMergeAbandoned{}}}},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// Arrange and act.
-			row := headRow(theWorkspace, "lease-1", branchLineOf("branch", "master"), "", 1, tt.result)
-
-			// Assert.
-			if fold := row.GetActivity().GetMerge().GetHead().GetFold(); fold != nil {
-				t.Fatalf("the head ships fold %+v, want none", fold)
-			}
-		})
 	}
 }
 
@@ -338,19 +312,7 @@ func TestEveryTabBuilderShipsTheBadgeItWasGiven(t *testing.T) {
 			v := rebaseView{Replay: 1, Commits: []commitView{{SHA: "a1b2c3d4e5", Subject: "x", Span: spanOf(s), Conflict: &conflictView{Span: spanOf(s)}}}}
 			return v.resolutionTab(0, modeRunning)
 		},
-		TabConflicts: func(s tabState) *frontendv1.FeedMergeTab {
-			v := parentView{Span: spanOf(s)}
-			return v.conflictsTab(modeRunning)
-		},
-		TabTests: func(s tabState) *frontendv1.FeedMergeTab {
-			v := parentView{Span: spanOf(s)}
-			return v.testsTab(modeRunning)
-		},
-		rowTestsRun: func(s tabState) *frontendv1.FeedMergeTab { return runTab(1, s, &frontendv1.FeedMergeTestsRunOutput{}) },
-		TabFixes: func(s tabState) *frontendv1.FeedMergeTab {
-			v := parentView{Span: spanOf(s)}
-			return v.fixingTestsTab(modeRunning)
-		},
+		rowTestsRun:       func(s tabState) *frontendv1.FeedMergeTab { return runTab(1, s, &frontendv1.FeedMergeTestsRunOutput{}) },
 		rowTestsRunFixing: func(s tabState) *frontendv1.FeedMergeTab { return fixingTab(1, s, 1) },
 		TabCommitting:     func(s tabState) *frontendv1.FeedMergeTab { return committingTab(s, "x") },
 		TabDeploy:         func(s tabState) *frontendv1.FeedMergeTab { return hookScriptTab(s, scriptView{path: "bin/deploy.sh"}) },

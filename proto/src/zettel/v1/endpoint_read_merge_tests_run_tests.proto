@@ -1,0 +1,134 @@
+// endpoint_read_merge_tests_run_tests.proto — ReadMergeTestsRunTests: the
+// tests of one run of a merge's suites, by suite. FEED section.
+//
+// READ AS THE RUN IS OPENED. The run's row lists its suites; what each suite's
+// tests did is read off the events the run writes, when the bubble draws the
+// run and again as the row is pushed, so a running run is read as far as it has
+// got. Every count here is computed from the tests listed beside it.
+//
+// IT STATES NO MERGE STATUS: that is the merge's record
+// (frontend.v1.MergeRecord). Reading changes nothing.
+
+syntax = "proto3";
+
+package zettel.v1;
+
+import "workspace/v1/workspace.proto";
+import "frontend/v1/feed.proto";
+import "zettel/v1/endpoint_open_in_editor.proto";
+
+option go_package = "zettel/proto/zettel/v1;zettelv1";
+
+message ReadMergeTestsRunTestsRequest {
+  // The workspace whose feed holds the run.
+  workspace.v1.WorkspaceRef workspace = 1;
+  // The run's log, echoed from its row (FeedMergeTestLog.token).
+  frontend.v1.FeedMergeTestLogToken log = 2;
+}
+
+// THE ARM IS THE OUTCOME.
+message ReadMergeTestsRunTestsResponse {
+  oneof result {
+    ReadMergeTestsRunTestsSuccess success = 1;
+    ReadMergeTestsRunTestsError error = 2;
+  }
+}
+
+message ReadMergeTestsRunTestsSuccess {
+  // Suites that failed first, then the rest, each in the run's order.
+  repeated MergeRunSuiteTests suites = 1;
+  // How many events of the run the answer is computed from: it only grows, so
+  // a page keeps the answer with the higher one.
+  uint64 revision = 2;
+}
+
+// One suite of a run.
+message MergeRunSuiteTests {
+  string name = 1;
+  oneof standing {
+    MergeRunSuiteRunning running = 2;
+    MergeRunSuitePassed passed = 3;
+    MergeRunSuiteFailed failed = 4;
+  }
+  // Computed from `tests`.
+  frontend.v1.FeedMergeTestCounts counts = 5;
+  // The wall time of the suite's ended units, summed.
+  uint64 wall_ms = 6;
+  // Failed tests first, then the rest, each in the order they ended.
+  repeated MergeRunTest tests = 7;
+  // The units that failed naming no failed test, with what they printed.
+  repeated MergeRunUnitOutput failed_units = 8;
+}
+
+message MergeRunSuiteRunning {}
+message MergeRunSuitePassed {}
+message MergeRunSuiteFailed {}
+
+// One test of a suite.
+message MergeRunTest {
+  // Stable for the run: its unit and its name.
+  string id = 1;
+  string name = 2;
+  uint64 wall_ms = 3;
+  oneof outcome {
+    MergeRunTestPassed passed = 4;
+    MergeRunTestFailed failed = 5;
+    MergeRunTestSkipped skipped = 6;
+  }
+}
+
+message MergeRunTestPassed {}
+message MergeRunTestSkipped {}
+
+// A failed test and what there is to show of its failure.
+message MergeRunTestFailed {
+  oneof shown {
+    // What the test itself said.
+    MergeRunTestOwnOutput own = 1;
+    // The test said nothing of its own: what its unit printed, to be labeled
+    // as the unit's.
+    MergeRunUnitOutput unit = 2;
+    // Neither is recorded.
+    MergeRunTestNoOutput none = 3;
+  }
+}
+
+message MergeRunTestOwnOutput {
+  string text = 1;
+  // Bytes left out of the text; zero when it is whole.
+  uint64 omitted_bytes = 2;
+}
+
+message MergeRunUnitOutput {
+  string unit_id = 1;
+  string text = 2;
+}
+
+message MergeRunTestNoOutput {}
+
+// Validation failures (an unset field) are Connect InvalidArgument, never an
+// arm.
+message ReadMergeTestsRunTestsError {
+  oneof cause {
+    ReadMergeTestsRunTestsUnknownWorkspace unknown_workspace = 1;
+    ReadMergeTestsRunTestsWorkspaceRefMismatch workspace_ref_mismatch = 2;
+    ReadMergeTestsRunTestsTransferringAway transferring_away = 3;
+    ReadMergeTestsRunTestsNotYetAdopted not_yet_adopted = 4;
+    // The token names no log of a run this feed draws, or one that aged out.
+    OpenInEditorUnknownMergeTestLog unknown_merge_test_log = 5;
+    // The run wrote no test results: it is from before runs did.
+    ReadMergeTestsRunTestsNoResults no_results = 6;
+  }
+}
+
+message ReadMergeTestsRunTestsUnknownWorkspace {}
+message ReadMergeTestsRunTestsWorkspaceRefMismatch {
+  string registry_dir = 1;
+}
+message ReadMergeTestsRunTestsTransferringAway {
+  string address = 1;
+}
+message ReadMergeTestsRunTestsNotYetAdopted {
+  optional string address = 1;
+}
+message ReadMergeTestsRunTestsNoResults {}

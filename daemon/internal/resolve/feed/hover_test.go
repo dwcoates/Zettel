@@ -187,20 +187,6 @@ func TestHoverOfStampsEveryHoverableKind(t *testing.T) {
 				&frontendv1.FeedMergeError{EndedAtMs: 4_000})}}),
 			want: hoverStamp("Merge", 1_000, 4_000),
 		},
-		{
-			name: "a landing under way",
-			row: activity(&frontendv1.FeedTurnActivity{Unit: &frontendv1.FeedTurnActivity_Landing{Landing: &frontendv1.FeedLanding{
-				State: &frontendv1.FeedLanding_Live{Live: &frontendv1.FeedMergeTabLive{StartedAtMs: 2_000}},
-			}}}),
-			want: hoverStamp("Landing", 2_000, 0),
-		},
-		{
-			name: "a landing that settled",
-			row: activity(&frontendv1.FeedTurnActivity{Unit: &frontendv1.FeedTurnActivity_Landing{Landing: &frontendv1.FeedLanding{
-				State: &frontendv1.FeedLanding_Settled{Settled: &frontendv1.FeedMergeTabSettled{StartedAtMs: 2_000, EndedAtMs: 7_000}},
-			}}}),
-			want: hoverStamp("Landing", 2_000, 7_000),
-		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

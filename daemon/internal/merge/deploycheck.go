@@ -21,7 +21,6 @@ import (
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/ctxend"
-	"zettel/daemon/internal/leadlanding"
 	"zettel/daemon/internal/lifecycleconfig"
 	"zettel/shared/dirpath"
 	"zettel/shared/dlog"
@@ -639,7 +638,7 @@ func (o *orchestrator) endUncheckedDeploys(ctx context.Context, repo mergestate.
 		if !f.Covered {
 			continue
 		}
-		did, err := o.endFinish(ctx, f, leadlanding.Deployed)
+		did, err := o.endFinish(ctx, f, true)
 		if err != nil {
 			errs = append(errs, err)
 			continue

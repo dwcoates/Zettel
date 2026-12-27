@@ -136,12 +136,6 @@ func TestALateDurableRowIsRecordedAsTheServedWorkspacesIs(t *testing.T) {
 				tab.Id = testEncode(feedid.Ref{WS: testWorkspace, Feed: feed, Row: feedid.RowKey{Kind: feedid.KindMergeTab, ID: "lease-7", Sub: "tests:2"}})
 				r.UpsertDurable(testWorkspace, feed, tab)
 			}},
-		{"the reader's fold stands over a later publication",
-			func(r *resolver) { push(r, stateRunning); readerFolds(r, true) },
-			func(r *resolver) { push(r, stateAbandoned) }},
-		{"a merge bubble folded late",
-			func(r *resolver) { push(r, stateAbandoned) },
-			func(r *resolver) { readerFolds(r, true) }},
 		{"a sent prompt, linked as the workspace's text is",
 			func(r *resolver) {
 				r.SetPullTarget(testWorkspace, &pullrefs.Target{Owner: "acme", Repo: "webapp"})
@@ -352,61 +346,6 @@ func TestARowWhoseWorkspaceIsReleasedBeforeItIsDrawnIsStillRecorded(t *testing.T
 	}
 }
 
-func TestALateFoldAnswersWhetherTheStoreHoldsTheMergeHead(t *testing.T) {
-	head := stateHead(stateAbandoned).GetId()
-	tests := []struct {
-		name    string
-		arrange func(d *lateDaemon)
-		want    MergeFoldOutcome
-		// failure is the operation of the one ERROR recorded, empty for none.
-		failure string
-	}{
-		{"a recorded head", func(d *lateDaemon) { push(d.resolver, stateAbandoned) }, MergeFoldKept, ""},
-		{"no head", func(*lateDaemon) {}, MergeFoldNoHead, ""},
-		{"a store that cannot be read", func(d *lateDaemon) {
-			push(d.resolver, stateAbandoned)
-			d.rows.readErr = errors.New("busy")
-		}, MergeFoldStoreFailed, opRelease},
-		{"a store that refuses the write", func(d *lateDaemon) {
-			push(d.resolver, stateAbandoned)
-			d.rows.putErr = errors.New("disk full")
-		}, MergeFoldStoreFailed, opDurable},
-		{"a recorded head that cannot be read back", func(d *lateDaemon) {
-			push(d.resolver, stateAbandoned)
-			d.rows.rows[testWorkspace][head.GetValue()] = displaystate.DurableFeedRow{
-				Workspace: testWorkspace, RowID: head.GetValue(), OrderKey: "a", Row: []byte{0xff},
-			}
-		}, MergeFoldStoreFailed, opDurable},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// Arrange.
-			d := newLateDaemon(t, nil)
-			tt.arrange(d)
-			d.release()
-
-			// Act.
-			got := d.SetMergeFold(testWorkspace, head, true)
-
-			// Assert.
-			if got != tt.want {
-				t.Fatalf("SetMergeFold = %d, want %d", got, tt.want)
-			}
-			var failures []string
-			for _, record := range dlog.FilterRecords(d.log.Records(), dlog.RecordQuery{Level: "error"}) {
-				failures = append(failures, record.Operation)
-			}
-			if strings.Join(failures, " ") != tt.failure {
-				t.Fatalf("errors recorded under %q, want %q", failures, tt.failure)
-			}
-			if kept := hasRecordIn(d.log, "debug", opRelease); tt.want == MergeFoldKept && !kept {
-				t.Fatalf("records = %+v, want the late write at debug", d.log.Records())
-			}
-			d.assertKeepsNothing(t)
-		})
-	}
-}
-
 func TestALateRollbackIsRecordedForTheServingDaemon(t *testing.T) {
 	failed := errors.New("disk full")
 	tests := []struct {
@@ -440,4 +379,35 @@ func TestALateRollbackIsRecordedForTheServingDaemon(t *testing.T) {
 			d.assertKeepsNothing(t)
 		})
 	}
+}
+
+// mergeState names a merge head's state arm, for the tables.
+type mergeState int
+
+const (
+	stateRunning mergeState = iota
+	stateSuccess
+	stateAbandoned
+)
+
+// stateHead is a merge head on the root feed in STATE, composed as the merge
+// orchestrator composes one.
+func stateHead(state mergeState) *frontendv1.FeedRow {
+	row := mergeHeadRow("branch → master")
+	merge := row.GetActivity().GetMerge()
+	switch state {
+	case stateRunning:
+		merge.Result = &frontendv1.FeedMerge_Update{Update: &frontendv1.FeedMergeUpdate{}}
+	case stateSuccess:
+		merge.Result = &frontendv1.FeedMerge_Success{Success: &frontendv1.FeedMergeSuccess{Commit: "abc"}}
+	case stateAbandoned:
+		merge.Result = &frontendv1.FeedMerge_Error{Error: &frontendv1.FeedMergeError{
+			Reason: &frontendv1.FeedMergeError_Abandoned{Abandoned: &frontendv1.FeedMergeAbandoned{}}}}
+	}
+	return row
+}
+
+// push publishes a merge head in STATE on R.
+func push(r *resolver, state mergeState) {
+	r.UpsertDurable(testWorkspace, rootFeed(), stateHead(state))
 }

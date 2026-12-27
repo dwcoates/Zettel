@@ -293,9 +293,6 @@ func (r *resolver) drawStored(s *wsState, read restoredRow) (drawn, unread bool)
 	default:
 		panic(fmt.Sprintf("feed: durable row %s was read back with fault %d, which names none", read.id, read.fault))
 	}
-	// A restored merge head is repainted with the daemon's default unless
-	// the reader folded it (mergefold.go).
-	r.resettleRestoredMergeFold(s, read.row)
 	f := r.feed(s, read.ref.Feed)
 	if err := reserveOrder(f, read.rank.key); err != nil {
 		fields["cause"] = err.Error()

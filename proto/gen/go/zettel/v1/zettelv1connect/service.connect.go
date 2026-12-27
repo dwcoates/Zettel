@@ -59,11 +59,15 @@ const (
 	// ZettelFindEntryNeighborProcedure is the fully-qualified name of the Zettel's FindEntryNeighbor
 	// RPC.
 	ZettelFindEntryNeighborProcedure = "/zettel.v1.Zettel/FindEntryNeighbor"
-	// ZettelFoldMergeBubbleProcedure is the fully-qualified name of the Zettel's FoldMergeBubble RPC.
-	ZettelFoldMergeBubbleProcedure = "/zettel.v1.Zettel/FoldMergeBubble"
 	// ZettelReadMergeTestsRunOutputProcedure is the fully-qualified name of the Zettel's
 	// ReadMergeTestsRunOutput RPC.
 	ZettelReadMergeTestsRunOutputProcedure = "/zettel.v1.Zettel/ReadMergeTestsRunOutput"
+	// ZettelReadMergeCommitFilesProcedure is the fully-qualified name of the Zettel's
+	// ReadMergeCommitFiles RPC.
+	ZettelReadMergeCommitFilesProcedure = "/zettel.v1.Zettel/ReadMergeCommitFiles"
+	// ZettelReadMergeTestsRunTestsProcedure is the fully-qualified name of the Zettel's
+	// ReadMergeTestsRunTests RPC.
+	ZettelReadMergeTestsRunTestsProcedure = "/zettel.v1.Zettel/ReadMergeTestsRunTests"
 	// ZettelAdjustFeedTextScaleProcedure is the fully-qualified name of the Zettel's
 	// AdjustFeedTextScale RPC.
 	ZettelAdjustFeedTextScaleProcedure = "/zettel.v1.Zettel/AdjustFeedTextScale"
@@ -560,8 +564,9 @@ var (
 	zettelAskAboutResponseMethodDescriptor                   = zettelServiceDescriptor.Methods().ByName("AskAboutResponse")
 	zettelReportComposerEntriesMethodDescriptor              = zettelServiceDescriptor.Methods().ByName("ReportComposerEntries")
 	zettelFindEntryNeighborMethodDescriptor                  = zettelServiceDescriptor.Methods().ByName("FindEntryNeighbor")
-	zettelFoldMergeBubbleMethodDescriptor                    = zettelServiceDescriptor.Methods().ByName("FoldMergeBubble")
 	zettelReadMergeTestsRunOutputMethodDescriptor            = zettelServiceDescriptor.Methods().ByName("ReadMergeTestsRunOutput")
+	zettelReadMergeCommitFilesMethodDescriptor               = zettelServiceDescriptor.Methods().ByName("ReadMergeCommitFiles")
+	zettelReadMergeTestsRunTestsMethodDescriptor             = zettelServiceDescriptor.Methods().ByName("ReadMergeTestsRunTests")
 	zettelAdjustFeedTextScaleMethodDescriptor                = zettelServiceDescriptor.Methods().ByName("AdjustFeedTextScale")
 	zettelSetFeedTextScaleMethodDescriptor                   = zettelServiceDescriptor.Methods().ByName("SetFeedTextScale")
 	zettelSetSidebarTextScaleMethodDescriptor                = zettelServiceDescriptor.Methods().ByName("SetSidebarTextScale")
@@ -783,14 +788,16 @@ type ZettelClient interface {
 	// or previous node in the tree it targets. See
 	// endpoint_find_entry_neighbor.proto.
 	FindEntryNeighbor(context.Context, *connect.Request[v1.FindEntryNeighborRequest]) (*connect.Response[v1.FindEntryNeighborResponse], error)
-	// The reader opened or closed a merge bubble: the daemon records the fold
-	// on the bubble's durable head row, so it survives pushes, reloads and
-	// restarts. See endpoint_fold_merge_bubble.proto.
-	FoldMergeBubble(context.Context, *connect.Request[v1.FoldMergeBubbleRequest]) (*connect.Response[v1.FoldMergeBubbleResponse], error)
 	// The painted output of one settled run of a merge's suites, asked for as
 	// the run's tab is drawn: the run's row says only which suites have some.
 	// See endpoint_read_merge_tests_run_output.proto.
 	ReadMergeTestsRunOutput(context.Context, *connect.Request[v1.ReadMergeTestsRunOutputRequest]) (*connect.Response[v1.ReadMergeTestsRunOutputResponse], error)
+	// The files one commit of a merge's rebase changed, read as the commit is
+	// opened in the bubble. See endpoint_read_merge_commit_files.proto.
+	ReadMergeCommitFiles(context.Context, *connect.Request[v1.ReadMergeCommitFilesRequest]) (*connect.Response[v1.ReadMergeCommitFilesResponse], error)
+	// The tests of one run of a merge's suites, by suite, read as the run is
+	// opened in its bubble. See endpoint_read_merge_tests_run_tests.proto.
+	ReadMergeTestsRunTests(context.Context, *connect.Request[v1.ReadMergeTestsRunTestsRequest]) (*connect.Response[v1.ReadMergeTestsRunTestsResponse], error)
 	// Nudge the feed text zoom one small step up or down. Daemon-global,
 	// persisted, pushed to every open feed's watch as a FeedTextScale frame. See
 	// endpoint_adjust_feed_text_scale.proto.
@@ -1483,16 +1490,24 @@ func NewZettelClient(httpClient connect.HTTPClient, baseURL string, opts ...conn
 			connect.WithSchema(zettelFindEntryNeighborMethodDescriptor),
 			connect.WithClientOptions(opts...),
 		),
-		foldMergeBubble: carry.NewClient[v1.FoldMergeBubbleRequest, v1.FoldMergeBubbleResponse](
-			httpClient,
-			baseURL+ZettelFoldMergeBubbleProcedure,
-			connect.WithSchema(zettelFoldMergeBubbleMethodDescriptor),
-			connect.WithClientOptions(opts...),
-		),
 		readMergeTestsRunOutput: carry.NewClient[v1.ReadMergeTestsRunOutputRequest, v1.ReadMergeTestsRunOutputResponse](
 			httpClient,
 			baseURL+ZettelReadMergeTestsRunOutputProcedure,
 			connect.WithSchema(zettelReadMergeTestsRunOutputMethodDescriptor),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		readMergeCommitFiles: carry.NewClient[v1.ReadMergeCommitFilesRequest, v1.ReadMergeCommitFilesResponse](
+			httpClient,
+			baseURL+ZettelReadMergeCommitFilesProcedure,
+			connect.WithSchema(zettelReadMergeCommitFilesMethodDescriptor),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		readMergeTestsRunTests: carry.NewClient[v1.ReadMergeTestsRunTestsRequest, v1.ReadMergeTestsRunTestsResponse](
+			httpClient,
+			baseURL+ZettelReadMergeTestsRunTestsProcedure,
+			connect.WithSchema(zettelReadMergeTestsRunTestsMethodDescriptor),
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
@@ -2695,8 +2710,9 @@ type zettelClient struct {
 	askAboutResponse                   *carry.Client[v1.AskAboutResponseRequest, v1.AskAboutResponseResponse]
 	reportComposerEntries              *carry.Client[v1.ReportComposerEntriesRequest, v1.ReportComposerEntriesResponse]
 	findEntryNeighbor                  *carry.Client[v1.FindEntryNeighborRequest, v1.FindEntryNeighborResponse]
-	foldMergeBubble                    *carry.Client[v1.FoldMergeBubbleRequest, v1.FoldMergeBubbleResponse]
 	readMergeTestsRunOutput            *carry.Client[v1.ReadMergeTestsRunOutputRequest, v1.ReadMergeTestsRunOutputResponse]
+	readMergeCommitFiles               *carry.Client[v1.ReadMergeCommitFilesRequest, v1.ReadMergeCommitFilesResponse]
+	readMergeTestsRunTests             *carry.Client[v1.ReadMergeTestsRunTestsRequest, v1.ReadMergeTestsRunTestsResponse]
 	adjustFeedTextScale                *carry.Client[v1.AdjustFeedTextScaleRequest, v1.AdjustFeedTextScaleResponse]
 	setFeedTextScale                   *carry.Client[v1.SetFeedTextScaleRequest, v1.SetFeedTextScaleResponse]
 	setSidebarTextScale                *carry.Client[v1.SetSidebarTextScaleRequest, v1.SetSidebarTextScaleResponse]
@@ -2922,14 +2938,19 @@ func (c *zettelClient) FindEntryNeighbor(ctx context.Context, req *connect.Reque
 	return c.findEntryNeighbor.CallUnary(ctx, req)
 }
 
-// FoldMergeBubble calls zettel.v1.Zettel.FoldMergeBubble.
-func (c *zettelClient) FoldMergeBubble(ctx context.Context, req *connect.Request[v1.FoldMergeBubbleRequest]) (*connect.Response[v1.FoldMergeBubbleResponse], error) {
-	return c.foldMergeBubble.CallUnary(ctx, req)
-}
-
 // ReadMergeTestsRunOutput calls zettel.v1.Zettel.ReadMergeTestsRunOutput.
 func (c *zettelClient) ReadMergeTestsRunOutput(ctx context.Context, req *connect.Request[v1.ReadMergeTestsRunOutputRequest]) (*connect.Response[v1.ReadMergeTestsRunOutputResponse], error) {
 	return c.readMergeTestsRunOutput.CallUnary(ctx, req)
+}
+
+// ReadMergeCommitFiles calls zettel.v1.Zettel.ReadMergeCommitFiles.
+func (c *zettelClient) ReadMergeCommitFiles(ctx context.Context, req *connect.Request[v1.ReadMergeCommitFilesRequest]) (*connect.Response[v1.ReadMergeCommitFilesResponse], error) {
+	return c.readMergeCommitFiles.CallUnary(ctx, req)
+}
+
+// ReadMergeTestsRunTests calls zettel.v1.Zettel.ReadMergeTestsRunTests.
+func (c *zettelClient) ReadMergeTestsRunTests(ctx context.Context, req *connect.Request[v1.ReadMergeTestsRunTestsRequest]) (*connect.Response[v1.ReadMergeTestsRunTestsResponse], error) {
+	return c.readMergeTestsRunTests.CallUnary(ctx, req)
 }
 
 // AdjustFeedTextScale calls zettel.v1.Zettel.AdjustFeedTextScale.
@@ -3923,14 +3944,16 @@ type ZettelHandler interface {
 	// or previous node in the tree it targets. See
 	// endpoint_find_entry_neighbor.proto.
 	FindEntryNeighbor(context.Context, *connect.Request[v1.FindEntryNeighborRequest]) (*connect.Response[v1.FindEntryNeighborResponse], error)
-	// The reader opened or closed a merge bubble: the daemon records the fold
-	// on the bubble's durable head row, so it survives pushes, reloads and
-	// restarts. See endpoint_fold_merge_bubble.proto.
-	FoldMergeBubble(context.Context, *connect.Request[v1.FoldMergeBubbleRequest]) (*connect.Response[v1.FoldMergeBubbleResponse], error)
 	// The painted output of one settled run of a merge's suites, asked for as
 	// the run's tab is drawn: the run's row says only which suites have some.
 	// See endpoint_read_merge_tests_run_output.proto.
 	ReadMergeTestsRunOutput(context.Context, *connect.Request[v1.ReadMergeTestsRunOutputRequest]) (*connect.Response[v1.ReadMergeTestsRunOutputResponse], error)
+	// The files one commit of a merge's rebase changed, read as the commit is
+	// opened in the bubble. See endpoint_read_merge_commit_files.proto.
+	ReadMergeCommitFiles(context.Context, *connect.Request[v1.ReadMergeCommitFilesRequest]) (*connect.Response[v1.ReadMergeCommitFilesResponse], error)
+	// The tests of one run of a merge's suites, by suite, read as the run is
+	// opened in its bubble. See endpoint_read_merge_tests_run_tests.proto.
+	ReadMergeTestsRunTests(context.Context, *connect.Request[v1.ReadMergeTestsRunTestsRequest]) (*connect.Response[v1.ReadMergeTestsRunTestsResponse], error)
 	// Nudge the feed text zoom one small step up or down. Daemon-global,
 	// persisted, pushed to every open feed's watch as a FeedTextScale frame. See
 	// endpoint_adjust_feed_text_scale.proto.
@@ -4619,16 +4642,24 @@ func NewZettelHandler(svc ZettelHandler, opts ...connect.HandlerOption) (string,
 		connect.WithSchema(zettelFindEntryNeighborMethodDescriptor),
 		connect.WithHandlerOptions(opts...),
 	)
-	zettelFoldMergeBubbleHandler := connect.NewUnaryHandler(
-		ZettelFoldMergeBubbleProcedure,
-		svc.FoldMergeBubble,
-		connect.WithSchema(zettelFoldMergeBubbleMethodDescriptor),
-		connect.WithHandlerOptions(opts...),
-	)
 	zettelReadMergeTestsRunOutputHandler := connect.NewUnaryHandler(
 		ZettelReadMergeTestsRunOutputProcedure,
 		svc.ReadMergeTestsRunOutput,
 		connect.WithSchema(zettelReadMergeTestsRunOutputMethodDescriptor),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	zettelReadMergeCommitFilesHandler := connect.NewUnaryHandler(
+		ZettelReadMergeCommitFilesProcedure,
+		svc.ReadMergeCommitFiles,
+		connect.WithSchema(zettelReadMergeCommitFilesMethodDescriptor),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	zettelReadMergeTestsRunTestsHandler := connect.NewUnaryHandler(
+		ZettelReadMergeTestsRunTestsProcedure,
+		svc.ReadMergeTestsRunTests,
+		connect.WithSchema(zettelReadMergeTestsRunTestsMethodDescriptor),
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
@@ -5834,10 +5865,12 @@ func NewZettelHandler(svc ZettelHandler, opts ...connect.HandlerOption) (string,
 			zettelReportComposerEntriesHandler.ServeHTTP(w, r)
 		case ZettelFindEntryNeighborProcedure:
 			zettelFindEntryNeighborHandler.ServeHTTP(w, r)
-		case ZettelFoldMergeBubbleProcedure:
-			zettelFoldMergeBubbleHandler.ServeHTTP(w, r)
 		case ZettelReadMergeTestsRunOutputProcedure:
 			zettelReadMergeTestsRunOutputHandler.ServeHTTP(w, r)
+		case ZettelReadMergeCommitFilesProcedure:
+			zettelReadMergeCommitFilesHandler.ServeHTTP(w, r)
+		case ZettelReadMergeTestsRunTestsProcedure:
+			zettelReadMergeTestsRunTestsHandler.ServeHTTP(w, r)
 		case ZettelAdjustFeedTextScaleProcedure:
 			zettelAdjustFeedTextScaleHandler.ServeHTTP(w, r)
 		case ZettelSetFeedTextScaleProcedure:
@@ -6257,12 +6290,16 @@ func (UnimplementedZettelHandler) FindEntryNeighbor(context.Context, *connect.Re
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("zettel.v1.Zettel.FindEntryNeighbor is not implemented"))
 }
 
-func (UnimplementedZettelHandler) FoldMergeBubble(context.Context, *connect.Request[v1.FoldMergeBubbleRequest]) (*connect.Response[v1.FoldMergeBubbleResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("zettel.v1.Zettel.FoldMergeBubble is not implemented"))
-}
-
 func (UnimplementedZettelHandler) ReadMergeTestsRunOutput(context.Context, *connect.Request[v1.ReadMergeTestsRunOutputRequest]) (*connect.Response[v1.ReadMergeTestsRunOutputResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("zettel.v1.Zettel.ReadMergeTestsRunOutput is not implemented"))
+}
+
+func (UnimplementedZettelHandler) ReadMergeCommitFiles(context.Context, *connect.Request[v1.ReadMergeCommitFilesRequest]) (*connect.Response[v1.ReadMergeCommitFilesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("zettel.v1.Zettel.ReadMergeCommitFiles is not implemented"))
+}
+
+func (UnimplementedZettelHandler) ReadMergeTestsRunTests(context.Context, *connect.Request[v1.ReadMergeTestsRunTestsRequest]) (*connect.Response[v1.ReadMergeTestsRunTestsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("zettel.v1.Zettel.ReadMergeTestsRunTests is not implemented"))
 }
 
 func (UnimplementedZettelHandler) AdjustFeedTextScale(context.Context, *connect.Request[v1.AdjustFeedTextScaleRequest]) (*connect.Response[v1.AdjustFeedTextScaleResponse], error) {

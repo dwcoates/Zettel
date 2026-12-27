@@ -149,3 +149,19 @@ func TestOnlyALiveRecordHasACurrentStepStart(t *testing.T) {
 		t.Fatalf("live %d %v, ended %v, nil %v, want 2000 while live alone", live, isLive, afterEnd, none)
 	}
 }
+
+func TestWithAppendsOnlyAnEventThatChangesSomething(t *testing.T) {
+	// Arrange
+	h := History{}
+	h = h.With(h.Join(Member{Workspace: "a"}, 1))
+
+	// Act
+	again := h.With(h.Join(Member{Workspace: "a"}, 2))
+	entered := h.With(h.Enter(StepTestRun, "", 2))
+	other := h.With(h.Enter(StepRebasing, "", 2))
+
+	// Assert: a history composed twice from one base shares nothing.
+	if len(again) != 1 || entered.Current() != StepTestRun || other.Current() != StepRebasing {
+		t.Fatalf("histories %v, %v, %v; want the base, then each its own step", again, entered, other)
+	}
+}

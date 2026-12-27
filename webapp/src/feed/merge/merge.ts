@@ -45,6 +45,7 @@ import { asHeadClock } from "../cards/tool-head.js";
 import { armName } from "../renderers.js";
 import type { RowContext } from "../renderers.js";
 import { stopTicking } from "../ticking.js";
+import { workspaceName } from "./workspace-name.js";
 import { drawPausedMark } from "./paused.js";
 import { drawFeedMergeVersion } from "./version.js";
 import type {
@@ -78,6 +79,14 @@ export function drawFeedMerge(msg: FeedMerge, rc: RowContext): HTMLElement {
   const el = document.createElement("div");
   el.className = "merge-head";
   el.append(drawFeedMergeHead(head, rc));
+  // A BATCH'S BUBBLE LISTS ITS MERGES, each name opening its workspace.
+  const members = head.record?.members ?? [];
+  if (members.length > 1) {
+    const list = document.createElement("span");
+    list.className = "merge-members";
+    list.append(...members.map((m) => workspaceName(rc, requireMessage(m.workspace, `${PATH}.head.record.members.workspace`))));
+    el.append(list);
+  }
   // THE HEAD'S RIGHT END: the landed commit, then the clock. One box, pushed right by the stylesheet, so they never split the
   // line's free space between them. Each arm closes the head with it, so the
   // drawn order is the order read.
@@ -95,7 +104,7 @@ export function drawFeedMerge(msg: FeedMerge, rc: RowContext): HTMLElement {
       // "deploying", and the head says so until it ends.
       const deploying = liveMerge(head.record, `${PATH}.head.record`);
       if (deploying !== undefined) {
-        end.prepend(drawFeedMergeCommit(result.value, rc));
+        if (result.value.commit !== "") end.prepend(drawFeedMergeCommit(result.value, rc));
         appendLiveStanding(el, end, deploying, head, runtime, rc);
         return el;
       }
@@ -108,7 +117,8 @@ export function drawFeedMerge(msg: FeedMerge, rc: RowContext): HTMLElement {
       }
       // THE COMMIT SHOWS ONLY WHILE THE BUBBLE IS EXPANDED (the stylesheet
       // hides it on a folded bubble's head), and opens its branch's log.
-      end.prepend(drawFeedMergeCommit(result.value, rc));
+      // A landing whose commit is not known draws none.
+      if (result.value.commit !== "") end.prepend(drawFeedMergeCommit(result.value, rc));
       el.append(end);
       // A CARD'S TIMER STOPS THE MOMENT ITS UNIT SETTLES: the clock beside a
       // landed merge is the span the MESSAGE reports, and nothing on this
@@ -239,7 +249,7 @@ export function drawBranchTarget(text: string, url: string | undefined, rc: RowC
  * HEAD, always visible whether folded or expanded, so it carries only the
  * badge — the daemon's full resolved sentence is long and belongs in the
  * expanded body alone (each tab's own outcome summary, drawSummary in
- * tab-set.ts/tab-row.ts/tab-panels.ts), never duplicated in the collapsed row.
+ * tab-row.ts/merge-body.ts/tab-panels.ts), never duplicated in the collapsed row.
  */
 export function drawFeedMergeError(error: FeedMergeError, head: FeedMergeHead): HTMLElement {
   const reason = requireCase(error.reason, `${PATH}.error.reason`);
@@ -294,7 +304,7 @@ function appendLiveStanding(
 /**
  * A merge-styled head's badge: the word for the work as a whole, in its tone
  * (`is-live`, `is-succeeded`, `is-failed`). No counts (R5). Shared with a
- * landing's card (cards/landing.ts), which wears the merge head's frame.
+ * child's row (child.ts).
  */
 export function mergeBadge(word: string, tone: string): HTMLElement {
   const el = document.createElement("span");

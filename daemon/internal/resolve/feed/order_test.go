@@ -910,8 +910,8 @@ func TestARestatedPinnedRowStaysPinned(t *testing.T) {
 	r.UpsertDurablePinned(testWorkspace, rootFeed(), head)
 	pinned := feedRows(r, rootFeed())[0].GetOrder().GetKey()
 
-	// Act: the reader folds the bubble, which restates its head.
-	r.SetMergeFold(testWorkspace, head.GetId(), true)
+	// Act: the head is restated.
+	r.UpsertDurablePinned(testWorkspace, rootFeed(), head)
 
 	// Assert
 	order := feedRows(r, rootFeed())[0].GetOrder()

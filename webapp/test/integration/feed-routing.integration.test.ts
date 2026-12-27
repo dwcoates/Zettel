@@ -9,6 +9,7 @@
  * nested-content loader is a defect by ruling, and the way to catch it is to
  * compare the two rpc sequences directly.
  */
+import { fireIntersection } from "../intersection-observer";
 import type { FeedPage, FeedRow } from "../../../proto/gen/ts/frontend/v1/feed_pb";
 import type { GetFeedPageRequest } from "../../../proto/gen/ts/zettel/v1/endpoint_get_feed_page_pb";
 import { afterEach, describe, expect, it } from "vitest";
@@ -276,15 +277,11 @@ describe("breadcrumbs", () => {
 });
 
 /**
- * The bubble lifecycle, run identically for a subagent and for a merge. The
- * merge is a LANDED one: a success is the one merge state the daemon draws
- * folded (owner ruling, 2026-10-08), so the reader's expand drives the
- * plumbing exactly as it does for a subagent.
+ * The bubble lifecycle a reader drives: a subagent bubble's. A merge bubble is
+ * always open and takes no click; its plumbing is held to this one's by the
+ * parity cases below.
  */
-const BUBBLE_CASES = [
-  { name: "a subagent bubble", unit: () => subagentUnit("live") },
-  { name: "a merge bubble", unit: () => mergeUnit("success") },
-] as const;
+const BUBBLE_CASES = [{ name: "a subagent bubble", unit: () => subagentUnit("live") }] as const;
 
 describe.each(BUBBLE_CASES)("$name", ({ unit }) => {
   it("calls OpenFeed with the bubble's own FeedId when expanded", async () => {
@@ -471,58 +468,63 @@ describe("a spawn that moves to its detached placement", () => {
   });
 });
 
+/** The element of merge bubble ID, which its sight observer watches. */
+const mergeElement = (id: string): Element => {
+  const row = harness.row(id);
+  if (row === null || row === undefined) throw new Error(`no row ${id}`);
+  return row.querySelector("[data-merge-bubble]") ?? row;
+};
+
 describe("a landed merge the opening page serves", () => {
-  it("opens when the reader expands it", async () => {
-    // Arrange: served by the page the feed opens on, not pushed on its tail.
+  it("opens once it is seen, with no act of the reader's", async () => {
+    // Arrange / Act: served by the page the feed opens on, not pushed on its tail.
     harness = await startHarness({
       arrange: (fake) =>
         fake.setPage(WORKSPACE_ID, ROOT_FEED, feedPageSuccess([activityRow(mergeUnit("success"), { id: feedId("bubble") })])),
     });
-    // Act
-    await harness.click('[data-feed-row="bubble"] [data-expand]');
+    await harness.settle();
+    fireIntersection(mergeElement("bubble"), true);
+    await harness.settle();
     // Assert
     expect(harness.row("bubble")?.dataset.expanded).toBe("true");
   });
 });
 
 describe("the merge bubble's parity with a subagent bubble", () => {
-  /** Expand one bubble of UNIT and answer the rpc names it called, in order. */
-  const sequenceFor = async (unit: ActivityUnit, id: string): Promise<string[]> => {
+  /**
+   * The rpc names one bubble of UNIT called to open, in order: a subagent
+   * bubble on the reader's click, a merge bubble on its own, being always open.
+   */
+  const sequenceFor = async (unit: ActivityUnit, id: string, click: boolean): Promise<string[]> => {
     harness = await shared();
     harness.fake.setPage(WORKSPACE_ID, id, feedPageSuccess([]));
-    harness.fake.pushRow(WORKSPACE_ID, ROOT_FEED, activityRow(unit, { id: feedId(id) }));
-    await harness.settle();
     const open = harness.fake.liveStreams("watchFeed");
     harness.fake.clearCalls();
-    await harness.click(`[data-feed-row="${id}"] [data-expand]`);
+    harness.fake.pushRow(WORKSPACE_ID, ROOT_FEED, activityRow(unit, { id: feedId(id) }));
+    await harness.settle();
+    if (click) await harness.click(`[data-feed-row="${id}"] [data-expand]`);
     await harness.fake.awaitStream("watchFeed", open + 1);
     await harness.settle();
     return harness.fake.log().map((c) => c.rpc);
   };
 
-  it("expands through the same rpc sequence for both bubble kinds", async () => {
+  it("opens through the same rpc sequence for both bubble kinds", async () => {
     // Arrange / Act
-    const subagentSequence = await sequenceFor(subagentUnit("live"), "subagent");
-    // A landed merge: the one merge state that arrives folded.
-    const mergeSequence = await sequenceFor(mergeUnit("success"), "merge");
-    // Assert: a merge-specific nested-content loader would show up here. The
-    // one merge-only call is the reader's fold being RECORDED
-    // (`FoldMergeBubble`, owner ruling 2026-10-08), which loads nothing.
-    expect(mergeSequence.filter((rpc) => rpc !== "foldMergeBubble")).toEqual(subagentSequence);
+    const subagentSequence = await sequenceFor(subagentUnit("live"), "subagent", true);
+    const mergeSequence = await sequenceFor(mergeUnit("update"), "merge", false);
+    // Assert: a merge-specific nested-content loader would show up here.
+    expect(mergeSequence).toEqual(subagentSequence);
   });
 
-  it("expands through OpenFeed then a SUBSCRIPTION on the page's stream, and nothing else", async () => {
+  it("opens through OpenFeed then a SUBSCRIPTION on the page's stream, and nothing else", async () => {
     // Arrange / Act
-    // A landed merge: the one merge state that arrives folded.
-    const sequence = await sequenceFor(mergeUnit("success"), "merge");
+    const sequence = await sequenceFor(mergeUnit("update"), "merge", false);
     // Assert: the bubble's tail rides the stream the page already holds. The
     // absence of `watchPage` here is the load-bearing half — the calls were
     // cleared after boot, so a second connection for this tail would appear.
     // `watchFeed` still follows because the subscription IS that watch: the
     // fake serves it from the very source the dedicated rpc serves.
-    // The reader's click is recorded too (`FoldMergeBubble`), once the
-    // bubble has opened; it loads nothing.
-    expect(sequence).toEqual(["openFeed", "subscribePage", "watchFeed", "foldMergeBubble"]);
+    expect(sequence).toEqual(["openFeed", "subscribePage", "watchFeed"]);
   });
 });
 
@@ -751,40 +753,21 @@ describe("the reader's folds across a page replace", () => {
   });
 });
 
-/**
- * A MERGE BUBBLE ACROSS A PAGE REPLACE (owner ruling, 2026-10-08): the replace
- * draws the daemon's fold, open save a success, and a bubble the READER left
- * open on this page is opened again, the reader's fold always winning.
- */
+/** A MERGE BUBBLE ACROSS A PAGE REPLACE: it is always open. */
 describe("a merge bubble across a page replace", () => {
   const mergeRow = (result: MergeResult) => activityRow(mergeUnit(result), { id: feedId("merge-1") });
 
   const expanded = () => harness.row("merge-1")?.dataset.expanded;
 
-  it("leaves a running merge's bubble open across the replace", async () => {
+  it.each(["update", "success"] as const)("is open after the replace for a merge that is %s", async (result) => {
     // Arrange
     harness = await withRow(mergeRow("update"));
     // Act
-    await replacePage(harness, feedPageSuccess([mergeRow("update")]));
-    // Assert
-    expect(expanded()).toBe("true");
-  });
-
-  it("draws the bubble folded when the merge succeeded across the replace", async () => {
-    // Arrange
-    harness = await withRow(mergeRow("update"));
-    // Act
-    await replacePage(harness, feedPageSuccess([mergeRow("success")]));
-    // Assert
-    expect(expanded()).toBe("false");
-  });
-
-  it("opens again a landed merge's bubble the reader opened, across the replace", async () => {
-    // Arrange
-    harness = await withRow(mergeRow("success"));
-    await harness.click('[data-feed-row="merge-1"] [data-expand]');
-    // Act
-    await replacePage(harness, feedPageSuccess([mergeRow("success")]));
+    await replacePage(harness, feedPageSuccess([mergeRow(result)]));
+    if (result === "success") {
+      fireIntersection(mergeElement("merge-1"), true);
+      await harness.settle();
+    }
     // Assert
     expect(expanded()).toBe("true");
   });

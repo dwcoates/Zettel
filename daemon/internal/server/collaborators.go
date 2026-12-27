@@ -13,7 +13,6 @@ import (
 	"zettel/daemon/internal/deployapi"
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/mergeapi"
-	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/promptroute"
 	"zettel/daemon/internal/sidebarapi"
@@ -622,6 +621,11 @@ type MergeQueue interface {
 	// TestLogPath resolves the test log a merge bubble named by token, for that
 	// workspace.
 	TestLogPath(ctx context.Context, ws ids.WorkspaceID, token string) (string, error)
+	// RunTests answers the tests of the run whose log TOKEN names, for that
+	// workspace.
+	// CommitFiles answers the files commit SHA changed, read in DIR.
+	CommitFiles(ctx context.Context, ws ids.WorkspaceID, dir, sha string) (*zettelv1.ReadMergeCommitFilesSuccess, error)
+	RunTests(ctx context.Context, ws ids.WorkspaceID, token string) (*zettelv1.ReadMergeTestsRunTestsSuccess, error)
 	// DecideDeployCheck is the chain's intake WS's decision on the deploy its
 	// chain owes a check of (deploycheck.go).
 	DecideDeployCheck(ctx context.Context, ws ids.WorkspaceID, d mergeapi.Decision) error
@@ -882,10 +886,6 @@ type FeedViews interface {
 	// root feed names, with its unit and what it says now, and false for any
 	// other row (revision.go).
 	RevisableFinalResponse(ws ids.WorkspaceID, row *frontendv1.FeedId) (viewapi.RevisableResponse, bool)
-	// SetMergeFold records the reader's fold on a merge bubble's head row and
-	// restates the row with it (mergefold.go), and answers what became of the
-	// fold.
-	SetMergeFold(ws ids.WorkspaceID, id *frontendv1.FeedId, folded bool) mergefacts.MergeFoldOutcome
 }
 
 // FeedImages resolves the images a feed draws and a composer carries

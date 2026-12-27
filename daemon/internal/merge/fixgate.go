@@ -9,29 +9,16 @@ import (
 	"zettel/daemon/internal/state/workspacestate"
 	frontendv1 "zettel/proto/frontend/v1"
 
-	"zettel/daemon/internal/leadlanding"
+	"zettel/daemon/internal/mergerecord"
 	"zettel/shared/dlog"
 	"zettel/shared/ids"
 )
 
-// A MERGE QUEUE LEAD'S BRANCH AT ITS GATE (frontend.v1.FeedFixGate; owner
-// ruling, 2026-11-19). The full gate remediationGate runs on the lead's branch
-// is drawn in the LEAD'S OWN FEED as it runs: one tab per gate attempt in the
-// bubble of the lead's landing (internal/leadlanding), holding the tests tab's run
-// output. Its lines are read by the same suiteTracker a queue merge's gate
+// A MERGE QUEUE LEAD'S BRANCH AT ITS GATE (owner ruling, 2026-11-19). The full
+// gate remediationGate runs on the lead's branch is drawn in the LEAD'S OWN FEED
+// as it runs: one tests run per gate attempt in the merge bubble of the lead's
+// landing (leadbubble.go). Its lines are read by the same suiteTracker a queue merge's gate
 // reads its lines through, so the two draw a run alike.
-
-// Landings draws a lead's landing in its feed. The landing book is the
-// production one (leadlanding.Book).
-type Landings interface {
-	// Testing draws gate attempt GATE of the landing WS began at STARTED.
-	Testing(ws ids.WorkspaceID, started time.Time, gate *frontendv1.FeedFixGate)
-	// Landed records that the landing is on the main branch, for the next
-	// deploy's hot reload to join its bubble.
-	Landed(ws ids.WorkspaceID, started time.Time)
-	// End settles the landing's bubble once the lead's part is over.
-	End(ws ids.WorkspaceID, started time.Time, standing leadlanding.Standing)
-}
 
 // fixGateLabel is what attempt ATTEMPT's tab is called: its number is said from
 // the second on.
@@ -82,64 +69,42 @@ func (g *fixGateRun) line(line string) {
 	}
 }
 
-// passed settles the card on a run every suite passed.
+// passed settles the attempt on a run every suite passed.
 func (g *fixGateRun) passed() {
-	g.publish(g.settled(&frontendv1.FeedMergeTabSettled_Succeeded{Succeeded: &frontendv1.FeedMergeTabSucceeded{}}), true)
+	g.publish(tabState{startedMS: g.begun.UnixMilli(), settled: true, endedMS: g.o.nowMS()}, true)
 }
 
-// failed settles the card on a run that failed, or a gate that could not
+// failed settles the attempt on a run that failed, or a gate that could not
 // run, with SUMMARY its one-line account.
 func (g *fixGateRun) failed(summary string) {
-	g.publish(g.settled(&frontendv1.FeedMergeTabSettled_Failed{Failed: &frontendv1.FeedMergeTabFailed{Summary: summary}}), true)
+	g.publish(tabState{startedMS: g.begun.UnixMilli(), settled: true, endedMS: g.o.nowMS(), failure: summary}, true)
 }
 
-// live is the card's state while the suites run.
-func (g *fixGateRun) live() *frontendv1.FeedFixGate {
-	return &frontendv1.FeedFixGate{State: &frontendv1.FeedFixGate_Live{Live: &frontendv1.FeedMergeTabLive{StartedAtMs: g.begun.UnixMilli()}}}
-}
+// live is the attempt's state while the suites run.
+func (g *fixGateRun) live() tabState { return tabState{startedMS: g.begun.UnixMilli()} }
 
-// settled is the card's state once the run ended, with OUTCOME.
-func (g *fixGateRun) settled(outcome any) *frontendv1.FeedFixGate {
-	st := &frontendv1.FeedMergeTabSettled{StartedAtMs: g.begun.UnixMilli(), EndedAtMs: g.o.nowMS()}
-	switch o := outcome.(type) {
-	case *frontendv1.FeedMergeTabSettled_Succeeded:
-		st.Outcome = o
-	case *frontendv1.FeedMergeTabSettled_Failed:
-		st.Outcome = o
-	default:
-		panic(fmt.Sprintf("merge: a fix gate settles with %T, which is no outcome", outcome))
-	}
-	return &frontendv1.FeedFixGate{State: &frontendv1.FeedFixGate_Settled{Settled: st}}
-}
-
-// publish draws CARD, with the head and the run's tests view, as the attempt's
-// tab of the lead's landing. WRITTEN reports that the
-// run's log is on disk, so the card links it.
-func (g *fixGateRun) publish(card *frontendv1.FeedFixGate, written bool) {
+// publish draws the attempt at ST, with the run's tests view, in the bubble of
+// the lead's landing. WRITTEN reports that the run's log is on disk, so the
+// attempt links it.
+func (g *fixGateRun) publish(st tabState, written bool) {
 	var link *frontendv1.FeedMergeTestLog
 	if written {
 		link = g.o.testLogLink(g.log)
 	}
-	card.Head = &frontendv1.FeedFixGateHead{
-		Label:       &frontendv1.FeedFixGateLabel{Text: fixGateLabel(g.attempt)},
-		Attempt:     uint32(g.attempt),
-		MaxAttempts: uint32(MaxFixAttempts),
-	}
-	card.Output = g.tracker.view(link)
-	g.o.deps.Landings.Testing(g.f.Workspace, g.f.LandingStartedAt, card)
+	g.o.landingTesting(g.f.Workspace, g.f.LandingStartedAt, leadGate{attempt: g.attempt, state: st, output: g.tracker.view(link)})
 }
 
 // endFinish removes F's finish, answering whether one was recorded, and settles
-// its landing's bubble as STANDING. EVERY REMOVAL OF A FINISH SETTLES ITS BUBBLE,
+// its landing's bubble, MERGED or given up. EVERY REMOVAL OF A FINISH SETTLES ITS BUBBLE,
 // here or, for one only as its lead stopped at it, in endStoppedFinish: a bubble
 // is live between a landing's tabs, so a finish ended any other way would leave
 // it live for good.
-func (o *orchestrator) endFinish(ctx context.Context, f deploystate.RemediationFinish, standing leadlanding.Standing) (bool, error) {
+func (o *orchestrator) endFinish(ctx context.Context, f deploystate.RemediationFinish, merged bool) (bool, error) {
 	ended, err := o.deps.DB.EndRemediationFinish(ctx, f.Workspace)
 	if err != nil {
 		return false, err
 	}
-	o.deps.Landings.End(f.Workspace, f.LandingStartedAt, standing)
+	o.landingEnded(f.Workspace, f.LandingStartedAt, merged, f.LandedHead)
 	return ended, nil
 }
 
@@ -149,9 +114,10 @@ func (o *orchestrator) endFinish(ctx context.Context, f deploystate.RemediationF
 // finish and settling its bubble left it live. One whose newest gate passed had
 // landed. A read that fails is an ERROR answered to the caller.
 func (o *orchestrator) endStaleLandings(ctx context.Context, scope []ids.WorkspaceID) error {
-	rows, err := o.deps.DB.MatchDurableFeedRows(ctx, scope, func(_ ids.WorkspaceID, id string) bool {
-		_, isLanding := leadlanding.StartOf(id)
-		return isLanding
+	rows, err := o.deps.DB.MatchDurableFeedRows(ctx, scope, func(ws ids.WorkspaceID, id string) bool {
+		ledger, head := mergeHeadLedger(id)
+		_, landing := landingStart(ws, ledger)
+		return head && landing
 	})
 	if err != nil {
 		o.deps.Log.Global().Error(opLiveBubbles, "could not read the landing bubbles the store holds", dlog.WithCause(dlog.Context{"workspaces": len(scope)}, err))
@@ -164,10 +130,11 @@ func (o *orchestrator) endStaleLandings(ctx context.Context, scope []ids.Workspa
 			o.deps.Log.Global().Error(opLiveBubbles, "a stored landing bubble could not be decoded", dlog.WithCause(fields, err))
 			return err
 		}
-		started, passed, open := leadlanding.Open(stored.RowID, row)
-		if !open {
+		if !headRowIsLive(row) {
 			continue
 		}
+		ledger, _ := mergeHeadLedger(stored.RowID)
+		started, _ := landingStart(stored.Workspace, ledger)
 		f, err := o.deps.DB.RemediationFinishOf(ctx, stored.Workspace)
 		if err != nil {
 			o.deps.Log.Global().Error(opLiveBubbles, "could not read the finish of a landing bubble the store holds live", dlog.WithCause(fields, err))
@@ -176,11 +143,12 @@ func (o *orchestrator) endStaleLandings(ctx context.Context, scope []ids.Workspa
 		if f != nil && f.Step != deploystate.RemediationDeployed && f.LandingStartedAt.UnixMilli() == started.UnixMilli() {
 			continue
 		}
-		standing := leadlanding.GivenUp
-		if passed {
-			standing = leadlanding.Deployed
+		commit := ""
+		if f != nil {
+			commit = f.LandedHead
 		}
-		o.deps.Landings.End(stored.Workspace, started, standing)
+		current := o.historyOf(ctx, string(ledger)).Current()
+		o.landingEnded(stored.Workspace, started, current == mergerecord.StepCommitting || current == mergerecord.StepDeploying, commit)
 	}
 	return nil
 }

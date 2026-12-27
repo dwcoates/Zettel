@@ -94,7 +94,7 @@ func TestABatchsMergesDrawInItsMediatorsBubble(t *testing.T) {
 
 	// Assert
 	drawn := b.h.feed.tabLabelsOf(mediatorOne)
-	for _, want := range []string{"rebasing alpha", "committing alpha", "rebasing beta", "testing"} {
+	for _, want := range []string{"rebasing alpha", "committing alpha", "rebasing beta", "run 1"} {
 		if !slices.Contains(drawn, want) {
 			t.Errorf("the batch's bubble drew the tabs %v, want %q among them", drawn, want)
 		}
@@ -481,7 +481,7 @@ func TestABatchsTabsAreKeyedByTheirMerge(t *testing.T) {
 	first, second := bubble.key("lease-a", resolutionKey(1, 0)), bubble.key("lease-b", resolutionKey(1, 0))
 
 	// Assert
-	if first.sub == second.sub || first.parent.sub == second.parent.sub {
+	if first.sub == second.sub {
 		t.Fatalf("two merges draw %+v and %+v, want rows of their own", first, second)
 	}
 	if !strings.HasSuffix(first.sub, resolutionKey(1, 0).sub) || first.id != rowConflictResolution {
@@ -501,7 +501,7 @@ func TestABatchOfOneDrawsInItsMergesOwnBubble(t *testing.T) {
 	b.settle(t)
 
 	// Assert
-	if drawn := b.h.feed.tabLabelsOf("ws-alpha"); !slices.Contains(drawn, "testing") {
+	if drawn := b.h.feed.tabLabelsOf("ws-alpha"); !slices.Contains(drawn, "run 1") {
 		t.Errorf("alpha drew the tabs %v in its own bubble, want its tests among them", drawn)
 	}
 	heads := b.h.feed.headsOf("ws-alpha")
@@ -530,7 +530,7 @@ func TestABatchOfOneMovesToItsMediatorsBubbleAsAnotherJoins(t *testing.T) {
 		t.Errorf("beta drew %v in its own bubble, want only what it drew alone: %v", own, alone)
 	}
 	drawn := b.h.feed.tabLabelsOf(mediatorOne)
-	for _, want := range []string{"rebasing gamma", "testing"} {
+	for _, want := range []string{"rebasing gamma", "run 1"} {
 		if !slices.Contains(drawn, want) {
 			t.Errorf("the batch's bubble drew the tabs %v, want %q among them", drawn, want)
 		}

@@ -22,7 +22,6 @@ import (
 	"zettel/daemon/internal/deployapi"
 	"zettel/daemon/internal/hostapi"
 	"zettel/daemon/internal/mergeapi"
-	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/metricsapi"
 	"zettel/daemon/internal/networkapi"
 	"zettel/daemon/internal/promptapi"
@@ -2022,7 +2021,11 @@ type fakeMerge struct {
 	requests   []mergeapi.Request
 	// logPaths answers TestLogPath by token; logErr refuses every one.
 	logPaths map[string]string
-	logErr   error
+	// runTests answers RunTests by token; logErr refuses every one.
+	runTests map[string]*zettelv1.ReadMergeTestsRunTestsSuccess
+	// commitFiles answers CommitFiles by sha; logErr refuses every one.
+	commitFiles map[string]*zettelv1.ReadMergeCommitFilesSuccess
+	logErr      error
 	// tabInterrupts records every InterruptTab's tab; tabRunning and tabErr
 	// answer it.
 	tabInterrupts []feedid.Ref
@@ -2171,6 +2174,20 @@ func (f *fakeMerge) TestLogPath(_ context.Context, _ ids.WorkspaceID, token stri
 		return "", f.logErr
 	}
 	return f.logPaths[token], nil
+}
+
+func (f *fakeMerge) CommitFiles(_ context.Context, _ ids.WorkspaceID, _, sha string) (*zettelv1.ReadMergeCommitFilesSuccess, error) {
+	if f.logErr != nil {
+		return nil, f.logErr
+	}
+	return f.commitFiles[sha], nil
+}
+
+func (f *fakeMerge) RunTests(_ context.Context, _ ids.WorkspaceID, token string) (*zettelv1.ReadMergeTestsRunTestsSuccess, error) {
+	if f.logErr != nil {
+		return nil, f.logErr
+	}
+	return f.runTests[token], nil
 }
 
 func (f *fakeMerge) AnswerQueueOffer(_ context.Context, ws ids.WorkspaceID, answer mergeapi.QueueOfferAnswer) error {
@@ -2793,12 +2810,6 @@ type fakeFeed struct {
 	// compaction: SelectableText and BubbleText report RowText.BeforeCompaction
 	// for them.
 	beforeCompaction map[string]bool
-	// mergeHeads names the merge bubble heads SetMergeFold accepts, and
-	// mergeFolds records each fold it was told, keyed by row. foldOutcome,
-	// when set, is what every fold is answered instead, and keeps none.
-	mergeHeads  map[string]bool
-	mergeFolds  map[string]bool
-	foldOutcome mergefacts.MergeFoldOutcome
 
 	// rollbackTarget and rollbackTargetOK are what RollbackTarget answers —
 	// one scripted answer suffices, since no rollback test asks it about more
@@ -2921,20 +2932,6 @@ func (f *fakeFeed) TurnBoundaries(ids.WorkspaceID) []viewapi.TurnBoundary {
 		return strings.Compare(a.Row.GetValue(), b.Row.GetValue())
 	})
 	return out
-}
-
-func (f *fakeFeed) SetMergeFold(_ ids.WorkspaceID, id *frontendv1.FeedId, folded bool) mergefacts.MergeFoldOutcome {
-	if f.foldOutcome != 0 {
-		return f.foldOutcome
-	}
-	if !f.mergeHeads[id.GetValue()] {
-		return mergefacts.MergeFoldNoHead
-	}
-	if f.mergeFolds == nil {
-		f.mergeFolds = map[string]bool{}
-	}
-	f.mergeFolds[id.GetValue()] = folded
-	return mergefacts.MergeFoldKept
 }
 
 // SelectableText answers a row's scripted text. Like the resolver, it

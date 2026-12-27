@@ -117,7 +117,6 @@ import type {
   SubfeedView,
 } from "./renderers.js";
 import { replaceTicking, stopClocks, stopTicking } from "./ticking.js";
-import { isMergeBubble } from "./merge-bubble.js";
 import { keepScrolled } from "./keep-scroll.js";
 import { drawFeedUserPrompt } from "./rows/user-prompt.js";
 import { userPromptDrawn } from "../prompt-echo.js";
@@ -174,13 +173,9 @@ export interface BubbleLike extends Handle {
   /** Whether the sub-feed is open right now. */
   isExpanded(): boolean;
   /**
-   * Whether the sub-feed is open right now BECAUSE THE READER LEFT IT OPEN:
-   * the reader toggled this bubble on this page, and it stands open.
-   */
-  isHeldOpenByReader(): boolean;
-  /**
    * Close the sub-feed through the bubble's one collapse, as a head click
-   * does. A bubble that is not open is left as it is.
+   * does. A bubble that is not open is left as it is, and so is a merge
+   * bubble, which is always open.
    */
   collapse(): void;
   /** The sub-feed's controller, once it has been opened at least once. */
@@ -268,8 +263,6 @@ type RestPlacedBy = "frames" | "push" | "selection" | "jump" | "page";
  */
 interface PageRest {
   readonly waiting: WaitingRows;
-  /** The merge bubbles the replaced page left open, opened again as each is placed. */
-  readonly keptOpen: readonly string[];
   /** Every response the page draws, over all its pieces: the page has one record. */
   readonly draws: ResponseDraws;
   readonly opening: OpeningRecord;
@@ -657,9 +650,8 @@ export function createFeedController(
         // than linger for a row that will never be drawn. The page's own ids
         // say which, since some of its rows may be placed after the first frame.
         retainRows(carriedFolds, new Set(incoming.map((placed) => placed.id)));
-        const keptOpen = openMergeBubbles();
         clearRows();
-        placeOpening(incoming, keptOpen);
+        placeOpening(incoming);
         return;
       }
       case "error":
@@ -730,16 +722,15 @@ export function createFeedController(
    * until they fill the view (`rowsMissing`), the rest waiting for the frames
    * after the first.
    */
-  function placeOpening(page: readonly PageRow[], keptOpen: readonly string[]): void {
+  function placeOpening(page: readonly PageRow[]): void {
     const waiting = new WaitingRows(page);
     const first = waiting.takeNewest(opensTailFirst() ? OPENING_ROWS : page.length);
     const draws = new ResponseDraws();
     const opening: OpeningRecord = { rows: page.length, placedAt: performance.now(), firstRows: first.length };
-    if (waiting.size > 0) rest = beginRest(waiting, keptOpen, draws, opening);
+    if (waiting.size > 0) rest = beginRest(waiting, draws, opening);
     offerWalk();
     try {
       adoptRows(first);
-      reopenMergeBubbles(keptOpen.filter((id) => states.has(id)));
       logPagePlaced("replace", page, first.length);
       logPagePainted(opening);
       pageArrived = true;
@@ -769,7 +760,6 @@ export function createFeedController(
   /** The rest of a page whose newest rows are being placed. */
   function beginRest(
     waiting: WaitingRows,
-    keptOpen: readonly string[],
     draws: ResponseDraws,
     opening: OpeningRecord,
   ): PageRest {
@@ -777,7 +767,7 @@ export function createFeedController(
     const settled = new Promise<void>((resolve) => {
       settle = resolve;
     });
-    return { waiting, keptOpen, draws, opening, pieces: 0, settled, settle, takeBack: () => undefined };
+    return { waiting, draws, opening, pieces: 0, settled, settle, takeBack: () => undefined };
   }
 
   /**
@@ -863,7 +853,6 @@ export function createFeedController(
               at = placed.id;
               adoptPageRow(placed.row, placed.key);
             }
-            reopenMergeBubbles(of.keptOpen.filter((id) => cut.some((placed) => placed.id === id)));
             for (const placed of cut) {
               at = placed.id;
               trees = drawsOnLanding(drawRow(placed.row)) || trees;
@@ -952,38 +941,6 @@ export function createFeedController(
     const id = order[0];
     if (id === undefined) return undefined;
     return requireMessage(heldState(id).row.order, "FeedRow.order");
-  }
-
-  /** The rows whose MERGE bubble the reader left open on this page, by row id. */
-  function openMergeBubbles(): string[] {
-    return [...states].flatMap(([id, state]) =>
-      state.bubble !== null &&
-      state.bubble.isHeldOpenByReader() &&
-      isMergeBubble(state.bubble.element)
-        ? [id]
-        : [],
-    );
-  }
-
-  /**
-   * A REPLACE KEEPS THE READER'S OPEN MERGE BUBBLE OPEN (owner ruling,
-   * 2026-10-08: the reader's fold always wins). The replace rebuilt every
-   * bubble at the daemon's fold, which already carries every fold the daemon
-   * recorded; a merge bubble the READER left open on this page and that is
-   * served again is opened once more, in case its record has not landed. A
-   * bubble open only by the daemon's default takes the replaced row's fold,
-   * so a merge that succeeded meanwhile is drawn folded.
-   */
-  function reopenMergeBubbles(ids: readonly string[]): void {
-    for (const id of ids) {
-      const bubble = states.get(id)?.bubble ?? null;
-      if (bubble === null || bubble.isExpanded()) continue;
-      log.info("a page replace rebuilt the open merge bubble {id}; it is opened again", {
-        operation: "feed.merge-bubble-kept-open",
-        context: { feed: feedName(), row: id },
-      }, { id });
-      void bubble.expand();
-    }
   }
 
   /**
@@ -2361,8 +2318,6 @@ export function createFeedController(
         return opts.renderers.chessBoard(unit.value, rc);
       case "subagentResult":
         return opts.renderers.subagentResult(unit.value, rc);
-      case "landing":
-        return opts.renderers.landing(unit.value, rc);
       case "merge":
       case "subagent":
         throw new MalformedView(

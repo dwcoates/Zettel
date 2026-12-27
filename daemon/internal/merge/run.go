@@ -163,15 +163,12 @@ type run struct {
 	// agenticAt is the row the agentic round drawLive last stood is drawn in,
 	// guarded by mu; nil before the first.
 	agenticAt *agenticRow
-	// rebasing, conflicts, testing and fixing are the bubble's one rebasing
-	// tab, one resolving-conflicts tab, one tests tab and one fixing-tests tab
-	// as last drawn (nested.go), recorded in the progress record. The run's
+	// rebasing and fixing are the bubble's rebasing row, and what its fixing rows
+	// say, as last drawn (nested.go), recorded in the progress record. The run's
 	// own goroutine mutates them; an ask's redraw reads them only while the
 	// agentic round stands, under agenticMu, while the run waits on its turn.
-	rebasing  rebaseView
-	conflicts parentView
-	testing   parentView
-	fixing    parentView
+	rebasing rebaseView
+	fixing   fixingView
 	// startedMS is when the run was admitted: the queue tab's end, and the
 	// head's clock from then on (frontend.v1.FeedMergeRuntime), which counts
 	// only the time the merge has been worked on.

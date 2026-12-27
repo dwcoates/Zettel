@@ -285,26 +285,36 @@ func validateSelectFeedRowRequest(req *zettelv1.SelectFeedRowRequest) *connect.E
 	return invalid("move", "a selection move is required")
 }
 
-// validateFoldMergeBubbleRequest requires the workspace, the row and the fold.
-func validateFoldMergeBubbleRequest(req *zettelv1.FoldMergeBubbleRequest) *connect.Error {
-	if err := validateWorkspaceRef("workspace", req.GetWorkspace()); err != nil {
-		return err
-	}
-	if err := validateFeedID("row", req.GetRow()); err != nil {
-		return err
-	}
-	if req.GetFold() == nil {
-		return invalid("fold", "a fold is required")
-	}
-	return nil
-}
-
 // validateReadMergeTestsRunOutputRequest requires the workspace and the row.
 func validateReadMergeTestsRunOutputRequest(req *zettelv1.ReadMergeTestsRunOutputRequest) *connect.Error {
 	if err := validateWorkspaceRef("workspace", req.GetWorkspace()); err != nil {
 		return err
 	}
 	return validateFeedID("row", req.GetRow())
+}
+
+// validateReadMergeTestsRunTestsRequest requires the workspace and the log.
+func validateReadMergeTestsRunTestsRequest(req *zettelv1.ReadMergeTestsRunTestsRequest) *connect.Error {
+	if err := validateWorkspaceRef("workspace", req.GetWorkspace()); err != nil {
+		return err
+	}
+	if req.GetLog().GetValue() == "" {
+		return invalid("log", "a run's log token is required")
+	}
+	return nil
+}
+
+// validateReadMergeCommitFilesRequest requires the workspace and a commit
+// name: 7 to 40 hexadecimal characters, so no revision syntax reaches git.
+func validateReadMergeCommitFilesRequest(req *zettelv1.ReadMergeCommitFilesRequest) *connect.Error {
+	if err := validateWorkspaceRef("workspace", req.GetWorkspace()); err != nil {
+		return err
+	}
+	sha := req.GetSha()
+	if len(sha) < 7 || len(sha) > 40 || strings.Trim(sha, "0123456789abcdef") != "" {
+		return invalid("sha", "a commit is named by 7 to 40 hexadecimal characters")
+	}
+	return nil
 }
 
 // validateSelectFeedRowStep requires a step's direction.

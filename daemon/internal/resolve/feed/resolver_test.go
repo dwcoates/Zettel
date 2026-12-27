@@ -1192,7 +1192,6 @@ func TestAMergeHeadIsUpsertedWhereTheOrchestratorPlacesIt(t *testing.T) {
 						Target: &frontendv1.FeedMergeBranchLineTarget{Text: "master"},
 					},
 					Runtime: &frontendv1.FeedMergeRuntime{StartedAtMs: 1_000},
-					Fold:    &frontendv1.FeedMergeFold{Folded: false},
 				},
 				Result: &frontendv1.FeedMerge_Update{Update: &frontendv1.FeedMergeUpdate{}},
 			}},
