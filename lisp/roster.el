@@ -1000,6 +1000,14 @@ changes it."
 
 ;; THE DRAWN ROWS: the one list every walk over the sidebar reads.
 
+(defun zettel-workspace-roster--section-collapsed-p (shown roster)
+  "Return non-nil when ROSTER's SHOWN section is folded shut.
+SHOWN is `zettel-workspace-roster-shown-section''s answer; the daemon holds each
+section's fold (`frontend.v1.RosterOpenSection.fold',
+`frontend.v1.RosterBacklogSection.fold')."
+  (let ((section (plist-get roster (if (eq shown :backlog) :backlog :open))))
+    (eq (plist-get (plist-get section :fold) :arm) :collapsed)))
+
 (defun zettel-workspace-roster-drawn-rows (&optional roster with-hidden)
   "Return the rows the sidebar draws in the shown section, in drawn order.
 Each is a plist `(:name NAME :ref REF :row ROW)'.  ROSTER defaults to
@@ -1017,11 +1025,17 @@ The shown section (`zettel-workspace-roster-shown-section') decides:
    the sidebar (`zettel-workspace-roster--open-row-hidden-p'), space leads
    included, in walk order.
  - `:backlog': the Backlog\='s rows, in walk order.
+ - a COLLAPSED shown section draws no row of its own, so the walk has no
+   place to land (WITH-HIDDEN still answers every row).
  - `:recently-merged': none.  The roster pushes a merged row as a bare
    ref with no name (`zettel-workspace-roster--section-key-targets'), and a
    walk needs a name to know its place."
-  (let ((roster (or roster zettel-workspace-roster-view)))
-    (pcase (zettel-workspace-roster-shown-section roster)
+  (let* ((roster (or roster zettel-workspace-roster-view))
+         (shown (zettel-workspace-roster-shown-section roster)))
+    (pcase shown
+      ((guard (and (not with-hidden)
+                   (zettel-workspace-roster--section-collapsed-p shown roster)))
+       nil)
       ((or :open 'nil)
        (if with-hidden
            (zettel-workspace-roster-open-entries roster)
