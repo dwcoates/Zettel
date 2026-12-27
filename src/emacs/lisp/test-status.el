@@ -4428,10 +4428,19 @@ bracket-only paint, which is the blessed treatment."
       (should-error (zettel-workspace-name-prefix-string '(:priority "p9") 15))
       (should (string-match-p "elisp.status.name-priority: priority \"p9\" is no level" (car logged))))))
 
+(ert-deftest zettel-workspace-test-status-priority-file-ignores-a-path-an-earlier-load-bound ()
+  "A reload over an Emacs holding the retired binding finds the layout's picture."
+  ;; Arrange
+  (cl-progv '(zettel-workspace-status--priority-dir) (list "/gone/images/")
+    ;; Act
+    (let ((file (zettel-workspace-status--priority-file "p1")))
+      ;; Assert
+      (should (file-exists-p file)))))
+
 (ert-deftest zettel-workspace-test-status-name-prefix-missing-picture-fails-hard ()
   "A level whose picture the checkout lacks fails at the file, logged."
   (let (logged
-        (zettel-workspace-status--priority-dir (make-temp-file "zettel-workspace-no-pictures-" t)))
+        (zettel-workspace-status--priority-dir-override (make-temp-file "zettel-workspace-no-pictures-" t)))
     (cl-letf (((symbol-function 'zettel-workspace--emit-error) (zettel-workspace-test--record-into logged)))
       (should-error (zettel-workspace-status--priority-file "p1"))
       (should (string-match-p "elisp.status.priority-file: priority \"p1\" has no picture" (car logged))))))

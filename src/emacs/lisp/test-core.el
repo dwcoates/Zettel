@@ -7379,11 +7379,20 @@ built."
 
 ;;;; ---- Tests: the shared vocabulary reader ----
 
+(ert-deftest zettel-workspace-test-core-vocab-read-ignores-a-path-an-earlier-load-bound ()
+  "A reload over an Emacs holding the retired binding reads the layout's file."
+  ;; Arrange
+  (cl-progv '(zettel-workspace--vocab-dir) (list "/gone/proto/vocab/")
+    ;; Act
+    (let ((labels (zettel-workspace-vocab-read "priority-labels.json" "labels")))
+      ;; Assert
+      (should (hash-table-p labels)))))
+
 (defmacro zettel-workspace-test-core--with-vocab (json &rest body)
-  "Run BODY with `zettel-workspace--vocab-dir' a temp dir holding t.json = JSON."
+  "Run BODY with `zettel-workspace--vocab-dir-override' a temp dir holding t.json = JSON."
   (declare (indent 1))
   `(let* ((dir (make-temp-file "zettel-workspace-vocab" t))
-          (zettel-workspace--vocab-dir (file-name-as-directory dir)))
+          (zettel-workspace--vocab-dir-override (file-name-as-directory dir)))
      (unwind-protect
          (progn
            (with-temp-file (expand-file-name "t.json" dir) (insert ,json))

@@ -180,6 +180,28 @@ abort-repeat list."
       (should (memq cmd zettel-workspace--input-send-commands)))))
 
 
+;;;; ---- A retired name is never bound again ----
+
+(defconst zettel-workspace-test-declarations--retired-variables
+  '(zettel-workspace--vocab-dir
+    zettel-workspace-status--priority-dir)
+  "Variables released versions bound to a compiled path.
+A running Emacs still holds that path under the name, and a reload never
+replaces a bound value, so a source that names one again reads a stale path.")
+
+(ert-deftest zettel-workspace-test-declarations-retired-variables-stay-retired ()
+  "No module names a variable whose stale value a running Emacs may hold."
+  ;; Arrange
+  (let (named)
+    (dolist (file (zettel-workspace-test--module-sources))
+      (let ((forms (zettel-workspace-test--file-forms file)))
+        (dolist (symbol zettel-workspace-test-declarations--retired-variables)
+          ;; Act
+          (when (memq symbol (flatten-tree forms))
+            (push (cons (file-name-nondirectory file) symbol) named)))))
+    ;; Assert
+    (should-not named)))
+
 (provide 'test-rules-declarations)
 
 ;;; test-rules-declarations.el ends here
