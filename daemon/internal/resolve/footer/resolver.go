@@ -59,7 +59,7 @@ type resolver struct {
 	persistMu sync.Mutex
 	// recordMu orders the turn record writes, which run outside mu
 	// (turnrecord.go).
-	recordMu sync.Mutex
+	recordMu  sync.Mutex
 	persisted map[string]uint64
 }
 
