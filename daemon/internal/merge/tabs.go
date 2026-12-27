@@ -343,6 +343,11 @@ func (o *orchestrator) headArgsOf(lease ids.LeaseID, line branchLine, startedMS 
 func (o *orchestrator) restateHead(ws ids.WorkspaceID, cause headCause) bool {
 	o.heads.mu.Lock()
 	defer o.heads.mu.Unlock()
+	return o.restateHeadLocked(ws, cause)
+}
+
+// restateHeadLocked is restateHead for a caller that holds the head book's lock.
+func (o *orchestrator) restateHeadLocked(ws ids.WorkspaceID, cause headCause) bool {
 	head, drawn := o.heads.last[ws]
 	if drawn {
 		o.drawHead(ws, head, cause, o.deps.DB)

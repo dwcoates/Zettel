@@ -298,9 +298,26 @@ func runningBadge(field protoreflect.FieldDescriptor) bool {
 	return false
 }
 
+// restateRecord restates RECORD on WS's merge head: the head this daemon last
+// drew, or the stored one when it drew none. The choice and the restate are one
+// step under the head book's lock.
+func (o *orchestrator) restateRecord(ctx context.Context, ws ids.WorkspaceID, record *frontendv1.MergeRecord) {
+	o.heads.mu.Lock()
+	defer o.heads.mu.Unlock()
+	if !o.restateHeadLocked(ws, headRecord) {
+		o.restateStoredHead(ctx, ws, record)
+	}
+}
+
 // restateStoredHead restates RECORD on the head of WS's feed that draws it,
 // for a head THIS DAEMON DID NOT DRAW: a landing's deploy restarts the daemon,
 // and its settled head would otherwise stand on "deploying" for good.
+//
+// A HEAD STILL LIVE IS RESTATED PINNED, as it stands: a merge in line outlives
+// the daemon that drew it, and a publication that settles its head has every
+// live one after it refused (daemon.feed.pin_refused). The caller holds the
+// head book's lock, so no head is drawn between the store's read and the
+// restate.
 func (o *orchestrator) restateStoredHead(ctx context.Context, ws ids.WorkspaceID, record *frontendv1.MergeRecord) {
 	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "record": record.GetMerge().GetId()}
 	rows, err := o.deps.DB.MatchDurableFeedRows(ctx, []ids.WorkspaceID{ws}, func(_ ids.WorkspaceID, id string) bool {
@@ -323,6 +340,10 @@ func (o *orchestrator) restateStoredHead(ctx context.Context, ws ids.WorkspaceID
 			continue
 		}
 		head.Record = record
+		if headRowIsLive(row) {
+			o.deps.Feed.UpsertDurablePinned(ws, feedid.Feed{Root: true}, row)
+			continue
+		}
 		o.deps.Feed.UpsertDurable(ws, feedid.Feed{Root: true}, row)
 	}
 }
