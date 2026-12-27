@@ -36,7 +36,7 @@ restart.
     by whom, so the field is unset for it rather than guessed.
   - Every close in the daemon names its cause; `CloseWorkspace` and
     `KillWorkspace` are the user's, a command file's close is an agent's.
-  - The daemon's row resolver (`daemon/internal/resolve/sidebar/rows.go`)
+  - The daemon's row resolver (`src/daemon/internal/resolve/sidebar/rows.go`)
     sets it from `rec.Closure`.
   - The editor's roster decode (`lisp/wire-roster.el`) carries it, and the
     `SPC p p` switcher filters by it.

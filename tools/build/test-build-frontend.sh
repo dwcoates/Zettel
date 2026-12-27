@@ -168,15 +168,15 @@ make_stubbed_tree() { copy_pristine stubbed "$1"; }
 
 make_fresh_tree() {
     copy_pristine fresh "$1"
-    fake_go_link "$(cat "$PRISTINE/fresh.inputs")" go1.0 "$(daemon_ldflags "$1")" > "$1/daemon/bin/zettel"
+    fake_go_link "$(cat "$PRISTINE/fresh.inputs")" go1.0 "$(daemon_ldflags "$1")" > "$1/src/daemon/bin/zettel"
 }
 
 # --- the staged build's vocabulary ------------------------------------------
-# proto/vocab/staged-build.json states every target, staged path, stamp and
+# src/proto/vocab/staged-build.json states every target, staged path, stamp and
 # line the daemon's deploy reads from the script. The daemon's own tests hold
-# the daemon to it (daemon/internal/deploy). The staging cases below hold the
+# the daemon to it (src/daemon/internal/deploy). The staging cases below hold the
 # script to it: they read each target's path, stamps and outcome line from it.
-VOCAB="$THIS_DIR/../../proto/vocab/staged-build.json"
+VOCAB="$THIS_DIR/../../src/proto/vocab/staged-build.json"
 VOCAB_ARTIFACTS="$(jq -r '.artifacts[] | [.target, .name, .path, .stamp] | @tsv' "$VOCAB")"
 VOCAB_STAMP_KINDS="$(jq -r '.stamp_kinds[]' "$VOCAB")"
 VOCAB_OUTCOME_LINE="$(jq -er '.outcome_line' "$VOCAB")"
@@ -225,11 +225,11 @@ make_tree() {
              "$root/tools/test/service" \
              "$root/tools/test/runner" \
              "$root/src/logging/go" \
-             "$root/proto/gen/go" \
-             "$root/proto/helpers/go" \
+             "$root/src/proto/gen/go" \
+             "$root/src/proto/helpers/go" \
              "$root/src/webapp/src" "$root/src/webapp/dist" \
              "$root/src/tree-sitter-tldr" \
-             "$root/daemon/cmd/zettel" "$root/daemon/bin" "$root/.zettel"
+             "$root/src/daemon/cmd/zettel" "$root/src/daemon/bin" "$root/.zettel"
     cp "$THIS_DIR/../../.zettel/layout.json" "$root/.zettel/layout.json"
     cp "$THIS_DIR/../lib/lib-layout.sh" "$root/tools/lib/lib-layout.sh"
     cp "$SCRIPT_UNDER_TEST" "$root/tools/build/build-frontend.sh"
@@ -241,11 +241,11 @@ make_tree() {
     # Sources.
     echo "export const x = 1" > "$root/src/shim/claude/src/main.ts"
     echo "export const y = 1" > "$root/src/webapp/src/main.ts"
-    echo "package main" > "$root/daemon/cmd/zettel/main.go"
+    echo "package main" > "$root/src/daemon/cmd/zettel/main.go"
     local svc
     for svc in wifi watcher login chessboard news-digest resources; do
         echo "package main" > "$root/src/services/$svc/main.go"
-        printf 'module %s\nreplace zettel/logging => ../../../src/logging/go\nreplace zettel/proto => ../../../proto/gen/go\n' "$svc" > "$root/src/services/$svc/go.mod"
+        printf 'module %s\nreplace zettel/logging => ../../logging/go\nreplace zettel/proto => ../../proto/gen/go\n' "$svc" > "$root/src/services/$svc/go.mod"
     done
     echo "package main" > "$root/src/store/main.go"
     echo "package main" > "$root/src/sidecar/claude/main.go"
@@ -256,9 +256,9 @@ make_tree() {
     echo "package main" > "$root/tools/test/service/main.go"
     echo "package main" > "$root/tools/test/runner/main.go"
     echo "package logging" > "$root/src/logging/go/timestamp.go"
-    echo "package proto" > "$root/proto/gen/go/proto.go"
-    mkdir -p "$root/proto/src/conversation/v1"
-    echo 'syntax = "proto3";' > "$root/proto/src/conversation/v1/entry.proto"
+    echo "package proto" > "$root/src/proto/gen/go/proto.go"
+    mkdir -p "$root/src/proto/src/conversation/v1"
+    echo 'syntax = "proto3";' > "$root/src/proto/src/conversation/v1/entry.proto"
     echo '{"scripts":{"build":"true"}}' > "$root/src/shim/claude/package.json"
     echo '{"scripts":{"build":"true"}}' > "$root/src/webapp/package.json"
     echo '{"name":"tree-sitter-tldr"}' > "$root/src/tree-sitter-tldr/package.json"
@@ -266,17 +266,17 @@ make_tree() {
     # files do: a target's source set follows these `replace` lines (the go
     # stub's `list`), so a target is rebuilt for the code it imports and for
     # no other.
-    printf 'module x\nreplace zettel/proto => ../proto/gen/go\nreplace zettel/protohelpers => ../proto/helpers/go\nreplace zettel/logging => ../src/logging/go\n' > "$root/daemon/go.mod"
-    printf 'module store\nreplace zettel/proto => ../../proto/gen/go\nreplace zettel/logging => ../logging/go\n' > "$root/src/store/go.mod"
-    printf 'module sidecar\nreplace zettel/proto => ../../../proto/gen/go\nreplace zettel/logging => ../../logging/go\n' > "$root/src/sidecar/claude/go.mod"
+    printf 'module x\nreplace zettel/proto => ../proto/gen/go\nreplace zettel/protohelpers => ../proto/helpers/go\nreplace zettel/logging => ../logging/go\n' > "$root/src/daemon/go.mod"
+    printf 'module store\nreplace zettel/proto => ../proto/gen/go\nreplace zettel/logging => ../logging/go\n' > "$root/src/store/go.mod"
+    printf 'module sidecar\nreplace zettel/proto => ../../proto/gen/go\nreplace zettel/logging => ../../logging/go\n' > "$root/src/sidecar/claude/go.mod"
     printf 'module lock\nreplace zettel/logging => ../../logging/go\n' > "$root/src/shim/lock/go.mod"
     printf 'module vendorholder\nreplace zettel/logging => ../../logging/go\n' > "$root/src/shim/vendor-holder/go.mod"
     printf 'module sockethold\nreplace zettel/logging => ../logging/go\n' > "$root/src/sockethold/go.mod"
-    printf 'module learn\nreplace zettel/logging => ../../../src/logging/go\n' > "$root/src/services/learn/go.mod"
-    printf 'module testservice\nreplace zettel/logging => ../../../src/logging/go\nreplace zettel/proto => ../../../proto/gen/go\n' > "$root/tools/test/service/go.mod"
+    printf 'module learn\nreplace zettel/logging => ../../logging/go\n' > "$root/src/services/learn/go.mod"
+    printf 'module testservice\nreplace zettel/logging => ../../../src/logging/go\nreplace zettel/proto => ../../../src/proto/gen/go\n' > "$root/tools/test/service/go.mod"
     echo "module logging" > "$root/src/logging/go/go.mod"
-    echo "module proto" > "$root/proto/gen/go/go.mod"
-    echo "module protohelpers" > "$root/proto/helpers/go/go.mod"
+    echo "module proto" > "$root/src/proto/gen/go/go.mod"
+    echo "module protohelpers" > "$root/src/proto/helpers/go/go.mod"
 
     # The launcher's package, as SwiftPM lists it (the swift stub).
     mkdir -p "$root/src/launcher/Sources/Zettel" "$root/src/launcher/Bundle"
@@ -334,7 +334,7 @@ tree_stamp_path() {
     case "$2" in
         shim)                printf '%s' "$1/src/shim/claude/dist/.source-tree" ;;
         webapp)              printf '%s' "$1/src/webapp/dist/.source-tree" ;;
-        daemon)              printf '%s' "$1/daemon/bin/.source-tree" ;;
+        daemon)              printf '%s' "$1/src/daemon/bin/.source-tree" ;;
         *)                   printf '%s' "$1/home/Zettel Home/bin/.$2.source-tree" ;;
     esac
 }
@@ -383,7 +383,7 @@ make_fresh_artifacts_files() {
     write_webapp_index "$root/src/webapp/dist/index.html"
     # The Go binaries are shaped as the go stub builds them (make_stubs): what
     # a build here links, so the stub's build leaves them untouched.
-    fake_go_binary "$root" go1.0 "$(daemon_ldflags "$root")" > "$root/daemon/bin/zettel"
+    fake_go_binary "$root" go1.0 "$(daemon_ldflags "$root")" > "$root/src/daemon/bin/zettel"
     mkdir -p "$root/home/Zettel Home/bin"
     local name
     for name in shim-store shim-claude-sidecar shim-lock vendor-holder; do
@@ -655,7 +655,7 @@ t_missing_artifact() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     make_fresh_tree "$root"
     : > "$root/stub.log"
-    rm -f "$root/daemon/bin/zettel"   # daemon artifact gone
+    rm -f "$root/src/daemon/bin/zettel"   # daemon artifact gone
     run_script "$root" daemon >/dev/null
     if grep -q "^go build" "$root/stub.log"; then
         pass "missing-artifact: absent daemon binary triggers go build"
@@ -1076,11 +1076,11 @@ t_stamp_written_on_build() {
     make_stubbed_tree "$root"
     sha="$(git -C "$root" rev-parse HEAD)"
     run_script "$root" daemon >/dev/null
-    if [ "$(cat "$root/daemon/bin/.built-sha" 2>/dev/null)" = "$sha" ]; then
+    if [ "$(cat "$root/src/daemon/bin/.built-sha" 2>/dev/null)" = "$sha" ]; then
         pass "stamp: a build records the source revision beside its artifact"
     else
         fail "stamp: a build records the source revision beside its artifact" \
-             "want=$sha got=$(cat "$root/daemon/bin/.built-sha" 2>/dev/null)"
+             "want=$sha got=$(cat "$root/src/daemon/bin/.built-sha" 2>/dev/null)"
     fi
     rm -rf "$root"
 }
@@ -1088,13 +1088,13 @@ t_stamp_written_on_build() {
 t_stamp_marks_a_dirty_tree() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     make_stubbed_tree "$root"
-    echo "package main // edited" > "$root/daemon/cmd/zettel/main.go"
+    echo "package main // edited" > "$root/src/daemon/cmd/zettel/main.go"
     run_script "$root" daemon >/dev/null
-    if grep -q -- '-dirty$' "$root/daemon/bin/.built-sha"; then
+    if grep -q -- '-dirty$' "$root/src/daemon/bin/.built-sha"; then
         pass "stamp: a build off a dirty tree carries the -dirty marker"
     else
         fail "stamp: a build off a dirty tree carries the -dirty marker" \
-             "stamp=$(cat "$root/daemon/bin/.built-sha" 2>/dev/null)"
+             "stamp=$(cat "$root/src/daemon/bin/.built-sha" 2>/dev/null)"
     fi
     rm -rf "$root"
 }
@@ -1102,13 +1102,13 @@ t_stamp_marks_a_dirty_tree() {
 t_stamp_untouched_by_a_skipped_build() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     make_fresh_tree "$root"
-    printf 'a-previous-revision\n' > "$root/daemon/bin/.built-sha"
+    printf 'a-previous-revision\n' > "$root/src/daemon/bin/.built-sha"
     run_script "$root" daemon >/dev/null
-    if [ "$(cat "$root/daemon/bin/.built-sha")" = "a-previous-revision" ]; then
+    if [ "$(cat "$root/src/daemon/bin/.built-sha")" = "a-previous-revision" ]; then
         pass "stamp: a skipped (fresh) build leaves the existing stamp untouched"
     else
         fail "stamp: a skipped (fresh) build leaves the existing stamp untouched" \
-             "stamp=$(cat "$root/daemon/bin/.built-sha")"
+             "stamp=$(cat "$root/src/daemon/bin/.built-sha")"
     fi
     rm -rf "$root"
 }
@@ -1116,13 +1116,13 @@ t_stamp_untouched_by_a_skipped_build() {
 t_no_git_leaves_no_stamp() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     make_tree "$root" nogit; make_stubs "$root/stubs"
-    printf 'a-stale-guess\n' > "$root/daemon/bin/.built-sha"
+    printf 'a-stale-guess\n' > "$root/src/daemon/bin/.built-sha"
     run_script "$root" daemon >/dev/null
-    if [ ! -e "$root/daemon/bin/.built-sha" ]; then
+    if [ ! -e "$root/src/daemon/bin/.built-sha" ]; then
         pass "stamp: a build outside a checkout drops the stamp rather than leaving a guess"
     else
         fail "stamp: a build outside a checkout drops the stamp rather than leaving a guess" \
-             "stamp=$(cat "$root/daemon/bin/.built-sha")"
+             "stamp=$(cat "$root/src/daemon/bin/.built-sha")"
     fi
     rm -rf "$root"
 }
@@ -1195,7 +1195,7 @@ t_services_fresh_then_shared_dependency_stales_both() {
         rm -rf "$root"
         return
     fi
-    commit_change "$root" proto/gen/go/proto.go "// regenerated" "regen proto"
+    commit_change "$root" src/proto/gen/go/proto.go "// regenerated" "regen proto"
     run_script "$root" store sidecar >/dev/null
     if [ "$(grep -c '^go build' "$root/stub.log")" -eq 2 ]; then
         pass "services: shared proto edit rebuilds store and sidecar"
@@ -1231,7 +1231,7 @@ t_services_shared_logging_edit_rebuilds_both() {
 t_services_missing_shared_source_fails_loudly() {
     local root rc; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     make_fresh_tree "$root"
-    rm -rf "$root/proto/gen/go"
+    rm -rf "$root/src/proto/gen/go"
     set +e
     run_script "$root" store >"$root/out" 2>"$root/err"
     rc=$?
@@ -1247,8 +1247,8 @@ t_services_missing_shared_source_fails_loudly() {
 }
 
 # The daemon compiles against the generated proto module, so a regenerated
-# binding must stale daemon/bin/zettel even though it lives outside
-# daemon/.
+# binding must stale src/daemon/bin/zettel even though it lives outside
+# src/daemon/.
 t_daemon_shared_proto_edit_rebuilds() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     make_fresh_tree "$root"
@@ -1260,7 +1260,7 @@ t_daemon_shared_proto_edit_rebuilds() {
         rm -rf "$root"
         return
     fi
-    commit_change "$root" proto/gen/go/proto.go "// regenerated" "regen proto"
+    commit_change "$root" src/proto/gen/go/proto.go "// regenerated" "regen proto"
     run_script "$root" daemon >/dev/null
     if [ "$(grep -c '^go build' "$root/stub.log")" -eq 1 ]; then
         pass "daemon: a regenerated proto binding rebuilds the daemon"
@@ -1487,12 +1487,12 @@ t_older_mtime_source_change_still_rebuilds() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     make_fresh_tree "$root"
     : > "$root/stub.log"
-    commit_change "$root" daemon/cmd/zettel/main.go \
+    commit_change "$root" src/daemon/cmd/zettel/main.go \
                   "// changed" "fix(daemon): a real change"
     # Backdate the changed source far behind the artifact. Under the old rule
     # this made the daemon read as fresh; under a revision comparison the
     # timestamp is not consulted at all.
-    touch -t 200001010000 "$root/daemon/cmd/zettel/main.go"
+    touch -t 200001010000 "$root/src/daemon/cmd/zettel/main.go"
     run_script "$root" daemon >/dev/null
     if grep -q "^go build" "$root/stub.log"; then
         pass "staleness: a source change with an OLDER mtime than the artifact still rebuilds"
@@ -1512,7 +1512,7 @@ t_unchanged_tree_skips_even_with_an_older_artifact() {
     # An artifact older than every source: stale under the mtime rule, fresh
     # under a revision comparison, and fresh is the honest answer — nothing
     # about the source has changed.
-    touch -t 200001010000 "$root/daemon/bin/zettel"
+    touch -t 200001010000 "$root/src/daemon/bin/zettel"
     run_script "$root" daemon >/dev/null
     if [ ! -s "$root/stub.log" ]; then
         pass "staleness: an unchanged source revision skips the build"
@@ -1530,7 +1530,7 @@ t_dirty_tree_always_rebuilds() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     make_fresh_tree "$root"
     : > "$root/stub.log"
-    printf '// uncommitted\n' >> "$root/daemon/cmd/zettel/main.go"
+    printf '// uncommitted\n' >> "$root/src/daemon/cmd/zettel/main.go"
     run_script "$root" daemon >/dev/null
     if grep -q "^go build" "$root/stub.log"; then
         pass "staleness: an uncommitted edit under the system's sources rebuilds"
@@ -1594,10 +1594,10 @@ config_tree() {
     # build cache and compile the standard library again.
     printf '#!/usr/bin/env bash\nexport GOCACHE=%q GOWORK=off GOFLAGS=\nexec %q "$@"\n' \
         "$(go env GOCACHE)" "$(command -v go)" > "$root/stubs/go"
-    mkdir -p "$root/daemon/internal/builtconfig"
-    cp "$THIS_DIR/../../daemon/internal/builtconfig/"*.go "$root/daemon/internal/builtconfig/"
-    printf 'module zettel/daemon\n\ngo 1.23.0\n' > "$root/daemon/go.mod"
-    cat > "$root/daemon/cmd/zettel/main.go" <<'EOF'
+    mkdir -p "$root/src/daemon/internal/builtconfig"
+    cp "$THIS_DIR/../../src/daemon/internal/builtconfig/"*.go "$root/src/daemon/internal/builtconfig/"
+    printf 'module zettel/daemon\n\ngo 1.23.0\n' > "$root/src/daemon/go.mod"
+    cat > "$root/src/daemon/cmd/zettel/main.go" <<'EOF'
 package main
 
 import (
@@ -1626,7 +1626,7 @@ t_the_built_daemon_carries_the_lifecycle_config() {
     local base root log carried dirt; base="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"; root="$base/a \"b"
     mkdir "$root"; config_tree "$root" 'deploy_checks: {}'
     log="$(run_script "$root" daemon 2>&1)" || true
-    carried="$("$root/daemon/bin/zettel" 2>&1)" || true
+    carried="$("$root/src/daemon/bin/zettel" 2>&1)" || true
     dirt="$(git -C "$root" status --porcelain)"
     if [ "$carried" = 'deploy_checks: {}' ] && [ -z "$dirt" ]; then
         pass "config: the built daemon carries the deploy config, and the source tree gains no file"
@@ -1643,7 +1643,7 @@ t_a_daemon_of_a_repository_with_no_config_carries_none() {
     # Under the bash every Mac ships (3.2), which refuses an empty array's
     # expansion: there is no flag to add.
     log="$(SCRIPT_BASH=/bin/bash run_script "$root" daemon 2>&1)" || true
-    carried="$("$root/daemon/bin/zettel" 2>&1)" || true
+    carried="$("$root/src/daemon/bin/zettel" 2>&1)" || true
     if [ "$carried" = none ] && grep -q 'daemon: carries no deploy config' <<<"$log"; then
         pass "config: a repository with no deploy config builds a daemon that says it carries none"
     else
@@ -1661,13 +1661,13 @@ t_out_reuse_declines_a_daemon_carrying_another_config() {
     run_script "$root" daemon >/dev/null
     same="$(SCRIPT_BASH=/bin/bash run_script "$root" --out "$out/same" daemon 2>&1)" || true
     commit_change "$root" .zettel/lifecycle.yaml 'queue_drained: []' "lifecycle: drained"
-    write_source_tree "$root/daemon/bin/.source-tree" "$(fake_source_tree daemon)"
+    write_source_tree "$root/src/daemon/bin/.source-tree" "$(fake_source_tree daemon)"
     changed="$(SCRIPT_BASH=/bin/bash run_script "$root" --out "$out/changed" daemon 2>&1)" || true
     if [ "$(outcome_of "$same" daemon)" = reused ] && [ "$(outcome_of "$changed" daemon)" = built ] &&
            grep -q 'the installed artifact is not what a build here would make' <<<"$changed" &&
            [ "$("$out/same/daemon/bin/zettel")" = 'deploy_checks: {}' ] &&
            [ "$("$out/changed/daemon/bin/zettel")" = "$(cat "$root/.zettel/lifecycle.yaml")" ] &&
-           [ "$("$root/daemon/bin/zettel")" = 'deploy_checks: {}' ]; then
+           [ "$("$root/src/daemon/bin/zettel")" = 'deploy_checks: {}' ]; then
         pass "config: an installed daemon is reused while the config stands, and its build ID declines it once the config changed"
     else
         fail "config: an installed daemon is reused while the config stands, and its build ID declines it once the config changed" \
@@ -1679,7 +1679,7 @@ t_out_reuse_declines_a_daemon_carrying_another_config() {
 t_a_build_that_claims_a_config_it_lacks_does_not_compile() {
     local root log rc=0; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     config_tree "$root" 'deploy_checks: {}'
-    log="$(cd "$root/daemon" && "$root/stubs/go" build -tags zettel_built_config -o "$root/out" ./cmd/zettel 2>&1)" || rc=$?
+    log="$(cd "$root/src/daemon" && "$root/stubs/go" build -tags zettel_built_config -o "$root/out" ./cmd/zettel 2>&1)" || rc=$?
     if [ "$rc" -ne 0 ] && grep -q 'lifecycle.yaml: no matching files found' <<<"$log"; then
         pass "config: a tagged build with no overlay is refused by the compiler"
     else
@@ -1689,10 +1689,10 @@ t_a_build_that_claims_a_config_it_lacks_does_not_compile() {
 }
 
 # A daemon built before the config moved into the binary reads
-# daemon/bin/lifecycle.yaml at every use, for as long as it hands over, and so
+# src/daemon/bin/lifecycle.yaml at every use, for as long as it hands over, and so
 # does one a rollback brings back: no build may touch that file.
 t_no_build_touches_the_snapshot_an_older_daemon_reads() {
-    local root snapshot; root="$(new_staging_root)"; snapshot="$root/daemon/bin/lifecycle.yaml"
+    local root snapshot; root="$(new_staging_root)"; snapshot="$root/src/daemon/bin/lifecycle.yaml"
     printf 'older\n' > "$snapshot"
     run_script "$root" daemon >/dev/null
     run_script "$root" --out "$root/staging" daemon >/dev/null
@@ -1711,7 +1711,7 @@ t_build_records_the_source_tree_stamp() {
     local root recorded expected; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     make_stubbed_tree "$root"
     run_script "$root" daemon >/dev/null
-    recorded="$(cat "$root/daemon/bin/.source-tree" 2>/dev/null || echo MISSING)"
+    recorded="$(cat "$root/src/daemon/bin/.source-tree" 2>/dev/null || echo MISSING)"
     expected="$(PATH="$root/stubs:$PATH" deploy_stamp_source_id daemon "$root" "")"
     if [ "$recorded" = "$expected" ]; then
         pass "stamp: a build records the source-tree id its artifact came from"
@@ -1855,7 +1855,7 @@ t_a_symlinked_checkout_builds_under_its_real_path() {
 # declares for its stamp, read from the real source.
 checkout_stamp_symbol() {
     sed -n 's/^const builtFromSymbol = "\(.*\)"$/\1/p' \
-        "$THIS_DIR/../../daemon/internal/checkout/checkout.go"
+        "$THIS_DIR/../../src/daemon/internal/checkout/checkout.go"
 }
 
 t_daemon_build_stamps_its_checkout() {
@@ -1876,7 +1876,7 @@ t_daemon_build_stamps_its_checkout() {
 
 # --- staging mode (--out DIR) ------------------------------------------------
 #
-# THE STAGED LAYOUT IS A CONTRACT the daemon's deploy (daemon/internal/deploy)
+# THE STAGED LAYOUT IS A CONTRACT the daemon's deploy (src/daemon/internal/deploy)
 # reads, so every slot is pinned by path here.
 #
 # Staging mode never consults staleness, so the fixture's (fake) history feeds
@@ -1905,7 +1905,7 @@ fake_source_tree() {
 live_files() {
     local root="$1" dir
     for dir in "$root/src/shim/claude/dist" "$root/src/webapp/dist" \
-               "$root/daemon/bin" "$root/home/Zettel Home/bin"; do
+               "$root/src/daemon/bin" "$root/home/Zettel Home/bin"; do
         [ -d "$dir" ] && find "$dir" -type f
     done
     return 0
@@ -2075,7 +2075,7 @@ t_out_reuses_every_installed_artifact_of_an_unchanged_tree() {
     log="$(SCRIPT_BASH=/bin/bash run_script "$root" --out "$out" shim webapp daemon store sidecar lock)"
     if ! grep -q '^npm run build' "$root/stub.log" && ! grep -q '^go build' "$root/stub.log" &&
            [ "$(cat "$out/agent-shim/claude/shim/dist/main.js")" = "$(cat "$root/src/shim/claude/dist/main.js")" ] &&
-           cmp -s "$root/daemon/bin/zettel" "$out/daemon/bin/zettel" &&
+           cmp -s "$root/src/daemon/bin/zettel" "$out/daemon/bin/zettel" &&
            cmp -s "$root/home/Zettel Home/bin/shim-lock" "$out/cache-bin/shim-lock" &&
            [ "$(outcome_of "$log" shim)" = reused ] && [ "$(outcome_of "$log" daemon)" = reused ] &&
            [ "$(outcome_of "$log" shim-lock)" = reused ]; then
@@ -2091,7 +2091,7 @@ t_out_reuses_every_installed_artifact_of_an_unchanged_tree() {
 # and the revision standing now (not the one the installed artifact recorded).
 t_out_reuse_stamps_the_staged_artifact_like_a_fresh_build() {
     local root out; root="$(new_staging_root fresh)"; STAGING_ROOT="$root"
-    printf 'oldrevision\n' > "$root/daemon/bin/.built-sha"
+    printf 'oldrevision\n' > "$root/src/daemon/bin/.built-sha"
     out="$root/staging"
     run_script "$root" --out "$out" daemon store >/dev/null
     if [ "$(cat "$out/daemon/bin/.built-sha")" = "$(staging_head "$root")" ] &&
@@ -2136,16 +2136,16 @@ reuse_declines_case() {
     fi
     rm -rf "$root"
 }
-setup_dirty_tree() { echo "// edit" >> "$1/daemon/cmd/zettel/main.go"; echo "// edit" >> "$1/src/store/main.go"; }
-setup_missing_stamp() { rm -f "$1/daemon/bin/.source-tree" "$1/home/Zettel Home/bin/.shim-store.source-tree"; }
+setup_dirty_tree() { echo "// edit" >> "$1/src/daemon/cmd/zettel/main.go"; echo "// edit" >> "$1/src/store/main.go"; }
+setup_missing_stamp() { rm -f "$1/src/daemon/bin/.source-tree" "$1/home/Zettel Home/bin/.shim-store.source-tree"; }
 setup_mismatched_stamp() {
-    printf 'deadbeef\n' > "$1/daemon/bin/.source-tree"
+    printf 'deadbeef\n' > "$1/src/daemon/bin/.source-tree"
     printf 'deadbeef\n' > "$1/home/Zettel Home/bin/.shim-store.source-tree"
 }
-setup_missing_artifact() { rm -f "$1/daemon/bin/zettel" "$1/home/Zettel Home/bin/shim-store"; }
+setup_missing_artifact() { rm -f "$1/src/daemon/bin/zettel" "$1/home/Zettel Home/bin/shim-store"; }
 setup_other_toolchain() { export FAKE_GO_TOOLCHAIN=go2.0; }
 setup_daemon_built_for_another_checkout() {
-    fake_go_binary "$1" go1.0 "-w -X zettel/daemon/internal/checkout.builtFrom=/elsewhere" > "$1/daemon/bin/zettel"
+    fake_go_binary "$1" go1.0 "-w -X zettel/daemon/internal/checkout.builtFrom=/elsewhere" > "$1/src/daemon/bin/zettel"
     rm -f "$1/home/Zettel Home/bin/.shim-store.source-tree"
 }
 
@@ -2226,10 +2226,10 @@ t_out_reuse_check_writes_nothing_live_and_links_once() {
     local root out log before; root="$(new_staging_root fresh)"; STAGING_ROOT="$root"
     setup_daemon_built_for_another_checkout "$root"
     stamp_fresh_source_trees "$root"
-    before="$(cat "$root/daemon/bin/zettel")"
+    before="$(cat "$root/src/daemon/bin/zettel")"
     out="$root/staging"
     log="$(run_script "$root" --out "$out" daemon)"
-    if [ "$(cat "$root/daemon/bin/zettel")" = "$before" ] &&
+    if [ "$(cat "$root/src/daemon/bin/zettel")" = "$before" ] &&
            [ "$(grep -c "^go build .* -o $out/daemon/bin/zettel " "$root/stub.log")" -eq 1 ] &&
            [ "$(grep -c "^go (unchanged) build .* -o $out/daemon/bin/zettel " "$root/stub.log")" -eq 1 ] &&
            [ "$(outcome_of "$log" daemon)" = built ]; then
@@ -2278,7 +2278,7 @@ committed_launcher_case() {
     local root="$1"
     launcher_case "$root"
     mkdir -p "$root/src/launcher"; echo "// swift package" > "$root/src/launcher/Package.swift"
-    mkdir -p "$root/proto/gen/swift"; echo "// bindings" > "$root/proto/gen/swift/bindings.swift"
+    mkdir -p "$root/src/proto/gen/swift"; echo "// bindings" > "$root/src/proto/gen/swift/bindings.swift"
     git -C "$root" add -A && git -C "$root" commit -qm launcher
 }
 
@@ -3815,7 +3815,7 @@ t_seal_an_old_entry_that_cannot_be_locked_fails_loudly() {
 looks_fresh_tree() {
     ROOT="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     make_tree "$ROOT" nogit; make_stubs "$ROOT/stubs"
-    mkdir -p "$ROOT/proto/ts" "$ROOT/proto/gen/ts" "$ROOT/proto/vocab" "$ROOT/src/logging/ts" "$ROOT/assets/glyphs" "$ROOT/.zettel"
+    mkdir -p "$ROOT/src/proto/ts" "$ROOT/src/proto/gen/ts" "$ROOT/src/proto/vocab" "$ROOT/src/logging/ts" "$ROOT/assets/glyphs" "$ROOT/.zettel"
     : > "$ROOT/tools/build/vite-server.mjs"; : > "$ROOT/tools/build/vite-server.d.mts"; : > "$ROOT/tools/test/require-background.mjs"
     : > "$ROOT/.zettel/lifecycle.yaml"
     make_fresh_artifacts_files "$ROOT"
@@ -3848,23 +3848,23 @@ an artifact older than its sources beside a newer stamp|0|touch -t 200001010000 
 a page source|1|later "$ROOT/src/webapp/src/main.ts"
 the page itself|1|later "$ROOT/src/webapp/index.html"
 a shim configuration file|1|later "$ROOT/src/shim/claude/build-options.mjs"
-the generated messages a bundle takes in|1|later "$ROOT/proto/gen/ts/entry_pb.ts"
-the shared vocabulary a page takes in|1|later "$ROOT/proto/vocab/words.json"
+the generated messages a bundle takes in|1|later "$ROOT/src/proto/gen/ts/entry_pb.ts"
+the shared vocabulary a page takes in|1|later "$ROOT/src/proto/vocab/words.json"
 the server helper the page's configuration imports|1|later "$ROOT/tools/build/vite-server.mjs"
 a helper of that helper|1|later "$ROOT/tools/test/require-background.mjs"
 an image the page draws|1|later "$ROOT/assets/glyphs/idle.svg"
 the deploy configuration the daemon carries|1|later "$ROOT/.zettel/lifecycle.yaml"
 no deploy configuration|0|rm "$ROOT/.zettel/lifecycle.yaml"
 a page test's coverage and caches|0|later "$ROOT/src/webapp/coverage/a.json" "$ROOT/src/webapp/.vite-cache/b" "$ROOT/src/webapp/node_modules/c"
-a daemon source|1|later "$ROOT/daemon/cmd/zettel/main.go"
-a module the daemon compiles in|1|later "$ROOT/proto/helpers/go/walk.go"
+a daemon source|1|later "$ROOT/src/daemon/cmd/zettel/main.go"
+a module the daemon compiles in|1|later "$ROOT/src/proto/helpers/go/walk.go"
 a module the vendor holder compiles in|1|later "$ROOT/src/logging/go/timestamp.go"
-a file no build reads|0|later "$ROOT/daemon/AGENTS.md"
-a program inside the daemon|0|later "$ROOT/daemon/bin/tool.go"
+a file no build reads|0|later "$ROOT/src/daemon/AGENTS.md"
+a program inside the daemon|0|later "$ROOT/src/daemon/bin/tool.go"
 a service outside the default targets|0|later "$ROOT/src/store/main.go"
-no artifact|1|rm "$ROOT/daemon/bin/zettel"
-no stamp|1|rm "$ROOT/daemon/bin/.source-tree"
-a source folder that is gone|1|rm -r "$ROOT/proto/gen/ts"
+no artifact|1|rm "$ROOT/src/daemon/bin/zettel"
+no stamp|1|rm "$ROOT/src/daemon/bin/.source-tree"
+a source folder that is gone|1|rm -r "$ROOT/src/proto/gen/ts"
 CASES
     if [ -z "$bad" ]; then pass "looks-fresh: answers by the stamps' times, and builds nothing"; else fail "looks-fresh: answers" "$bad"; fi
 }
@@ -3910,12 +3910,12 @@ t_a_source_saved_during_a_build_is_worth_another() {
         mv "$root/stubs/go" "$root/stubs/real-go"
         # shellcheck disable=SC2016 # the stand-in's own words
         printf '#!/bin/bash\n[ "$1" != build ] || touch "%s"\nexec "%s" "$@"\n' \
-            "$root/daemon/cmd/zettel/main.go" "$root/stubs/real-go" > "$root/stubs/go"
+            "$root/src/daemon/cmd/zettel/main.go" "$root/stubs/real-go" > "$root/stubs/go"
         chmod +x "$root/stubs/go"
         if [ "$how" = forced ]; then
             run_script "$root" --force daemon >/dev/null 2>"$root/err" || bad="$bad [$how: $(cat "$root/err")]"
         else
-            rm "$root/daemon/bin/zettel"
+            rm "$root/src/daemon/bin/zettel"
             run_script "$root" daemon >/dev/null 2>"$root/err" || bad="$bad [$how: $(cat "$root/err")]"
         fi
         rc=0; run_script "$root" --looks-fresh daemon >/dev/null 2>&1 || rc=$?
@@ -4094,7 +4094,7 @@ build_group_dependencies() {
 t_out_reuses_from_the_installed_record() {
     local root out log; root="$(new_staging_root fresh)"; STAGING_ROOT="$root"
     mkdir -p "$root/bin/was"
-    mv "$root/daemon/bin/zettel" "$root/daemon/bin/.source-tree" "$root/bin/was/"
+    mv "$root/src/daemon/bin/zettel" "$root/src/daemon/bin/.source-tree" "$root/bin/was/"
     printf '{"daemon":"bin/was/zettel","shim":"src/shim/claude/dist/main.js","webapp":"src/webapp/dist"}\n' \
         >"$root/.zettel/installed.json"
     out="$root/staging"
@@ -4115,7 +4115,7 @@ t_in_place_records_what_it_built() {
         >"$root/.zettel/installed.json"
     run_script "$root" daemon webapp >/dev/null
     recorded="$(jq -c . "$root/.zettel/installed.json")"
-    if [ "$recorded" = '{"daemon":"daemon/bin/zettel","shim":"bin/was/main.js","webapp":"src/webapp/dist"}' ]; then
+    if [ "$recorded" = '{"daemon":"src/daemon/bin/zettel","shim":"bin/was/main.js","webapp":"src/webapp/dist"}' ]; then
         pass "record: a build in place records where it installed what it built"
     else
         fail "record: a build in place records where it installed what it built" "record: $recorded"
@@ -4193,8 +4193,8 @@ generator_stamp_of() {
 # stamp_fresh_proto ROOT — record that the fixture's bindings were generated
 # from the proto tree standing there now, by the stub's default generators.
 stamp_fresh_proto() {
-    write_source_tree "$1/proto/.source-tree" "$(deploy_stamp_source_id proto "$1" "")"
-    write_source_tree "$1/proto/.generators" "$(generator_stamp_of generators-1)"
+    write_source_tree "$1/src/proto/.source-tree" "$(deploy_stamp_source_id proto "$1" "")"
+    write_source_tree "$1/src/proto/.generators" "$(generator_stamp_of generators-1)"
 }
 
 # proto_case ROOT — a fixture whose stub log is empty.
@@ -4213,11 +4213,11 @@ t_proto_without_a_stamp_generates_and_stamps() {
     proto_case "$root"
     local want; want="$(deploy_stamp_source_id proto "$root" "")"
     if run_script "$root" proto >/dev/null && proto_generated "$root" &&
-           [ "$(read_source_tree "$root/proto/.source-tree")" = "$want" ]; then
+           [ "$(read_source_tree "$root/src/proto/.source-tree")" = "$want" ]; then
         pass "proto: with no stamp it generates, then stamps the proto tree"
     else
         fail "proto: with no stamp it generates, then stamps the proto tree" \
-             "stub.log: $(cat "$root/stub.log"); stamp: $(cat "$root/proto/.source-tree" 2>&1); want $want"
+             "stub.log: $(cat "$root/stub.log"); stamp: $(cat "$root/src/proto/.source-tree" 2>&1); want $want"
     fi
     rm -rf "$root"
 }
@@ -4237,7 +4237,7 @@ t_proto_unchanged_tree_runs_only_the_gate() {
 t_proto_committed_schema_change_regenerates() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     proto_case "$root"; stamp_fresh_proto "$root"
-    commit_change "$root" proto/src/conversation/v1/entry.proto "message M {}" "proto: add M"
+    commit_change "$root" src/proto/src/conversation/v1/entry.proto "message M {}" "proto: add M"
     if run_script "$root" proto >/dev/null && proto_generated "$root"; then
         pass "proto: a committed schema change regenerates"
     else
@@ -4249,7 +4249,7 @@ t_proto_committed_schema_change_regenerates() {
 t_proto_dirty_tree_regenerates() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     proto_case "$root"; stamp_fresh_proto "$root"
-    printf '// uncommitted\n' >> "$root/proto/gen/go/proto.go"
+    printf '// uncommitted\n' >> "$root/src/proto/gen/go/proto.go"
     if run_script "$root" proto >/dev/null && proto_generated "$root"; then
         pass "proto: an uncommitted edit under proto, bindings included, regenerates"
     else
@@ -4262,7 +4262,7 @@ t_proto_dirty_tree_regenerates() {
 t_proto_change_outside_the_pathspec_runs_only_the_gate() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     proto_case "$root"; stamp_fresh_proto "$root"
-    commit_change "$root" daemon/cmd/zettel/main.go "// edit" "daemon: edit"
+    commit_change "$root" src/daemon/cmd/zettel/main.go "// edit" "daemon: edit"
     if run_script "$root" proto >/dev/null && proto_gated_only "$root"; then
         pass "proto: a commit outside proto skips generation and still runs the codegen gate"
     else
@@ -4301,11 +4301,11 @@ t_proto_failed_generation_fails_and_stamps_nothing() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     proto_case "$root"
     if ! FAKE_MAKE_FAIL=all run_script "$root" proto >/dev/null 2>&1 &&
-           [ ! -e "$root/proto/.source-tree" ]; then
+           [ ! -e "$root/src/proto/.source-tree" ]; then
         pass "proto: a failed generation fails the build and writes no stamp"
     else
         fail "proto: a failed generation fails the build and writes no stamp" \
-             "stub.log: $(cat "$root/stub.log"); stamp: $(cat "$root/proto/.source-tree" 2>&1)"
+             "stub.log: $(cat "$root/stub.log"); stamp: $(cat "$root/src/proto/.source-tree" 2>&1)"
     fi
     rm -rf "$root"
 }
@@ -4327,11 +4327,11 @@ t_proto_generation_stamps_the_generators() {
     proto_case "$root"
     local want; want="$(generator_stamp_of generators-1)"
     if run_script "$root" proto >/dev/null && proto_generated "$root" &&
-           [ "$(read_source_tree "$root/proto/.generators")" = "$want" ]; then
+           [ "$(read_source_tree "$root/src/proto/.generators")" = "$want" ]; then
         pass "proto: a generation stamps the identity of the generators it ran"
     else
         fail "proto: a generation stamps the identity of the generators it ran" \
-             "stub.log: $(cat "$root/stub.log"); stamp: $(cat "$root/proto/.generators" 2>&1); want $want"
+             "stub.log: $(cat "$root/stub.log"); stamp: $(cat "$root/src/proto/.generators" 2>&1); want $want"
     fi
     rm -rf "$root"
 }
@@ -4341,11 +4341,11 @@ t_proto_changed_generator_regenerates() {
     proto_case "$root"; stamp_fresh_proto "$root"
     local want; want="$(generator_stamp_of generators-2)"
     if FAKE_GENERATOR_ID=generators-2 run_script "$root" proto >/dev/null && proto_generated "$root" &&
-           [ "$(read_source_tree "$root/proto/.generators")" = "$want" ]; then
+           [ "$(read_source_tree "$root/src/proto/.generators")" = "$want" ]; then
         pass "proto: a changed generator regenerates an unchanged tree and stamps the new generators"
     else
         fail "proto: a changed generator regenerates an unchanged tree and stamps the new generators" \
-             "stub.log: $(cat "$root/stub.log"); stamp: $(cat "$root/proto/.generators" 2>&1); want $want"
+             "stub.log: $(cat "$root/stub.log"); stamp: $(cat "$root/src/proto/.generators" 2>&1); want $want"
     fi
     rm -rf "$root"
 }
@@ -4353,7 +4353,7 @@ t_proto_changed_generator_regenerates() {
 t_proto_missing_generator_stamp_regenerates() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     proto_case "$root"; stamp_fresh_proto "$root"
-    rm -f "$root/proto/.generators"
+    rm -f "$root/src/proto/.generators"
     if run_script "$root" proto >/dev/null && proto_generated "$root"; then
         pass "proto: bindings with no generator stamp regenerate"
     else
@@ -4369,12 +4369,12 @@ t_proto_unknown_generators_regenerate_and_stamp_nothing() {
     proto_case "$root"; stamp_fresh_proto "$root"
     local err
     if err="$(FAKE_MAKE_FAIL=generator-id run_script "$root" proto 2>&1 >/dev/null)" &&
-           proto_generated "$root" && [ ! -e "$root/proto/.generators" ] &&
+           proto_generated "$root" && [ ! -e "$root/src/proto/.generators" ] &&
            grep -q "the generators' identity cannot be determined" <<<"$err"; then
         pass "proto: generators whose identity cannot be determined regenerate, say so, and leave no generator stamp"
     else
         fail "proto: generators whose identity cannot be determined regenerate, say so, and leave no generator stamp" \
-             "stub.log: $(cat "$root/stub.log"); stderr: $err; stamp: $(cat "$root/proto/.generators" 2>&1)"
+             "stub.log: $(cat "$root/stub.log"); stderr: $err; stamp: $(cat "$root/src/proto/.generators" 2>&1)"
     fi
     rm -rf "$root"
 }
@@ -4384,11 +4384,11 @@ t_proto_failed_generation_keeps_the_generator_stamp() {
     proto_case "$root"; stamp_fresh_proto "$root"
     local want; want="$(generator_stamp_of generators-1)"
     if ! FAKE_GENERATOR_ID=generators-2 FAKE_MAKE_FAIL=all run_script "$root" proto >/dev/null 2>&1 &&
-           [ "$(read_source_tree "$root/proto/.generators")" = "$want" ]; then
+           [ "$(read_source_tree "$root/src/proto/.generators")" = "$want" ]; then
         pass "proto: a failed generation by changed generators fails and leaves the old generator stamp, so the next build regenerates"
     else
         fail "proto: a failed generation by changed generators fails and leaves the old generator stamp, so the next build regenerates" \
-             "stub.log: $(cat "$root/stub.log"); stamp: $(cat "$root/proto/.generators" 2>&1); want $want"
+             "stub.log: $(cat "$root/stub.log"); stamp: $(cat "$root/src/proto/.generators" 2>&1); want $want"
     fi
     rm -rf "$root"
 }

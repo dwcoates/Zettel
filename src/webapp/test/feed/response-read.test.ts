@@ -1,7 +1,7 @@
 /** What a response's bubble is drawn from. See src/feed/response-read.ts. */
 import { create, type MessageInitShape } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
-import { FeedResponseRevisionSchema, FeedResponseSchema } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
+import { FeedResponseRevisionSchema, FeedResponseSchema } from "../../../proto/gen/ts/frontend/v1/feed_pb";
 import { readFeedResponse, readResponseRevision } from "../../src/feed/response-read.js";
 import { MalformedView } from "../../src/rpc/malformed.js";
 import { plainProse } from "../prose.js";

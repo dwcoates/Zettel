@@ -10,8 +10,8 @@ import {
   FeedUserPromptBodySchema,
   type FeedUserPromptBlock,
   type FeedUserPromptBody,
-} from "../../../../proto/gen/ts/frontend/v1/feed_pb";
-import type { UserSaid } from "../../../../proto/gen/ts/conversation/v1/user_pb";
+} from "../../../proto/gen/ts/frontend/v1/feed_pb";
+import type { UserSaid } from "../../../proto/gen/ts/conversation/v1/user_pb";
 import { servedProse } from "../prose.js";
 
 /** The source a fixture's image by PATH is served under. */

@@ -16,7 +16,7 @@
 import type { DeploysFold } from "./deploys-fold.js";
 import type { MidDeploy } from "./mid-deploy.js";
 import type { DrawnStatusLog } from "../drawn-status.js";
-import type { RosterMergedRepoGroup, RosterMergedRow, RosterMergedSection } from "../../../../proto/gen/ts/frontend/v1/sidebar_pb";
+import type { RosterMergedRepoGroup, RosterMergedRow, RosterMergedSection } from "../../../proto/gen/ts/frontend/v1/sidebar_pb";
 import type { DaemonContext } from "../rpc/context.js";
 import type { Dropdowns } from "./dropdowns.js";
 import type { RowMenus } from "./row-menu.js";

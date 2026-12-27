@@ -4,7 +4,7 @@ Audit scope: `docs/design/protobuf-design/figma-to-idl-redesign.deferred.md` (th
 deferred metadocument) read against EVERY document under `docs/archive/overhaul/`
 (README, ORCHESTRATION-META, daemon, shim, sidecar, store, elisp, webapp,
 prompts/PROJECTLEAD, prompts/TEAMLEAD, reports/merge-variants-2026-08-27),
-with the frozen contract under `proto/src/` consulted to settle whether a
+with the frozen contract under `src/proto/src/` consulted to settle whether a
 producer exists.
 
 Two questions asked of every deferred item: (1) does an overhaul plan

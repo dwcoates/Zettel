@@ -33,9 +33,9 @@ import {
   InterruptResponseSchema,
   type InterruptRequest,
   type InterruptResponse,
-} from "../../../../proto/gen/ts/zettel/v1/endpoint_interrupt_pb";
-import type { FeedId } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
-import type { WorkspaceRef } from "../../../../proto/gen/ts/workspace/v1/workspace_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_interrupt_pb";
+import type { FeedId } from "../../../proto/gen/ts/frontend/v1/feed_pb";
+import type { WorkspaceRef } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
 import { interruptErrorSentence, logInterruptRefusal, type InterruptErrorKind } from "../interrupt-error.js";
 import { clearRefusals, drawMalformedRefusal, refusal } from "../rpc/refuse.js";
 import { release, whileInFlight } from "./cards/controls.js";

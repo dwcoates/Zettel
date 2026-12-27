@@ -90,7 +90,7 @@ clearance to decide.
 
 ## Consequences and implementation notes
 
-- ONE eligibility definition (`daemon/internal/holdfold`) serves both the tray
+- ONE eligibility definition (`src/daemon/internal/holdfold`) serves both the tray
   (offer the button) and the verb (refuse the fold), so the button is offered
   exactly when the verb would accept it at that instant.
   - The session-act predicate (`heldIsAct` in `promptqueue/ahead.go`) moved

@@ -24,7 +24,7 @@ import {
 } from "../src/breathing.js";
 import { FOOTER_STATUS_CASES } from "../src/footer/tones.js";
 import { statusStepKey } from "../src/vocab.js";
-import { FooterStatusSchema } from "../../../proto/gen/ts/frontend/v1/footer_pb";
+import { FooterStatusSchema } from "../../proto/gen/ts/frontend/v1/footer_pb";
 
 const NOW = Date.parse("2024-05-01T12:00:00.000Z");
 

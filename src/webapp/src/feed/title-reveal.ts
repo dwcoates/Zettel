@@ -36,7 +36,7 @@ export const TITLE_REVEALED_ATTRIBUTE = "data-title-revealed";
 
 /**
  * The pace a title types at: the daemon's built-in prose pace
- * (daemon/internal/revealpace `defaults`), since a title is read like prose
+ * (src/daemon/internal/revealpace `defaults`), since a title is read like prose
  * and has no arrival speed of its own to learn.
  */
 export const TITLE_REVEAL_PACE: RevealPace = { minCps: 49, maxCps: 90, bankLimitSeconds: 1.5 };

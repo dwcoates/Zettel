@@ -22,7 +22,7 @@ function record(line: string): { message?: string } {
 describe("shim runtime logging", () => {
   beforeEach(() => {
     process.env.ZETTEL_LOG_LEVEL = "debug";
-    // A level other than info is a window (proto/vocab/log-level-window.json).
+    // A level other than info is a window (src/proto/vocab/log-level-window.json).
     process.env.ZETTEL_LOG_LEVEL_UNTIL = String(Math.floor(Date.now() / 1000) + 300);
     mockedWriteSync.mockReset();
     mockedWriteSync.mockImplementation(((...args: unknown[]) => args[3] as number));

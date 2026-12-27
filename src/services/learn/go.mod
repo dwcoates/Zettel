@@ -27,10 +27,10 @@ require (
 	zettel/protohelpers v0.0.0 // indirect
 )
 
-replace zettel/proto => ../../../proto/gen/go
+replace zettel/proto => ../../proto/gen/go
 
 replace zettel/logging => ../../logging/go
 
 replace zettel/testrun => ../../../tools/test/runner
 
-replace zettel/protohelpers => ../../../proto/helpers/go
+replace zettel/protohelpers => ../../proto/helpers/go

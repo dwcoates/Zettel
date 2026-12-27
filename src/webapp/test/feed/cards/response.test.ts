@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { TokenHeatBand } from "../../../../../proto/gen/ts/frontend/v1/token_heat_pb";
+import { TokenHeatBand } from "../../../../proto/gen/ts/frontend/v1/token_heat_pb";
 import { CODE_RUN_CLASS } from "../../../src/run-control.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { create, type MessageInitShape } from "@bufbuild/protobuf";
@@ -7,7 +7,7 @@ import {
   FeedComposerEntrySchema,
   FeedResponseSchema,
   type FeedResponse,
-} from "../../../../../proto/gen/ts/frontend/v1/feed_pb";
+} from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 import { MalformedView } from "../../../src/rpc/malformed.js";
 import { OUTCOME_CARD_CLASS } from "../../../src/feed/marker.js";
 import {

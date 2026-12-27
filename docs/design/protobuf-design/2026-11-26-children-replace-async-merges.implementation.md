@@ -81,7 +81,7 @@ ticked when its commit lands on the branch `main-white-foreground-selection`.
 - [ ] E2. The `zettel-merge-queue` and `zettel-workspaces` skills,
   through `/create-or-update-skill`
 - [ ] E3. `docs/user/USER-GUIDE.md`, the `AGENTS.md` files, and
-  `daemon/ARCHITECTURE.md`
+  `src/daemon/ARCHITECTURE.md`
 
 ## Replacement test specs
 

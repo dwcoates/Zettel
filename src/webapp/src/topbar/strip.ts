@@ -48,7 +48,7 @@ import type {
   TopbarTitleDescription,
   TopbarWorkspaceNameLinkMenu,
   TopbarWorkspaceName,
-} from "../../../../proto/gen/ts/frontend/v1/topbar_pb";
+} from "../../../proto/gen/ts/frontend/v1/topbar_pb";
 import { renderExternalLink } from "../link.js";
 import { renderMarkdown } from "../markdown.js";
 import { drawLinkBadge, drawLinkMarks } from "./link-badge.js";

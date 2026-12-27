@@ -34,12 +34,12 @@ repository; only Zettel's repository opts into deploy checks today.
 
 ## Consequences
 
-- `daemon/internal/merge/mediation.go` `rosterMediation` maps a finish's
+- `src/daemon/internal/merge/mediation.go` `rosterMediation` maps a finish's
   `gating` and `landing` to `sidebar.MediationTesting`, its `deploying` to
   `sidebar.MediationWaiting` selecting the owed check's intake (none for an
   escalation deploying after its chain ended), and its `fixing` to the owed
   check (`sidebar.MediationFixing` on the remediation).
-- `daemon/internal/merge/remediationfinish.go` republishes the queue at every
+- `src/daemon/internal/merge/remediationfinish.go` republishes the queue at every
   step move: gate passed (landing), landed (deploying), and deploy begun
   (deployed), beside the begin (gating) and resume (fixing) republishes
   already there.

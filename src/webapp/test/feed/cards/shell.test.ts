@@ -6,7 +6,7 @@ import {
   InterruptErrorSchema,
   InterruptResponseSchema,
   type InterruptResponse,
-} from "../../../../../proto/gen/ts/zettel/v1/endpoint_interrupt_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_interrupt_pb";
 import {
   FeedRowSchema,
   FeedShellCompletedFailedSchema,
@@ -17,7 +17,7 @@ import {
   FeedShellSchema,
   FeedShellSettledSchema,
   type FeedShell,
-} from "../../../../../proto/gen/ts/frontend/v1/feed_pb";
+} from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 import { createTicker } from "../../../src/clock.js";
 import { testAppContext } from "../../rpc/app-context.js";
 import { MalformedView } from "../../../src/rpc/malformed.js";

@@ -1,15 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { create, toBinary } from "@bufbuild/protobuf";
 import { Code, ConnectError, createRouterTransport } from "@connectrpc/connect";
-import { Zettel } from "../../../../proto/gen/ts/zettel/v1/service_pb";
+import { Zettel } from "../../../proto/gen/ts/zettel/v1/service_pb";
 import {
   WatchFooterResponseSchema,
   type WatchFooterResponse,
-} from "../../../../proto/gen/ts/zettel/v1/endpoint_watch_footer_pb";
-import { WatchPageResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_watch_page_pb";
-import { FooterViewSchema } from "../../../../proto/gen/ts/frontend/v1/footer_pb";
-import { WorkspaceRefSchema } from "../../../../proto/gen/ts/workspace/v1/workspace_pb";
-import type { FailureKind } from "../../../../proto/gen/ts/frontend/v1/failure_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_watch_footer_pb";
+import { WatchPageResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_watch_page_pb";
+import { FooterViewSchema } from "../../../proto/gen/ts/frontend/v1/footer_pb";
+import { WorkspaceRefSchema } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
+import type { FailureKind } from "../../../proto/gen/ts/frontend/v1/failure_pb";
 import { ForwardingLogger, setLogger } from "../../src/log.js";
 import type { ClientFailureArm, FailureSink } from "../../src/failure/sink.js";
 import { createZettelClient, type ZettelClient } from "../../src/rpc/client.js";

@@ -5,8 +5,8 @@ import { pageQuiet } from "../../src/quiet.js";
 import { create } from "@bufbuild/protobuf";
 import { afterEach, describe, expect, it, onTestFinished } from "vitest";
 
-import { ReportedLatencyKind } from "../../../../proto/gen/ts/zettel/v1/endpoint_report_latencies_pb";
-import { WorkspaceRefSchema } from "../../../../proto/gen/ts/workspace/v1/workspace_pb";
+import { ReportedLatencyKind } from "../../../proto/gen/ts/zettel/v1/endpoint_report_latencies_pb";
+import { WorkspaceRefSchema } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
 
 import { FOCUS_LEFT_COMPOSER, FOCUS_LEFT_EMACS, type FocusLeftSource } from "../../src/focus-left.js";
 import { SIDEBAR_ID, SIDEBAR_ROOT_CLASS, startSidebarPage, type StartSidebarPageDeps } from "../../src/host/sidebar-page.js";

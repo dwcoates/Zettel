@@ -830,12 +830,12 @@ does."
 
 ;; The webapp marks the known commands of a drawn user prompt by the same rule
 ;; (src/webapp/src/feed/rows/known-commands.ts), read from
-;; proto/vocab/slash-word.json.  This is the composer's corner of that
+;; src/proto/vocab/slash-word.json.  This is the composer's corner of that
 ;; contract: its punctuation sets are the file's, and it marks every case of
 ;; the file as the file says.
 
 (defconst zettel-workspace-test-command-completion--slash-word
-  (let ((path (expand-file-name "../../../proto/vocab/slash-word.json"
+  (let ((path (expand-file-name "../../proto/vocab/slash-word.json"
                                 (file-name-directory (or load-file-name buffer-file-name)))))
     (with-temp-buffer
       (insert-file-contents path)

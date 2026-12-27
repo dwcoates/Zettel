@@ -130,7 +130,7 @@ switched off. Designed autonomously (owner request, 2026-11-10).
     in the bind's own transaction and forgets the previous binding's; a
     settled start records the summary the next prompt delivers
     (`owed_context_summaries`).
-  - Fleet (`daemon/internal/workspace/owedstart.go`): every StartSession the
+  - Fleet (`src/daemon/internal/workspace/owedstart.go`): every StartSession the
     bring-up sends reads the owed work afresh and carries it (an owed
     compaction is the resume's `compact` remediation at the cold gate's
     default summarizer, replacing any other; an owed summary is its
@@ -138,7 +138,7 @@ switched off. Designed autonomously (owner request, 2026-11-10).
     the summary it carried. The parked bridge's resume template carries none.
     A start that failed on it is labeled, so the switch answers
     `compaction_failed`.
-  - Workspace verbs (`daemon/internal/workspace/queuebypass.go`): the four
+  - Workspace verbs (`src/daemon/internal/workspace/queuebypass.go`): the four
     options inside the one switch. Full and compacted main fork the queue
     conversation, the compacted fork owing a compaction, and drop a parked
     bypass conversation's binding (its transcript stays on disk; logged);

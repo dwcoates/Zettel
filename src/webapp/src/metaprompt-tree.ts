@@ -63,7 +63,7 @@
 import { codeBlockHtml, type CodeBlockOptions } from "./code-block.js";
 import { escapeHtml } from "./highlight.js";
 import { createLogger, type LogMessage } from "./log.js";
-import type { ProseTree, ProseTreeCode } from "../../../proto/gen/ts/frontend/v1/prose_pb";
+import type { ProseTree, ProseTreeCode } from "../../proto/gen/ts/frontend/v1/prose_pb";
 
 const log = createLogger("webapp.metaprompt-tree");
 

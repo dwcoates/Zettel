@@ -5,13 +5,13 @@
 // with the arm opposite to the one drawn.
 import { describe, expect, it } from "vitest";
 import { create, equals } from "@bufbuild/protobuf";
-import { TopbarEnablementSchema, type TopbarEnablement } from "../../../../proto/gen/ts/frontend/v1/topbar_pb";
+import { TopbarEnablementSchema, type TopbarEnablement } from "../../../proto/gen/ts/frontend/v1/topbar_pb";
 import {
   SetWorkspaceDisabledResponseSchema,
   type SetWorkspaceDisabledRequest,
   type SetWorkspaceDisabledResponse,
-} from "../../../../proto/gen/ts/zettel/v1/endpoint_set_workspace_disabled_pb";
-import { WorkspaceRefSchema } from "../../../../proto/gen/ts/workspace/v1/workspace_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_set_workspace_disabled_pb";
+import { WorkspaceRefSchema } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
 import { type Control } from "../../src/control.js";
 import { MalformedView } from "../../src/rpc/malformed.js";
 import { POWER_GLYPH_PATHS, drawTopbarEnablement } from "../../src/topbar/enablement.js";

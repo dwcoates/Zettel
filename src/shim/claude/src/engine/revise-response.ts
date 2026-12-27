@@ -3,7 +3,7 @@
  * side query, and write the answer as the response_revision page line.
  *
  * THE USER ASKED ABOUT WORDS THEY HIGHLIGHTED, and the answer is the response
- * itself, revised (proto/src/shim/v1/endpoint_revise_response.proto). The
+ * itself, revised (src/proto/src/shim/v1/endpoint_revise_response.proto). The
  * daemon composes the whole instruction; this module only runs it.
  *
  * THE SIDE QUERY IS AN EPHEMERAL FORK cut at the newest finished turn — the

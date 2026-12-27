@@ -35,9 +35,9 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { create } from "@bufbuild/protobuf";
-import { ClientLogResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_client_log_pb";
-import type { SubmitPromptCommandPanel } from "../../../proto/gen/ts/zettel/v1/endpoint_submit_prompt_pb";
-import type { WorkspaceMentionTargets } from "../../../proto/gen/ts/frontend/v1/workspace_mention_pb";
+import { ClientLogResponseSchema } from "../../proto/gen/ts/zettel/v1/endpoint_client_log_pb";
+import type { SubmitPromptCommandPanel } from "../../proto/gen/ts/zettel/v1/endpoint_submit_prompt_pb";
+import type { WorkspaceMentionTargets } from "../../proto/gen/ts/frontend/v1/workspace_mention_pb";
 import { mentionTargets, openTarget } from "./feed/mention-targets.js";
 import type { PageClient } from "../src/rpc/transport.js";
 import { restoreDomWritesAfterFile } from "./dom-writes.js";
@@ -716,7 +716,7 @@ describe("the boot", { timeout: BOOT_TIMEOUT_MS }, () => {
   });
 
   test("configures the logger from the page-delivered log level", async () => {
-    // A level other than info holds only inside its window (proto/vocab/log-level-window.json).
+    // A level other than info holds only inside its window (src/proto/vocab/log-level-window.json).
     addressPage(`?workspace=ws-1&dir=/tmp/ws-1&log_level=error&log_level_until=${String(Math.floor(Date.now() / 1000) + 60)}`);
 
     await bootMain();

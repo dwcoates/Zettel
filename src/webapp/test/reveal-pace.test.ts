@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { create } from "@bufbuild/protobuf";
-import { FeedResponseRevealPaceSchema } from "../../../proto/gen/ts/frontend/v1/feed_pb";
+import { FeedResponseRevealPaceSchema } from "../../proto/gen/ts/frontend/v1/feed_pb";
 import { MalformedView } from "../src/rpc/malformed.js";
 import {
   FOLLOW_SECONDS,

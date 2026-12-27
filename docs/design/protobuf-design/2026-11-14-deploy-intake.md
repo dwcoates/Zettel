@@ -57,9 +57,9 @@ embeds another's new messages.
 - CONSEQUENCES: `.zettel/lifecycle.yaml` in the doom repository moves
   to `deploy_checks: {remediations_before_escalation: 4}`; a config still
   naming `deploy_mediator` fails to parse, loudly, as an unknown field
-  (`daemon/internal/lifecycleconfig/lifecycleconfig.go:154` validates the
-  old field and goes with it). `daemon/internal/merge/mediation.go:155` and
-  `daemon/internal/workspace/mediator.go:76` identify the mediator by the
+  (`src/daemon/internal/lifecycleconfig/lifecycleconfig.go:154` validates the
+  old field and goes with it). `src/daemon/internal/merge/mediation.go:155` and
+  `src/daemon/internal/workspace/mediator.go:76` identify the mediator by the
   configured name and are rewritten to identify the chain's intake by its
   recorded role.
 
@@ -86,7 +86,7 @@ embeds another's new messages.
 - The bound is enforced by the refusal, not only by the brief, so a
   sonnet-level intake that miscounts cannot exceed it.
 - CONSEQUENCES: the CLI verb `zettel merge-queue mediation` gains a
-  `dispatch` form; `daemon/internal/merge/mediation.go` (`DecideMediation`)
+  `dispatch` form; `src/daemon/internal/merge/mediation.go` (`DecideMediation`)
   gains the dispatch path and both refusals.
 
 ### 3. `zettel.v1.MergeQueueStatusAdvanceMediating` says the stage
@@ -100,11 +100,11 @@ embeds another's new messages.
 - The `mediating` arm's comment now says merges keep their work in flight:
   the owner ruled that only the head waits while the intake assesses, and
   new speculative work stops only once a fix is dispatched
-  (`daemon/internal/merge/standing.go:21`, `queueHeld`, is split to do so).
+  (`src/daemon/internal/merge/standing.go:21`, `queueHeld`, is split to do so).
 - `remediations_in_a_row` sits on the encompassing message, not an arm,
   because it holds in every stage of a chain.
 - CONSEQUENCES: the CLI's status printer and its tests read the stage;
-  `daemon/internal/merge` resolves the stage from the chain's store record.
+  `src/daemon/internal/merge` resolves the stage from the chain's store record.
 
 ### 4. `frontend.v1.RosterMergeQueueMediation` gains `fixing` and click targets
 
@@ -125,7 +125,7 @@ embeds another's new messages.
 - CONSEQUENCES: `webapp/src/sidebar/merge-queue-view.ts`
   (`drawQueueMediationLabel`) draws `fixing reload` and makes the label a
   click target; `lisp/wire-roster.el` decodes the new arm and the targets;
-  `daemon/internal/resolve/sidebar/sections.go` resolves them from
+  `src/daemon/internal/resolve/sidebar/sections.go` resolves them from
   `sidebar.QueueMediation`, which gains the stage and the workspaces.
 
 ### 5. `zettel.v1.FinishWorkspaceSuccess` says how the work lands
@@ -145,8 +145,8 @@ embeds another's new messages.
   let an agent ask for a path it does not have. The cost accepted is a
   `placement` that is read on one path only, stated at the field.
 - CONSEQUENCES: every producer of `FinishWorkspaceSuccess` sets `queued`
-  (`daemon/internal/server` finish handler and its tests); the CLI prints
-  which path; the remediation finish path in `daemon/internal/merge` records
+  (`src/daemon/internal/server` finish handler and its tests); the CLI prints
+  which path; the remediation finish path in `src/daemon/internal/merge` records
   each step durably (gate, land, deploy, owed check) so a handover resumes
   it.
 
@@ -170,7 +170,7 @@ embeds another's new messages.
   prompt starts no shim.
 - CONSEQUENCES: `agent-shim/claude/shim/src/metaprompt.ts` maps
   `deploy_intake` to `metaprompt-deploy-intake.md`;
-  `daemon/internal/workspace/sessions.go` (`sessionProfile`) chooses it.
+  `src/daemon/internal/workspace/sessions.go` (`sessionProfile`) chooses it.
 
 ### 7. `zettel.v1.UpdateMergeQueueMediationEscalate` carries the findings
 

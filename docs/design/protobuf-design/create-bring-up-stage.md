@@ -29,7 +29,7 @@ prose, (2) the shape.
   `WorkspaceCreateStage` was a state enum, which the proto conventions forbid;
   the owner chose to convert it while adding the stage. Consequence accepted:
   both existing consumers change — the daemon's stage emitter
-  (`daemon/internal/server/workspaces.go:237-239`) and Emacs's decoder
+  (`src/daemon/internal/server/workspaces.go:237-239`) and Emacs's decoder
   (`lisp/wire-host.el:1149-1150`, rendered by `lisp/mutation-progress.el:49-50`).
 
 ## Landed changes
@@ -45,12 +45,12 @@ prose, (2) the shape.
     for a message-typed field would have broken an Emacs still running the
     old decoder during a deploy; the new name makes an old Emacs skip the
     stage (forward skew) until the deploy's `reload_elisp` lands.
-  - The daemon emitter (`daemon/internal/server/workspaces.go:237-239`) and
+  - The daemon emitter (`src/daemon/internal/server/workspaces.go:237-239`) and
     the Emacs decoder (`lisp/wire-host.el:1149-1150`) must both switch to the
     arm shape; Emacs's line table (`lisp/mutation-progress.el:49-50`) gains
     a `starting_session` line.
   - The daemon must report the new stage after the worktree step
-    (`daemon/internal/workspace/create.go` steps 5–7), for every create that
+    (`src/daemon/internal/workspace/create.go` steps 5–7), for every create that
     reaches it, with or without an initial prompt.
   - The `failed` terminal's comment now names the initial prompt's
     submission among the post-ack failures.

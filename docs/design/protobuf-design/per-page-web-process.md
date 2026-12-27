@@ -50,7 +50,7 @@ CONSEQUENCES:
   Webhost: ...}` becomes `Document: &WatchPageRequest_Webhost{...}`, and the
   webapp's `webhost` field becomes `document: {case: "webhost", ...}`
   (`webapp/src/host/document.ts`, `webapp/src/rpc/`).
-- `daemon/internal/pageheld` compares Emacs's report with the page documents
+- `src/daemon/internal/pageheld` compares Emacs's report with the page documents
   whose streams stand, on the daemon's own minute tick, instead of the host
   census's `frames` and `trigger`.
 
@@ -108,7 +108,7 @@ its page.
 
 CONSEQUENCES:
 - The workspace is a bare id string because `resourcemanager.v1` imports no
-  core package (proto/AGENTS.md); `GroupFootprint.workspace` already spells it
+  core package (src/proto/AGENTS.md); `GroupFootprint.workspace` already spells it
   the same way.
 
 ### 5. The relay targets the shown page, and keeps each sidebar's standing popup

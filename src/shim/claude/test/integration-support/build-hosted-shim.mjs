@@ -18,7 +18,7 @@ import { bundleOptions } from "../../build-options.mjs";
 import { define } from "../../build.mjs";
 
 const pkg = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
-const generated = path.resolve(pkg, "..", "..", "..", "proto", "gen", "ts") + path.sep;
+const generated = path.resolve(pkg, "..", "..", "..", "src", "proto", "gen", "ts") + path.sep;
 const out = path.join(pkg, "dist", "hosted");
 
 /** The packages whose modules hold no state of a shim's. */
@@ -38,7 +38,7 @@ const leaveOutShared = {
     builder.onResolve({ filter: /\/proto\/gen\/ts\// }, ({ path: imported, resolveDir }) => {
       const file = path.resolve(resolveDir, imported);
       if (!file.startsWith(generated)) throw new Error(`hosted shim: ${imported} is no generated protobuf module`);
-      const id = `proto/gen/ts/${file.slice(generated.length)}`;
+      const id = `src/proto/gen/ts/${file.slice(generated.length)}`;
       shared.set(id, file);
       return { path: id, external: true };
     });

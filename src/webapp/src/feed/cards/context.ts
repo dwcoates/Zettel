@@ -15,9 +15,9 @@
  * re-applied by the next draw. That is the only channel: a module-level cache
  * keyed by row id would outlive the row it described.
  */
-import type { FeedId, FeedRow } from "../../../../../proto/gen/ts/frontend/v1/feed_pb";
+import type { FeedId, FeedRow } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 import type { AppContext } from "../../rpc/context.js";
-import type { WorkspaceRef } from "../../../../../proto/gen/ts/workspace/v1/workspace_pb";
+import type { WorkspaceRef } from "../../../../proto/gen/ts/workspace/v1/workspace_pb";
 import type { ResponseDraws } from "../response-draws.js";
 
 /**

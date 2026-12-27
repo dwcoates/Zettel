@@ -8,8 +8,8 @@ import {
   SetWorkspaceNameResponseSchema,
   type SetWorkspaceNameError,
   type SetWorkspaceNameResponse,
-} from "../../../../proto/gen/ts/zettel/v1/endpoint_set_workspace_name_pb";
-import type { WorkspaceRef } from "../../../../proto/gen/ts/workspace/v1/workspace_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_set_workspace_name_pb";
+import type { WorkspaceRef } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
 import { unreachableArm } from "../rpc/strict.js";
 import { sendHeld, successRevision } from "./arrange.js";
 import type { SidebarContext } from "./context.js";

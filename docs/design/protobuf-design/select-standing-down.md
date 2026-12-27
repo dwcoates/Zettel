@@ -21,7 +21,7 @@ in Emacs for an ordinary, expected answer.
   select contract states that a revival that fails fails the select, and the
   owner kept that rule.
 - Consequences: the daemon maps the select's revival `shimclient.ErrStandingDown`
-  to the arm at INFO (daemon/ERROR-ARMS.md row); Emacs decodes the arm at INFO
+  to the arm at INFO (src/daemon/ERROR-ARMS.md row); Emacs decodes the arm at INFO
   and re-asserts the selection on the next daemon instead of reporting a
   failure. The selection itself is already durable (SetCurrent precedes the
   revival), so the arm reports only the session not being started.

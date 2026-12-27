@@ -6,7 +6,7 @@ Main implementation document for the contract recorded in `zettel-api.md`
 whole change to be carried to the finish line without stopping (2026-10-17).
 Each item is checked off as it lands, with its commit.
 
-## Daemon (Go, `daemon/`)
+## Daemon (Go, `src/daemon/`)
 
 - [x] D1 (885857bcfe) `internal/workspace`: CreateSpec gains `Requester`, `OwnerLands`,
       `OwnerNotice`; `ForkFrom` is independent of `Parent`; `parentWorkspace()`

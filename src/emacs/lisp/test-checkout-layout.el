@@ -7,7 +7,7 @@
 
 (defconst zettel-test-layout--contract
   (with-temp-buffer
-    (insert-file-contents (expand-file-name "proto/vocab/layout.json" zettel-workspace-test--module-root))
+    (insert-file-contents (expand-file-name "src/proto/vocab/layout.json" zettel-workspace-test--module-root))
     (json-parse-buffer :object-type 'alist :array-type 'list :null-object nil :false-object nil))
   "The cross-runtime contract of the layout file.")
 

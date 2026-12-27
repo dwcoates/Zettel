@@ -42,10 +42,10 @@ Supersedes the pacing model of `streaming-reveal-window.md`.
   bubble card). No layout changes; the change is to the reveal's pacing
   element only.
 - **Systems involved.**
-  - `proto/src/frontend/v1/feed.proto` (`frontend.v1.FeedResponseUpdate`,
+  - `src/proto/src/frontend/v1/feed.proto` (`frontend.v1.FeedResponseUpdate`,
     `frontend.v1.FeedResponseSuccess`, `frontend.v1.FeedResponseRevealWindow`).
-  - Daemon: `daemon/internal/resolve/feed` (`revealpace.go`, `response.go`,
-    `thinking.go`), `daemon/internal/revealpace`, `daemon/internal/wsm`
+  - Daemon: `src/daemon/internal/resolve/feed` (`revealpace.go`, `response.go`,
+    `thinking.go`), `src/daemon/internal/revealpace`, `src/daemon/internal/wsm`
     (persistence).
   - Webapp: `webapp/src/feed/cards/response.ts`, `webapp/src/smooth.ts`.
 - **Non-additive changes.**
@@ -115,7 +115,7 @@ Supersedes the pacing model of `streaming-reveal-window.md`.
   - A subagent's bubble gets the bounds learned for its kind across every
     model. Why: `conversation.v1.AgentActivity` names no model, and the
     daemon's feed resolver knows only the session's model
-    (`daemon/internal/resolve/feed/resolver.go:223`, code tier). Passing the
+    (`src/daemon/internal/resolve/feed/resolver.go:223`, code tier). Passing the
     subagent's model through would need a `conversation.v1` change across the
     shim; the kind-wide record works with what the daemon already has.
     - Gap routed around: activities carry no producing model. When an
@@ -135,7 +135,7 @@ Supersedes the pacing model of `streaming-reveal-window.md`.
   plane, with the session's model known: the characters (runes) of its
   settled whole minus those its first text-bearing fragment brought, over the
   time from that fragment's receipt to the settle's
-  (`daemon/internal/resolve/feed/revealpace.go`). The first fragment's text is
+  (`src/daemon/internal/resolve/feed/revealpace.go`). The first fragment's text is
   left out because it arrived at the start instant.
   - Left out: blocks under 40 characters or under 200 ms (they say nothing
     about streaming speed), a block that never streamed (a settled whole with

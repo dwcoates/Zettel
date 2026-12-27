@@ -1,4 +1,4 @@
-<!-- used by: daemon/internal/workspace (Create, a one-shot with a context workspace); placeholders: {{context}}, {{context_dir}}, {{context_branch}} -->
+<!-- used by: src/daemon/internal/workspace (Create, a one-shot with a context workspace); placeholders: {{context}}, {{context_dir}}, {{context_branch}} -->
 This one-shot was asked for from inside the Zettel workspace
 `{{context}}` (worktree `{{context_dir}}`, branch `{{context_branch}}`).
 The issue the following commission cites corresponds to `{{context}}`, not

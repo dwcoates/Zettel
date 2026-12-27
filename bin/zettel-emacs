@@ -38,7 +38,7 @@ refuse() {
 # start_daemon_beside ARGUMENT-COUNT: start the resident daemon while Emacs
 # loads, and name its process to Emacs in ZETTEL_EARLY_DAEMON_PID, which waits
 # for that daemon instead of starting one. The daemon's own program decides
-# whether to start (daemon/internal/earlystart): it stands aside when one runs
+# whether to start (src/daemon/internal/earlystart): it stands aside when one runs
 # already, when Emacs has recorded none, or when a build is owed first.
 #
 # NONE IS STARTED FOR AN EMACS GIVEN ARGUMENTS, which may ask for one with no

@@ -3,7 +3,7 @@
 ;;; Commentary:
 
 ;; FROM THE OPEN THE USER ASKED FOR TO ITS PANELS ON SCREEN: the latency
-;; `workspace_open_shown' (proto/vocab/latencies.json).  The daemon measures its
+;; `workspace_open_shown' (src/proto/vocab/latencies.json).  The daemon measures its
 ;; own part (`workspace_open', until the session is up) and cannot see the
 ;; rest: the roster push, the tab's birth and its panels are Emacs's.
 ;;

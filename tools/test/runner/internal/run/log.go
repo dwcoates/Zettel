@@ -16,7 +16,7 @@ import (
 // A RUN'S LOG HAS ONE WRITER FOR BOTH (life.CutLog), because the place of its
 // lines is read: the merge gate reads a unit's block as open until the line
 // that closes it, and takes a line outside every block by what follows it
-// (daemon/internal/merge). Two streams are copied apart, so neither keeps its
+// (src/daemon/internal/merge). Two streams are copied apart, so neither keeps its
 // place among the other's lines.
 type Log struct {
 	mu  sync.Mutex

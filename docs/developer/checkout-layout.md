@@ -20,7 +20,7 @@ file also marks a directory as a checkout of Zettel. It never moves.
 
 ## One resolver per runtime
 
-`proto/vocab/layout.json` is the contract, and each resolver is asserted
+`src/proto/vocab/layout.json` is the contract, and each resolver is asserted
 against it:
 
 | Runtime | Resolver |
@@ -30,7 +30,7 @@ against it:
 | Emacs Lisp | `src/emacs/lisp/checkout-layout.el` |
 | shell | `tools/lib/lib-layout.sh` |
 
-- `daemon/reposcans/layoutcopies_test.go` fails a compiled copy of a listed
+- `src/daemon/reposcans/layoutcopies_test.go` fails a compiled copy of a listed
   location in a running component. Build, test and lint scripts are exempt,
   since each runs from the commit it is part of.
 - A requirements manifest writes `{layout:NAME}` for a source.
@@ -52,7 +52,7 @@ ignores:
 - Where there is no record, the artifacts are where the layout names them.
 - A record that cannot be read in full is an error, never passed over for the
   layout.
-- The daemon (`daemon/internal/installed`), the build and the commands
+- The daemon (`src/daemon/internal/installed`), the build and the commands
   (`bin/zettel`, `bin/zettel-emacs`, `bin/zettel-runtime`) find the installed
   artifacts through it.
 
@@ -90,7 +90,7 @@ and the news digest hold `--prompts-dir` until the deploy applies their
 definitions, and an Emacs older than the move holds the metaprompt's path until
 it restarts. The root's `prompts` and `metaprompt.md` are symbolic links into
 `harness/` for them, held to the layout by
-`daemon/reposcans/harnessforwarders_test.go`. A later landing removes them.
+`src/daemon/reposcans/harnessforwarders_test.go`. A later landing removes them.
 
 The scripts moved from `bin/` and `scripts/` into `tools/`. What a running or
 installed version names without reading the layout keeps a forwarder at its old
@@ -111,7 +111,7 @@ The same later landing removes, with them:
 - the `/scripts/` block of the root `.gitignore`, which keeps a checkout clean
   of what it still held untracked there;
 - `tools/test/test-forwarders.sh`, its roster entries, and the forwarders'
-  names in `daemon/reposcans/layout_test.go`.
+  names in `src/daemon/reposcans/layout_test.go`.
 
 ## Each runtime
 

@@ -16,7 +16,7 @@ Nothing else about either bubble's look changes.
   retired and reserved; the switch now rides
   `frontend.v1.FeedMergeModeAsync.workspace_switch`.
 - WHY: the daemon decides every merge bubble's fold at one site
-  (`daemon/internal/resolve/feed/mergefold.go` `mergeFoldDefault`), and that
+  (`src/daemon/internal/resolve/feed/mergefold.go` `mergeFoldDefault`), and that
   site sees only the row. Nothing durable on the row told sync from async:
   the switch is set only once the merge workspace is visible, and the pin only
   while a sync merge is in flight. A restored row after a daemon restart must
@@ -27,7 +27,7 @@ Nothing else about either bubble's look changes.
   test: a field meaningful for one mode belongs in that mode's arm.
 - CONSEQUENCES:
   - The merge orchestrator sets the mode on every head it publishes
-    (`daemon/internal/merge/tabs.go` `headMode`). A head published through
+    (`src/daemon/internal/merge/tabs.go` `headMode`). A head published through
     `upsertDurable` with no mode panics in `settleMergeFold`: it is a producer
     defect, never folded by a guess.
   - ACCEPTED COST: a durable head recorded before this change has no mode. On

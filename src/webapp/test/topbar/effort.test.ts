@@ -4,12 +4,12 @@ import { create } from "@bufbuild/protobuf";
 import {
   SetEffortErrorSchema,
   SetEffortResponseSchema,
-} from "../../../../proto/gen/ts/zettel/v1/endpoint_set_effort_pb";
-import { AgentEffortLevel } from "../../../../proto/gen/ts/conversation/v1/api_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_set_effort_pb";
+import { AgentEffortLevel } from "../../../proto/gen/ts/conversation/v1/api_pb";
 import {
   TopbarEffortOptionSchema,
   TopbarEffortSelectorSchema,
-} from "../../../../proto/gen/ts/frontend/v1/topbar_pb";
+} from "../../../proto/gen/ts/frontend/v1/topbar_pb";
 import { createControl, type Control } from "../../src/control.js";
 import { MalformedView } from "../../src/rpc/malformed.js";
 import {

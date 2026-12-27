@@ -20,7 +20,7 @@ MODULE_DIR="$(cd "$THIS_DIR/../.." && pwd -P)"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 # The bundle's executable, where the daemon's deploy reads it.
-EXECUTABLE="$(jq -er '.launcher_executable' "$MODULE_DIR/proto/vocab/staged-build.json")"
+EXECUTABLE="$(jq -er '.launcher_executable' "$MODULE_DIR/src/proto/vocab/staged-build.json")"
 
 # shellcheck source=../lib/lib-harness-report.sh
 . "$THIS_DIR/../lib/lib-harness-report.sh"

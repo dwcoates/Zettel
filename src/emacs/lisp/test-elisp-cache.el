@@ -4,7 +4,7 @@
 
 ;; Run through the daemon: zettel test run -ert src/emacs/lisp/test-elisp-cache.el
 ;;
-;; The elisp build is a CROSS-LANGUAGE contract: `proto/vocab/elisp-build.json'
+;; The elisp build is a CROSS-LANGUAGE contract: `src/proto/vocab/elisp-build.json'
 ;; is the vector the daemon's Go side asserts too, so both the pure build
 ;; function and the per-file hashing are held to every case in it.
 ;;
@@ -23,7 +23,7 @@
 (require 'test-helpers (expand-file-name "test-helpers.el" (file-name-directory (or load-file-name buffer-file-name))))
 
 (defconst zettel-workspace-test-ec--vector-file
-  (expand-file-name "../../../proto/vocab/elisp-build.json"
+  (expand-file-name "../../proto/vocab/elisp-build.json"
                     (file-name-directory (or load-file-name buffer-file-name)))
   "The cross-language elisp-build vector.")
 

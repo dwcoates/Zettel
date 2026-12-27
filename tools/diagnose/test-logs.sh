@@ -56,7 +56,7 @@ cat >"$targets/alpha-daemon.log.1" <<EOF
 {"timestamp":"2026-09-10T10:00:00.000000Z","runtime":"daemon","pid":10,"level":"debug","verbosity":"normal","operation":"daemon.rotated","message":"oldest selected record","context":{"generation":1},"workspace_dir":"$workspace_a","workspace_id":"ws-a"}
 EOF
 # EVERY WARN AND ERROR RECORD LIVES IN ITS LOG'S WARNINGS FILE, as every
-# runtime writes it (proto/vocab/log-warnings-sink.json): a log and its
+# runtime writes it (src/proto/vocab/log-warnings-sink.json): a log and its
 # warnings file are one sink to the reader.
 cat >"$targets/alpha-daemon.log" <<EOF
 {"timestamp":"2026-09-10T10:03:00.000000Z","runtime":"daemon","pid":10,"level":"info","verbosity":"normal","operation":"daemon.third","message":"third record","context":{"order":3},"workspace_dir":"$workspace_a","workspace_id":"ws-a"}

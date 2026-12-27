@@ -52,7 +52,7 @@ var Repo layout
 func resolveLayout(e2eDir string) (layout, error) {
 	l := layout{e2eDir: e2eDir}
 	l.repoDir = filepath.Dir(filepath.Dir(l.e2eDir))
-	l.daemonDir = filepath.Join(l.repoDir, "daemon")
+	l.daemonDir = filepath.Join(l.repoDir, "src", "daemon")
 	l.shimDir = filepath.Join(l.repoDir, "src", "shim", "claude")
 	l.storeDir = filepath.Join(l.repoDir, "src", "store")
 	l.lockDir = filepath.Join(l.repoDir, "src", "shim", "lock")

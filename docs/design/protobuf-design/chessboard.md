@@ -1,7 +1,7 @@
 # Chess board service (`chessboard.v1`)
 
 The chess board feed's backend moves out of the daemon into its own auxiliary service,
-`daemon/cmd/zettel-chessboard`, per section 5.4 of `docs/investigations/2026-11-26-daemon-refactor-plan.md` and the
+`src/daemon/cmd/zettel-chessboard`, per section 5.4 of `docs/investigations/2026-11-26-daemon-refactor-plan.md` and the
 procedure `/zettel-extract-service`. The design below was settled autonomously (owner direction, 2026-11-27).
 
 ## Core design principles

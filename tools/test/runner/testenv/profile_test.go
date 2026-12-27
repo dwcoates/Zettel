@@ -96,7 +96,7 @@ func TestProfileDirFor(t *testing.T) {
 
 func TestExitProfileEnvIsTheSharedContracts(t *testing.T) {
 	// Arrange
-	raw, err := os.ReadFile("../../../../proto/vocab/profile-session.json")
+	raw, err := os.ReadFile("../../../../src/proto/vocab/profile-session.json")
 	if err != nil {
 		t.Fatal(err)
 	}

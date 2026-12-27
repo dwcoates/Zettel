@@ -55,7 +55,7 @@ import (
 // `float-time` at the `zettel-workspace-send` advice, and at
 // `zettel-workspace--input-accepted` — are phase 2.
 //
-// The chain: `daemon/internal/server/prompt.go:(*server).SubmitPrompt` ->
+// The chain: `src/daemon/internal/server/prompt.go:(*server).SubmitPrompt` ->
 // `prompthandler/handler.go:(*handler).Submit` ->
 // `promptqueue/submit.go:(*queue).Submit`.
 //
@@ -262,7 +262,7 @@ func TestPerfFooterFlipOnParticipantLoss(t *testing.T) {
 // result: a near-zero number, for a stated structural reason.
 //
 // The roster is published BEFORE anything is served —
-// `daemon/cmd/zettel/graph.go`'s Prime hook calls
+// `src/daemon/cmd/zettel/graph.go`'s Prime hook calls
 // `workspace/register.go:(*verbs).PublishRegistry` ahead of the listener — and
 // `publish.Topic.Subscribe` REPLAYS the latest value to a new subscriber. So a
 // client subscribing after boot gets the roster immediately with no wait, and

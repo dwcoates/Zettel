@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
 import { create } from "@bufbuild/protobuf";
-import { FeedChildMarkSchema, FeedChildSchema } from "../../../proto/gen/ts/frontend/v1/feed_pb";
-import { FooterChildRowSchema } from "../../../proto/gen/ts/frontend/v1/footer_pb";
+import { FeedChildMarkSchema, FeedChildSchema } from "../../proto/gen/ts/frontend/v1/feed_pb";
+import { FooterChildRowSchema } from "../../proto/gen/ts/frontend/v1/footer_pb";
 import { drawOneShotIcon, drawStatusMark, markFacts, statusNameTone } from "../src/status-mark.js";
 import { MalformedView } from "../src/rpc/malformed.js";
 import { drawFooterChildRow } from "../src/footer/expanded.js";

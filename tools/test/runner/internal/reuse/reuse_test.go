@@ -388,7 +388,7 @@ func TestTheCombinedKeyIsTheUnitsKeysInAnyOrder(t *testing.T) {
 }
 
 // TestTheReusedLineIsTheOneTheMergeGateReads pins the line literally: the
-// daemon's merge gate parses it (daemon/internal/merge testgate.go, whose
+// daemon's merge gate parses it (src/daemon/internal/merge testgate.go, whose
 // test pins the same literal).
 func TestTheReusedLineIsTheOneTheMergeGateReads(t *testing.T) {
 	// Arrange

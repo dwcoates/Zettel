@@ -26,7 +26,7 @@ import {
   type RosterSectionMenu,
   type RosterOpenRow,
   type RosterRow,
-} from "../../../proto/gen/ts/frontend/v1/sidebar_pb";
+} from "../../proto/gen/ts/frontend/v1/sidebar_pb";
 
 /** Each row's children, as its builder was told them. */
 const familyOf = new WeakMap<RosterRow, readonly RosterRow[]>();

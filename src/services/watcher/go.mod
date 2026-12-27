@@ -42,9 +42,9 @@ require (
 	zettel/tldrprompt v0.0.0 // indirect
 )
 
-replace zettel/proto => ../../../proto/gen/go
+replace zettel/proto => ../../proto/gen/go
 
-replace zettel/protohelpers => ../../../proto/helpers/go
+replace zettel/protohelpers => ../../proto/helpers/go
 
 replace zettel/logging => ../../logging/go
 
@@ -54,4 +54,4 @@ replace zettel/tldrprompt => ../../tree-sitter-tldr/tldr_prompt/src
 
 replace zettel/shared => ../../shared
 
-replace zettel/daemon => ../../../daemon
+replace zettel/daemon => ../../daemon

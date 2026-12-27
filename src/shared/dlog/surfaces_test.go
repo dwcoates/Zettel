@@ -26,7 +26,7 @@ const mintedIDWidth = 16
 
 // readRecords parses a log into records: the JSONL file and, for a log that is
 // not itself a warnings file, its warnings file, where every warn and error
-// record lands (proto/vocab/log-warnings-sink.json). A path that does not
+// record lands (src/proto/vocab/log-warnings-sink.json). A path that does not
 // exist is no records, which is what "nothing was written here" looks like.
 func readRecords(t *testing.T, path string) []map[string]any {
 	t.Helper()

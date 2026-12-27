@@ -68,18 +68,18 @@ import {
   AdoptWebWorkspaceResponseSchema,
   type AdoptWebWorkspaceError,
   type WebWorkspacePage,
-} from "../../../../proto/gen/ts/zettel/v1/endpoint_adopt_web_workspace_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_adopt_web_workspace_pb";
 import {
   WatchDaemonResponseSchema,
   type DaemonDrainScheduled,
   type DaemonShutdownAnnounced,
   type DaemonShutdownCause,
-} from "../../../../proto/gen/ts/zettel/v1/endpoint_watch_daemon_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_watch_daemon_pb";
 import {
   WatchWebWorkspaceResponseSchema,
   type WebWorkspaceSessionIdentity,
-} from "../../../../proto/gen/ts/zettel/v1/endpoint_watch_web_workspace_pb";
-import type { DrainReason } from "../../../../proto/gen/ts/zettel/v1/drain_reason_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_watch_web_workspace_pb";
+import type { DrainReason } from "../../../proto/gen/ts/zettel/v1/drain_reason_pb";
 import { controlPlaneFailed } from "../failure/sink.js";
 import type { NewsDigestHandle } from "../news-digest/news-digest.js";
 import { formatElapsed } from "../duration.js";

@@ -1,9 +1,9 @@
 // Package zettelhome resolves the one directory Zettel keeps everything it installs
 // or stores in, and names every path beneath it.
 //
-// proto/vocab/home.json is the contract every runtime's resolver is asserted
+// src/proto/vocab/home.json is the contract every runtime's resolver is asserted
 // against. Nothing else in Go joins a path under the home by hand
-// (daemon/reposcans). It lives in the logging module because that is the one
+// (src/daemon/reposcans). It lives in the logging module because that is the one
 // module every Go program of Zettel already shares.
 package zettelhome
 

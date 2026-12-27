@@ -13,7 +13,7 @@ Design mode: AUTONOMOUS.
 ## Assumptions (step 1)
 
 - Objective: the battery goes to agent work while the lid is closed.
-- Built: a quiet decision in `daemon/internal/persistentwifi`, an application
+- Built: a quiet decision in `src/daemon/internal/persistentwifi`, an application
   freezer with a durable frozen set, a view gate the four view resolvers
   (sidebar, footer, topbar, feed tails) follow, a display sleep replacing the
   lid dim, Emacs and webapp idling, a Spotlight exclusion.

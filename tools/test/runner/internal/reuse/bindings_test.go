@@ -740,7 +740,7 @@ func TestEveryNameAGeneratedClientExportsNamesItsService(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	clients, err := filepath.Glob(filepath.Join(repo, "proto/gen/go/*/*/*connect/*"+connectSuffix))
+	clients, err := filepath.Glob(filepath.Join(repo, "src/proto/gen/go/*/*/*connect/*"+connectSuffix))
 	if err != nil {
 		t.Fatal(err)
 	}

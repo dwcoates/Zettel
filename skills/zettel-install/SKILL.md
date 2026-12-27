@@ -34,7 +34,7 @@ Every skill Zettel ships, and where agents can load it. A GLOBAL skill is linked
 
 - A configurable feature reads an environment variable named `ZETTEL_<FEATURE>_<SETTING>`, with a sane default in code when it is unset.
 - The user sets it in their shell profile.
-- A launchd or systemd service that needs it receives it through its manifest entry's `env_passthrough` in `daemon/requirements.json` (see step 3b's note on `ZETTEL_PERSISTENT_WIFI_FREEZE_APPS`).
+- A launchd or systemd service that needs it receives it through its manifest entry's `env_passthrough` in `src/daemon/requirements.json` (see step 3b's note on `ZETTEL_PERSISTENT_WIFI_FREEZE_APPS`).
 - A requirement reports the variable's value.
 - Where the right value depends on the machine, the install run surveys the machine and proposes values for the user to choose; the persistent-wifi freeze list survey (workspace `freeze-apps-install-survey`) is the first instance.
 - A change that adds or changes a configurable feature updates this skill and the manifests in the same change.

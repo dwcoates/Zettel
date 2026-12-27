@@ -31,7 +31,7 @@ import type {
   FeedAgentPromptAddress,
   FeedAgentPromptBlock,
   FeedAgentPromptBody,
-} from "../../../../../proto/gen/ts/frontend/v1/feed_pb";
+} from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 import { questionControl } from "../response-question.js";
 import { drawPromptBlockArm, drawPromptCopyControl } from "./blocks.js";
 import { reserveCopyRoom } from "../../bubble/copy-room.js";

@@ -25,7 +25,7 @@
 # --log-level (debug, warn or error) raises every runtime -- daemon, store,
 # sidecar, every shim, Emacs, the webhost and every page -- to that level for
 # the session, as a log level window of at most five minutes that the stop
-# closes (proto/vocab/log-level-window.json); the window ends by itself either
+# closes (src/proto/vocab/log-level-window.json); the window ends by itself either
 # way.
 #
 # switch-bench measures workspace switching end to end, in one run: it opens a
@@ -39,7 +39,7 @@
 # agreement. A rollout during the run (the daemon or Emacs replaced) makes the
 # run invalid: it says so and exits non-zero. Exit 0 is a complete run.
 #
-# The contract is proto/vocab/profile-session.json. Every runtime stops by
+# The contract is src/proto/vocab/profile-session.json. Every runtime stops by
 # itself after 30 minutes, so a forgotten session cannot run on, but stop it
 # when you are done: a profile costs CPU on a battery.
 #
@@ -67,7 +67,7 @@ ROOT="${ZETTEL_PROFILE_ROOT:-}"
 ACTIVE="$ROOT/active"
 ARMED="$ROOT/armed"
 # THE WINDOW every runtime stops profiling by itself after, the contract's.
-MAX_SECONDS="$(sed -n 's/^ *"max_seconds": *\([0-9][0-9]*\).*/\1/p' "$THIS_DIR/../../proto/vocab/profile-session.json")"
+MAX_SECONDS="$(sed -n 's/^ *"max_seconds": *\([0-9][0-9]*\).*/\1/p' "$THIS_DIR/../../src/proto/vocab/profile-session.json")"
 
 die() {
     printf 'profile-zettel: %s\n' "$*" >&2
@@ -307,7 +307,7 @@ cmd_start() {
     mkdir -p "$dir" || die "could not create $dir"
     printf '{"started_at":"%s","interval_s":%d}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$interval" >"$dir/meta.json"
     # THE LEVEL IS WRITTEN BEFORE THE SESSION OPENS, so every runtime that
-    # reconciles into it reads it (proto/vocab/profile-session.json).
+    # reconciles into it reads it (src/proto/vocab/profile-session.json).
     [ -z "$level" ] || printf '%s\n' "$level" >"$dir/log-level"
     printf '%s\n' "$id" >"$ACTIVE"
     { signal_armed; call_emacs; start_emacs_sample "$dir"; } | tee -a "$dir/control.log"
@@ -378,7 +378,7 @@ cmd_report() {
     local args=(--all --json --level "$level" --since "$since")
     [ -z "$until" ] || args+=(--until "$until")
     "${ZETTEL_PROFILE_LOGS_SH:-$THIS_DIR/../../bin/logs.sh}" "${args[@]}" >"$logs" 2>"$dir/logs.err" || die "bin/logs.sh failed; see $dir/logs.err"
-    local report_args=(--session "$dir" --logs "$logs" --latencies "$THIS_DIR/../../proto/vocab/latencies.json")
+    local report_args=(--session "$dir" --logs "$logs" --latencies "$THIS_DIR/../../src/proto/vocab/latencies.json")
     [ -z "$startup" ] || report_args+=(--startup "$startup")
     "$helper" "${report_args[@]}" | tee "$dir/summary.md"
 }

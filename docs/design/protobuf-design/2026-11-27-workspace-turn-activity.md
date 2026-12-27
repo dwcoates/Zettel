@@ -6,7 +6,7 @@ Design mode: autonomous.
 
 ## Assumptions
 
-- The "expanded footer entry for the workspace's parent" is the child's row in the parent's ⇄ children panel (`frontend.v1.FooterChildRow`, resolved by `daemon/internal/resolve/footer/children.go` from the children tracker). Evidence tier: code. A closed child has no footer row (it is in the topbar summary's child menu instead), so the activity is drawn only for open children, which is where per-turn news matters.
+- The "expanded footer entry for the workspace's parent" is the child's row in the parent's ⇄ children panel (`frontend.v1.FooterChildRow`, resolved by `src/daemon/internal/resolve/footer/children.go` from the children tracker). Evidence tier: code. A closed child has no footer row (it is in the topbar summary's child menu instead), so the activity is drawn only for open children, which is where per-turn news matters.
 - One short sentence is validated by the same rule the short summary's sentence check uses (`textline.OneSentence`, two to fifteen words), without the short summary's clause-mark rule: a turn's description is past-tense prose, not a title. Evidence tier: decision.
 - The activity is durable like the summary, because the daemon rolls over on every landing and a parent's footer that lost every child's activity at each deploy would be blank most of the time. A /clear drops it, as it drops the summary. Evidence tier: decision.
 

@@ -1,16 +1,16 @@
 // @vitest-environment jsdom
-import { TokenHeatBand } from "../../../../proto/gen/ts/frontend/v1/token_heat_pb";
+import { TokenHeatBand } from "../../../proto/gen/ts/frontend/v1/token_heat_pb";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { create } from "@bufbuild/protobuf";
 import { createRouterTransport } from "@connectrpc/connect";
-import { Zettel } from "../../../../proto/gen/ts/zettel/v1/service_pb";
+import { Zettel } from "../../../proto/gen/ts/zettel/v1/service_pb";
 import {
   AnswerColdGateResponseSchema,
   type AnswerColdGateRequest,
-} from "../../../../proto/gen/ts/zettel/v1/endpoint_answer_cold_gate_pb";
-import { FeedColdGateSchema, FeedIdSchema } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
-import { RosterColdGateSchema, type RosterColdGate } from "../../../../proto/gen/ts/frontend/v1/sidebar_pb";
-import { WorkspaceRefSchema } from "../../../../proto/gen/ts/workspace/v1/workspace_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_answer_cold_gate_pb";
+import { FeedColdGateSchema, FeedIdSchema } from "../../../proto/gen/ts/frontend/v1/feed_pb";
+import { RosterColdGateSchema, type RosterColdGate } from "../../../proto/gen/ts/frontend/v1/sidebar_pb";
+import { WorkspaceRefSchema } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
 import { createTicker } from "../../src/clock.js";
 import { DOCKED_CARD_CLASS, DOCK_HEIGHT_PROPERTY } from "../../src/feed/gate-dock.js";
 import { createZettelClient } from "../../src/rpc/client.js";

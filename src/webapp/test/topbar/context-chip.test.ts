@@ -6,7 +6,7 @@ import {
   TokenBreakdownRowSchema,
   TokenBreakdownViewSchema,
   TopbarContextChipSchema,
-} from "../../../../proto/gen/ts/frontend/v1/topbar_pb";
+} from "../../../proto/gen/ts/frontend/v1/topbar_pb";
 import { MalformedView } from "../../src/rpc/malformed.js";
 import {
   drawContextDropdown,
@@ -16,7 +16,7 @@ import {
   formatSharePermille,
   formatTokenCount,
 } from "../../src/topbar/context-chip.js";
-import { TokenHeatBand } from "../../../../proto/gen/ts/frontend/v1/token_heat_pb";
+import { TokenHeatBand } from "../../../proto/gen/ts/frontend/v1/token_heat_pb";
 import { cascadedValue, installStylesheet } from "../stylesheet.js";
 import { openPanel, topbarContext } from "./fixtures.js";
 

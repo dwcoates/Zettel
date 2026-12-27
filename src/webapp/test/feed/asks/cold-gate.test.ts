@@ -3,24 +3,24 @@ import { type Control } from "../../../src/control.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { create, type MessageInitShape } from "@bufbuild/protobuf";
 import { Code } from "@connectrpc/connect";
-import { FinishWorkspaceResponseSchema } from "../../../../../proto/gen/ts/zettel/v1/endpoint_finish_workspace_pb";
+import { FinishWorkspaceResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_finish_workspace_pb";
 import {
   SetWorkspaceBackloggedErrorSchema,
   SetWorkspaceBackloggedResponseSchema,
-} from "../../../../../proto/gen/ts/zettel/v1/endpoint_set_workspace_backlogged_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_set_workspace_backlogged_pb";
 import {
   AnswerColdGateErrorSchema,
   AnswerColdGateResponseSchema,
   type AnswerColdGateResponse,
-} from "../../../../../proto/gen/ts/zettel/v1/endpoint_answer_cold_gate_pb";
-import { SessionCompactScope } from "../../../../../proto/gen/ts/conversation/v1/session_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_answer_cold_gate_pb";
+import { SessionCompactScope } from "../../../../proto/gen/ts/conversation/v1/session_pb";
 import {
   FeedColdGateSchema,
   FeedIdSchema,
   FeedRowSchema,
   type FeedColdGate,
-} from "../../../../../proto/gen/ts/frontend/v1/feed_pb";
-import type { FailureKind } from "../../../../../proto/gen/ts/frontend/v1/failure_pb";
+} from "../../../../proto/gen/ts/frontend/v1/feed_pb";
+import type { FailureKind } from "../../../../proto/gen/ts/frontend/v1/failure_pb";
 import { createTicker } from "../../../src/clock.js";
 import type { ZettelClient } from "../../../src/rpc/client.js";
 import { testAppContext } from "../../rpc/app-context.js";
@@ -41,7 +41,7 @@ import { armsOf } from "../arms.js";
 import { askHarness, ROW_ID, WORKSPACE } from "./harness.js";
 import { settle } from "../../settled.js";
 import { installGateDock } from "../../../src/feed/gate-dock.js";
-import { TokenHeatBand } from "../../../../../proto/gen/ts/frontend/v1/token_heat_pb";
+import { TokenHeatBand } from "../../../../proto/gen/ts/frontend/v1/token_heat_pb";
 import { shellElements } from "../../../src/shell.js";
 import { shellHTML } from "../../shell-html.js";
 import { orderFor } from "../../feed-order.js";

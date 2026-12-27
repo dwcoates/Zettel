@@ -26,7 +26,7 @@ import { startAgainstRealDaemon } from "./real-daemon";
  * How long one real turn is given to come back drawn.
  *
  * REUSED, NOT MINTED: 5s is `harness.DefaultTimeout` in the Go suite, sized
- * off a 443-test daemon/integration run (median 0.2s, observed max 1.7s) and
+ * off a 443-test src/daemon/integration run (median 0.2s, observed max 1.7s) and
  * independently corroborated by the old `daemon/e2e`'s ~0.65s-per-await
  * baseline for exactly this shape — a real node-shim spawn plus a turn
  * through a real store. This layer's turn is that shape with jsdom drawing on

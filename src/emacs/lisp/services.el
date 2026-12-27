@@ -11,7 +11,7 @@
 ;; systemd --user on Linux), and the DAEMON is the one program that
 ;; restarts them: at every boot it restarts whichever service is not
 ;; running the installed build, the store before any shim starts
-;; (daemon/internal/deploy/services.go, `Restarter.EnsureCurrent').  So a
+;; (src/daemon/internal/deploy/services.go, `Restarter.EnsureCurrent').  So a
 ;; restart here only has to install the new binaries and replace the
 ;; daemon; the replacement's boot does the rest, in the one recorded safe
 ;; order, on either platform.  Emacs once ran launchctl itself and kept
@@ -62,7 +62,7 @@
   "Build-script targets covering the services the service manager runs.
 They are outside the build script's default set, so the restart names
 them.  The daemon's own boot restarts each one whose running build is
-not the installed one (daemon/internal/deploy/services.go).")
+not the installed one (src/daemon/internal/deploy/services.go).")
 
 ;;;; ---- The services' build ----
 

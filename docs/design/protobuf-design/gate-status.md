@@ -67,7 +67,7 @@ means only a cold gate or an interrupt landing.
 ## Colors and the ladder
 
 Both new footer arms and both roster gate arms are green in
-`proto/vocab/render-colors.json`, the same green as `done` and `idle`. On the
+`src/proto/vocab/render-colors.json`, the same green as `done` and `idle`. On the
 status ladder they stand on the existing waiting-on-the-user rung, above a
 running turn, so a gate is never drawn as working. Within the rung the order
 is unchanged: an interrupt landing, then a permission, then a question, then a

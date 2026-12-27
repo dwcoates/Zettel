@@ -93,7 +93,7 @@ Distinct collapsed key paths (dynamic map keys folded to `{file}`/`{question}`):
 | `attachment.content[].blockedBy[]` | 150 | str | 13 / 1 |
 | `attachment.content[].blocks` | 1922 | list |  |
 | `attachment.content[].blocks[]` | 150 | str | 14 / 3 |
-| `attachment.content[].description` | 1922 | str | Read daemon/internal/server/supersede.go and its call sites; confirm every path … / CommandAck (or equivalent) |
+| `attachment.content[].description` | 1922 | str | Read src/daemon/internal/server/supersede.go and its call sites; confirm every path … / CommandAck (or equivalent) |
 | `attachment.content[].id` | 1922 | str | 1 / 2 |
 | `attachment.content[].metadata` | 66 | dict |  |
 | `attachment.content[].metadata.closure_note` | 34 | str | Go services e2e suite fully green at round 6 (every top-level test passes; only … |
@@ -914,7 +914,7 @@ Distinct collapsed key paths (dynamic map keys folded to `{file}`/`{question}`):
 | `content[].id` | 84 | str | toolu_01DYr4osVjtg31aSFDtU4zE5 / toolu_017hu4wysgw24hbK2b9o4uTT |
 | `content[].input` | 84 | dict |  |
 | `content[].input.activeForm` | 72 | str | Verifying daemon supersede coverage / Fixing create→id correlation |
-| `content[].input.description` | 82 | str | Read daemon/internal/server/supersede.go and its call sites; confirm every path … / CommandAck (or equivalent) |
+| `content[].input.description` | 82 | str | Read src/daemon/internal/server/supersede.go and its call sites; confirm every path … / CommandAck (or equivalent) |
 | `content[].input.prompt` | 1 | str | Investigate streamed MoveClassification: 3-depth hardcoded interval, continuatio… |
 | `content[].input.subject` | 82 | str | Verify daemon stand-down covers all supersede paths / Fix create→id correlation to use the ack instead of cwd  |
 | `content[].input.tasks` | 1 | str | [{"title":"gitenv package + tests (env-stripping git boundary)","status":"in_pro… |

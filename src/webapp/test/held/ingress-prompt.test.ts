@@ -3,18 +3,18 @@
 // See src/held/ingress-prompt.ts.
 import { describe, expect, it } from "vitest";
 import { create, type MessageInitShape } from "@bufbuild/protobuf";
-import { UserSaidSchema } from "../../../../proto/gen/ts/conversation/v1/user_pb";
+import { UserSaidSchema } from "../../../proto/gen/ts/conversation/v1/user_pb";
 import { BUBBLE_QUOTE_CLASS } from "../../src/bubble/quote.js";
 import { captureLogRecords, forwardedRecord } from "../log-capture.js";
 import { createRouterTransport } from "@connectrpc/connect";
-import { Zettel } from "../../../../proto/gen/ts/zettel/v1/service_pb";
+import { Zettel } from "../../../proto/gen/ts/zettel/v1/service_pb";
 import {
   HeldIngressPromptBadgeSchema,
   HeldIngressPromptSchema,
   HeldPromptSchema,
   type HeldIngressPrompt,
-} from "../../../../proto/gen/ts/frontend/v1/feed_held_pb";
-import { WorkspaceRefSchema } from "../../../../proto/gen/ts/workspace/v1/workspace_pb";
+} from "../../../proto/gen/ts/frontend/v1/feed_held_pb";
+import { WorkspaceRefSchema } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
 import type { Ticker } from "../../src/clock.js";
 import { createZettelClient } from "../../src/rpc/client.js";
 import { MalformedView } from "../../src/rpc/malformed.js";

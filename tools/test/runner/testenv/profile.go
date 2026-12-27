@@ -17,7 +17,7 @@ const ProfileDir = "ZETTEL_TEST_PROFILE_DIR"
 
 // ExitProfileEnv is the variable a production process (the daemon, a shim,
 // the store, the sidecar) reads at its start to profile its whole life into a
-// directory, writing the profile when it stops: proto/vocab/profile-session.json
+// directory, writing the profile when it stops: src/proto/vocab/profile-session.json
 // `exit_profile_env`, which this package's test asserts it against.
 const ExitProfileEnv = "ZETTEL_EXIT_PROFILE_DIR"
 

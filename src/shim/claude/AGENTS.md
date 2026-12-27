@@ -8,9 +8,9 @@ Agent SDK.
 
 | Surface | Direction | Where the contract lives |
 | --- | --- | --- |
-| `shim.v1` | the shim **SERVES** it to the daemon | `proto/src/shim/v1/` |
-| `store.v1` | the shim **WRITES** and **READS** it | `proto/src/store/v1/` |
-| `conversation.v1` | the shim **PRODUCES** it into the store | `proto/src/conversation/v1/` |
+| `shim.v1` | the shim **SERVES** it to the daemon | `src/proto/src/shim/v1/` |
+| `store.v1` | the shim **WRITES** and **READS** it | `src/proto/src/store/v1/` |
+| `conversation.v1` | the shim **PRODUCES** it into the store | `src/proto/src/conversation/v1/` |
 | the Claude Agent SDK | the shim **DRIVES** it | `node_modules/@anthropic-ai/claude-agent-sdk/sdk.d.ts` |
 | the vendor's files | the shim's transcript backup **READS** them; `--fake` **WRITES** them | `docs/archive/overhaul/shim.md`, mock section |
 | the kernel locks | the shim **HOLDS** them; the daemon **PROBES** them | `$ZETTEL_HOME/run/` (`$ZETTEL_LOCK_DIR`) |
@@ -118,7 +118,7 @@ means the daemon and this build disagree about the contract.
   - **fd 3** is the durable log sink, already open: every debug and info
     record.
   - **fd 6** is the log's warnings file, already open: every warn and error
-    record, and only those (`proto/vocab/log-warnings-sink.json`).
+    record, and only those (`src/proto/vocab/log-warnings-sink.json`).
   - **fd 4, the spawn gate** (`src/spawn-gate.ts`): the read end of a pipe.
     The shim binds NOTHING until it reads one byte, which the daemon writes
     only once the shim's pid is durable; EOF is a daemon that died first, and
@@ -623,7 +623,7 @@ behavior must pass `--fake`. Production must never set it.
 
 THE DAEMON GUARANTEES THE `--fake` HALF. A daemon that is itself under the
 guard spawns every shim with `--fake` rather than refusing the spawn
-(`daemon/internal/shimclient/supervisor.go`, `fakeMode`), so a guarded run
+(`src/daemon/internal/shimclient/supervisor.go`, `fakeMode`), so a guarded run
 creates, forks and prompts workspaces entirely against the mocked vendor. The
 guard is still stated on the child, so the throw at `createRealQuery` remains
 the backstop if the shim ever reaches for the SDK in fake mode.
@@ -1135,7 +1135,7 @@ to turns. Arrival order attributes nothing.
   own open turn; a send slot found taken after StartTurn's awaits is an
   invariant break at ERROR, refused undelivered.
 - **THE DAEMON STANDS THE WAITING TURN BEHIND THE ADOPTED ONE**
-  (`daemon/internal/sessionwatcher`, `waiting`): the adopted turn is served as
+  (`src/daemon/internal/sessionwatcher`, `waiting`): the adopted turn is served as
   the turn in flight (`servedOpenTurn`), and the daemon's turn stands in flight
   again when it ends.
 - **NOTHING VENDOR-SHAPED CROSSES THE WIRE.** The client uuids stay in this
@@ -1841,7 +1841,7 @@ network resume uses.
   it is awaited, ends when the vendor takes the prompt, and goes on when the
   vendor refuses it. A chain that opens while a submission is awaited opens
   held. The daemon awaits the promised retry
-  (`daemon/internal/sessionwatcher/retrychain.go`) until a turn ends or the
+  (`src/daemon/internal/sessionwatcher/retrychain.go`) until a turn ends or the
   retry is abandoned, so a chain dropped at the submission left it waiting on
   a retry nobody would make.
 - **A chain ends** on a retry turn that ends any other way, on a `StartTurn`

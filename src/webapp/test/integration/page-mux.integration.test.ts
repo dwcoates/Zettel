@@ -17,7 +17,7 @@
  */
 import { create } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
-import { AdoptWebWorkspaceResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_adopt_web_workspace_pb";
+import { AdoptWebWorkspaceResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_adopt_web_workspace_pb";
 
 import { actOnce, sharedMount, startHarness, type Harness } from "./harness";
 import { DEFAULT_BACKOFF_INITIAL_MS } from "../../src/rpc/streams";

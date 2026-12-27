@@ -1,14 +1,14 @@
 # Design: watcher-bubble expansion (live background-task progress in a response bubble)
 
 Status: **proposal — nothing implemented.**
-Scope: this repository (`webapp/`, `daemon/`).
+Scope: this repository (`webapp/`, `src/daemon/`).
 
 All `path:line` anchors are relative to the repository's root.
 
 > **Citation note.** This document cites `shared/protocol.md`, the
 > pre-cutover NDJSON prose spec, which has since been **deleted**, along
 > with the Layer-2 frame types it specified. The live wire contracts are
-> the protobuf schemas under `proto/agentshim/` (see `proto/AGENTS.md`).
+> the protobuf schemas under `proto/agentshim/` (see `src/proto/AGENTS.md`).
 > Every `shared/protocol.md` reference below is a historical citation,
 > not a live pointer.
 
@@ -40,11 +40,11 @@ and rendering it in place** — not moving new data across the wire.
 ### 2.1 Signal already carried end-to-end
 
 - Layer-2 frames already carry every relevant background-task signal:
-  - `ToolUseProgressFrame` — heartbeat with `ToolName`, `ParentToolUseID`, `ElapsedSeconds` (`daemon/internal/protocol/layer2.go:239-250`; spec §2.6 `shared/protocol.md:844-861`).
-  - `TaskOutputDeltaFrame` — live growth of a detached task's output file, `TaskID` + `ToolUseID` + `Text` (`daemon/internal/protocol/layer2.go:256-261`; spec `shared/protocol.md:863-879`).
-  - `TaskNotificationFrame` — terminal completion, `ToolUseID` + `TaskID` + `Status` + `Summary` + `OutputFile` + `Text` (`daemon/internal/protocol/layer2.go:269-277`; spec `shared/protocol.md:881-900`).
-  - `parent_tool_use_id` subagent attribution on `text/thinking/tool-use` start frames (`daemon/internal/protocol/layer2.go:144,166,189`).
-- The daemon already detects spawns and tails their output files: `parseSpawnAnnouncement` extracts `task_id` + output path + spawning `tool_use_id` (`daemon/internal/session/tailer.go:53-92`), and `superviseTailersLocked` starts/stops a tailer per `TaskID` (`daemon/internal/session/tailer.go:121-133`), broadcasting `task-output-delta` (`daemon/internal/session/tailer.go:157-173`).
+  - `ToolUseProgressFrame` — heartbeat with `ToolName`, `ParentToolUseID`, `ElapsedSeconds` (`src/daemon/internal/protocol/layer2.go:239-250`; spec §2.6 `shared/protocol.md:844-861`).
+  - `TaskOutputDeltaFrame` — live growth of a detached task's output file, `TaskID` + `ToolUseID` + `Text` (`src/daemon/internal/protocol/layer2.go:256-261`; spec `shared/protocol.md:863-879`).
+  - `TaskNotificationFrame` — terminal completion, `ToolUseID` + `TaskID` + `Status` + `Summary` + `OutputFile` + `Text` (`src/daemon/internal/protocol/layer2.go:269-277`; spec `shared/protocol.md:881-900`).
+  - `parent_tool_use_id` subagent attribution on `text/thinking/tool-use` start frames (`src/daemon/internal/protocol/layer2.go:144,166,189`).
+- The daemon already detects spawns and tails their output files: `parseSpawnAnnouncement` extracts `task_id` + output path + spawning `tool_use_id` (`src/daemon/internal/session/tailer.go:53-92`), and `superviseTailersLocked` starts/stops a tailer per `TaskID` (`src/daemon/internal/session/tailer.go:121-133`), broadcasting `task-output-delta` (`src/daemon/internal/session/tailer.go:157-173`).
 - The shim forwards it: `tool_progress` SDK messages → `tool_use_progress` (`agent-shim/claude/shim/src/session.ts:473-481`), `<task-notification>` text → `task_notification` (`agent-shim/claude/shim/src/session.ts:506-517`), and `includePartialMessages: true` streams subagent internals (`agent-shim/claude/shim/src/main.ts:128`).
 
 ### 2.2 Store model already holds it
@@ -62,7 +62,7 @@ and rendering it in place** — not moving new data across the wire.
 ### 2.4 What is actually missing
 
 1. **Bubble → watcher linkage.** There is no stored `turnId`; `items` is one flat array (`webapp/src/store.ts:219`), and the final-response bubble is only *derived* as the last main-chain `TextItem` before a `success` result (`webapp/src/render.ts:976-994`, esp. `render.ts:983-988`). Nothing today maps that bubble to the watcher ids spawned in its turn.
-2. **Background AGENTS get no live tail.** The tailer only recognizes a Bash spool path or a workflow journal (`daemon/internal/session/tailer.go:43-48`); an `agentId:`-announced detached agent has no `Output is being written to:` line, so no tailer starts and `taskOutput` stays empty for it — its only signal is the terminal notification.
+2. **Background AGENTS get no live tail.** The tailer only recognizes a Bash spool path or a workflow journal (`src/daemon/internal/session/tailer.go:43-48`); an `agentId:`-announced detached agent has no `Output is being written to:` line, so no tailer starts and `taskOutput` stays empty for it — its only signal is the terminal notification.
 3. **Elapsed freezes.** `progressElapsedS` (`webapp/src/store.ts:71`) only advances while `tool-use-progress` frames arrive, which stop once a backgrounded tool's result lands — a long-lived watcher shows a frozen clock.
 4. **No structured progress.** `taskOutput` is opaque bytes and `progress` is a free-text heartbeat line — there is no percent/step/state field anywhere on the wire.
 5. **No roster progress field.** `CounterEntry` is a 4-state status only (`webapp/src/counter-menu.ts:44-58,27`).
@@ -85,14 +85,14 @@ spawning tool's *result* text and again in the completion notification
 
 ### 3.2 Candidate B — explicit marker convention in the response text
 
-- **Exists today:** only emit-side. `show-chess-game/run.sh:52` emits `---> zettel-chess-game-file: … <---` and `SKILL.md:34-41` tells the agent to re-emit it verbatim, but **the webapp never detects it** (zero hits for the marker in `webapp/`/`daemon/`), and `markdown.ts` runs `html:false` (`webapp/src/markdown.ts:61`) so the line renders as literal text. The genuine working precedent for "detect a pattern in response text → swap in a widget" is the metaprompt-tree fence special-case (`webapp/src/markdown.ts:84-94`).
+- **Exists today:** only emit-side. `show-chess-game/run.sh:52` emits `---> zettel-chess-game-file: … <---` and `SKILL.md:34-41` tells the agent to re-emit it verbatim, but **the webapp never detects it** (zero hits for the marker in `webapp/`/`src/daemon/`), and `markdown.ts` runs `html:false` (`webapp/src/markdown.ts:61`) so the line renders as literal text. The genuine working precedent for "detect a pattern in response text → swap in a widget" is the metaprompt-tree fence special-case (`webapp/src/markdown.ts:84-94`).
 - **To add:** a render-time pass detecting a `<watcher-ref: id …>` marker and rewriting it to an interactive chip, plus a skill/agent convention obliging the model to emit it.
 - **Reliability: Low** — hinges on the model emitting the marker verbatim every time; the chess reference is itself unproven (unrendered) in this branch.
 - **Coupling: Low** — self-contained in the webapp render layer.
 
 ### 3.3 Candidate C — daemon-side per-turn bookkeeping
 
-- **Exists today:** the daemon already sees both spawn (`daemon/internal/session/tailer.go:53-92`) and completion (`daemon/internal/session/translate.go:836-844`) with `task_id ↔ tool_use_id`, but keeps only a bare `turnActive` boolean with no membership (`daemon/internal/session/translate.go:34-38,173,697`); `s.tailers` is `task_id → stop channel` and is torn down on completion (`daemon/internal/session/session.go:125-127`, `daemon/internal/session/tailer.go:121-133`).
+- **Exists today:** the daemon already sees both spawn (`src/daemon/internal/session/tailer.go:53-92`) and completion (`src/daemon/internal/session/translate.go:836-844`) with `task_id ↔ tool_use_id`, but keeps only a bare `turnActive` boolean with no membership (`src/daemon/internal/session/translate.go:34-38,173,697`); `s.tailers` is `task_id → stop channel` and is torn down on completion (`src/daemon/internal/session/session.go:125-127`, `src/daemon/internal/session/tailer.go:121-133`).
 - **To add:** a per-turn ledger on the `Translator` plus a **new Layer-2 frame** (or a `ResultFrame` extension) carrying the turn→watcher association, its `KNOWN_FRAME_TYPES` entry (`webapp/src/protocol.ts:453-458`), a store reducer, and a `shared/protocol.md` update.
 - **Reliability: High** — server-side single source of truth, survives replay.
 - **Coupling: High** — a cross-layer protocol change, the heaviest option.
@@ -141,14 +141,14 @@ hits that assignment every tick.
 
 ### 5.1 The two options against the retention model
 
-- The WS ring is a fixed **frame count** (default 4096, `daemon/cmd/zettel/main.go:41,146`, applied `daemon/internal/session/session.go:284-286`), truncated per frame (`daemon/internal/session/session.go:1091-1094`), replayed to every fresh join and gap-fill reconnect (`daemon/internal/session/session.go:696-725,1038-1050`; store side `webapp/src/store.ts:435-498`). There is no ephemeral/non-retained frame class.
-- **Option A — poll a new HTTP endpoint only while expanded.** Cost is one round trip per poll to a `resolveForAttach`-based handler (the `handleCommands` template: pollable, never resurrects a session, serializes `[]` when nothing is resolved yet — `daemon/internal/server/server.go:545-563,1386`). It never touches the ring, never replays, never revives a hibernated session. Client plumbing already exists: base URL at `webapp/src/main.ts:59-62`, plain `fetch` with the session id in the path (`webapp/src/account.ts:36`, `webapp/src/ws.ts:148`), and the expand state that scopes polling (`webapp/src/expand.ts`).
-- **Option B — push a new high-frequency WS frame.** Every such frame enters the ring and replays on reconnect; a 1s-cadence uncoalesced tail fills the entire 4096-window in ~68 minutes and thereafter evicts real conversation frames (`daemon/internal/session/session.go:1091-1094`). This is the exact failure the tailer's discipline was built to prevent (`daemon/internal/session/tailer.go:12-15`, caps at `:31-39`).
+- The WS ring is a fixed **frame count** (default 4096, `src/daemon/cmd/zettel/main.go:41,146`, applied `src/daemon/internal/session/session.go:284-286`), truncated per frame (`src/daemon/internal/session/session.go:1091-1094`), replayed to every fresh join and gap-fill reconnect (`src/daemon/internal/session/session.go:696-725,1038-1050`; store side `webapp/src/store.ts:435-498`). There is no ephemeral/non-retained frame class.
+- **Option A — poll a new HTTP endpoint only while expanded.** Cost is one round trip per poll to a `resolveForAttach`-based handler (the `handleCommands` template: pollable, never resurrects a session, serializes `[]` when nothing is resolved yet — `src/daemon/internal/server/server.go:545-563,1386`). It never touches the ring, never replays, never revives a hibernated session. Client plumbing already exists: base URL at `webapp/src/main.ts:59-62`, plain `fetch` with the session id in the path (`webapp/src/account.ts:36`, `webapp/src/ws.ts:148`), and the expand state that scopes polling (`webapp/src/expand.ts`).
+- **Option B — push a new high-frequency WS frame.** Every such frame enters the ring and replays on reconnect; a 1s-cadence uncoalesced tail fills the entire 4096-window in ~68 minutes and thereafter evicts real conversation frames (`src/daemon/internal/session/session.go:1091-1094`). This is the exact failure the tailer's discipline was built to prevent (`src/daemon/internal/session/tailer.go:12-15`, caps at `:31-39`).
 
 ### 5.2 The nuance: some watchers already stream
 
-- For backgrounded **Bash** tasks and **workflow journals**, `task-output-delta` already flows over WS and into `store.taskOutput` live, even after the turn ends, until completion (`daemon/internal/session/tailer.go:157-173`, reducer `webapp/src/store.ts:620-624`). For these, **no new transport is needed** — the panel renders existing store state.
-- The gaps needing a poll are: background **agents** (no tailer, §2.4.2), a **frozen elapsed** clock (§2.4.3), and any tail deeper than the tailer's 64KB total cap (`daemon/internal/session/tailer.go:37-39,163-174`).
+- For backgrounded **Bash** tasks and **workflow journals**, `task-output-delta` already flows over WS and into `store.taskOutput` live, even after the turn ends, until completion (`src/daemon/internal/session/tailer.go:157-173`, reducer `webapp/src/store.ts:620-624`). For these, **no new transport is needed** — the panel renders existing store state.
+- The gaps needing a poll are: background **agents** (no tailer, §2.4.2), a **frozen elapsed** clock (§2.4.3), and any tail deeper than the tailer's 64KB total cap (`src/daemon/internal/session/tailer.go:37-39,163-174`).
 
 ### 5.3 Chosen transport: hybrid
 
@@ -162,27 +162,27 @@ hits that assignment every tick.
 
 Correction to the task premise: **there is no chess-game HTTP file route** and
 no cwd-prefix file validator in the server (routes registered at
-`daemon/internal/server/server.go:362-382`; the only file server is the static
-webapp bundle `daemon/cmd/zettel/main.go:165`). The genuine
+`src/daemon/internal/server/server.go:362-382`; the only file server is the static
+webapp bundle `src/daemon/cmd/zettel/main.go:165`). The genuine
 confinement precedent is the tailer's own predicates.
 
 ### 6.1 Reusable as-is
 
-- `allowedTaskOutputPath(path)` — `filepath.Clean` + spool-shape match + must contain `/tasks/` + end `.output` (`daemon/internal/session/tailer.go:110-115`).
-- `allowedJournalPath(path, configRoot)` — `filepath.Clean` + config-root prefix + workflow-journal shape (`daemon/internal/session/tailer.go:97-105`).
-- `readTailChunk(path, offset)` — bounded, UTF-8-safe chunked reader (`daemon/internal/session/tailer.go:198-222`) under existing budgets (`daemon/internal/session/tailer.go:35,38`).
-- Session resolution + two-segment path shape precedent (`{id}/{taskId}`): `r.PathValue("id")` + `resolveForAttach` (`daemon/internal/server/server.go:545,1386`), mirroring `/sessions/{id}/queue/{queueId}/...` (`daemon/internal/server/server.go:372-373`). `main.go` needs no change (`daemon/cmd/zettel/main.go:161`).
+- `allowedTaskOutputPath(path)` — `filepath.Clean` + spool-shape match + must contain `/tasks/` + end `.output` (`src/daemon/internal/session/tailer.go:110-115`).
+- `allowedJournalPath(path, configRoot)` — `filepath.Clean` + config-root prefix + workflow-journal shape (`src/daemon/internal/session/tailer.go:97-105`).
+- `readTailChunk(path, offset)` — bounded, UTF-8-safe chunked reader (`src/daemon/internal/session/tailer.go:198-222`) under existing budgets (`src/daemon/internal/session/tailer.go:35,38`).
+- Session resolution + two-segment path shape precedent (`{id}/{taskId}`): `r.PathValue("id")` + `resolveForAttach` (`src/daemon/internal/server/server.go:545,1386`), mirroring `/sessions/{id}/queue/{queueId}/...` (`src/daemon/internal/server/server.go:372-373`). `main.go` needs no change (`src/daemon/cmd/zettel/main.go:161`).
 
 ### 6.2 The one genuinely missing daemon piece
 
-- A **durable, session-scoped `taskID → outputPath` map.** Today the path lives only inside the live tailer goroutine's closure (`daemon/internal/session/tailer.go:53-77,141-151`) and is discarded on completion (`daemon/internal/session/tailer.go:126-129`); `s.tailers` stores only stop channels (`daemon/internal/session/session.go:125-127`) and the registry `Record` has no task field (`daemon/internal/registry/registry.go:25-49`). A route keyed by `(sessionID, taskId)` has nothing to look up.
-  - Fix: record the path on the Session when the tailer starts (`daemon/internal/session/tailer.go:121-133`) and keep it after completion (post-completion reads are already expected, `daemon/internal/session/tailer.go:178-182`).
+- A **durable, session-scoped `taskID → outputPath` map.** Today the path lives only inside the live tailer goroutine's closure (`src/daemon/internal/session/tailer.go:53-77,141-151`) and is discarded on completion (`src/daemon/internal/session/tailer.go:126-129`); `s.tailers` stores only stop channels (`src/daemon/internal/session/session.go:125-127`) and the registry `Record` has no task field (`src/daemon/internal/registry/registry.go:25-49`). A route keyed by `(sessionID, taskId)` has nothing to look up.
+  - Fix: record the path on the Session when the tailer starts (`src/daemon/internal/session/tailer.go:121-133`) and keep it after completion (post-completion reads are already expected, `src/daemon/internal/session/tailer.go:178-182`).
 - **Explicit session scoping.** `allowedTaskOutputPath` confines the spool *shape* but does not prove the `.output` belongs to the requesting session; the cleanest guard is to serve only paths from that session's recorded map rather than any client-supplied path.
-- **Background-agent path recognition.** The spawn regex matches only `Output is being written to:` (`daemon/internal/session/tailer.go:44`); a background agent announces an `output_file:` path instead, so recognizing that at spawn (or reading `notification.OutputFile`, `daemon/internal/protocol/layer2.go:269-277`) is required to tail agents at all.
+- **Background-agent path recognition.** The spawn regex matches only `Output is being written to:` (`src/daemon/internal/session/tailer.go:44`); a background agent announces an `output_file:` path instead, so recognizing that at spawn (or reading `notification.OutputFile`, `src/daemon/internal/protocol/layer2.go:269-277`) is required to tail agents at all.
 
 ### 6.3 Proposed route
 
-- `mux.HandleFunc("GET /sessions/{id}/tasks/{taskId}/output", …)` alongside `daemon/internal/server/server.go:362-382`: resolve the session via `resolveForAttach`, look up the recorded path (§6.2), re-validate with `allowedTaskOutputPath`/`allowedJournalPath`, and stream a bounded tail via `readTailChunk` under the existing budgets, returning `{ text, offset, elapsed, done }`.
+- `mux.HandleFunc("GET /sessions/{id}/tasks/{taskId}/output", …)` alongside `src/daemon/internal/server/server.go:362-382`: resolve the session via `resolveForAttach`, look up the recorded path (§6.2), re-validate with `allowedTaskOutputPath`/`allowedJournalPath`, and stream a bounded tail via `readTailChunk` under the existing budgets, returning `{ text, offset, elapsed, done }`.
 
 ---
 
@@ -194,10 +194,10 @@ confinement precedent is the tailer's own predicates.
 | webapp | in-bubble fold via `TextStream` (`webapp/src/render.ts:357-381`) + `openPanels`/`PanelContext` (`webapp/src/render.ts:1510,1644,1621-1638`) | new (render, reuses pattern) |
 | webapp | `.tool-spinner` liveness on panel header (`styles.css:923-948`) | reuse |
 | webapp | poll client scoped to expand state (`webapp/src/expand.ts`), base URL (`webapp/src/main.ts:59-62`), `fetch` (`webapp/src/ws.ts:148`) | new (small) |
-| daemon | `GET /sessions/{id}/tasks/{taskId}/output` route (`daemon/internal/server/server.go:362-382`) | new route |
-| daemon | durable session-scoped `taskID→path` map (`daemon/internal/session/tailer.go:121-133`, `session.go:125-127`) | new state |
-| daemon | reuse `allowedTaskOutputPath`/`allowedJournalPath`/`readTailChunk` (`daemon/internal/session/tailer.go:97-115,198-222`) | reuse |
-| daemon | background-agent path recognition (`daemon/internal/session/tailer.go:44`) | extend |
+| daemon | `GET /sessions/{id}/tasks/{taskId}/output` route (`src/daemon/internal/server/server.go:362-382`) | new route |
+| daemon | durable session-scoped `taskID→path` map (`src/daemon/internal/session/tailer.go:121-133`, `session.go:125-127`) | new state |
+| daemon | reuse `allowedTaskOutputPath`/`allowedJournalPath`/`readTailChunk` (`src/daemon/internal/session/tailer.go:97-115,198-222`) | reuse |
+| daemon | background-agent path recognition (`src/daemon/internal/session/tailer.go:44`) | extend |
 | protocol | none for Candidate A + Option A (only if Candidate C or Option B chosen) | none |
 
 ---
@@ -233,8 +233,8 @@ daemon route, and changes no wire protocol.
    `webapp/src/tasks.ts:11-19`)? Recommendation: turn-scoped, with text-named ids
    sorted first.
 2. **Tailing background agents.** Recognize the agent's `output_file:` path at
-   spawn (extend `daemon/internal/session/tailer.go:44`), or only serve it after
-   the completion notification exposes `OutputFile` (`daemon/internal/protocol/layer2.go:269-277`)?
+   spawn (extend `src/daemon/internal/session/tailer.go:44`), or only serve it after
+   the completion notification exposes `OutputFile` (`src/daemon/internal/protocol/layer2.go:269-277`)?
    The former enables true live progress; the latter is simpler but not "live".
 3. **Frozen elapsed.** Fix client-side by re-deriving elapsed from wall-clock, or
    server-side by computing elapsed from the `.output` file mtime in the poll

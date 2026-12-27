@@ -32,7 +32,7 @@ sets up can be typed at once.
   specifically.
 - **Consequences.**
   - The daemon emits the event from `selectBubble`
-    (`daemon/internal/server/select_feed_row.go`) after the selection is set,
+    (`src/daemon/internal/server/select_feed_row.go`) after the selection is set,
     on the host event stream, so its order relative to the `selection` push
     is not fixed. Emacs's handler reads nothing from the selection, so the
     order does not matter.

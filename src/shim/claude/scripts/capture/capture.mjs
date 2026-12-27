@@ -1085,7 +1085,7 @@ export function liveZettelStateDir(env, home = homedir()) {
   return zettelStateDir(env, process.platform, home);
 }
 
-/** The command-file ingress glob, as daemon/internal/commandfile spells it. */
+/** The command-file ingress glob, as src/daemon/internal/commandfile spells it. */
 const DISPATCH_FILE = /^workspace_commands_.*\.json$/;
 
 /**

@@ -112,12 +112,12 @@ func TestERTFileLoadsReadsAFileNameHoweverItsDirectoryIsSpelled(t *testing.T) {
 func TestERTGoTextsNamesTheGeneratedFilesThatExist(t *testing.T) {
 	// Arrange
 	root := confinetest.WriteTree(t, map[string]string{
-		"m/lisp/test-a.el":                          `(read "x/v1/two_words.pb.go" "Two") (read "x/v1/one.pb.go" "One") (should-error (read "x/v1/nope.pb.go")) (read "x/v1/xv1connect/x.connect.go")`,
-		"m/lisp/a-data.el":                          `(read "x/v1/one.pb.go" "Other")`,
-		"proto/gen/go/x/v1/one.pb.go":               "",
-		"proto/gen/go/x/v1/two_words.pb.go":         "",
-		"proto/gen/go/x/v1/unnamed.pb.go":           "",
-		"proto/gen/go/x/v1/xv1connect/x.connect.go": "",
+		"m/lisp/test-a.el":                              `(read "x/v1/two_words.pb.go" "Two") (read "x/v1/one.pb.go" "One") (should-error (read "x/v1/nope.pb.go")) (read "x/v1/xv1connect/x.connect.go")`,
+		"m/lisp/a-data.el":                              `(read "x/v1/one.pb.go" "Other")`,
+		"src/proto/gen/go/x/v1/one.pb.go":               "",
+		"src/proto/gen/go/x/v1/two_words.pb.go":         "",
+		"src/proto/gen/go/x/v1/unnamed.pb.go":           "",
+		"src/proto/gen/go/x/v1/xv1connect/x.connect.go": "",
 	})
 
 	// Act
@@ -127,7 +127,7 @@ func TestERTGoTextsNamesTheGeneratedFilesThatExist(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"proto/gen/go/x/v1/one.pb.go", "proto/gen/go/x/v1/two_words.pb.go", "proto/gen/go/x/v1/xv1connect/x.connect.go"}; !slices.Equal(got, want) {
+	if want := []string{"src/proto/gen/go/x/v1/one.pb.go", "src/proto/gen/go/x/v1/two_words.pb.go", "src/proto/gen/go/x/v1/xv1connect/x.connect.go"}; !slices.Equal(got, want) {
 		t.Fatalf("ERTGoTexts = %q, want %q", got, want)
 	}
 }
@@ -139,7 +139,7 @@ func TestERTGoTextsFailures(t *testing.T) {
 		want  string
 	}{
 		{"a file that is not there", map[string]string{"m/lisp/other.el": ""}, "read m/lisp/test-a.el"},
-		{"a named file that cannot be looked at", map[string]string{"m/lisp/test-a.el": `"x/v1/one.pb.go"`, "proto/gen/go/x": "a file where a directory belongs"}, "m/lisp/test-a.el names proto/gen/go/x/v1/one.pb.go"},
+		{"a named file that cannot be looked at", map[string]string{"m/lisp/test-a.el": `"x/v1/one.pb.go"`, "src/proto/gen/go/x": "a file where a directory belongs"}, "m/lisp/test-a.el names src/proto/gen/go/x/v1/one.pb.go"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

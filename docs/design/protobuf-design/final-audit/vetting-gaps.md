@@ -5,7 +5,7 @@ Scope: every item and every "Owed to later stages" entry in
 system documents under `docs/archive/overhaul/`, the two prompt documents, and
 ORCHESTRATION-META.md. An item counts as ADDRESSED when an overhaul document
 states it, implies it necessarily, or carries the ruling that superseded it.
-Contract files under `proto/src/` were consulted only to settle whether a
+Contract files under `src/proto/src/` were consulted only to settle whether a
 superseding ruling had in fact landed.
 
 Findings are ordered most significant first.
@@ -300,7 +300,7 @@ coverage above can be trusted as exhaustive over the register.
   ("a per-agent transcript is not ingestible without its meta file").
   Cross-stated in `shim.md`'s gotchas.
 - **Owed F** (four files still naming `conversation.v1.MessageId`) — discharged
-  in the contract: `grep -rn MessageId proto/src/` returns nothing. The
+  in the contract: `grep -rn MessageId src/proto/src/` returns nothing. The
   successor vocabulary is carried throughout (`FeedId` encode/decode in
   `daemon.md`, `AgentId`/`AgentActivityId` in `shim.md`).
 - **Owed G, implementation half** — all three requirements stated: store

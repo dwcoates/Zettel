@@ -18,7 +18,7 @@ cause, and the dropdown's duration stay; only the traffic goes.
   - `started_at_ms` and the `began` oneof (`login`, `editor_start`) are
     unchanged.
 - **Why, in the owner's terms.**
-  - The sampler that produced the counts (`daemon/internal/vendortraffic`)
+  - The sampler that produced the counts (`src/daemon/internal/vendortraffic`)
     opened one `com.apple.network.statistics` kernel-control socket per vendor
     process, with a 1 MB receive buffer and a subscription to a removal notice
     for every socket closing on the machine.

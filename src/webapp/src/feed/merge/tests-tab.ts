@@ -63,7 +63,7 @@ import {
   type FeedMergeTestSpan,
   type FeedMergeTestSuite,
   type FeedMergeTestSuiteReused,
-} from "../../../../../proto/gen/ts/frontend/v1/feed_pb";
+} from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 import { renderMergeTestLogLink } from "../../link.js";
 import type { AppContext } from "../../rpc/context.js";
 import type { Ticker } from "../../clock.js";

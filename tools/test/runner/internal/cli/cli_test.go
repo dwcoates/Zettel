@@ -1274,8 +1274,8 @@ func TestRunASuiteWhoseDeclarationCannotBeReadFailsAloneAndTheRestRun(t *testing
 			want: "webapp could not be planned: reuse: key webapp@file: reuse: input metaprompt-gone.md is declared, but the checkout does not hold it"},
 		{name: "a host fact that cannot be read", err: &reuse.HostFactError{Suite: "webapp", Fact: "clamp", Err: errors.New("no python3")},
 			want: `webapp could not be planned: reuse: key webapp@file: reuse: webapp's host fact "clamp": no python3`},
-		{name: "generated code that cannot be read", err: &reuse.UnreadableBindingError{Path: "proto/gen/ts/x_pb.ts", Err: errors.New("it holds no file descriptor")},
-			want: "webapp could not be planned: reuse: key webapp@file: reuse: the symbols of the generated file proto/gen/ts/x_pb.ts cannot be read: it holds no file descriptor"},
+		{name: "generated code that cannot be read", err: &reuse.UnreadableBindingError{Path: "src/proto/gen/ts/x_pb.ts", Err: errors.New("it holds no file descriptor")},
+			want: "webapp could not be planned: reuse: key webapp@file: reuse: the symbols of the generated file src/proto/gen/ts/x_pb.ts cannot be read: it holds no file descriptor"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

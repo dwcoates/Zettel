@@ -50,7 +50,7 @@ WHY THE ALTERNATIVES LOST
   interjection recovers exactly like a user stop, so it is a sub-kind of
   `by_user`, and every consumer that switches on `by_user` keeps working.
 - Dropping the `FeedTurnEnded` row for this cause (the /clear precedent,
-  `daemon/internal/resolve/feed/turnended.go:64-112`) lost: `feed.proto`
+  `src/daemon/internal/resolve/feed/turnended.go:64-112`) lost: `feed.proto`
   states every turn gets one row and the row's existence is the liveness
   anchor. Option (b) — keep the row, let its arm say it draws nothing — keeps
   that invariant. Owner accepted the recommendation (b).
@@ -60,13 +60,13 @@ WHY THE ALTERNATIVES LOST
 
 ARCHITECTURAL CONSEQUENCES
 - Producer chain:
-  - daemon `promptqueue` `interject` (`daemon/internal/promptqueue/classify.go:290-316`,
+  - daemon `promptqueue` `interject` (`src/daemon/internal/promptqueue/classify.go:290-316`,
     `sender.KillTurn(ctx, running, false)` at :310) must state
     `commanded_by.interjection`. The `promptqueue` `KillTurn(ctx, turn, force)`
-    interface (`daemon/internal/promptqueue/api.go:384`) has no way to say
+    interface (`src/daemon/internal/promptqueue/api.go:384`) has no way to say
     this today and must carry it; its adapter builds `shimv1.KillTurnRequest`
-    in `daemon/internal/workspace/sender.go:163`.
-  - The direct user stop (`daemon/internal/workspace/interrupt.go:130`) should
+    in `src/daemon/internal/workspace/sender.go:163`.
+  - The direct user stop (`src/daemon/internal/workspace/interrupt.go:130`) should
     state `commanded_by.direct`.
   - Other KillTurn callers (`fleet_rollout.go:172`, `restart.go:102`,
     `sessions.go:2259`) are OUT OF SCOPE for this change and keep sending no
@@ -76,8 +76,8 @@ ARCHITECTURAL CONSEQUENCES
     the interrupted terminal.
 - Resolver: the daemon feed resolver maps `by_user.command` to
   `FeedTurnEndedInterrupted.command` in `concludedOutcome`
-  (`daemon/internal/resolve/feed/turnended.go:235-240`) AND on the daemon-built
-  close path (`daemon/internal/resolve/feed/turnclosed.go:105`). Both paths
+  (`src/daemon/internal/resolve/feed/turnended.go:235-240`) AND on the daemon-built
+  close path (`src/daemon/internal/resolve/feed/turnclosed.go:105`). Both paths
   must agree, live and rebuilt.
 - Webapp: `drawFeedTurnEnded` (`webapp/src/feed/rows/turn-ended.ts:120-128`)
   draws nothing for `interjection`, the existing bubble for `direct` and for
@@ -92,7 +92,7 @@ ARCHITECTURAL CONSEQUENCES
 
 VERIFICATION EVIDENCE
 - The only KillTurn call sites in the daemon are the five listed above
-  (grep of `KillTurn(` under `daemon/`, non-test).
+  (grep of `KillTurn(` under `src/daemon/`, non-test).
 - `FeedTurnEndedInterrupted` was an empty message; `AgentInterrupted.cause`
   had only `by_user` and `host_shutdown`; `KillTurnRequest` had only `turn`
   and `force`. Nothing on the wire could tell an interjection from a direct

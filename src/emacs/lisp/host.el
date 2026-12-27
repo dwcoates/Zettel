@@ -2375,7 +2375,7 @@ the web host loads it at once rather than in a lane\='s turn
   "Non-nil while the attached successor\='s rendezvous still awaits WS\='s page.
 THE RENDEZVOUS AWAITS A WORKSPACE NOT YET ADOPTED ONTO THE SUCCESSOR: its
 expected participants are the streams that stood on WS at the
-announcement, carried to its transfer (`daemon/internal/rollout/adopt.go',
+announcement, carried to its transfer (`src/daemon/internal/rollout/adopt.go',
 `rendezvousCall'), so WS\='s page is awaited while WS still stands on the
 outgoing daemon, while its transfer waits for the successor\='s acceptance
 \(`:adopt-pending'), and while its adopt is unanswered
@@ -2838,7 +2838,7 @@ THE REDIAL MUST NOT WAIT ON THE ADOPT'S ANSWER, AND THAT WAS A DEADLOCK.
 The successor's adopt is a RENDEZVOUS: it completes only when every
 participant its predecessor snapshotted at announcement has called, and
 for an OPEN workspace those are the host AND the web page
-(`daemon/internal/rollout/adopt.go', `rendezvousCall').  The web
+(`src/daemon/internal/rollout/adopt.go', `rendezvousCall').  The web
 participant is the RELOADED page — the webapp never redials a successor
 of its own, so the host is the only actor that can produce it.  Issuing
 AdoptHostWorkspace first and reloading only on its success therefore made
@@ -2871,7 +2871,7 @@ so on a loaded box this call can expire on a rendezvous that is merely
 still waiting for the page, and a dropped socket does the same thing.
 Left there, the workspace was never adopted by anybody: the successor
 adopts headless workspaces itself and RETRIES them
-(`daemon/internal/rollout/adopt.go', `retryHeadless'), but a workspace
+(`src/daemon/internal/rollout/adopt.go', `retryHeadless'), but a workspace
 with participants has no retry of its own — the participant IS the retry.
 The outgoing daemon then waits out its full `DefaultAdoptionWindow' (30s)
 for it, which delays its exit, which delays the primary stream close

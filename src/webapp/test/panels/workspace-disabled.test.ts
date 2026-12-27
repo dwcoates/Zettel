@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { create } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
-import { FeedWorkspaceDisabledSchema } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
+import { FeedWorkspaceDisabledSchema } from "../../../proto/gen/ts/frontend/v1/feed_pb";
 import type { RowContext } from "../../src/feed/cards/context.js";
 import { drawFeedWorkspaceDisabled } from "../../src/panels/workspace-disabled.js";
 import { MalformedView } from "../../src/rpc/malformed.js";

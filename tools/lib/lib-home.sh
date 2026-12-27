@@ -2,9 +2,9 @@
 
 # lib-home.sh — where Zettel keeps everything it installs or stores.
 #
-# The shell's one resolver of proto/vocab/home.json's contract, which the
+# The shell's one resolver of src/proto/vocab/home.json's contract, which the
 # other runtimes' resolvers are asserted against too. No other script joins a
-# default path of its own (daemon/reposcans/checkoutscans).
+# default path of its own (src/daemon/reposcans/checkoutscans).
 #
 # Each zettel_* function prints its answer, or says why it has none on stderr
 # and returns non-zero: a caller under `set -e` assigns it on a line of its own,
@@ -97,7 +97,7 @@ load_state_dir() {
 }
 
 # load_install_names: what keeps an install in the home load_named_home left
-# apart from the platform's own install (proto/vocab/home.json says the rule):
+# apart from the platform's own install (src/proto/vocab/home.json says the rule):
 #   ZETTEL_FACT_HOME_HASH     the hex SHA-256 of a named home, else empty
 #   ZETTEL_FACT_LABEL_SUFFIX  what its service labels end in, else empty
 #   ZETTEL_FACT_METRICS_PORT  the loopback port its metrics store listens on

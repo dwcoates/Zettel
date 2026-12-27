@@ -2,7 +2,7 @@
 
 ;;; Commentary:
 
-;; Every assertion is made against proto/vocab/home.json, the contract the
+;; Every assertion is made against src/proto/vocab/home.json, the contract the
 ;; other runtimes' resolvers are asserted against too.
 
 ;;; Code:

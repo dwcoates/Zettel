@@ -13,7 +13,7 @@
  *
  * WHAT IT SERVES. Every GET is the built bundle (`/` and every query is its
  * index.html, the rest its assets), as the daemon serves it
- * (daemon/internal/server/assets.go). Every other request is the Connect wire,
+ * (src/daemon/internal/server/assets.go). Every other request is the Connect wire,
  * proxied to the integration suite's fake daemon (test/integration/
  * fake-daemon.ts), which answers each rpc with its default healthy message and
  * each workspace's root feed with the rows `retentionFeed` builds. The host is
@@ -24,10 +24,10 @@
 import { createReadStream, existsSync, statSync } from "node:fs";
 import { createServer, request as httpRequest, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { extname, join, normalize } from "node:path";
-import type { ClientLogRequest } from "../../../../proto/gen/ts/zettel/v1/endpoint_client_log_pb";
+import type { ClientLogRequest } from "../../../proto/gen/ts/zettel/v1/endpoint_client_log_pb";
 import { fromJson, type JsonValue } from "@bufbuild/protobuf";
-import { GetFeedPageResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_get_feed_page_pb";
-import type { FeedPage, FeedRow } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
+import { GetFeedPageResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_get_feed_page_pb";
+import type { FeedPage, FeedRow } from "../../../proto/gen/ts/frontend/v1/feed_pb";
 import parsedProse from "../fixtures/parsed-prose.json";
 import { ENTRY_SCRIPT_SRC_PATTERN } from "../../src/webapp-build";
 import { mentionTargets, openTarget } from "../feed/mention-targets";

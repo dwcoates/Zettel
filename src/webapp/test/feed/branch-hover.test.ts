@@ -16,7 +16,7 @@ import { TREE_CLASS, TREE_REFERENCE_CLASS } from "../../src/metaprompt-tree.js";
 import { captureLogRecords, forwardedRecord } from "../log-capture.js";
 import { linkAnswers } from "../../src/feed/entries.js";
 import { create } from "@bufbuild/protobuf";
-import { FeedResponseAnswerSchema } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
+import { FeedResponseAnswerSchema } from "../../../proto/gen/ts/frontend/v1/feed_pb";
 import { COLUMN_PX, TEN_PX_COLUMNS, boxedBy, drawnRow, exampleSubtreeWidth, entryTreeHtml, exampleTree, labelOf, labelledTree, lineOf } from "./tree-fixture.js";
 
 const HOVER_BOX = { className: BRANCH_HOVER_CLASS, leftProperty: HOVER_LEFT_PROPERTY, rightProperty: HOVER_RIGHT_PROPERTY };

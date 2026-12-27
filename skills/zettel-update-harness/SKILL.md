@@ -57,12 +57,12 @@ Places one harness change in its one home and lands it. Every instruction to age
 ## Where files go
 
 The rules for this repository's directory tree. A new file goes where the table
-says, and `daemon/reposcans/layout_test.go` fails a landing that adds an
+says, and `src/daemon/reposcans/layout_test.go` fails a landing that adds an
 unlisted entry to the root or directly to `docs/`, `src/` or `src/services/`.
 
 | Directory (as it is today) | Holds |
 |---|---|
-| `daemon/`, `src/emacs/lisp/`, `src/emacs/init/`, `src/emacs/doom/`, `src/launcher/`, `metrics/`, `proto/`, `src/tree-sitter-tldr/` | one system each, with its tests |
+| `src/daemon/`, `src/emacs/lisp/`, `src/emacs/init/`, `src/emacs/doom/`, `src/launcher/`, `metrics/`, `src/proto/`, `src/tree-sitter-tldr/` | one system each, with its tests |
 | `src/services/<name>/` | one auxiliary service behind the daemon each, a Go module of its own with its `AGENTS.md`: `chessboard`, `login`, `news-digest`, `resources`, `watcher`, `wifi` (its helper app in `wifi/helper/`), and `learn` |
 | `src/services/AGENTS.md` | what every auxiliary service and platform service keeps |
 | `src/launcher/`, `src/metrics/` | the macOS app and the metrics store, one system each, with its tests |
@@ -105,7 +105,7 @@ moves need a version deployed first.
 
 | Target | Holds |
 |---|---|
-| `src/` | one directory per system (`services`, `shared`, `launcher`, `metrics`, `store`, `sidecar`, `shim`, `sockethold` and `logging` exist already): `daemon`, `shim/{claude,lock,vendor-holder}`, `sidecar/claude`, `store`, `webapp`, `emacs/{lisp,init,doom}`, `launcher`, `metrics`, `sockethold`, `proto`, `logging`, `tree-sitter-tldr` |
+| `src/` | one directory per system (`services`, `shared`, `launcher`, `metrics`, `store`, `sidecar`, `shim`, `sockethold`, `logging`, `daemon` and `proto` exist already): `daemon`, `shim/{claude,lock,vendor-holder}`, `sidecar/claude`, `store`, `webapp`, `emacs/{lisp,init,doom}`, `launcher`, `metrics`, `sockethold`, `proto`, `logging`, `tree-sitter-tldr` |
 | `src/services/` | the auxiliary services behind the daemon: `chessboard`, `login`, `news-digest`, `resources`, `watcher`, `wifi` (with `wifi/helper`), `learn` |
 | `tests/` | `e2e`, and `testdata` that belongs to no single system |
 | `harness/` | `metaprompt/{base,lead,merge-queue,queue-bypass}.md` and `prompts/` |

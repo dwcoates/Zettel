@@ -7,8 +7,8 @@
 import { afterEach, describe, expect, it } from "vitest";
 import type { MessageInitShape } from "@bufbuild/protobuf";
 
-import type { DismissNewsDigestRequest } from "../../../../proto/gen/ts/zettel/v1/endpoint_dismiss_news_digest_pb";
-import type { NewsDigestStandingSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_watch_daemon_pb";
+import type { DismissNewsDigestRequest } from "../../../proto/gen/ts/zettel/v1/endpoint_dismiss_news_digest_pb";
+import type { NewsDigestStandingSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_watch_daemon_pb";
 
 import { bootColdOnce, startHarness, type Harness } from "./harness";
 

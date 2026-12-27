@@ -36,7 +36,7 @@ unchanged).
   link a click opens directly): the owner asked for the dropdown, and the
   single-link case draws no row to put a badge in.
 - Consequences:
-  - The resolver's `linkBadge` (`daemon/internal/resolve/topbar/resolver.go`)
+  - The resolver's `linkBadge` (`src/daemon/internal/resolve/topbar/resolver.go`)
     is the one mapping from the store's `wsm.PullRequestState` to the arm,
     and panics on a state it has no badge for.
   - The client's `drawLinkBadge` (`webapp/src/topbar/link-badge.ts`) draws

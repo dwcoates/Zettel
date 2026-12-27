@@ -459,7 +459,7 @@ func (v SuiteVerdict) newestReused() Record {
 }
 
 // Report prints one suite's decision through the run's log. A wholly reused
-// suite gets the line the merge gate reads (daemon/internal/merge/testgate.go
+// suite gets the line the merge gate reads (src/daemon/internal/merge/testgate.go
 // suiteReused), naming its newest record; a suite that runs gets its tally
 // and one line per running unit, naming why it runs.
 func Report(log Logger, v SuiteVerdict) {

@@ -51,7 +51,7 @@ import { createLogger } from "../../log.js";
 import {
   AnswerPermissionResponseSchema,
   type AnswerPermissionResponse,
-} from "../../../../../proto/gen/ts/zettel/v1/endpoint_answer_permission_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_answer_permission_pb";
 import type {
   FeedPermission,
   FeedPermissionAbandoned,
@@ -60,7 +60,7 @@ import type {
   FeedPermissionHeadline,
   FeedPermissionSubtitle,
   FeedPermissionTriggerNote,
-} from "../../../../../proto/gen/ts/frontend/v1/feed_pb";
+} from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 import { requireCase, requireMessage, unreachableArm } from "../../rpc/strict.js";
 import { callUnary } from "../../rpc/unary.js";
 import {

@@ -1,7 +1,7 @@
 // How long a turn's first text took from the shim to this page. See src/first-text.ts.
 import { describe, expect, it } from "vitest";
 
-import { ReportedLatencyKind } from "../../../proto/gen/ts/zettel/v1/endpoint_report_latencies_pb";
+import { ReportedLatencyKind } from "../../proto/gen/ts/zettel/v1/endpoint_report_latencies_pb";
 import { createFirstTextTiming, firstTextDrawn, installFirstTextTiming } from "../src/first-text.js";
 import { createListeners } from "../src/listeners.js";
 import type { PresenceCause } from "../src/presence.js";

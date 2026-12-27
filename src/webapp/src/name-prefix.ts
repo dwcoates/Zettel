@@ -23,13 +23,13 @@ import type {
   WorkspaceNameEmojiAck,
   WorkspaceNamePrefix,
   WorkspaceNamePriority,
-} from "../../../proto/gen/ts/frontend/v1/workspace_name_prefix_pb";
+} from "../../proto/gen/ts/frontend/v1/workspace_name_prefix_pb";
 import { MalformedView } from "./rpc/malformed.js";
 import p05Picture from "../../../assets/p05.png?inline";
 import p1Picture from "../../../assets/p1.png?inline";
 import p2Picture from "../../../assets/p2.png?inline";
 import p3Picture from "../../../assets/p3.png?inline";
-import priorityLabels from "../../../proto/vocab/priority-labels.json";
+import priorityLabels from "../../proto/vocab/priority-labels.json";
 
 /** The class of the element holding every mark drawn before a name. */
 export const NAME_PREFIX_CLASS = "name-prefix";
@@ -46,7 +46,7 @@ export type PriorityArm = NonNullable<WorkspaceNamePriority["level"]["case"]>;
 /**
  * Each level's picture and its spoken label. The picture is bundled from
  * `assets/`, never data off the wire; the label, read from the shared
- * vocabulary (`proto/vocab/priority-labels.json`, the table Emacs reads too),
+ * vocabulary (`src/proto/vocab/priority-labels.json`, the table Emacs reads too),
  * is the image's alt text and tooltip, so a reader and a search see the level
  * the picture shows.
  */

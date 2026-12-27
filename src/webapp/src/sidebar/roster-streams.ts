@@ -43,8 +43,8 @@ import type {
   RosterPush,
   RosterRow,
   WorkspaceRoster,
-} from "../../../../proto/gen/ts/frontend/v1/sidebar_pb";
-import type { WatchWorkspaceRosterResponse } from "../../../../proto/gen/ts/zettel/v1/endpoint_watch_workspace_roster_pb";
+} from "../../../proto/gen/ts/frontend/v1/sidebar_pb";
+import type { WatchWorkspaceRosterResponse } from "../../../proto/gen/ts/zettel/v1/endpoint_watch_workspace_roster_pb";
 import { createLogger } from "../log.js";
 import { MalformedView } from "../rpc/malformed.js";
 import { requireCase, requireMessage, unreachablePushArm } from "../rpc/strict.js";

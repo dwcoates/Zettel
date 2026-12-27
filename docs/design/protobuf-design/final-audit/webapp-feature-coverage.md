@@ -5,7 +5,7 @@ carries, then checked against `docs/archive/overhaul/webapp.md` for accounting â
 a named removal / dead-code entry, or a deliberate ignore. Implicit accounting
 counts (e.g. "no client-side derivation" covers `permission-preview.ts`; "type-out
 pacing is the client's" in `feed.proto` covers `smooth.ts`). Contract files under
-`proto/src/` were consulted to decide whether an implicit home exists. Paths are
+`src/proto/src/` were consulted to decide whether an implicit home exists. Paths are
 relative to `modules/app/zettel/`.
 
 A FINDING is a real, live feature with NO accounting either way.
@@ -21,7 +21,7 @@ A FINDING is a real, live feature with NO accounting either way.
      "the account label draws the email, or 'logged out' as a warning state"
      (`webapp.md:106`) â€” and `topbar.proto:75-85` has `TopbarAccountLoggedIn` /
      `TopbarAccountLoggedOut` arms. Nothing in the plan, and no rpc in
-     `proto/src/zettel/v1/`, lets the user ACT on "logged out": there is no
+     `src/proto/src/zettel/v1/`, lets the user ACT on "logged out": there is no
      `Login`/`OpenLoginTerminal` verb, no pty stream, and no ruling that the
      login TUI is dropped. The current flow also rides an HTTP side-channel
      (`httpBase`) plus a raw ws pty, both of which the Connect-only port deletes.

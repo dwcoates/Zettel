@@ -4,7 +4,7 @@
 
 ;; WHAT THIS GUARDS: that Emacs's log writer counts a repeated record as
 ;; docs/developer/logging-contract.md "Repeated records" says, held to the cases every writer
-;; is held to (proto/vocab/log-repeats.json); that two records which differ in
+;; is held to (src/proto/vocab/log-repeats.json); that two records which differ in
 ;; anything are never taken for one; that what is held is bounded, with one
 ;; timer and only while a repeat waits; and that every count is written, or
 ;; said on the terminal when it cannot be.
@@ -148,9 +148,9 @@ DIR is bound to a directory of the test's own, which holds the central log."
 ;;;; ---- The cases every writer is held to ----
 
 (defun zettel-workspace-test-log-repeats--vocab ()
-  "Return the shared contract, proto/vocab/log-repeats.json."
+  "Return the shared contract, src/proto/vocab/log-repeats.json."
   (with-temp-buffer
-    (insert-file-contents (expand-file-name "proto/vocab/log-repeats.json" zettel-workspace-test--module-root))
+    (insert-file-contents (expand-file-name "src/proto/vocab/log-repeats.json" zettel-workspace-test--module-root))
     (json-parse-buffer :object-type 'alist :array-type 'list)))
 
 (defun zettel-workspace-test-log-repeats--case-site (context measuring)

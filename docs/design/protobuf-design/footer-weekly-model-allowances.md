@@ -35,7 +35,7 @@ owner asked (2026-10-23) for the usage line to read
   - Retiring by number only (not by name) is what lets tag 6 keep the name
     `weekly`. An older client reading tag 6 sees no weekly figure; daemon and
     webapp ship together, so this is not a breaking change under
-    `proto/AGENTS.md`.
+    `src/proto/AGENTS.md`.
   - The element's countdown is the overall window's; the per-model figures
     draw no countdown of their own and lapse independently ("opus reset").
     When the overall window lapses the whole element lapses.

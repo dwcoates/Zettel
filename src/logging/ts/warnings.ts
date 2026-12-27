@@ -4,7 +4,7 @@
  * Every Zettel runtime writes its warn and error records ONLY to a
  * warnings file beside its log, and its debug and info records only to the
  * log, so a reader of warnings opens the small warnings files alone.
- * `proto/vocab/log-warnings-sink.json` is the contract the Go
+ * `src/proto/vocab/log-warnings-sink.json` is the contract the Go
  * (`src/logging/go/warnings.go`), TypeScript and elisp copies each
  * assert.
  */

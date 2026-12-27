@@ -120,7 +120,7 @@ roster as of R.
   would hand a late subscriber an incomplete roster. The resolver publishes a
   full `RosterPush` (every stream set), reusing the SAME message pointer for
   every stream whose snapshot is `proto.Equal` to the last one. The stream
-  server (`daemon/internal/server/streams.go` `watchWorkspaceRoster`) keeps,
+  server (`src/daemon/internal/server/streams.go` `watchWorkspaceRoster`) keeps,
   per subscription, the pointer of each stream it last sent and leaves a
   stream out of the wire push when the pointer is unchanged. So filtering is
   per subscription, and a coalesced or late subscriber is still sent every
@@ -218,7 +218,7 @@ group. Added `RosterMergedSection.merged_revision` (12; tags 10 and 11 are the s
   `tickGroupHover` read the summary, not rows.
 - `webapp/src/sidebar/band-fit.ts` sizes what is drawn, the loaded rows,
   never the summary.
-- `daemon/internal/resolve/sidebar/sections.go` `mergedSection` stops
+- `src/daemon/internal/resolve/sidebar/sections.go` `mergedSection` stops
   building rows; `merged_window.go` `recentMerges` serves the pages and the
   summary.
 
@@ -233,7 +233,7 @@ asked: the active members (`RosterMergeQueueHead`,
 their full detail, and `RosterMergeQueueWaiting` carries the subject (who the
 merge is) and the instant it joined the line; its order is its place in the
 list. No row carries a queue position: `RosterRowStatusMergeQueued` is empty,
-and nothing in `daemon/internal/resolve/sidebar` reads `MergeFacts.QueuePlace`
+and nothing in `src/daemon/internal/resolve/sidebar` reads `MergeFacts.QueuePlace`
 (verified by grep, 2026-11-16). The 28 re-stamps per queue move were full
 re-renders of the whole roster that the topic then pushed whole; with the
 queue its own stream and per-stream equality, a re-stamp that changes nothing
@@ -272,13 +272,13 @@ more { rows, omitted } } }` | `error { unknown_repository | not_ready }`.
 
 | Reader | Was | Now |
 |---|---|---|
-| `daemon/internal/workspacefind/roster.go` `Placements` | `rosterwalk.MergedRows` | merged placements from the registry's merged set, status from the row a page resolves |
-| `daemon/internal/workspacefind/locate.go` `Locate` | `rosterwalk.AllRows` (drawn = open, backlogged, merged, closed) | open and backlogged from the workspaces stream, closed from the closed stream, merged from the registry (closed with `MergedAt`, not a thread, not merge-hidden) |
-| `daemon/internal/resolve/sidebar/rowof.go` `findRow` / `Row` | `rosterwalk.AllRows` of the last roster | the last push's streams, and a merged workspace's row resolved on demand |
-| `daemon/internal/composermentions/roster.go` `RosterNames` | open + backlogged of the roster | the same, off the workspaces stream (merged were never read) |
-| `daemon/internal/rostermirror/mirror.go` | every row of each roster | holds the latest snapshot of each stream it is sent and reads open, backlogged and closed; merged workspaces are never served, so never mirrored |
-| `daemon/internal/server/workspace_mentions.go`, `daemon/cmd/zettel/agentcli.go` | `rosterwalk.OpenRows(roster)` | the workspaces stream |
-| `proto/helpers/go/rosterwalk` `MergedRows`, `AllRows` | merged rows of the roster | `MergedRows` removed; `AllRows` walks a push's streams |
+| `src/daemon/internal/workspacefind/roster.go` `Placements` | `rosterwalk.MergedRows` | merged placements from the registry's merged set, status from the row a page resolves |
+| `src/daemon/internal/workspacefind/locate.go` `Locate` | `rosterwalk.AllRows` (drawn = open, backlogged, merged, closed) | open and backlogged from the workspaces stream, closed from the closed stream, merged from the registry (closed with `MergedAt`, not a thread, not merge-hidden) |
+| `src/daemon/internal/resolve/sidebar/rowof.go` `findRow` / `Row` | `rosterwalk.AllRows` of the last roster | the last push's streams, and a merged workspace's row resolved on demand |
+| `src/daemon/internal/composermentions/roster.go` `RosterNames` | open + backlogged of the roster | the same, off the workspaces stream (merged were never read) |
+| `src/daemon/internal/rostermirror/mirror.go` | every row of each roster | holds the latest snapshot of each stream it is sent and reads open, backlogged and closed; merged workspaces are never served, so never mirrored |
+| `src/daemon/internal/server/workspace_mentions.go`, `src/daemon/cmd/zettel/agentcli.go` | `rosterwalk.OpenRows(roster)` | the workspaces stream |
+| `src/proto/helpers/go/rosterwalk` `MergedRows`, `AllRows` | merged rows of the roster | `MergedRows` removed; `AllRows` walks a push's streams |
 | Emacs `lisp/roster.el` `zettel-workspace-roster-walk` | merged band rows walked | not walked; the closed stream walked |
 | Emacs switcher `lisp/commands.el` (`SPC p p`, `SPC p P`) | merged rows off the roster | `ListMergedWorkspaces`, every repository, most recently merged: the first three pages for the 25 most recent, every page for `SPC p P` |
 | Emacs verbs name lookups (`lisp/verbs.el` `zettel-workspace-verbs--all-rows`) | every walked row, merged included | streams first, then the merged pages |

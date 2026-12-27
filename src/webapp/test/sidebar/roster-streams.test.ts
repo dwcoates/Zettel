@@ -12,8 +12,8 @@ import {
   RosterPushSchema,
   WorkspaceRosterSchema,
   type RosterRow,
-} from "../../../../proto/gen/ts/frontend/v1/sidebar_pb";
-import { WatchWorkspaceRosterResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_watch_workspace_roster_pb";
+} from "../../../proto/gen/ts/frontend/v1/sidebar_pb";
+import { WatchWorkspaceRosterResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_watch_workspace_roster_pb";
 import { resetLoggingForTests } from "../../src/log.js";
 import { MalformedView, UnknownPushArm } from "../../src/rpc/malformed.js";
 import {

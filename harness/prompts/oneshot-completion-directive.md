@@ -1,4 +1,4 @@
-<!-- used by: daemon/internal/workspace/oneshot.go (completionDirective), the same for every repository; placeholders: none -->
+<!-- used by: src/daemon/internal/workspace/oneshot.go (completionDirective), the same for every repository; placeholders: none -->
 
 When you have successfully implemented the requested change AND written and run the corresponding tests AND committed, tell Zettel this workspace is finished: run `zettel workspace finished here -placement back`, then end your turn. The workspace's repository decides what finishing does (its `.zettel/lifecycle.yaml`), so do nothing else to land or publish the work. If the daemon refuses the call as `version_increment_required`, run it again with `-changelog-line TEXT`, as the /zettel-merge-queue skill describes.
 

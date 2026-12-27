@@ -191,7 +191,7 @@ export interface ToolConverter {
  * a decision recorded in the contract, not a gap to be filled later.
  *
  * The sidecar holds the same set (`exemptTools`, internal/convert/exempt.go),
- * and `proto/vocab/exempt-tools.json` is the list both are asserted against: a
+ * and `src/proto/vocab/exempt-tools.json` is the list both are asserted against: a
  * tool exempted in one producer alone fails a suite.
  */
 export const EXEMPT_TOOLS: ReadonlySet<string> = new Set([

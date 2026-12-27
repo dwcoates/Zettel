@@ -369,7 +369,7 @@ capped."
 
 (defconst zettel-workspace-test-image--vocab
   (let* ((dir (file-name-directory (or load-file-name buffer-file-name)))
-         (path (expand-file-name "../../../proto/vocab/image-thumbnail.json" dir)))
+         (path (expand-file-name "../../proto/vocab/image-thumbnail.json" dir)))
     (with-temp-buffer
       (insert-file-contents path)
       (let ((json-object-type 'alist)

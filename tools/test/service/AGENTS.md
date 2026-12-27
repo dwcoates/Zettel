@@ -4,8 +4,8 @@ The test service, `com.zettel.tests`: a singleton process the platform's
 service manager keeps running, like the store and the sidecar, that owns
 every merge queue gate's run and every redundancy measurement, and serves
 `testservice.v1.Tests`
-(`proto/src/testservice/v1/`) over Connect on a unix socket. The daemon is
-its only caller (`daemon/internal/testsclient`). Its service entry is
+(`src/proto/src/testservice/v1/`) over Connect on a unix socket. The daemon is
+its only caller (`src/daemon/internal/testsclient`). Its service entry is
 `requirements.json`, rendered as `src/services/AGENTS.md` says.
 
 ## Why it exists
@@ -15,7 +15,7 @@ restarted the head's gate from its start. Here, the run outlives every
 daemon:
 
 - The gate starts its run here and records the run's id in the merge's
-  progress (`daemon/internal/merge/gateservice.go`) before it watches it.
+  progress (`src/daemon/internal/merge/gateservice.go`) before it watches it.
 - A merge resumed on the next daemon, or after a pause, a transfer or a
   handover, watches the same run again from its first line to its end.
 - A gate whose merge was taken back, or whose resume found the target moved,
@@ -23,7 +23,7 @@ daemon:
 
 A redundancy measurement (`zettel test redundancy`) takes longer than a daemon
 serves between deploys, so it runs here too
-(`daemon/internal/server/runredundancy.go`): the daemon starts it with its
+(`src/daemon/internal/server/runredundancy.go`): the daemon starts it with its
 request as the run's input and a no-watcher bound, relays its watch, and the
 command watches the same run again on the next daemon.
 
@@ -65,7 +65,7 @@ command watches the same run again on the next daemon.
   `bin/logs.sh` reads it.
 - **A test harness hands the service its socket** with `--listen-fd`, so a
   client's first connect queues until the service accepts and there is no
-  readiness to wait for (`daemon/integration/harness/testservice.go`).
+  readiness to wait for (`src/daemon/integration/harness/testservice.go`).
 
 ## Tests
 

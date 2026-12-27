@@ -32,7 +32,7 @@ the user views the workspace, the whole row and tab go back to yellow.
   keep holding. This follows the async-merge marker's precedent
   (`async-merge-row-marker.md`).
 - CONSEQUENCES:
-  - `daemon/internal/resolve/sidebar/rows.go` sets the marker in the same
+  - `src/daemon/internal/resolve/sidebar/rows.go` sets the marker in the same
     render as the status, from `s.resultUnreadNow()` and `s.turnEndArm()`.
   - The webapp sidebar (`webapp/src/sidebar/row.ts`) inks the name with the
     turn end's tone class while the row keeps the `idle_async` tone on its dot.

@@ -4,12 +4,12 @@
 import { create, type MessageInitShape } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { WebWorkspacePageFooterPanelSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_adopt_web_workspace_pb";
+import { WebWorkspacePageFooterPanelSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_adopt_web_workspace_pb";
 import {
   SetFooterPanelResponseSchema,
   type SetFooterPanelRequest,
   type SetFooterPanelResponse,
-} from "../../../../proto/gen/ts/zettel/v1/endpoint_set_footer_panel_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_set_footer_panel_pb";
 import {
   createOpenPanel,
   keptPanel,

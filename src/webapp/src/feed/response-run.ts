@@ -27,7 +27,7 @@
  * THE RUN IS PERSISTENT (held in a store across redraws, keyed by its first
  * member), so a live push that extends it moves nothing already in place.
  */
-import type { FeedRow } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
+import type { FeedRow } from "../../../proto/gen/ts/frontend/v1/feed_pb";
 import { placeChildren } from "../dom.js";
 import { createLogger } from "../log.js";
 import { createKeyedStore } from "./keyed-store.js";

@@ -14,9 +14,9 @@ Design mode: autonomous. Landing: one landing.
 
 - Objective: a handover moves the viewed page once, at the promotion, with no
   redraw when nothing changed; a page that is not shown does nothing at all.
-- Systems: the daemon (`daemon/internal/resolve/feed` stamps revisions,
-  `daemon/internal/server` answers a resumed open and ends page streams at the
-  yield, `daemon/internal/rollout` calls it), the webapp (`webapp/src/rpc`,
+- Systems: the daemon (`src/daemon/internal/resolve/feed` stamps revisions,
+  `src/daemon/internal/server` answers a resumed open and ends page streams at the
+  yield, `src/daemon/internal/rollout` calls it), the webapp (`webapp/src/rpc`,
   `webapp/src/lifecycle`, `webapp/src/feed`), the test fakes.
 - Frontend: no drawn element changes. A row is drawn as before; only how many
   times it is drawn changes.

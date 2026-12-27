@@ -104,7 +104,7 @@ Sourcing notes:
   frame rate stays sane.
 - `ThinkingTokens`, `StatusMessage`, `RateLimitEvent`, `AuthStatus`,
   `HookStarted`/`HookResponse` are today vendor-only events that die in
-  `conversationItemsFromVendor` (`daemon/internal/frontend/translate.go`);
+  `conversationItemsFromVendor` (`src/daemon/internal/frontend/translate.go`);
   the resolver is their first consumer.
 - `ttft_ms` is fed by a dedicated EPHEMERAL relay, `core.MessageLatency`
   (SHIPPED — see §The ttft relay below). The `message_delta` cumulative output
@@ -171,7 +171,7 @@ above, which IS in the footer's scope: the rosters move as-is; they do not
 gain the telemetry below.)
 
 - `core.TaskProgress` is stranded: `BuildTaskCatalog`
-  (`daemon/internal/frontend/translate.go`) has no arm for it and
+  (`src/daemon/internal/frontend/translate.go`) has no arm for it and
   `TaskEntry` has no progress fields (`bytes_observed` / `records_observed` /
   `last_progress_at_ms` to add).
 - `data.TaskNotificationMsg.TaskUsage` (total_tokens / tool_uses /
@@ -195,13 +195,13 @@ activity until slow LOST staleness sweeps close them one by one.
 
 What landed:
 
-- **`BuildTaskCatalog`** (`daemon/internal/frontend/translate.go`) folds a
+- **`BuildTaskCatalog`** (`src/daemon/internal/frontend/translate.go`) folds a
   vendor `BackgroundTasksChanged` as authoritative reconciliation: a running
   entry absent from the list is swept to `lost` at the snapshot's timestamp
   (`lost`, not `done` — the session never said how it finished), and an id in
   the list with no entry is opened as `running` from the ref's type and
   description. A later `TaskEnded` still folds after it and closes the task.
-- **`ssm.Manager.ReconcileTasks`** (`daemon/internal/ssm/reconcile.go`) appends
+- **`ssm.Manager.ReconcileTasks`** (`src/daemon/internal/ssm/reconcile.go`) appends
   reconciliation rows so `live_task_count` equals the list's size exactly. It
   settles BOTH failure directions, which the original note only half-named:
   ghost starts with no end, AND mass `task_ended` with no logged `task_started`

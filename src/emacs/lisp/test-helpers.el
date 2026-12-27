@@ -299,7 +299,7 @@ process by moving what names the image's root
   "Open this process's debug window, for core.el to read when it loads.
 Keeps debug-file assertions stable across module reloads: core.el re-reads
 the environment on every load.  Debug is a window, never a standing level
-\(proto/vocab/log-level-window.json); this process gets the longest.
+\(src/proto/vocab/log-level-window.json); this process gets the longest.
 
 THE WINDOW IS READ AGAINST THE INSTANT IT WAS ARMED, NOT THE WALL CLOCK: a
 batch process runs many tests, and how long it has run says nothing about
@@ -1049,7 +1049,7 @@ has no pid and no group."
 ;;
 ;; The Emacs frontend hand-declares protocol spellings (frame oneof arms,
 ;; command oneof arms, `PromptOrigin' value names) that the protos already
-;; own.  The generated bindings under `proto/gen/' are checked in, so a test
+;; own.  The generated bindings under `src/proto/gen/' are checked in, so a test
 ;; can read the REAL vocabulary out of them instead of restating it a third
 ;; time: a rename in the proto that a hand-written list did not follow then
 ;; fails the suite rather than drifting until a frame is refused at runtime.
@@ -1066,7 +1066,7 @@ has no pid and no group."
    (expand-file-name "../../.." (file-name-directory (or load-file-name buffer-file-name))))
   "Absolute path of the repository's root directory.
 Three levels above `zettel-workspace-test--module-dir': the elisp lives in
-`src/emacs/lisp/', while `proto/', `harness/prompts/', `src/', `bin/' and friends sit at
+`src/emacs/lisp/', while `src/proto/', `harness/prompts/', `src/', `bin/' and friends sit at
 the root.")
 
 (defun zettel-workspace-test--code-match-lines (file regexp)
@@ -1084,16 +1084,16 @@ out.  The one scan of the module's source rule tests that forbid a call."
       (nreverse lines))))
 
 (defconst zettel-workspace-test--render-colors-path
-  (expand-file-name "proto/vocab/render-colors.json" zettel-workspace-test--module-root)
+  (expand-file-name "src/proto/vocab/render-colors.json" zettel-workspace-test--module-root)
   "Absolute path of the checked-in cross-language color contract.
 Every suite that reads render-colors.json names it through this, so no two
 read different copies.")
 
 (defun zettel-workspace-test--generated-go-text (relative)
-  "Return the text of RELATIVE under the checked-in `proto/gen/go/' tree.
+  "Return the text of RELATIVE under the checked-in `src/proto/gen/go/' tree.
 Signals when the file is absent — a missing generated binding means the
 vocabulary assertions would silently assert nothing."
-  (let ((path (expand-file-name (concat "proto/gen/go/" relative)
+  (let ((path (expand-file-name (concat "src/proto/gen/go/" relative)
                                 zettel-workspace-test--module-root)))
     (unless (file-readable-p path)
       (error "Zettel test: generated proto binding not readable: %s" path))

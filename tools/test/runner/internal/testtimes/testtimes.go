@@ -10,7 +10,7 @@
 //
 // THE PUSH IS THE MERGE QUEUE'S. A run pushes only when the environment names
 // a metrics root and a trigger (EnvRoot, EnvTrigger), which only the merge
-// queue's gate sets (daemon/internal/merge gateArgv). The runner takes both
+// queue's gate sets (src/daemon/internal/merge gateArgv). The runner takes both
 // out of its own environment before any unit starts, so a test that runs the
 // runner again never pushes into the owner's store.
 package testtimes

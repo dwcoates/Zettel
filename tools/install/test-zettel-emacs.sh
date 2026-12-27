@@ -29,7 +29,7 @@ new_case() {
   mkdir -p "$CHECKOUT/bin" "$CHECKOUT/tools/lib" "$CHECKOUT/tools/install" "$CHECKOUT/src/emacs/init" "$HOME_DIR/emacs/packages" "$HOME_DIR/state"
   cp "$THIS_DIR"/../../bin/{zettel-emacs,zettel-emacs-refresh} "$CHECKOUT/bin/"
   cp "$THIS_DIR"/../lib/{lib-home.sh,lib-emacs.sh,lib-layout.sh} "$CHECKOUT/tools/lib/"
-  mkdir -p "$CHECKOUT/.zettel" "$CHECKOUT/daemon/bin"
+  mkdir -p "$CHECKOUT/.zettel" "$CHECKOUT/src/daemon/bin"
   cp "$THIS_DIR/../../.zettel/layout.json" "$CHECKOUT/.zettel/"
   echo '("PATH=/bin")' >"$HOME_DIR/state/env"
   cat >"$FAKE_EMACS" <<'EOF'
@@ -129,11 +129,11 @@ test_no_emacs_is_refused_by_both_commands() {
 # DAEMON_SAYS: its process, its process group, the home it was given and its
 # arguments.
 fake_daemon() {
-  mkdir -p "$CHECKOUT/daemon/bin"
+  mkdir -p "$CHECKOUT/src/daemon/bin"
   DAEMON_SAYS="$HOME_DIR/daemon says"; mkfifo "$DAEMON_SAYS"
   # shellcheck disable=SC2016 # the stand-in's own words
-  printf '#!/bin/bash\necho "$$ $(ps -o pgid= -p $$ | tr -d " ") $ZETTEL_HOME $*" >"$ZETTEL_HOME/daemon says"\n' >"$CHECKOUT/daemon/bin/zettel"
-  chmod +x "$CHECKOUT/daemon/bin/zettel"
+  printf '#!/bin/bash\necho "$$ $(ps -o pgid= -p $$ | tr -d " ") $ZETTEL_HOME $*" >"$ZETTEL_HOME/daemon says"\n' >"$CHECKOUT/src/daemon/bin/zettel"
+  chmod +x "$CHECKOUT/src/daemon/bin/zettel"
 }
 
 # daemon_said: the stand-in's line, or a failure when none came. Ten seconds is
@@ -153,6 +153,24 @@ test_a_daemon_starts_beside_emacs_which_is_told_its_process() {
       || bad="$bad [${own:-the checkout}: rc=$RC said=$said $OUT]"
   done
   if [ -z "$bad" ]; then pass "a daemon starts beside Emacs in a process group of its own, and Emacs is told its process"; else fail "early daemon" "$bad"; fi
+}
+
+# Between a landing that moves the daemon under src/ and the end of its deploy,
+# the record names the binary at the old place and the layout the new one.
+test_the_daemon_started_beside_emacs_is_the_installed_one_across_the_move() {
+  local place said pid bad=""
+  for place in daemon src/daemon; do
+    new_case; fake_daemon
+    mkdir -p "$CHECKOUT/daemon/bin"
+    [ "$place" = src/daemon ] || mv "$CHECKOUT/src/daemon/bin/zettel" "$CHECKOUT/daemon/bin/zettel"
+    printf '{"daemon":"%s/bin/zettel","shim":"s/main.js","webapp":"w/dist"}\n' "$place" >"$CHECKOUT/.zettel/installed.json"
+    run "$CHECKOUT/bin/zettel-emacs"
+    said="$(daemon_said)" || said="nothing"
+    pid="${said%% *}"
+    [ "$RC" -eq 0 ] && [ "$said" = "$pid $pid $HOME_DIR -start-as-recorded" ] && has "early daemon:$pid" \
+      || bad="$bad [installed under $place: rc=$RC said=$said $OUT]"
+  done
+  if [ -z "$bad" ]; then pass "Emacs is started beside the daemon where it is installed, at the old place and at the new"; else fail "early daemon across the move" "$bad"; fi
 }
 
 test_no_daemon_starts_beside_an_emacs_that_may_have_none() {

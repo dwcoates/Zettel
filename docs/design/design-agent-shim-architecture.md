@@ -4,9 +4,9 @@ Status: **APPROVED DESIGN, IMPLEMENTATION PENDING.** This document supersedes
 (and replaces wholesale) the deleted `design-status-single-source-of-truth.md`.
 It is the single design doc for the system; there is no other.
 
-Scope: this repository — the daemon (`daemon/`), the shim ecosystem
+Scope: this repository — the daemon (`src/daemon/`), the shim ecosystem
 (`agent-shim/`: `claude/shim/`, `claude/shim-sidecar/`, `shim-store/`), the
-protobuf protocol (`proto/`), the Emacs elisp, and the webapp (`webapp/`).
+protobuf protocol (`src/proto/`), the Emacs elisp, and the webapp (`webapp/`).
 
 Grounding: all Claude JSON shapes referenced in §5 were enumerated in a
 clean-room investigation of `@anthropic-ai/claude-agent-sdk@0.1.77` typings,
@@ -219,7 +219,7 @@ replay handshake, who initiates). Three packages:
 - `agentshim.core.v1` — vendor-neutral envelope, control plane, lifecycle.
 - `agentshim.data.v1` — the full-fidelity data vocabulary: typed models of
   every shape found in the investigation. Derived from the Claude harness but
-  TREATED as vendor-agnostic (doctrine in `proto/AGENTS.md`): no consumer
+  TREATED as vendor-agnostic (doctrine in `src/proto/AGENTS.md`): no consumer
   special-cases a vendor, and a new vendor's incongruities are resolved by
   revising the API (breaking changes allowed, gated on user approval).
 - `agentshim.frontend.v1` — the daemon→frontend resolved surface (protojson
@@ -409,7 +409,7 @@ reaching further back is refused loudly rather than silently under-served.
 ##### Why the daemon does not dial the store itself (a reverted design)
 
 The first implementation of this had the daemon dial the shim-store DIRECTLY,
-in a `daemon/internal/storesub` package that has since been deleted. It worked.
+in a `src/daemon/internal/storesub` package that has since been deleted. It worked.
 It was reverted by user ruling, for two reasons worth keeping written down:
 
 - **It leaked facade internals.** The store is an internal of the agent-shim.
@@ -614,7 +614,7 @@ spawn/`--resume` model) with:
 
 ---
 
-## 9. Daemon specification (changes to `daemon/`)
+## 9. Daemon specification (changes to `src/daemon/`)
 
 ### 9.1 Consumption side
 
@@ -627,7 +627,7 @@ spawn/`--resume` model) with:
 
 ### 9.2 Session-state manager (SSM)
 
-In-daemon Go module (`daemon/internal/ssm/`), own SQLite DB
+In-daemon Go module (`src/daemon/internal/ssm/`), own SQLite DB
 (`$ZETTEL_HOME/ssm/state.db`):
 
 ```sql
@@ -653,7 +653,7 @@ CREATE TABLE workspace_state (
 ### 9.3 Merge port
 
 Port `merge-handlers.el` producer logic (cherry-pick driver, finalize,
-conflict detection) to `daemon/internal/workspace/merge/`. Emacs keeps only the
+conflict detection) to `src/daemon/internal/workspace/merge/`. Emacs keeps only the
 reactive conflict UX. The resolve-and-continue handoff: Emacs signals
 "conflict resolved, continue" via a `FrontendCommand`; the daemon resumes the
 cherry-pick and writes the resulting transition into the SSM.
@@ -738,7 +738,7 @@ Zettel/
 ├── docs/design/design-agent-shim-architecture.md                    A ✓
 ├── harness/metaprompt/base.md                                        M ✓ (no-fallbacks rule)
 ├── bin/build-frontend.sh                                M ✓ (SHIM_DIR → agent-shim/claude/shim; S5: SHIM_ARTIFACT is the esbuild bundle at dist/main.js)
-├── proto/                                                 ✓ (G1)
+├── src/proto/                                                 ✓ (G1)
 │   ├── AGENTS.md                                        A ✓
 │   ├── Makefile                                         A ✓
 │   └── agentshim/
@@ -761,7 +761,7 @@ Zettel/
 │   │   │   ├── package.json                                 M ✓ (G5: @bufbuild/protobuf dep; S5: esbuild devDep + `build`→build.mjs, main=dist/main.js bundle)
 │   │   │   ├── package-lock.json                            M ✓ (G5: @bufbuild/protobuf lock; S5: esbuild direct devDep)
 │   │   │   ├── tsconfig.json                                M ✓ (G5: rootDir=../.., @bufbuild paths, gen/ts include)
-│   │   │   ├── vitest.config.ts                             A ✓ (G5: server.fs.allow the proto/gen subtree)
+│   │   │   ├── vitest.config.ts                             A ✓ (G5: server.fs.allow the src/proto/gen subtree)
 │   │   │   ├── build.mjs                                    A ✓ (S5: esbuild single-file bundle → dist/main.js; inlines @bufbuild, SDK external)
 │   │   │   ├── src/main.ts                                  M ✓ (S5: --uds-socket/--store-socket/--version flags; UDS-mode branch; stdio RETAINED behind default, marked SUPERSEDED)
 │   │   │   ├── src/session.ts                                 (S5: UNCHANGED — reattach lives in uds-session.ts; stdio ShimSession kept intact until the daemon cutover)
@@ -809,7 +809,7 @@ Zettel/
 │           ├── server/server.go                         A ✓
 │           ├── server/fanout.go (+_test)                A ✓
 │           └── dedup/dedup.go (+_test)                  A ✓
-├── daemon/
+├── src/daemon/
 │   ├── go.mod                                           M ✓ (zettel/proto, zettel/wire, protobuf, sqlite)
 │   └── internal/
 │       ├── protodeps/protodeps.go                       D ✓ (temporary dep pin; deleted at stitch as planned)
@@ -890,7 +890,7 @@ Zettel/
     └── <fixtures per the corpus contract>               A ✓
 ```
 
-Notes: `proto/gen/` (generated Go/TS stubs via `proto/Makefile`, plus
+Notes: `src/proto/gen/` (generated Go/TS stubs via `src/proto/Makefile`, plus
 `gen/go/go.mod` as module `zettel/proto`) IS COMMITTED (A ✓) so every
 group compiles against identical stubs; regenerate with `make` after any
 `.proto` change. Consumers import Go stubs via a
@@ -901,14 +901,14 @@ corpus.
 
 ### 14.1 NEW files (by farm-out group)
 
-**G1 `proto/` — schema (authored with this doc, not farmed):**
+**G1 `src/proto/` — schema (authored with this doc, not farmed):**
 - `proto/agentshim/core/v1/core.proto` — §5.2 inventory.
 - `proto/agentshim/data/v1/stream.proto` — §5.3 stream table.
 - `proto/agentshim/data/v1/transcript.proto` — §5.3 transcript table.
 - `proto/agentshim/data/v1/tools.proto` — §5.3 tools table.
 - `proto/agentshim/data/v1/journal.proto` — §5.3 journal table.
 - `proto/agentshim/frontend/v1/frontend.proto` — §5.4 inventory.
-- `proto/Makefile` — `protoc` codegen: Go (`daemon/`, `agent-shim/shim-store/`,
+- `src/proto/Makefile` — `protoc` codegen: Go (`src/daemon/`, `agent-shim/shim-store/`,
   `agent-shim/claude/shim-sidecar/`), TS (`agent-shim/claude/shim/`, `webapp/`).
 
 **G2 `agent-shim/shim-store/` — the store service (Go module):**
@@ -1004,7 +1004,7 @@ corpus.
   dispatch with a mocked SDK session, reattach (drop daemon conn mid-stream,
   reconnect, `Subscribe{from_seq}`, verify continuation w/o loss or dup).
 
-**G6 `daemon/internal/ssm/` — session-state manager:**
+**G6 `src/daemon/internal/ssm/` — session-state manager:**
 - `ssm/ssm.go` — module API (Go-channel fed): `Apply(event)`,
   `ApplyMergeTransition(...)`, `Current(workspace)`, `Snapshot()`.
 - `ssm/db.go` — §9.2 schema + append/query.
@@ -1013,7 +1013,7 @@ corpus.
 - Tests: `ssm_test.go`, `resolve_test.go` — every state transition edge,
   precedence table-driven.
 
-**G7 `daemon/internal/shimclient/` — shim protocol client:**
+**G7 `src/daemon/internal/shimclient/` — shim protocol client:**
 - `shimclient/client.go` — per-session UDS connection, handshake,
   `Subscribe{from_seq}`, `last_seen_seq` tracking, reconnect-to-live-shim.
 - `shimclient/control.go` — `SubmitPrompt`/`Interrupt`/`PermissionResponse`
@@ -1022,7 +1022,7 @@ corpus.
   frontend translation, `DegradedState`→`DegradedNotice`.
 - Tests: mocked UDS peer, replay/reattach, correlation.
 
-**G8 `daemon/internal/workspace/merge/` — merge port:**
+**G8 `src/daemon/internal/workspace/merge/` — merge port:**
 - `merge/merge.go` — cherry-pick driver ported from
   `merge-handlers.el:227-236` (`git -C` via existing exec wrappers),
   conflict detection, finalize (port of `:349-372`), resume-after-resolve.
@@ -1031,7 +1031,7 @@ corpus.
 - Tests: table-driven over scripted git fixtures (temp repos), conflict +
   resume paths.
 
-**G9 `daemon/internal/frontend/` — frontend serving:**
+**G9 `src/daemon/internal/frontend/` — frontend serving:**
 - `frontend/server.go` — UDS listener (Emacs) + WS upgrade (webapp), both
   emitting protojson `frontend.v1` frames; `StateSnapshot` on connect.
 - `frontend/translate.go` — internal events/SSM state → `WorkspaceState`,
@@ -1080,9 +1080,9 @@ corpus.
 | File | Change |
 |---|---|
 | `agent-shim/claude/shim/src/main.ts`, `agent-shim/claude/shim/src/session.ts` | stdio→UDS rewiring; converter/transport integration; stdin-EOF no longer ends input (reattach) |
-| `daemon/internal/server/server.go` | delete HTTP frontend surface + `async_live`; wire shimclient/frontend/ssm/merge modules |
-| `daemon/internal/session/*` | delete `tailer.go`; delete prose-regex spawn parsing from `asyncsource.go` (typed events replace it); session registry gains shim-socket reattach fields |
-| `daemon/internal/workspacecmd/*` | route results through SSM + frontend push instead of Emacs sentinels |
+| `src/daemon/internal/server/server.go` | delete HTTP frontend surface + `async_live`; wire shimclient/frontend/ssm/merge modules |
+| `src/daemon/internal/session/*` | delete `tailer.go`; delete prose-regex spawn parsing from `asyncsource.go` (typed events replace it); session registry gains shim-socket reattach fields |
+| `src/daemon/internal/workspacecmd/*` | route results through SSM + frontend push instead of Emacs sentinels |
 | `sentinel.el` | delete status-hook dispatch (keep only non-status sentinels if any remain; expected: file shrinks drastically or dies) |
 | `status.el` | delete counter machinery + `zettel-workspace--fully-stopped-p` |
 | `workspace.el` | `zettel-workspace--ws-render-status` becomes a lookup of daemon-pushed state |

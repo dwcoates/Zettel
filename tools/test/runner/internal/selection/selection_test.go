@@ -95,7 +95,7 @@ func TestResolveFindsTheSuiteThatOwnsEachTarget(t *testing.T) {
 		sel  *testrunv1.TestSelection
 		want string
 	}{
-		{name: "a daemon package", sel: goAll("daemon/internal/merge"), want: "daemon"},
+		{name: "a daemon package", sel: goAll("src/daemon/internal/merge"), want: "daemon"},
 		{name: "the e2e module's root package", sel: goAll("tests/e2e"), want: "e2e"},
 		{name: "a webapp vitest file", sel: vitestNamed("src/webapp/src/a.test.ts", "a test"), want: "webapp"},
 		{name: "a webapp rule test file", sel: vitestNamed("src/webapp/rules/feed/a.rules.test.ts", "a rule"), want: "webapp-rules"},
@@ -132,15 +132,15 @@ func TestResolveRefuses(t *testing.T) {
 		{name: "a directory no suite runs", req: request(goAll("docs/nowhere")), want: "no suite in the roster runs it"},
 		{name: "an absolute path", req: request(goAll("/r/" + "daemon")), want: "not a path relative to the repository root"},
 		{name: "a script no harness suite runs", req: request(harness("bin/nope.sh")), want: "no suite in the roster runs it"},
-		{name: "a Go package saying neither all nor which", req: request(&testrunv1.TestSelection{Target: &testrunv1.TestSelection_GoPackage{GoPackage: &testrunv1.TestSelectionGoPackage{PackageDir: "daemon"}}}), want: "neither all of its tests nor which"},
-		{name: "a Go package naming no test", req: request(goNamed("daemon")), want: "names no test"},
-		{name: "a top-level name with a slash", req: request(goNamed("daemon", whole("TestA/x"))), want: "not a top-level test name"},
-		{name: "an empty subtest segment", req: request(goNamed("daemon", sub("TestA", []string{"x", ""}))), want: "empty subtest path"},
-		{name: "a test saying neither whole nor subtests", req: request(goNamed("daemon", &testrunv1.TestSelectionGoTest{Name: "TestA"})), want: "neither whole nor which subtests"},
+		{name: "a Go package saying neither all nor which", req: request(&testrunv1.TestSelection{Target: &testrunv1.TestSelection_GoPackage{GoPackage: &testrunv1.TestSelectionGoPackage{PackageDir: "src/daemon"}}}), want: "neither all of its tests nor which"},
+		{name: "a Go package naming no test", req: request(goNamed("src/daemon")), want: "names no test"},
+		{name: "a top-level name with a slash", req: request(goNamed("src/daemon", whole("TestA/x"))), want: "not a top-level test name"},
+		{name: "an empty subtest segment", req: request(goNamed("src/daemon", sub("TestA", []string{"x", ""}))), want: "empty subtest path"},
+		{name: "a test saying neither whole nor subtests", req: request(goNamed("src/daemon", &testrunv1.TestSelectionGoTest{Name: "TestA"})), want: "neither whole nor which subtests"},
 		{name: "a vitest file naming an empty test", req: request(vitestNamed("src/webapp/src/a.test.ts", " ")), want: "names an empty test"},
-		{name: "a suite the roster lacks", req: request(goAll("daemon"), suiteSel("nope")), want: `suite "nope": no such suite`},
+		{name: "a suite the roster lacks", req: request(goAll("src/daemon"), suiteSel("nope")), want: `suite "nope": no such suite`},
 		{name: "a script several suites run", req: request(harness("tools/test/coverage-honesty.sh")), want: "several suites run it (webapp-coverage-honesty, shim-coverage-honesty); select one by its suite"},
-		{name: "every suite beside a narrowed target", req: request(goAll("daemon"), everySuite()), want: "the request's one selection"},
+		{name: "every suite beside a narrowed target", req: request(goAll("src/daemon"), everySuite()), want: "the request's one selection"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -199,7 +199,7 @@ func builtPackages(t *testing.T, u suites.Units) [][]string {
 
 func TestNarrowRunsOnlyTheNamedGoTests(t *testing.T) {
 	// Arrange
-	r, err := Resolve(request(goNamed("daemon/internal/merge", whole("TestA"), sub("TestB", []string{"case", "inner"}))), layout)
+	r, err := Resolve(request(goNamed("src/daemon/internal/merge", whole("TestA"), sub("TestB", []string{"case", "inner"}))), layout)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -231,7 +231,7 @@ func TestNarrowRunsOnlyTheNamedGoTests(t *testing.T) {
 
 func TestNarrowToOneSubtestBuildsItsPackage(t *testing.T) {
 	// Arrange
-	r, err := Resolve(request(goNamed("daemon/cmd/zettel", sub("TestB", []string{"an_accepted_move"}))), layout)
+	r, err := Resolve(request(goNamed("src/daemon/cmd/zettel", sub("TestB", []string{"an_accepted_move"}))), layout)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -253,7 +253,7 @@ func TestNarrowToOneSubtestBuildsItsPackage(t *testing.T) {
 
 func TestAWholeTestSubsumesItsSubtests(t *testing.T) {
 	// Arrange
-	r, err := Resolve(request(goNamed("daemon/internal/merge", sub("TestA", []string{"x"}), whole("TestA"))), layout)
+	r, err := Resolve(request(goNamed("src/daemon/internal/merge", sub("TestA", []string{"x"}), whole("TestA"))), layout)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -269,7 +269,7 @@ func TestAWholeTestSubsumesItsSubtests(t *testing.T) {
 
 func TestAPackageSelectedTwiceRunsOnce(t *testing.T) {
 	// Arrange
-	r, err := Resolve(request(goAll("daemon/internal/merge"), goAll("daemon/internal/merge")), layout)
+	r, err := Resolve(request(goAll("src/daemon/internal/merge"), goAll("src/daemon/internal/merge")), layout)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -291,8 +291,8 @@ func TestNarrowRefuses(t *testing.T) {
 		units suites.Units
 		want  string
 	}{
-		{name: "a test the package does not define", sel: goNamed("daemon/internal/merge", whole("TestNope")), suite: "daemon", units: goUnits("daemon", "internal/merge"), want: "defines no test TestNope"},
-		{name: "a package with no tests", sel: goAll("daemon/internal/empty"), suite: "daemon", units: goUnits("daemon", "internal/merge"), want: "holds no test in it"},
+		{name: "a test the package does not define", sel: goNamed("src/daemon/internal/merge", whole("TestNope")), suite: "daemon", units: goUnits("daemon", "internal/merge"), want: "defines no test TestNope"},
+		{name: "a package with no tests", sel: goAll("src/daemon/internal/empty"), suite: "daemon", units: goUnits("daemon", "internal/merge"), want: "holds no test in it"},
 		{name: "a vitest file its suite does not run", sel: vitestNamed("src/webapp/src/nope.test.ts", "x"), suite: "webapp", units: suites.Units{Splits: []suites.Split{{Group: "webapp", Items: []string{"src/a.test.ts"}}}}, want: "its suite does not run it"},
 		{name: "groups of a harness that has none", sel: harness("tools/test/test-test-all.sh", "g"), suite: "orchestrator-harness", units: suites.Units{Atomic: []run.Spec{{Unit: sched.Unit{ID: "orchestrator-harness"}}}}, want: "has no groups to name"},
 		{name: "a group the harness does not list", sel: harness("tools/build/test-build-frontend.sh", "nope"), suite: "build-frontend-harness", units: suites.Units{Splits: []suites.Split{{Group: "build-frontend-harness", Items: []string{"a", "b"}}}}, want: "has no group nope"},
@@ -456,7 +456,7 @@ func TestWhole(t *testing.T) {
 	}{
 		{name: "named suites, each once", req: request(suiteSel("webapp"), suiteSel("daemon"), suiteSel("webapp")), wantNames: []string{"webapp", "daemon"}, wantOK: true},
 		{name: "every suite", req: request(everySuite()), wantNames: nil, wantOK: true},
-		{name: "a narrowed target is no whole-suite request", req: request(suiteSel("webapp"), goAll("daemon")), wantNames: nil, wantOK: false},
+		{name: "a narrowed target is no whole-suite request", req: request(suiteSel("webapp"), goAll("src/daemon")), wantNames: nil, wantOK: false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -480,7 +480,7 @@ func TestWholeRefuses(t *testing.T) {
 		{name: "no selection", req: request(), want: "names no test"},
 		{name: "a suite the roster lacks", req: request(suiteSel("nope")), want: `suite "nope": no such suite`},
 		{name: "every suite beside a named suite", req: request(everySuite(), suiteSel("webapp")), want: "the request's one selection"},
-		{name: "every suite beside a narrowed target", req: request(everySuite(), goAll("daemon")), want: "the request's one selection"},
+		{name: "every suite beside a narrowed target", req: request(everySuite(), goAll("src/daemon")), want: "the request's one selection"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -497,7 +497,7 @@ func TestWholeRefuses(t *testing.T) {
 
 func TestNarrowKeepsAWholeSuiteNamedBesideItsTests(t *testing.T) {
 	// Arrange
-	r, err := Resolve(request(goNamed("daemon/internal/merge", whole("TestA")), suiteSel("daemon")), layout)
+	r, err := Resolve(request(goNamed("src/daemon/internal/merge", whole("TestA")), suiteSel("daemon")), layout)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -626,7 +626,7 @@ func TestDescribe(t *testing.T) {
 	}{
 		{name: "a named ERT file", req: request(ertNamed("test-x.el", "a-test", "b-test")), want: "ERT file test-x.el=a-test,b-test"},
 		{name: "a whole ERT file", req: request(ertAll("src/emacs/lisp/test-x.el")), want: "ERT file " + "src/emacs/lisp/test-x.el"},
-		{name: "Go tests and a subtest path", req: request(goNamed("daemon/internal/merge", whole("TestA"), sub("TestB", []string{"case", "inner"}))), want: "Go package daemon/internal/merge=TestA,TestB/case/inner"},
+		{name: "Go tests and a subtest path", req: request(goNamed("src/daemon/internal/merge", whole("TestA"), sub("TestB", []string{"case", "inner"}))), want: "Go package src/daemon/internal/merge=TestA,TestB/case/inner"},
 		{name: "a named vitest file", req: request(vitestNamed("src/webapp/src/a.test.ts", "one")), want: "vitest file src/webapp/src/a.test.ts=one"},
 		{name: "harness groups", req: request(harness("bin/t.sh", "g1")), want: "harness bin/t.sh=g1"},
 		{name: "several targets in order", req: request(suiteSel("daemon"), everySuite()), want: "suite daemon; every suite"},

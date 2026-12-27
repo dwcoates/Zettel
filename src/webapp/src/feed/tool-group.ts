@@ -56,7 +56,7 @@ import { createLogger } from "../log.js";
 import { placeChildren } from "../dom.js";
 import { createKeyedStore } from "./keyed-store.js";
 import { isMalformedView } from "../rpc/malformed.js";
-import type { FeedRow, FeedToolCardClock } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
+import type { FeedRow, FeedToolCardClock } from "../../../proto/gen/ts/frontend/v1/feed_pb";
 import { feedRowId, feedRowOf } from "./row-id.js";
 import { asWork } from "../work-ledger.js";
 

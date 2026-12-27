@@ -42,7 +42,7 @@ Walked top-down by containment, leaf package first:
 ### 1. `conversation.v1.SessionUpdate.account_usage` retired
 
 - WHAT: the `account_usage` arm (tag 6) is removed and its tag and name
-  reserved. Removed with it, each verified (by grep over `proto/src`) to be
+  reserved. Removed with it, each verified (by grep over `src/proto/src`) to be
   referenced by nothing outside this group: `SessionAccountUsage`,
   `SessionSubscriptionType` and its four plan arms,
   `SessionAccountUsageSeatSpend`, `SessionMoney`,

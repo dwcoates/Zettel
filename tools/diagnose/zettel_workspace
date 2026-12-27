@@ -21,7 +21,7 @@
 #
 # What it does, in order:
 #   1. Resolve the repository's main worktree from $PWD.
-#   2. Locate this checkout's zettel binary (daemon/bin/zettel, the
+#   2. Locate this checkout's zettel binary (src/daemon/bin/zettel, the
 #      artifact path build-frontend.sh owns), building it if it is missing.
 #   3. Run `zettel create-workspace`, which creates the worktree, its
 #      branch, and the merge geometry that lets the workspace be merged later.
@@ -39,7 +39,7 @@
 #                              fetch origin/master and fast-forward first.
 #   ZETTEL_CLAUDE_BIN      the claude CLI to exec (default `claude`).
 #   ZETTEL_DAEMON_BIN      the zettel to run (default this checkout's
-#                              daemon/bin/zettel). For tests.
+#                              src/daemon/bin/zettel). For tests.
 
 set -euo pipefail
 
@@ -79,7 +79,7 @@ GIT_ROOT="$(resolve_main_worktree "$PWD")"
 # --- 2. the daemon binary, at build-frontend.sh's artifact path -------------
 SCRIPT_REPO="$(cd "$THIS_DIR/../.." && pwd)"
 ZETTEL_DIR="$SCRIPT_REPO"
-DAEMON_DIR="$ZETTEL_DIR/daemon"
+DAEMON_DIR="$ZETTEL_DIR/src/daemon"
 DAEMON_BIN="${ZETTEL_DAEMON_BIN:-$DAEMON_DIR/bin/zettel}"
 
 if [ ! -x "$DAEMON_BIN" ]; then

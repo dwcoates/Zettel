@@ -16,12 +16,12 @@ read and written. Finished work lands on master through a **merge queue**.
 | Part | Where | What it does |
 |---|---|---|
 | Emacs frontend | `src/emacs/lisp/*.el`, loaded by `src/emacs/lisp/loader.el` | Keys and commands, tabs, panels, the composer, the editor popup. It asks the daemon for everything and holds no workspace state of its own. |
-| Daemon (`zettel`) | `daemon/` (Go) | The resident service and the source of truth. It creates, names, merges and restarts workspaces, runs the merge queue, and composes every view the webapp draws. It outlives Emacs. |
+| Daemon (`zettel`) | `src/daemon/` (Go) | The resident service and the source of truth. It creates, names, merges and restarts workspaces, runs the merge queue, and composes every view the webapp draws. It outlives Emacs. |
 | Shim | `src/shim/claude/` (TypeScript) | One process per workspace session. It drives the Claude SDK and reports what the agent does. |
 | Sidecar | `src/sidecar/claude/` (Go) | Reads Claude's own transcripts on disk. |
 | Store | `src/store/` (Go) | The durable record of every conversation. The shim and the sidecar write to it. |
 | Webapp | `src/webapp/` (TypeScript) | The conversation view: feed, composer, topbar, sidebar, footer. It draws what the daemon composed and derives nothing. |
-| Contract | `proto/src/` | The protobuf messages between all of the above. Its comments are normative documentation. |
+| Contract | `src/proto/src/` | The protobuf messages between all of the above. Its comments are normative documentation. |
 
 Workspace prompts the system sends on its own (one-shot directives, merge
 repair briefs, workspace naming) are plain files in `harness/prompts/`. The agent's
@@ -42,20 +42,20 @@ standing instructions are `harness/metaprompt/base.md`.
 - `docs/archive/DYNAMIC-WORKSPACE-CREATION.md` — the creation modes and their rulings.
 - `docs/decisions/ONE-SHOT-POLICY.md` and `harness/prompts/README.md` — a repository's one-shot policy and the prompt files.
 - `.claude/skills/merge-queue/SKILL.md` at the repository root — how work lands on master.
-- `daemon/internal/workspace/` and `daemon/internal/merge/` — the daemon side.
+- `src/daemon/internal/workspace/` and `src/daemon/internal/merge/` — the daemon side.
 
 ### The sidebar's arrangement: subsections, drag order, the tab bar's order
 
-- `proto/src/zettel/v1/endpoint_arrange_sidebar.proto` and `endpoint_get_sidebar_arrangement.proto` — the contract: repositories' order, subsections, and which subsection a workspace sits in, which the Emacs tab bar walks.
+- `src/proto/src/zettel/v1/endpoint_arrange_sidebar.proto` and `endpoint_get_sidebar_arrangement.proto` — the contract: repositories' order, subsections, and which subsection a workspace sits in, which the Emacs tab bar walks.
 - `src/webapp/src/sidebar/subsections.ts`, `drag.ts` and `arrange.ts` — the "+" that names a subsection, the drags, and the hold that keeps a drop on screen.
-- `src/webapp/src/sidebar/new-project.ts` — the "+" at the right of the OPEN heading that makes a new project (`zettel.v1.CreateProject`, served by `daemon/internal/workspace/createproject.go`); `src/emacs/lisp/verbs.el` `zettel-workspace-verbs-project-created` lands Emacs on it.
-- `daemon/internal/wsm/arrange.go` and `daemon/internal/resolve/sidebar/arrangement.go` — the stored arrangement and the one order both surfaces draw.
+- `src/webapp/src/sidebar/new-project.ts` — the "+" at the right of the OPEN heading that makes a new project (`zettel.v1.CreateProject`, served by `src/daemon/internal/workspace/createproject.go`); `src/emacs/lisp/verbs.el` `zettel-workspace-verbs-project-created` lands Emacs on it.
+- `src/daemon/internal/wsm/arrange.go` and `src/daemon/internal/resolve/sidebar/arrangement.go` — the stored arrangement and the one order both surfaces draw.
 
 ### How it works inside: architecture and design
 
 - `AGENTS.md` — the module's rules and vocabulary, and the first read for any design question.
-- `daemon/ARCHITECTURE.md` — the daemon's package map and seams.
-- `proto/AGENTS.md` — the protobuf packages and which system owns each.
+- `src/daemon/ARCHITECTURE.md` — the daemon's package map and seams.
+- `src/proto/AGENTS.md` — the protobuf packages and which system owns each.
 - `src/shim/AGENTS.md` — the shim, sidecar and store, and how they divide the work.
 - `src/webapp/AGENTS.md` — the webapp's layout, seams and DOM hooks.
 - `design-*.md` at the module root and `docs/design/protobuf-design/` — design records for specific features.
@@ -64,7 +64,7 @@ standing instructions are `harness/metaprompt/base.md`.
 ### Changing it: building, testing, logging, deploying
 
 - `AGENTS.md` — test rules, the test runner (`tools/test/test-all.sh`, `tools/test/background.sh`), deploy and the merge queue.
-- `src/emacs/lisp/AGENTS.md`, `daemon/AGENTS.md`, `src/webapp/AGENTS.md`, `src/shim/AGENTS.md`, `src/shim/claude/AGENTS.md`, `src/store/AGENTS.md`, `src/sidecar/claude/AGENTS.md`, `proto/AGENTS.md` — each system's build and test commands.
+- `src/emacs/lisp/AGENTS.md`, `src/daemon/AGENTS.md`, `src/webapp/AGENTS.md`, `src/shim/AGENTS.md`, `src/shim/claude/AGENTS.md`, `src/store/AGENTS.md`, `src/sidecar/claude/AGENTS.md`, `src/proto/AGENTS.md` — each system's build and test commands.
 - `docs/developer/logging-contract.md` and `docs/developer/LOGGING.md` — the logging contract every system follows.
 - `.claude/skills/manage-zettel-runtime/` — build, deploy, bounce, hot-reload.
 - `.claude/skills/debug-emacs-zettel/` — investigating a failure, reading logs.
@@ -74,7 +74,7 @@ standing instructions are `harness/metaprompt/base.md`.
 | System | Start here |
 |---|---|
 | Emacs | `src/emacs/lisp/` — one file per concern (`verbs.el` commands, `keybindings.el` keys, `panels.el` windows, `input.el` composer, `host.el` daemon connection). |
-| Daemon | `daemon/internal/` — one package per concern, listed in `daemon/ARCHITECTURE.md`. |
+| Daemon | `src/daemon/internal/` — one package per concern, listed in `src/daemon/ARCHITECTURE.md`. |
 | Shim | `src/shim/claude/src/`. |
 | Webapp | `src/webapp/src/` — one directory per surface (`feed`, `footer`, `topbar`, `sidebar`, `composer`). |
-| Contract | `proto/src/<package>/v1/*.proto`. |
+| Contract | `src/proto/src/<package>/v1/*.proto`. |

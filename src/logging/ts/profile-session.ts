@@ -7,7 +7,7 @@
  * by itself after `MAX_SECONDS`. While it listens it holds an armed marker,
  * `<root>/armed/<runtime>-<pid>`. `src/logging/go/profiling` holds the
  * same answer for Go and `profiling.el` for elisp;
- * `proto/vocab/profile-session.json` is the seam the three are asserted
+ * `src/proto/vocab/profile-session.json` is the seam the three are asserted
  * against.
  */
 import { join } from "node:path";

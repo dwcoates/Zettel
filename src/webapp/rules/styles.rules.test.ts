@@ -26,7 +26,7 @@ import { describe, expect, it } from "vitest";
 import stylesheet from "../src/styles.css?raw";
 import { WALK_HOLD_ATTRIBUTE } from "../src/scroll.js";
 import sidebarPageStylesheet from "../src/host/sidebar-page.css?raw";
-import renderColors from "../../../proto/vocab/render-colors.json";
+import renderColors from "../../proto/vocab/render-colors.json";
 import { colorValuesStylesheet } from "../src/vocab.js";
 import { TITLE_FOLD_OPEN_SELECTOR } from "../src/feed/title-fold.js";
 import {

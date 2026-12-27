@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import { create } from "@bufbuild/protobuf";
-import { FeedPeerMessageSchema } from "../../../../../proto/gen/ts/frontend/v1/feed_pb";
+import { FeedPeerMessageSchema } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 import {
   PEER_BODY_CLASS,
   PEER_BUBBLE_CLASS,

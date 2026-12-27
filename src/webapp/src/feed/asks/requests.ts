@@ -17,25 +17,25 @@
  * this file carries free text.
  */
 import { create, type MessageInitShape } from "@bufbuild/protobuf";
-import type { WorkspaceRef } from "../../../../../proto/gen/ts/workspace/v1/workspace_pb";
-import type { FeedId } from "../../../../../proto/gen/ts/frontend/v1/feed_pb";
+import type { WorkspaceRef } from "../../../../proto/gen/ts/workspace/v1/workspace_pb";
+import type { FeedId } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 import {
   AnswerPermissionRequestSchema,
   type AnswerPermissionRequest,
-} from "../../../../../proto/gen/ts/zettel/v1/endpoint_answer_permission_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_answer_permission_pb";
 import {
   UpdateQuestionDraftRequestSchema,
   type UpdateQuestionDraftRequest,
-} from "../../../../../proto/gen/ts/zettel/v1/endpoint_update_question_draft_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_update_question_draft_pb";
 import {
   AnswerColdGateClearSchema,
   AnswerColdGateCompactSchema,
   AnswerColdGatePaySchema,
   AnswerColdGateRequestSchema,
   type AnswerColdGateRequest,
-} from "../../../../../proto/gen/ts/zettel/v1/endpoint_answer_cold_gate_pb";
-import type { AgentModel } from "../../../../../proto/gen/ts/conversation/v1/api_pb";
-import type { SessionCompactScope } from "../../../../../proto/gen/ts/conversation/v1/session_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_answer_cold_gate_pb";
+import type { AgentModel } from "../../../../proto/gen/ts/conversation/v1/api_pb";
+import type { SessionCompactScope } from "../../../../proto/gen/ts/conversation/v1/session_pb";
 
 /**
  * Which button of the consent card was pressed. A deny carries no reason: a

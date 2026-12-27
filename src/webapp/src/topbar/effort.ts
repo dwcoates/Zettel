@@ -17,13 +17,13 @@
  */
 import {
   SetEffortResponseSchema,
-} from "../../../../proto/gen/ts/zettel/v1/endpoint_set_effort_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_set_effort_pb";
 import type {
   TopbarEffortOption,
   TopbarEffortSelector,
   TopbarEffortSelectorSupported,
-} from "../../../../proto/gen/ts/frontend/v1/topbar_pb";
-import { AgentEffortLevel } from "../../../../proto/gen/ts/conversation/v1/api_pb";
+} from "../../../proto/gen/ts/frontend/v1/topbar_pb";
+import { AgentEffortLevel } from "../../../proto/gen/ts/conversation/v1/api_pb";
 import { createLogger } from "../log.js";
 import type { SentenceTable } from "../rpc/refuse.js";
 import { requireCase, requireMessage, unreachableArm } from "../rpc/strict.js";

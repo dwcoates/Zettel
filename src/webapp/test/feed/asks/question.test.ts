@@ -6,7 +6,7 @@ import {
   UpdateQuestionDraftErrorSchema,
   UpdateQuestionDraftResponseSchema,
   type UpdateQuestionDraftResponse,
-} from "../../../../../proto/gen/ts/zettel/v1/endpoint_update_question_draft_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_update_question_draft_pb";
 import {
   FeedIdSchema,
   FeedQuestionItemSchema,
@@ -14,8 +14,8 @@ import {
   FeedRowSchema,
   type FeedQuestion,
   type FeedQuestionItem,
-} from "../../../../../proto/gen/ts/frontend/v1/feed_pb";
-import type { FailureKind } from "../../../../../proto/gen/ts/frontend/v1/failure_pb";
+} from "../../../../proto/gen/ts/frontend/v1/feed_pb";
+import type { FailureKind } from "../../../../proto/gen/ts/frontend/v1/failure_pb";
 import { createTicker } from "../../../src/clock.js";
 import type { ZettelClient } from "../../../src/rpc/client.js";
 import { testAppContext } from "../../rpc/app-context.js";

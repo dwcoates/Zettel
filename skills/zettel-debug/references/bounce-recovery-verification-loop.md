@@ -18,7 +18,7 @@ go-ahead.
 This runbook owns the bounce-and-verdict discipline and nothing else. The
 iteration mechanics belong to `iterative-fix-verify-loop.md`, the log routing
 and JSONL shape belong to `../../docs/developer/logging-contract.md`, the deploy ordering
-belongs to the daemon's own deploy (`daemon/internal/deploy`), the suite invocations belong to the component
+belongs to the daemon's own deploy (`src/daemon/internal/deploy`), the suite invocations belong to the component
 `AGENTS.md` files, and the pre-conclusion audit belongs to
 `observability-gaps.md`.
 
@@ -92,7 +92,7 @@ for.
 ## 2. Deploy
 
 ```sh
-daemon/bin/zettel deploy
+src/daemon/bin/zettel deploy
 ```
 
 THE DAEMON OWNS THE DEPLOY: it builds into staging, judges every component by
@@ -165,7 +165,7 @@ Name the reason for what provoked it; it lands in the sweep's own records.
    first stage that failed; wait on that record, never on elapsed time. The
    daemon's stop is `UpdateShutdownSchedule{now}`, so this ENDS RUNNING
    TURNS: it is the forced bounce this loop is about, never a deploy (a
-   deploy is `daemon/bin/zettel deploy`, which bounces nothing that is
+   deploy is `src/daemon/bin/zettel deploy`, which bounces nothing that is
    current). Never kickstart the store and the sidecar back to back by hand:
    the sidecar's cursor recovery then fails against a socket not yet
    listening and re-reads every transcript from offset zero.
@@ -201,7 +201,7 @@ met; it is unmeasured.
    - Probe: enumerate the in-flight turns before the bounce, then for each one
      find either shim SDK activity after the bounce or a `turnUndriven`
      failure (`FailureTurnUndriven`,
-     `daemon/internal/sessioncontroller/undriventurn*`).
+     `src/daemon/internal/sessioncontroller/undriventurn*`).
    - A turn that is neither is the failure this criterion exists to catch: a
      workspace thinking forever in silence.
 
@@ -280,7 +280,7 @@ met; it is unmeasured.
    - The durable sinks do NOT currently capture it: the workspace
      `emacs.log`s read zero while the card is on screen, because the card is
      produced on the daemon's translate path
-     (`daemon/internal/frontend/translate.go`, reason
+     (`src/daemon/internal/frontend/translate.go`, reason
      `unexpected_query_termination`) rather than written to the workspace log.
      Treat that gap as a finding in its own right — a criterion whose only
      evidence is a DOM node is one page-reload away from being unmeasurable.

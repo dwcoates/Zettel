@@ -13,8 +13,8 @@
 import type {
   WorkspaceHasOpenChildren,
   WorkspaceParentNotOpen,
-} from "../../../../proto/gen/ts/zettel/v1/family_pb";
-import type { WorkspaceRef } from "../../../../proto/gen/ts/workspace/v1/workspace_pb";
+} from "../../../proto/gen/ts/zettel/v1/family_pb";
+import type { WorkspaceRef } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
 import { MalformedView } from "./malformed.js";
 import { requireCase, requireMessage, unreachableArm } from "./strict.js";
 

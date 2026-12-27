@@ -10,14 +10,14 @@
  * is listed.
  *
  * THE SLASH WORD IS THE COMPOSER'S, held to one contract with it
- * (proto/vocab/slash-word.json). A slash word lies in a run of non-whitespace:
+ * (src/proto/vocab/slash-word.json). A slash word lies in a run of non-whitespace:
  * it begins with `/` at the run's start or after the run's leading opening
  * brackets and quotes, and ends at the run's end less its trailing closing
  * brackets, quotes and sentence punctuation, never before the slash's next
  * character. So `(/merge-queue).` marks `/merge-queue`, and `/usr/local`
  * names `usr/local`, which no catalog lists.
  */
-import slashWord from "../../../../../proto/vocab/slash-word.json";
+import slashWord from "../../../../proto/vocab/slash-word.json";
 
 /**
  * The punctuation a slash word may follow inside its run (`OPENING`), and the

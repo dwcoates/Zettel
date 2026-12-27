@@ -60,7 +60,7 @@ func TestAChangeToARealInputMovesTheKeyOfAHarnessThatWasNeverReused(t *testing.T
 		stays string
 	}{
 		{suite: "home-lib-harness", scripts: []string{"tools/lib/lib-home.sh"},
-			moves: []string{"tools/lib/test-lib-home.sh", "tools/lib/lib-home.sh", "proto/vocab/home.json"}, stays: "bin/unnamed.sh"},
+			moves: []string{"tools/lib/test-lib-home.sh", "tools/lib/lib-home.sh", "src/proto/vocab/home.json"}, stays: "bin/unnamed.sh"},
 		{suite: "background-harness", scripts: []string{"tools/test/background.sh"},
 			moves: []string{"tools/test/test-background.sh", "tools/test/background.sh"}, stays: "bin/unnamed.sh"},
 		{suite: "personal-values-harness", scripts: []string{"tools/lib/lib-harness-report.sh"},
@@ -68,15 +68,15 @@ func TestAChangeToARealInputMovesTheKeyOfAHarnessThatWasNeverReused(t *testing.T
 		{suite: "requirements-harness", scripts: []string{"tools/install/requirements.sh"},
 			moves: []string{"tools/install/test-requirements.sh", "tools/install/requirements.sh", "src/launcher/EmacsStarter/starter.c"}, stays: "bin/unnamed.sh"},
 		{suite: "requirements-manifests-harness", scripts: []string{"tools/install/requirements.sh"},
-			moves: []string{"tools/install/requirements.sh", "requirements.json", "daemon/requirements.json", "docs/user/USER-GUIDE.md", ".githooks/stub",
+			moves: []string{"tools/install/requirements.sh", "requirements.json", "src/daemon/requirements.json", "docs/user/USER-GUIDE.md", ".githooks/stub",
 				"skills/stub", "src/emacs/init/packages.json", "src/emacs/doom/app/zettel/packages.el"}, stays: "bin/unnamed.sh"},
 		{suite: "proto",
-			moves: []string{"proto/Makefile", "proto/package-lock.json", "proto/src/stub", "proto/gen/stub", "proto/scripts/generator-id.sh",
+			moves: []string{"src/proto/Makefile", "src/proto/package-lock.json", "src/proto/src/stub", "src/proto/gen/stub", "src/proto/scripts/generator-id.sh",
 				"tools/test/background.sh", "tools/build/swift-store.sh", "tools/lib/lib-home.sh", "tools/lib/lib-bounded.sh",
 				"src/launcher/Package.swift", "src/launcher/Package.resolved"}, stays: "bin/unnamed.sh"},
 		{suite: "launcher",
 			moves: []string{"src/launcher/test.sh", "src/launcher/Package.swift", "src/launcher/Package.resolved", "src/launcher/Sources/stub", "src/launcher/Tests/stub",
-				"src/launcher/Bundle/Info.plist", "proto/gen/swift/stub", "proto/vocab/log-timestamp.json", "proto/vocab/home.json"},
+				"src/launcher/Bundle/Info.plist", "src/proto/gen/swift/stub", "src/proto/vocab/log-timestamp.json", "src/proto/vocab/home.json"},
 			stays: "src/launcher/AGENTS.md"},
 	}
 	for _, tt := range tests {
@@ -140,7 +140,7 @@ func TestASmallVitestFilesKeyHoldsNoFileItDoesNotRead(t *testing.T) {
 			lacks: []string{web + "AGENTS.md", web + "test/AGENTS.md", web + "src/format.ts", web + "src/main.ts", web + "test/format.test.ts"}},
 		{suite: "webapp-rules", file: "rules/import-cycles.test.ts",
 			holds: []string{web + "rules/import-cycles.test.ts", web + "src/main.ts", web + "test/setup.ts", web + "vitest.rules.config.ts"},
-			lacks: []string{web + "AGENTS.md", web + "test/AGENTS.md", "daemon/AGENTS.md"}},
+			lacks: []string{web + "AGENTS.md", web + "test/AGENTS.md", "src/daemon/AGENTS.md"}},
 		{suite: "webapp-webkit", file: "test/webkit/browser-server.webkit.test.ts",
 			holds: []string{web + "test/webkit/browser-server.webkit.test.ts", web + "test/webkit/browser-server.ts", web + "vitest.webkit.config.ts"},
 			lacks: []string{web + "AGENTS.md", web + "src/styles.css", web + "src/main.ts", web + "test/setup.ts"}},
@@ -213,7 +213,7 @@ func TestADocumentIsReadByTheUnitsThatNameItAlone(t *testing.T) {
 		inDirectory bool
 	}{
 		{"src/webapp/AGENTS.md", []string{"repo-scans .", "repo-scans checkoutscans"}, false},
-		{"daemon/AGENTS.md", []string{"repo-scans .", "repo-scans checkoutscans"}, true},
+		{"src/daemon/AGENTS.md", []string{"repo-scans .", "repo-scans checkoutscans"}, true},
 		{"src/services/resources/AGENTS.md", []string{"repo-scans .", "repo-scans agreements", "repo-scans checkoutscans"}, true},
 		{"src/sidecar/claude/AGENTS.md", []string{"repo-scans .", "repo-scans checkoutscans"}, true},
 	}

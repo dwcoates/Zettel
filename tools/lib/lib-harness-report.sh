@@ -3,7 +3,7 @@
 #
 # Sourced by every script harness, so a harness never hand-rolls its own
 # PASS/FAIL lines, counters or exit. The merge gate names a failing case from
-# its `  FAIL: what failed` line (daemon/internal/merge/failingtests.go), so
+# its `  FAIL: what failed` line (src/daemon/internal/merge/failingtests.go), so
 # every harness printing it the same way is what keeps a failure nameable.
 #
 #   pass WHAT              record a passing case

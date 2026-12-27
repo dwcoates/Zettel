@@ -3,7 +3,7 @@
 ;;; Commentary:
 
 ;; Tests for Emacs's corner of the runtime profiling session, asserted
-;; against proto/vocab/profile-session.json like the Go and TypeScript
+;; against src/proto/vocab/profile-session.json like the Go and TypeScript
 ;; corners.
 ;;
 ;; Run with:
@@ -14,7 +14,7 @@
 (require 'test-helpers (expand-file-name "test-helpers.el" (file-name-directory (or load-file-name buffer-file-name))))
 
 (defconst zettel-workspace-test-profiling--fixture
-  (expand-file-name "../../../proto/vocab/profile-session.json"
+  (expand-file-name "../../proto/vocab/profile-session.json"
                     (file-name-directory (or load-file-name buffer-file-name)))
   "The cross-runtime profiling session contract.")
 

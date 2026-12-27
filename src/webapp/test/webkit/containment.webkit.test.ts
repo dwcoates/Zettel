@@ -12,7 +12,7 @@
  */
 import type { Browser } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { FeedRowSchema, FeedTurnActivitySchema } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
+import { FeedRowSchema, FeedTurnActivitySchema } from "../../../proto/gen/ts/frontend/v1/feed_pb";
 import { openBrowser } from "./browser";
 import { bootPage, pageAssets } from "./boot-page";
 

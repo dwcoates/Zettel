@@ -35,7 +35,7 @@ lineage, so it could tell an origin's task from a real defect only by guessing.
   warning and without writing anything.
 - Consequences:
   - The daemon's one StartSession builder
-    (`daemon/internal/workspace/sessions.go` `startSessionRequest`) reads the
+    (`src/daemon/internal/workspace/sessions.go` `startSessionRequest`) reads the
     lineage and fills the field.
   - The shim's `callFromStore` asks each inherited book after its own lineage
     answers not found; a hit is handed to the fold as an inherited task, which

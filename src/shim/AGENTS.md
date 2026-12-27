@@ -91,10 +91,10 @@ a frontend needed somewhere to put something.** If neither the shim nor the
 sidecar would produce it, and the store would not hold it, it is not shim
 material.
 
-Dependencies: the protos under `proto/src/` — `store/v1` and
+Dependencies: the protos under `src/proto/src/` — `store/v1` and
 `conversation/v1` for everything at this level — with the generated Go in
-`proto/gen/go/` (module `zettel/proto`; the Connect handlers and clients
-live in `proto/gen/go/store/v1/storev1connect`).
+`src/proto/gen/go/` (module `zettel/proto`; the Connect handlers and clients
+live in `src/proto/gen/go/store/v1/storev1connect`).
 
 ## Performance lessons (living document)
 

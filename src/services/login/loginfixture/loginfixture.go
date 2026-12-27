@@ -1,5 +1,5 @@
 // Package loginfixture hands the Login service's server to the tests of its
-// client (daemon/internal/loginrpc), so the client is driven against the real
+// client (src/daemon/internal/loginrpc), so the client is driven against the real
 // server. Only tests import it.
 package loginfixture
 

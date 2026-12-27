@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from "vitest";
 import { create } from "@bufbuild/protobuf";
-import { FeedSelectionSchema } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
+import { FeedSelectionSchema } from "../../../proto/gen/ts/frontend/v1/feed_pb";
 import {
   REVEAL_LEFT_PROPERTY,
   REVEAL_RIGHT_PROPERTY,

@@ -31,7 +31,7 @@ make_tree() {
     local tree="$1" tools="$1/tools"
     mkdir -p \
         "$tools/lint" \
-        "$tree/daemon" \
+        "$tree/src/daemon" \
         "$tree/src/sidecar/claude" \
         "$tree/src/store" \
         "$tree/src/logging/go" \
@@ -48,11 +48,11 @@ make_tree() {
         '  logger.Info("op", "start", nil)' \
         '  logger.Warn("op", "decision", nil)' \
         '  logger.Error("op", "failed", nil)' \
-        '}' >"$tree/daemon/main.go"
+        '}' >"$tree/src/daemon/main.go"
     printf '%s\n' \
         'package daemon' \
         'func TestIgnored() { logger.Error("op", "test", nil) }' \
-        >"$tree/daemon/main_test.go"
+        >"$tree/src/daemon/main_test.go"
     printf '%s\n' \
         'package sidecar' \
         'func run() {' \
@@ -224,7 +224,7 @@ test_zero_call_guard_rejects_a_sourced_system() {
     printf '%s\n' \
         'package daemon' \
         'func run() {}' \
-        >"$tree/daemon/main.go"
+        >"$tree/src/daemon/main.go"
 
     # Act
     report="$(run_report "$tree")"
@@ -284,8 +284,8 @@ test_source_lines_are_summed_over_every_file() {
     # Arrange: 7 lines in main.go, 3 in the first file, and 1 in the second,
     # whose last line has no line break and so is not counted.
     make_tree "$tree"
-    printf 'package daemon\n\nvar a = 1\n' >"$tree/daemon/a file.go"
-    printf 'package daemon\nvar b = 2' >"$tree/daemon/b.go"
+    printf 'package daemon\n\nvar a = 1\n' >"$tree/src/daemon/a file.go"
+    printf 'package daemon\nvar b = 2' >"$tree/src/daemon/b.go"
 
     # Act
     report="$(run_report "$tree" daemon)"
@@ -310,15 +310,15 @@ test_an_unreadable_source_fails_the_report() {
 
     # Arrange
     make_tree "$tree"
-    printf 'package daemon\n' >"$tree/daemon/locked.go"
-    chmod 000 "$tree/daemon/locked.go"
+    printf 'package daemon\n' >"$tree/src/daemon/locked.go"
+    chmod 000 "$tree/src/daemon/locked.go"
 
     # Act
     output="$(run_report "$tree" daemon 2>&1)" || rc=$?
 
     # Assert
     if [ "$rc" -eq 1 ] &&
-        grep -Fq "$tree/daemon/locked.go" <<<"$output" &&
+        grep -Fq "$tree/src/daemon/locked.go" <<<"$output" &&
         grep -Fq '[zettel-logging-density] ERROR: daemon source lines could not be counted' <<<"$output"; then
         pass "an unreadable source fails the report and is named as the cause"
     else

@@ -1,10 +1,10 @@
 # The news digest service (newsdigest.v1)
 
-Extracts the daily news digest from the Zettel daemon into its own auxiliary service, `daemon/cmd/zettel-newsdigest`, following `/zettel-extract-service` and plan section 5.5 (`docs/investigations/2026-11-26-daemon-refactor-plan.md`). The design was made autonomously; every assumption below is the agent's own reading of the code.
+Extracts the daily news digest from the Zettel daemon into its own auxiliary service, `src/daemon/cmd/zettel-newsdigest`, following `/zettel-extract-service` and plan section 5.5 (`docs/investigations/2026-11-26-daemon-refactor-plan.md`). The design was made autonomously; every assumption below is the agent's own reading of the code.
 
 ## Core design principles
 
-- The service's package holds the whole of what the service and the daemon say to each other, imports no core package, and the daemon is a passthrough that translates one to one (`proto/AGENTS.md`, "An auxiliary service's protos are its own, and import no core package").
+- The service's package holds the whole of what the service and the daemon say to each other, imports no core package, and the daemon is a passthrough that translates one to one (`src/proto/AGENTS.md`, "An auxiliary service's protos are its own, and import no core package").
   - Consequence: `newsdigest.v1.DigestOverlay` and its parts are a deliberate respelling of `frontend.v1.NewsDigestOverlay`; they are never a consolidation candidate.
   - Does not claim: that frontends may call the service. They connect only to the daemon.
 

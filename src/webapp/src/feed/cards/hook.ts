@@ -27,7 +27,7 @@ import type {
   FeedHookGatedCall,
   FeedHookHeadline,
   FeedHookOutput,
-} from "../../../../../proto/gen/ts/frontend/v1/feed_pb";
+} from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 import { createLogger } from "../../log.js";
 import { requireCase, requireMessage, unreachableArm } from "../../rpc/strict.js";
 import type { RowContext } from "./context.js";

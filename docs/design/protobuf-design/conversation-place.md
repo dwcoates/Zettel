@@ -47,8 +47,8 @@ the proto decisions to the lead.
   store nothing, count). Place filtering alone already yields correct feeds
   for legacy forks; skipping is cost and hygiene.
 - Copied records do NOT keep their uuids (PortTranscript re-mints every
-  identity: daemon/internal/account/transcript.go:367-390,
-  daemon/internal/remint/remint.go:43-86), so aliasing copied rows to the
+  identity: src/daemon/internal/account/transcript.go:367-390,
+  src/daemon/internal/remint/remint.go:43-86), so aliasing copied rows to the
   parent's rows by uuid is impossible; timestamps survive remint.
 
 ## Landed changes

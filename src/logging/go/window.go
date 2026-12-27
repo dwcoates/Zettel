@@ -10,7 +10,7 @@ import (
 )
 
 // UntilEnvironment names the Unix second a non-info ZETTEL_LOG_LEVEL
-// lasts until. proto/vocab/log-level-window.json holds the rule every runtime
+// lasts until. src/proto/vocab/log-level-window.json holds the rule every runtime
 // answers identically.
 const UntilEnvironment = "ZETTEL_LOG_LEVEL_UNTIL"
 

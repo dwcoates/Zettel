@@ -5,7 +5,7 @@ import {
   WorkspaceNameEmojiAckSchema,
   WorkspaceNamePrefixSchema,
   WorkspaceNamePrioritySchema,
-} from "../../../proto/gen/ts/frontend/v1/workspace_name_prefix_pb";
+} from "../../proto/gen/ts/frontend/v1/workspace_name_prefix_pb";
 import {
   NAME_EMOJI_ACK_CLASS,
   NAME_PREFIX_CLASS,
@@ -17,7 +17,7 @@ import {
 } from "../src/name-prefix.js";
 import { MalformedView } from "../src/rpc/malformed.js";
 import { cascadedValue, installStylesheet } from "./stylesheet.js";
-import priorityLabels from "../../../proto/vocab/priority-labels.json";
+import priorityLabels from "../../proto/vocab/priority-labels.json";
 
 const ARMS: readonly PriorityArm[] = ["p05", "p1", "p2", "p3"];
 const LABELS: Readonly<Record<PriorityArm, string>> = { p05: "P0.5", p1: "P1", p2: "P2", p3: "P3" };

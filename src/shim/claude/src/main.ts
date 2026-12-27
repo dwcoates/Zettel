@@ -257,14 +257,14 @@ export const STORE_SOCKET_ENV = "ZETTEL_STORE_SOCKET";
 /**
  * The setting macOS's allocator reads once, as this process starts, which the
  * daemon spawns every shim with (`EnvMallocSpaceEfficient`,
- * daemon/internal/shimclient/supervisor.go).
+ * src/daemon/internal/shimclient/supervisor.go).
  */
 export const MALLOC_SPACE_EFFICIENT_ENV = "MallocSpaceEfficient";
 
 /**
  * The directory node keeps its compiled code in, which node reads once, as this
  * process starts, and the daemon spawns every shim with (`EnvNodeCompileCache`,
- * daemon/internal/shimclient/supervisor.go).
+ * src/daemon/internal/shimclient/supervisor.go).
  */
 export const NODE_COMPILE_CACHE_ENV = "NODE_COMPILE_CACHE";
 
@@ -749,8 +749,8 @@ export function keepaliveResetSignalHandler(
  * daemon DOES hand over is the socket path, and it names that socket after the
  * workspace: `<state>/sock/<workspace id>.sock`, with the rollout generation
  * appended as `.n<gen>` (`src/shared/stateroot` mints the first shape,
- * `daemon/internal/workspace/fleet_rollout.go` the second). So the id is read
- * back out of the basename, and `daemon/internal/wsm.IDLength` is why sixteen
+ * `src/daemon/internal/workspace/fleet_rollout.go` the second). So the id is read
+ * back out of the basename, and `src/daemon/internal/wsm.IDLength` is why sixteen
  * hex characters is the shape rather than a guess.
  *
  * A REFUSAL, NOT A GUESS. A basename that does not spell one means this build

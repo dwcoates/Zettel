@@ -5,7 +5,7 @@
  * Not a test file — the shared arrangement every sidebar suite reuses, so no
  * suite builds its own idea of what a roster looks like.
  */
-import { TokenHeatBand } from "../../../../proto/gen/ts/frontend/v1/token_heat_pb";
+import { TokenHeatBand } from "../../../proto/gen/ts/frontend/v1/token_heat_pb";
 import { createDeploysFold, type DeploysFold } from "../../src/sidebar/deploys-fold.js";
 import type { MergedGroupPages, MergedPages } from "../../src/sidebar/context.js";
 import { MERGED_PAGE_SIZE } from "../../src/sidebar/merged-pages.js";
@@ -13,14 +13,14 @@ import type { RosterStreamName, RosterStreams } from "../../src/sidebar/roster-s
 import { wirePush } from "../roster-wire.js";
 import { clone, create, type MessageInitShape } from "@bufbuild/protobuf";
 import { createRouterTransport, type ServiceImpl } from "@connectrpc/connect";
-import { Zettel } from "../../../../proto/gen/ts/zettel/v1/service_pb";
-import { UpdateSidebarViewResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_update_sidebar_view_pb";
-import { WatchWorkspaceRosterResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_watch_workspace_roster_pb";
-import { WatchSidebarTextScaleResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_watch_sidebar_text_scale_pb";
+import { Zettel } from "../../../proto/gen/ts/zettel/v1/service_pb";
+import { UpdateSidebarViewResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_update_sidebar_view_pb";
+import { WatchWorkspaceRosterResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_watch_workspace_roster_pb";
+import { WatchSidebarTextScaleResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_watch_sidebar_text_scale_pb";
 import {
   ListMergedWorkspacesResponseSchema,
   type ListMergedWorkspacesResponse,
-} from "../../../../proto/gen/ts/zettel/v1/endpoint_list_merged_workspaces_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_list_merged_workspaces_pb";
 import {
   RosterRowSchema,
   RosterRowDetailSchema,
@@ -43,8 +43,8 @@ import {
   RosterRepoDivergenceSchema,
   type RosterRow,
   type WorkspaceRoster,
-} from "../../../../proto/gen/ts/frontend/v1/sidebar_pb";
-import { WorkspaceRefSchema } from "../../../../proto/gen/ts/workspace/v1/workspace_pb";
+} from "../../../proto/gen/ts/frontend/v1/sidebar_pb";
+import { WorkspaceRefSchema } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
 import {
   backlogRow,
   numberTabs,

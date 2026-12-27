@@ -1,6 +1,6 @@
-import { SelectInEditorResponseSchema, type SelectInEditorResponse } from "../../../../proto/gen/ts/zettel/v1/endpoint_select_in_editor_pb";
-import type { FeedId } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
-import type { WorkspaceRef } from "../../../../proto/gen/ts/workspace/v1/workspace_pb";
+import { SelectInEditorResponseSchema, type SelectInEditorResponse } from "../../../proto/gen/ts/zettel/v1/endpoint_select_in_editor_pb";
+import type { FeedId } from "../../../proto/gen/ts/frontend/v1/feed_pb";
+import type { WorkspaceRef } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
 import { createLogger } from "../log.js";
 import { requireCase, unreachableArm } from "../rpc/strict.js";
 import type { SidebarContext } from "./context.js";

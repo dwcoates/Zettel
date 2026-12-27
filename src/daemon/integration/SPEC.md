@@ -1,0 +1,504 @@
+# Daemon integration suite — specification
+
+Owner: the daemon teamlead. Implemented by ONE dedicated subagent that never
+runs it; the teamlead runs it. It exercises a REAL daemon process against
+FAKES of every neighbor: a fake shim.v1 server, fake git repositories, a
+temp state root, a fake store socket path, a fake webapp dist. It never
+runs the real shim, the real store, Emacs or the webapp, and never calls
+the vendor (`ZETTEL_FORBID_VENDOR_CALLS=1` in every process).
+
+## Harness (`src/daemon/integration/harness`)
+
+- Build once per `go test` run: `go build -o <tmp>/zettel ./cmd/zettel`
+  and `go build -o <tmp>/fakeshim ./integration/fakeshim` (a `TestMain`).
+- `StartDaemon(t, opts) *Daemon`: temp state root; env
+  `ZETTEL_STATE_DIR`, `ZETTEL_FORBID_VENDOR_CALLS=1`; flags `-fake`,
+  `-node <fakeshim>`, `-shim <tmp>/main.js` (a placeholder file), `-webapp
+  <tmp dist with index.html + assets/app.js>`, `-store-socket <tmp>/store.sock`
+  (nothing listens), `-prompts-dir <copy of harness/prompts/>`, `-default-config-dir
+  <tmp root A with .claude.json {oauthAccount:{emailAddress:"a@x"}}>`,
+  `-multi-repo-config-dir <tmp root B>`, env `MULTI_REPO_ROOT=<tmp>/multi`.
+  Wait for `daemon.addr` to appear (poll the file, bounded by the test
+  context; no fixed sleeps) and dial it with a Connect client (binary
+  codec by default; one test uses JSON). Capture the daemon's stderr and
+  expose the run log + per-workspace daemon.log for assertions. `Stop()`
+  sends SIGTERM and waits; `Kill()` for crash simulation.
+- `NewRepo(t) *Repo`: a FAKE repository — a directory with a `.git` marker and
+  a row in the test's fixture file, carrying one commit on `main`. GIT IS NEVER
+  CALLED: a scripted `git` (`integration/fakegit`) is placed first on the
+  daemon's PATH and answers every command the git leaf issues out of that
+  fixture file, so commits, branches, worktree lists, conflicts, landed ranges,
+  changed paths and cleanliness are all fixture data. No `git init` and no real
+  git binary anywhere. Helpers: `Commit(file, content)`, `Branch(name)`,
+  `Checkout(name)`, `Head()`, `Worktrees()`, `Branches()`, `HasBranch`,
+  `HasWorktree`, `AddWorktree(name)`, `CommitIn`, `IdleWorktree(dir, at)`, and the
+  scripting verb `SetPaths`.
+- `Register(t, d, repo) WorkspaceRef` via RegisterWorkspace.
+- Fake shim (`src/daemon/integration/fakeshim`, a Go `main`): accepts the real
+  argv (`--max-semi-space-size=1 <main.js> --listen <uds> --store-socket <p> --log-fd 3 [--fake]`),
+  takes the two kernel locks exactly as the shim contract states (workspace
+  lock keyed by cwd; session lock keyed by the vendor session id once
+  StartSession assigns one), writes JSONL to fd 3, serves shim.v1 on the
+  UDS, and opens a CONTROL listener at `<uds>.ctl` (a tiny line-JSON
+  protocol) through which the test SCRIPTS it: `push_session_update {…}`,
+  `push_agent_frame {agent, frame}`, `answer <rpc> {response}` (queue the
+  next answer for a verb), `expect <rpc>` (returns the next received
+  request), `exit <code>` (die). Default behaviors: StartSession answers
+  `success{SessionStarted{vendor_session_id: fresh uuid, runtime{shim_build_sha:
+  <env SHIM_BUILD_SHA or "fake">}, effective_model, permission_mode,
+  model_catalog:[opus, sonnet, haiku]}}`; WatchSession immediately pushes
+  `diagnostics{healthy}` then stays open; StartTurn answers success with
+  the AgentPrompt echo and an empty page; WatchAgent answers an empty page
+  and stays open; UpdateAgent/KillTurn/KillSession succeed; Hibernate
+  succeeds. Every request is
+  recorded and retrievable via `expect`.
+- The harness exposes `d.Shim(ws)` (the fake's control client for that
+  workspace's UDS) and helpers to read views: `d.WatchFooter(ws)` etc.
+  returning channels; `AwaitView(t, ch, pred)` bounded by the test context.
+- STATE-DATABASE CORRUPTION: `d.WithDB(func(*sql.DB))` opens `wsm.db` directly with the
+  daemon's own sqlite driver. It exists for exactly one thing — producing the half-written
+  row no rpc can produce, so a restart can be watched refusing it — and the
+  daemon must be STOPPED while it runs.
+- ORDERING PROOFS: the fake shim records every verb on one timeline in its
+  durable sink, and `harness.ShimVerbOrder(t, dir)` reads it back. The in-memory recorder
+  answers per verb and so cannot say whether Hibernate preceded KillSession;
+  this can.
+- ALREADY-RUNNING WORK: `ShimProfile.LiveWork` (each element one encoded
+  `conversation.v1.AgentDetachedWork`) is what the fake's `SessionStarted`
+  states as `live_work`. It is a startup PROFILE rather than a scripted
+  answer because the opening is the daemon's first request, which a
+  control-socket script would be racing.
+- PAGE SIZE: `harness.FeedPageSize` IS the daemon's own
+  `internal/resolve/feed.DefaultPageSize`, never a copy. A walk test pushes
+  `FeedPageSize + 1` rows and FAILS if `has_more` is unset; it never skips on
+  "the page size is unknown".
+- TRANSCRIPTS: `harness.TranscriptPath` names a workspace's
+  `<vendor session id>.jsonl` under either account root (the fake shim writes
+  one at every StartSession).
+- LAUNCHER FAILURE: the fake browser and every other recorder executable take
+  `SetExitCode(n)`, so `OpenExternal`'s `launch_failed` arm is driven by a
+  launcher that really exits non-zero rather than by a stub.
+- FLUSH-ON-ACCEPT: `Stream.AwaitHeaders` reads Connect's response headers,
+  which arrive only when the server FLUSHES them. Nothing else on the wire
+  separates a stream that is open with no view yet from one that never
+  answered.
+
+## Suites and tests (one `_test.go` file per suite; one edge case per test)
+
+### exit_streams_test.go
+- one daemon with an opened workspace holds a host stream and a daemon stream
+  over HTTP/1.1 and a roster stream and a web stream over h2c; SIGTERM ends it
+  with exit code 0, every stream ends with its end frame (the first three after
+  the planned `DaemonStreamEnding`), `daemon.addr` held `127.0.0.1:<port>\n`
+  while serving and is gone, and neither the serving surface nor the state
+  store recorded an ERROR
+- the rest of the boot and of its refusals is unit-tested: the boot dispatch and
+  its exit statuses in `cmd/zettel/rundaemon_test.go`, the spine (claim,
+  joining, run log, serving during the bring-up, exit during the bring-up) in
+  `cmd/zettel/run_test.go`, the sequence in `internal/boot`
+
+### stateroot_loss_test.go
+- a daemon whose whole state root is deleted under a served workspace exits by
+  itself, non-zero, with the loss on stderr and its shim gone first
+
+### roster_test.go
+- one real turn moves a workspace's row through `ready`, `thinking`,
+  `permission`, `done` and `idle_async`, then viewed; the roster states the
+  deployed version, and the detached shell opens its WatchBash
+- a cold submit's walk (none, init, thinking, never `ready` and never a step
+  back) is the turn path's
+  (`turnpath.TestAColdWorkspacesFirstPromptWalksItsRowStraightToThinking`)
+- everything else of the roster is the unit suites' (`internal/resolve/sidebar`,
+  `internal/wsm`, `internal/workspace`, `internal/server`)
+
+### session_lifecycle_test.go
+A session's lifecycle is proven in unit tests (`internal/workspace`,
+`internal/drain`, `internal/promptqueue`, `cmd/zettel`), each behavior's named
+in `docs/optimization/tier-moves/audit-deploy-session.tsv`. Only what a real
+process proves stays here: a boot after a crash (a surviving shim adopted with
+its turn, a dead one's conversation brought back, no manifest's session
+unaccounted for) and a restart that reaps the old shim before the new resumes.
+The behaviors:
+- OpenWorkspace spawns the fake shim with the contracted argv and env
+  (assert on the fake's recorded argv: `--listen`, `--store-socket` = the
+  explicitly passed socket (flag beats env ZETTEL_STORE_SOCKET),
+  `--log-fd 3`, `--fake`; env CLAUDE_CONFIG_DIR, ZETTEL_OWNED=1,
+  ZETTEL_STATE_DIR, SHIM_BUILD_SHA, ZETTEL_FORBID_VENDOR_CALLS) and
+  cwd = the workspace dir
+- readiness gates on the first healthy diagnostics: with the fake told to
+  delay the diagnostics push, HostWorkspace carries NO session at all
+  (`host.none`) until bring-up finishes — Fleet.Start only calls f.remember
+  (what HostSessionFacts reads) after bringUpClient returns, and
+  Supervisor.Spawn itself blocks internally until the shim's first healthy
+  diagnostics arrives, so there is no session record for any arm — including
+  `existing.live.shim_attached:false` — to carry while diagnostics is
+  withheld. Once it arrives, HostWorkspace shows
+  `existing.live.shim_attached:true`.
+- a fake shim that exits during bring-up ends bring-up immediately with the
+  footer's `disconnected.start_failed`; the exit code and stderr are NOT on
+  the host stream — bring-up died before any session record existed, so
+  there is no HostSessionLive arm to carry `faults` on — but they ARE
+  readable from SessionHealth, which needs only a registered workspace (not
+  a live session) and reports `shim_start_failed{exit_code, stderr_tail}`
+  among the unhealthy faults.
+- StartSession(fresh) is sent only for a workspace with no prior
+  conversation; a workspace whose session record carries a vendor session
+  id gets StartSession(resume{vendor_session_id})
+- resume of a vendor transcript that is missing on disk is refused before
+  spawn (no fake shim process is started; the host stream shows the
+  intended fault)
+- StartSession(resume) answering `cold` produces a FeedColdGate standing row
+  with the shim's facts, footer `waiting.cold_gate`, and no re-open until
+  AnswerColdGate; AnswerColdGate{pay} re-opens with `cold_remediation{pay}`;
+  {compact{model,scope}} echoes exactly; a scope the menu never served is
+  refused with the intended arm
+- a prompt held for a revival whose resume answers `cold` waits at the gate
+  (tray `cold_gate` hold and badge, no StartTurn; the 2026-10-10 doom
+  incident). It is held only while the gate stands (owner ruling
+  2026-12-22): {pay} and {compact} send it as the session's first StartTurn,
+  and {clear} discards it, so a fresh prompt is the first StartTurn
+- the config dir is DETERMINED: a workspace under MULTI_REPO_ROOT spawns
+  with CLAUDE_CONFIG_DIR = the multi-repo root, another with the default;
+  the topbar account reads each root's .claude.json email; a root without
+  it draws `logged_out`
+- KillWorkspace sends KillSession{force:true}, the shim process is reaped,
+  HostWorkspace shows `terminal{rehydratable:true}`, the roster shows `dead`,
+  and the workspace stays open
+- FinishWorkspace{delivered} with nothing live ends the session, removes the
+  worktree (assert on the fake git repo) and records the finish with its
+  outcome; with uncommitted changes answers `uncommitted_changes`; with a
+  turn in flight answers `blocked` and the footer shows `finishing.blocked`
+  with the composed reason; with a held prompt refuses; with a queued merge
+  refuses; with a standing cold gate succeeds
+- FinishWorkspace{abandoned} removes a worktree that holds uncommitted
+  changes
+- a finished workspace is purged once PurgeAge has passed: its transcripts
+  and its row go, and its branch stays
+- RestartWorkspace{force:false} prelaunches a second fake shim (inert: no
+  StartSession until freeness), waits for the running turn to end, sends
+  KillSession to the old, reaps it, then StartSession(resume) on the new;
+  prompts submitted meanwhile appear in the tray with `build_refresh`/restart
+  hold and drain after readiness; {force:true} interrupts first
+- build-staleness bounce: a fake shim reporting a different
+  `shim_build_sha` than the daemon's stamp is relaunched at freeness
+- the idle sweep's park: with `-idle-cutoff 1s`, an idle session gets Hibernate
+  then KillSession; the roster shows the parked state per the sidebar arms; the
+  next SubmitPrompt revives (StartSession(resume)) and delivers
+- crash-boot adoption: kill the daemon with SIGKILL while a fake shim
+  holds its locks; a new daemon probes the workspace lock, adopts the
+  running shim (no second spawn; the fake sees a new WatchSession), and
+  reconciles: the intent manifest absent → reports UNKNOWN/PRESERVED per
+  session in the host faults, never a count
+
+### prompt_test.go
+The queue, the interrupt and the answers are proven by unit tests of
+`internal/promptqueue`, `internal/prompthandler`, `internal/workspace` and
+`internal/server`; `docs/optimization/tier-moves/audit-prompt-footer.tsv`
+names the ones that took over each case that stood here. What stays is the
+one path from the rpc to the shim that crosses the session watcher:
+- Interrupt{turn} with live detached agents answers confirm_required with
+  the count; resend with confirm_agents kills the turn and stops them
+
+### feed_test.go
+- a board call on a daemon with no checkout reaches the chess board service and
+  draws the board unavailable, naming why
+- what each frame draws, the page and tail seam and the token refusals are the
+  unit suites' (`internal/resolve/feed`, `internal/server`), and each scenario's
+  whole feed is its golden's (`internal/scenariogolden`)
+
+### image_origin_test.go
+- an attached `ImageBlock{path}` draws as an image block with a src and the
+  file's own name as alt text -- never the `unsupported block: image`
+  placeholder a missing resolver produced
+- a GET of that src off the daemon's own listener answers the file's bytes
+  under the RECORD's media type
+- an id no conversation registered is 404: the origin serves only what a feed
+  already drew, so an arbitrary host path has no id a page could ask for
+
+### merge_test.go, merge_shutdown_test.go (fake git; each fixture repository commits a `.zettel/lifecycle.yaml`, hooks alone by default and Zettel's own through `Repo.DeploysAsZettel`)
+- one real merge lands through the running daemon and every surface shows it:
+  FeedMergeSuccess{commit}, footer `merging.merged`, the roster's
+  recently_merged, no desktop banner, the deploy hook's rollout (the fake
+  deploy build), and the worktree removed after the terminal push
+- on its way it runs a pre-deploy prompt hook's tab: the session's turn starts
+  under the lease with origin MERGE_BEFORE_ACTION, its rows are parented to the
+  tab (output address) and never on the root feed, and the tab settles
+- a merge running in one live daemon crosses a handover and lands in the
+  successor, under its lease and with its gate's run still going
+- everything else a merge does (the queue and its verbs, conflicts, the test
+  gate and its fixing turns, displaced turns, holds, versions, recovery after a
+  restart) is `internal/merge`'s unit suite's, and the order of the daemon's
+  exit is `cmd/zettel`'s
+
+### drain_rollout_test.go
+Two real daemons, and a daemon's own exit, prove these; the rest of the drain
+and the handover is proven in `internal/drain`, `internal/rollout`,
+`internal/rostermirror` and `internal/server`, each behavior's test named in
+`docs/optimization/tier-moves/audit-deploy-session.tsv`.
+- {now{reason}} leaves no process of its tree behind, whatever each shim is
+  doing: a turn at a permission gate, a finished turn (whose stop rides no
+  bound), a bring-up still under way (whose start answers `relaunch_failed`)
+- during a drain the daemon exits after the in-flight turn ends and never
+  interrupts the vendor
+- handover of a free and a mid-turn workspace: shutdown_announced{address} is
+  the shared address; the old daemon pushes `transferred` on both watches;
+  the successor draws the busy row as the incumbent does; a per-workspace rpc
+  on the old daemon is forwarded and on the new answers not_yet_adopted;
+  AdoptHostWorkspace + AdoptWebWorkspace through the shared address succeed
+  together, the new daemon adopts the running fake shim (new WatchSession
+  seen), a select on it reaches the incumbent's roster, and the held intake
+  drains in order; the old daemon exits after the last transfer, and the
+  shared address answers for the successor
+
+### deploy_test.go
+- a deploy that finds only the webapp out of date pushes reload_webapp to the
+  stale webview, decides every other component up to date from one build with
+  no service restart, and draws its phases on the footer until it is done
+
+### adopted_turns_test.go
+- a joining successor handed nothing (its incumbent SIGKILLed with a turn
+  running and no manifest) promotes its read-only state handle at the
+  takeover, adopts the shim nobody serves, writes its serving claim with no
+  ERROR, opens a new WatchSession on it and carries the turn to its own end
+
+### health_clientlog_login_test.go
+- OpenLogin spawns the pty (a fake `claude` on PATH that prints a marker) and
+  WatchLoginTerminal (server stream) replays its scrollback to a late
+  subscriber
+
+### create_test.go
+- CreateWorkspace standard: slug derived from the initial prompt, branch
+  and worktree created off the default branch, and the initial prompt submitted
+  to a fresh session of a real shim process with origin WORKSPACE_CREATED;
+  every refusal, form and option of a create is `internal/workspace`'s and
+  `internal/server`'s unit suites'
+
+### host_notifications_test.go
+- a completed turn raises the completed banner over the model's summary; on
+  macOS its click, reported with the banner's own token, reaches the Emacs
+  daemon stream
+
+### worktree_reaper_test.go
+- the landed-worktree reaper, asked for a sweep through the daemon
+  (`ReapWorktrees`) once its schedule is running, on the production 24h idle
+  threshold, removes a worktree whose branch is
+  already on `main` (aged with `Repo.IdleWorktree`) and deletes its branch,
+  and keeps an unlanded worktree and an open workspace's checkout, the answer
+  naming each one's gate; every other edge case is the
+  `src/services/resources/internal/worktreereap` unit suite's
+
+### news_digest_test.go
+- the daily news digest against one Atom source served from a loopback
+  fixture (`ZETTEL_NEWS_DIGEST_SOURCES`) and a fake claude answering the
+  condensing call (`ZETTEL_CLAUDE_BIN`), its schedule held off
+  (`ZETTEL_NEWS_DIGEST_START_DELAY=24h`): a `RefreshNewsDigest` stands
+  the digest on every webview `WatchDaemon` stream; its marked item is
+  carried in "Since last week" with its reason and date; before any session
+  starts the header's SDK version is `unknown`; a dismiss in one takes it
+  down in every one; an unknown id is `unknown_digest`; a second refresh with nothing new is `nothing_new`.
+  Every other edge case is the `src/services/news-digest/internal/newsdigest` unit suite's
+
+### Coverage the second adversarial audit added
+
+Recorded so the audit's charge can be reconciled against the files. Most of
+these are unit tests now, each named in the row of the test that stood here in
+`docs/optimization/tier-moves/audit-*.tsv`.
+
+- HOLD ARMS: `uninterruptible_turn` (a /clear's turn open) reaches the tray
+  with NO classifying push and refuses release; a revival-time entry carries
+  `session_starting` and refuses release; `AnswerMergeQueueOffer` with nothing
+  standing answers `no_offer_standing`.
+- ACCOUNT ROUTING: the topbar email and `HostVendorClaude.config_dir` are each
+  asserted for a workspace inside the multi-repo root and one outside it; a
+  fork created outside the root does not inherit its parent's account.
+- TASK ARMS: `set_title`, `set_open`, `set_done` twice → `no_change`, a bogus
+  ref → `unknown_task` on both UpdateTask and AssignWorkspaceTask, a blank
+  title → `blank_title`, and tasks plus assignments surviving a restart.
+- FAULT KINDS AND CLOSURE: `prompts_dir_missing.path`, its repair flipping
+  healthy, `shim_died{exit_code}`, `link_severed`, and a restart NOT reopening
+  a closed fault.
+- RELAY REFUSALS: `path_escapes_workspace`, a directory path relaying with
+  `line` unset, `invalid_url`, and `launch_failed` driven by a launcher that
+  really exits non-zero.
+- EXACT FIGURES rather than shapes: the context chip reads "142.3k", the
+  tokens panel's input line "1k", breakdown rows carry `share_permille`/`emphasized`, the
+  model selector's options are exactly the catalog in order, and the wakeup
+  cell carries the scheduled instant itself.
+- EITHER/OR REFUSALS SETTLED: the unknown-workspace and no-login-open refusals
+  and bare `/model` each assert one outcome, never "an error or an arm".
+
+### Coverage the third adversarial audit added
+
+Recorded so the audit's charge can be reconciled against the files. Most of
+these are unit tests now, each named in the row of the test that stood here in
+`docs/optimization/tier-moves/audit-*.tsv`.
+
+- THE SUBSCRIPTION INVARIANT, FLUSH-ON-ACCEPT, THE NO-CHANGE PROBES AND THE
+  TRANSPORT-CLOSED REFUSALS of the standing streams are `internal/server`'s
+  (`streams_test.go`), over its own h2c listener.
+- STATE-DATABASE CORRUPTION AT BOOT is one test per table: a bumped
+  `layout.version`, a corrupt `tasks` row, a corrupt `sessions` row of an
+  adopted workspace and a corrupt `creation_jobs` row of an admitted merge.
+- THE SOCKET-PATH BUDGET REFUSES THE BOOT: a state root past the unix-socket
+  path limit exits non-zero with stderr naming `sock/`. The long root is passed
+  as a second `--state-dir` through `ExtraArgs`, because the harness's own
+  pre-flight would otherwise fatal the test rather than the daemon.
+- THE JOINING DAEMON REALLY SERVES: it is dialed at its own `joining.addr` and
+  answers `DaemonHealth`, rather than only being observed to leave
+  `daemon.addr` alone. The JSON codec likewise carries a SERVER STREAM
+  (`WatchWorkspaceRoster`), not just unary verbs.
+- A REFUSED HIBERNATE DEFERS THE STAND-DOWN: both a transport failure and a
+  typed `turn_in_flight` refusal leave `KillSession` uncalled.
+- SPAWN-ON-MOUNT REVIVAL: `OpenWorkspace` on a parked row sends
+  `StartSession(resume)`.
+- COLD-GATE AND INTERRUPT ARMS: `no_cold_gate` on a resolved gate, `no_session`
+  on a shim reporting none, and `shim_refused{detail}` for a refused
+  `KillTurn`.
+- LOGIN IS IDEMPOTENT PER ACCOUNT, not per workspace: two workspaces under one
+  account root share one pty and one banner; one inside `MULTI_REPO_ROOT` and
+  one outside get two. `CloseLogin` with nothing open succeeds, and a vendor
+  binary that cannot be spawned answers `spawn_failed`.
+- SELF-RELOAD NEEDS BOTH HALVES: a sibling worktree of the self repository runs
+  the Emacs method but triggers no deploy, and a one-shot's merge on any
+  other repository triggers none either.
+- NUKEWORKSPACE KILLS BEFORE IT REMOVES: `KillSession` reaches the shim with no
+  `worktree remove` yet recorded by the scripted git, and a scripted failure of
+  that removal answers `git_failed{detail}`.
+- CLOSEWORKSPACE IS BLOCKED BY LIVE DETACHED WORK even with no turn open.
+- ONE-SHOT COMPLETION DIRECTIVE: the decorated prompt carries the framing
+  sentence and the REPOSITORY'S own directive text, a repository missing only
+  the directive is refused with `one_shot_policy_missing` naming just that
+  file, and a concluded one-shot turn enqueues NO merge — the daemon takes no
+  finish action at all.
+- THE ROSTER'S STATUS ARMS ARE ASSERTED ONE PER TEST, never inside a
+  disjunction: `submitting`, `clearing`, `compacting`, `interrupted`,
+  `degraded`, `vendor_blocked` and `merge_failed`, each driven from its own
+  real cause.
+- HANDOVER ARMS: `participant_not_expected` for a client that was not open at
+  the announcement, and `no_transfer_announced` for an `AdoptWebWorkspace` on a
+  plain boot, logged at INFO.
+- `shutdown_announced` ENRICHMENT: `expected_outage_ms`, `minted_at_ms` and the
+  `scheduled_drain` cause are asserted, including a schedule that actually
+  fires.
+- NITS: no `.daemon.addr.*` temp sibling survives a boot, pprof serves over a
+  unix socket, and `ZETTEL_SESSION_ID` is asserted in the spawn env.
+
+## Settled behaviors the daemon states differently from an earlier reading
+
+These are recorded here rather than argued in a test comment, per the audit's
+ruling that a divergence between this spec and the daemon's settled behavior is
+a spec edit and never a rationalization in the suite.
+
+- A CORRUPTED `held_prompts` ROW FAILS THE WHOLE BOOT. The restore is
+  all-or-nothing AND the boot sequence fails every step loudly
+  (`internal/boot/sequence.go`), so the daemon does not come up with an empty
+  tray: it exits non-zero having logged exactly one ERROR under
+  `daemon.promptqueue.restore_holds`. The test asserts that.
+- A `workspace`-package REFUSAL LOGS `daemon.refusal.typed` AT INFO.
+  `internal/workspace/refusal.go`'s `refuse`/`refuseWith` records the verb's
+  refusal as the ordinary answer it is; `daemon.refusal.unlanded_arm` at
+  WARNING belongs to `server.UnlandedArm` alone, so that operation stays usable
+  for reconciling ERROR-ARMS.md. A test therefore declares that operation only
+  when the arm it exercises is genuinely unlanded per ERROR-ARMS.md.
+- CLOSEWORKSPACE EVICTS THE LOG SINK AND LEAVES THE LINK. daemon.md's LOG
+  SURFACES ruling prescribes "eviction on workspace close": the SINK HANDLE is
+  released, and the canonical link and its target stay on disk
+  (`internal/workspace/close.go`; pinned by `src/shared/dlog/surfaces_test.go`'s
+  `TestEvictLeavesTheCanonicalLinkAndTargetOnDisk`), because a closed
+  workspace's log is still the record of what it did. The close record is
+  written through that same sink and therefore lands BEFORE the eviction
+  releases it.
+
+- A `workspace_commands_*.json` FILE IS QUARANTINED AT PARSE TIME AND AT APPLY
+  TIME. daemon.md's file route for a refused verb is quarantine, so an entry
+  the daemon refuses while applying retires the file there with the refusal
+  recorded: the rpc route answers the refusal to the caller who made it, and a
+  file has no caller to answer, so a file left in `ClaimedDir` would be
+  invisible — neither applied, nor swept again, nor anywhere a person looks.
+
+- THE THREE CLAIMS THAT ONCE HAD NO PRODUCTION HOOK NOW DO, and their tests
+  run:
+  - ACCOUNT-SWITCH TRANSCRIPT PORTING. `internal/workspace/sessions.go`'s
+    `Fleet.Start` recomputes `Accounts.ConfigDirFor(dir)` at EVERY start
+    (daemon.md 10a) and, when a resume's recorded ConfigDir disagrees, calls
+    `Accounts.MoveTranscript` before `StartSession(resume)`.
+  - `agent_addressed` HOST NOTIFICATIONS. `internal/sessionwatcher/route.go`
+    routes an `AgentPushNotification` START frame to
+    `sinks.Lifecycle.OnNotification` as `agent_addressed`, carrying the pushed
+    message as the notification's text.
+  - `no_browser_configured`. `cmd/zettel/graph.go` leaves the Browser
+    dependency NIL under `--no-browser`, or when neither
+    `$ZETTEL_BROWSER_CMD` nor the pinned default launcher exists.
+
+- THE MERGE LEDGER HAS NO WIRE SURFACE. No rpc serves it: it exists only as
+  the `merge_ledger` / `merge_tab_intervals` rows in `wsm.db`. The tab-interval
+  test therefore stops the daemon and reads the database through `d.WithDB`,
+  which is that helper's documented contract. A clean landing records the
+  `queue`, `merge` and `tests` intervals: the queue is a tab like every other,
+  opened at admission and closed when the run leaves it for its first phase.
+  The missing wire surface is recorded for the teamlead as a decision owed, not as suite
+  defects.
+
+- FEEDMERGEERROR IS A STALE SHAPE (owed to landing 7). A queued merge can end
+  three distinct ways -- evicted by another merge, dequeued by its own release,
+  or abandoned by the run giving up -- and `FeedMergeError` carries only
+  `failed` and `abandoned`, so the three causes are NOT distinguishable on the
+  wire. `dropQueued` now PRODUCES the `abandoned` terminal (remediated): the
+  head row is drawn against the bubble's ledger identity before that identity
+  is dropped, and the footer and roster shed their merge arms behind it.
+  `FeedMergeAbandoned` is an EMPTY message, so the cause rides only in the log.
+  The third cause still has no reachable producer — `dropQueued`'s only callers
+  are Evict and the dequeue release — so that case stays skipped. A landing-7
+  arm per cause, and a field on `FeedMergeAbandoned`, are the changes owed.
+
+- TWO FURTHER CONTRACT CLAIMS HAVE NO PRODUCTION HOOK, recorded with the three
+  above rather than silently dropped:
+  - A DRAIN SCHEDULE NOW SURVIVES A RESTART (remediated).
+    `drain.Controller.Republish` re-announces and re-arms the persisted
+    schedule, and the boot's `Prime` step calls it once the push surface is
+    bound and before anything is served.
+  - A FEED WATCH TOKEN EXPIRES when its pinned start falls out of the
+    retained publication log (`feed.ErrTokenExpired`): proved in
+    `internal/resolve/feed` over a one-row retention, and the refusal in
+    `internal/server`.
+
+- A CORRUPT `creation_jobs` ROW REFUSES THE BOOT (remediated).
+  `recoverAdmitted` matches `*wsm.DecodeError` and fails the recovery loudly,
+  on the workspace sink and in the run log, rather than folding corruption into
+  "the workspace's merge geometry is gone" and serving on.
+
+- `InterruptError.shim_refused` HAS A PRODUCER (remediated). A KillTurn
+  failure that names no landed arm — a transport failure, or a typed failure
+  whose kind oneof is unset — relays as `shim_refused` carrying the shim's own
+  words (`transportcut.Detail` strips the transport's code prefix). A refusal the
+  shim DID name still propagates by name.
+
+- `Fleet.Shim` READS LIVENESS FROM THE CLIENT (remediated). A reaped client is
+  no session, so a verb against a workspace whose shim process is gone answers
+  the typed `no_session` refusal instead of a raw transport error.
+
+## Log discipline
+Every test runs with the daemon at ≥WARNING terminal mirror; the harness
+FAILS a test that produced any WARN/ERROR record it did not explicitly
+expect (`d.ExpectWarnings(ops...)`), so the remediation loop drives
+warnings to zero.
+
+THE SWEEP IS UNCONDITIONAL. `StartDaemon` arms it for every daemon with an
+EMPTY expected set, so a test that never calls `ExpectWarnings` still gets the
+assertion; `ExpectWarnings` only WIDENS that set. There is no escape hatch --
+the `"*"` allow-all was deliberately deleted so every list stays exact -- and a
+record on a GREEN path is a daemon defect to fix, never something to declare
+away.
+
+IT SWEEPS THE STATE ROOT'S OWN TARGETS, NOT THE WORKSPACES' SYMLINKS, and it
+sweeps EVERY workspace this daemon wrote for rather than an opted-in list.
+`<workspace>/.claude/emacs/daemon.log` is a symlink, and a landed merge takes
+the worktree — link and all — with `git worktree remove`; a sweep that read
+through it found nothing for exactly the workspaces whose merge was the
+subject. The sweep therefore globs
+`<state>/logs/zettel-*-daemon-*.log` (dlog's own target names) and keeps
+the records whose `pid` is this daemon's, which is what keeps an incumbent's
+and a successor's records attributable over one shared state root.
+`TestTheSweepReadsAWarningWhoseWorktreeIsGone` (`harness/view_test.go`) pins it, and the old
+opt-in `WatchWorkspaceLogs` is gone: nothing declares which workspaces are
+swept, so nothing can forget to.

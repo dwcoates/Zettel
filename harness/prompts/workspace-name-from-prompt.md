@@ -1,4 +1,4 @@
-<!-- used by: daemon/internal/workspace (Create, the naming call); placeholders: {{name_rule}}, {{prompt}}, {{conversation}} -->
+<!-- used by: src/daemon/internal/workspace (Create, the naming call); placeholders: {{name_rule}}, {{prompt}}, {{conversation}} -->
 Name the workspace a developer is about to open for the work described below.
 
 Answer with TWO LINES AND NOTHING ELSE: the name, then under it a shorter name for

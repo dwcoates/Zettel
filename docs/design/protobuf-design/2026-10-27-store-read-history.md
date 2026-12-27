@@ -54,7 +54,7 @@ changes through and report after (2026-10-13):
   `StoreRead`, and one rpc, `ReadHistoryPage`: one page of one agent's book,
   as the newest page, the page below a served pointer, or the book as it stood
   at an instant, answered as `conversation.v1.HistoryPage` with a typed
-  failure. The proto build discovers the package (`proto/Makefile`), and the
+  failure. The proto build discovers the package (`src/proto/Makefile`), and the
   isolation gate (`scripts/check-conversation-isolation.sh`) gains invariant
   I8: a `storeread/v1` file imports only `conversation/v1` and `storeread/v1`,
   with three self-test rows (a `store.v1` import refused, any other import
@@ -126,5 +126,5 @@ changes through and report after (2026-10-13):
   (vendor session id, the shim's `SessionCold`, the account root) recorded
   durably and raised again with no shim, and an answer that spawns the shim it
   resumes through. Done by the follow-up change that records the gate
-  (`wsm` `cold_gate`, daemon/AGENTS.md "A workspace at its cold gate runs no
+  (`wsm` `cold_gate`, src/daemon/AGENTS.md "A workspace at its cold gate runs no
   shim"); it needed no contract change.

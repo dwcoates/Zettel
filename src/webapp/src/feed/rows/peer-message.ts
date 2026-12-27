@@ -17,7 +17,7 @@ import { createLogger } from "../../log.js";
 import { markdownSlot } from "../../bubble/body.js";
 import { drawBubble } from "../../bubble/draw.js";
 import { requireMessage } from "../../rpc/strict.js";
-import type { FeedPeerMessage, FeedPeerMessageFrom } from "../../../../../proto/gen/ts/frontend/v1/feed_pb";
+import type { FeedPeerMessage, FeedPeerMessageFrom } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 import { drawPeerArrow } from "./peer-arrow.js";
 
 const log = createLogger("webapp.feed.rows.peer-message");

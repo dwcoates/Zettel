@@ -253,10 +253,10 @@ func TestDeclaredIsWhatTheRosterSaysAPackageReads(t *testing.T) {
 // paint package reads.
 func TestWhatThePackageIsDeclaredToReadIsAnInput(t *testing.T) {
 	// Arrange
-	root := writeModule(t, map[string]string{"daemon/internal/paint/a.go": "package paint\n", "proto/vocab/v.json": "1", "other.json": "1"})
+	root := writeModule(t, map[string]string{"src/daemon/internal/paint/a.go": "package paint\n", "src/proto/vocab/v.json": "1", "other.json": "1"})
 	m, _ := traceable(t, 0)
-	m.cfg.Root, m.cfg.Module = root, filepath.Join(root, "daemon")
-	p := &pack{Pack: &measure.Pack{}, suite: Suite{Package: "./internal/paint"}, dir: filepath.Join(root, "daemon", "internal", "paint")}
+	m.cfg.Root, m.cfg.Module = root, filepath.Join(root, "src", "daemon")
+	p := &pack{Pack: &measure.Pack{}, suite: Suite{Package: "./internal/paint"}, dir: filepath.Join(root, "src", "daemon", "internal", "paint")}
 	after := func(name, src string) string {
 		if err := os.WriteFile(filepath.Join(root, name), []byte(src), 0o644); err != nil {
 			t.Fatal(err)
@@ -269,7 +269,7 @@ func TestWhatThePackageIsDeclaredToReadIsAnInput(t *testing.T) {
 	}
 
 	// Act
-	first, unrelated, vocabulary := after("other.json", "1"), after("other.json", "2"), after("proto/vocab/v.json", "2")
+	first, unrelated, vocabulary := after("other.json", "1"), after("other.json", "2"), after("src/proto/vocab/v.json", "2")
 
 	// Assert
 	if first != unrelated || first == vocabulary {

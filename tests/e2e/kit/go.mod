@@ -48,11 +48,11 @@ require (
 	zettel/tldrprompt v0.0.0 // indirect
 )
 
-replace zettel/daemon => ../../../daemon
+replace zettel/daemon => ../../../src/daemon
 
-replace zettel/proto => ../../../proto/gen/go
+replace zettel/proto => ../../../src/proto/gen/go
 
-replace zettel/protohelpers => ../../../proto/helpers/go
+replace zettel/protohelpers => ../../../src/proto/helpers/go
 
 replace zettel/logging => ../../../src/logging/go
 

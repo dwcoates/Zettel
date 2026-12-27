@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { create } from "@bufbuild/protobuf";
 import { StructSchema, ValueSchema } from "@bufbuild/protobuf/wkt";
-import { WatchFooterResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_watch_footer_pb";
+import { WatchFooterResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_watch_footer_pb";
 import {
   FooterAgentRowLabelSchema,
   FooterAgentRowSchema,
   FooterExpandedAgentsSchema,
   FooterViewSchema,
-} from "../../../../proto/gen/ts/frontend/v1/footer_pb";
+} from "../../../proto/gen/ts/frontend/v1/footer_pb";
 import { MalformedView, UnknownPushArm, isUnknownPushArm } from "../../src/rpc/malformed.js";
 import {
   assertNoUnknownFields,

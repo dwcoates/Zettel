@@ -1,7 +1,7 @@
 /**
  * switch-latency — HOW LONG A SWITCH TO THIS PAGE, AND THIS PAGE'S BOOT, TOOK.
  *
- * Two of the user-facing latencies in proto/vocab/latencies.json end in this
+ * Two of the user-facing latencies in src/proto/vocab/latencies.json end in this
  * page, so this page measures them and hands them to latency-report.ts:
  *
  *   - A SWITCH starts in Emacs, at the keystroke, and Emacs hands its instant
@@ -21,7 +21,7 @@
  *   - `page_boot` runs from this page booting to its conversation drawn, on
  *     the page's own monotonic clock.
  */
-import { ReportedLatencyKind } from "../../../proto/gen/ts/zettel/v1/endpoint_report_latencies_pb";
+import { ReportedLatencyKind } from "../../proto/gen/ts/zettel/v1/endpoint_report_latencies_pb";
 import { CONVERSATION_DRAWN_ATTRIBUTE } from "./feed/conversation-drawn.js";
 import { pageMutationObserver } from "./dom.js";
 import { pageFrame } from "./frame.js";

@@ -486,4 +486,4 @@ today, and what it lacks:
   last concluded turn; a turn in flight is left out, which is acceptable.
 - Queue racing is being removed (owner, 2026-10-16), so merges run one at a
   time and each forks after the previous one landed. (On master as of
-  2026-10-16 racing is still present: `daemon/internal/merge/racing.go`.)
+  2026-10-16 racing is still present: `src/daemon/internal/merge/racing.go`.)

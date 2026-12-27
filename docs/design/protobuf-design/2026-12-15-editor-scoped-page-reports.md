@@ -3,7 +3,7 @@
 The daemon counts the pages Emacs's web views hold from two witnesses: Emacs's
 own report of each workspace's page (`ReportPageState`), and each page
 document's `WatchPage` stream. It compares the two every minute and records a
-disagreement that stands (`daemon/internal/pageheld`). Both witnesses were
+disagreement that stands (`src/daemon/internal/pageheld`). Both witnesses were
 keyed by workspace alone, so any editor linked to the daemon could overwrite
 another editor's report. At 2026-12-15 20:10:51Z a second Emacs, one built
 without xwidgets, subscribed every workspace's host stream and restated

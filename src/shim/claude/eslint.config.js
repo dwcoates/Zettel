@@ -51,9 +51,9 @@ export default tseslint.config(
   // ---- the type-aware program ------------------------------------------
   {
     // src/, test/ and scripts/ are exactly what tsconfig.json compiles from
-    // inside this package. The shared protobuf stubs at ../../../proto/gen/ts
+    // inside this package. The shared protobuf stubs at ../../proto/gen/ts
     // are in that program too but are NOT linted: they are generated, the
-    // contract is frozen, and AGENTS.md forbids editing proto/ locally — so a
+    // contract is frozen, and AGENTS.md forbids editing src/proto/ locally — so a
     // finding there could only ever be suppressed, never fixed.
     files: ["src/**/*.ts", "test/**/*.ts", "scripts/**/*.ts"],
     extends: [tseslint.configs.recommendedTypeChecked],

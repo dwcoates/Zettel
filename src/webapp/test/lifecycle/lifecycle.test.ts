@@ -3,32 +3,32 @@ import { createRevealRelay } from "../../src/lifecycle/reveal-relay.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { create, type MessageInitShape } from "@bufbuild/protobuf";
 import { Code, ConnectError, createRouterTransport } from "@connectrpc/connect";
-import { Zettel } from "../../../../proto/gen/ts/zettel/v1/service_pb";
+import { Zettel } from "../../../proto/gen/ts/zettel/v1/service_pb";
 import {
   AdoptWebWorkspaceErrorSchema,
   AdoptWebWorkspaceResponseSchema,
   WebWorkspacePageSchema,
   type AdoptWebWorkspaceResponse,
-} from "../../../../proto/gen/ts/zettel/v1/endpoint_adopt_web_workspace_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_adopt_web_workspace_pb";
 import {
   DaemonShutdownAnnouncedSchema,
   WatchDaemonResponseSchema,
   type DaemonDrainScheduled,
   type DaemonShutdownAnnounced,
   type WatchDaemonResponse,
-} from "../../../../proto/gen/ts/zettel/v1/endpoint_watch_daemon_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_watch_daemon_pb";
 import {
   DaemonDrainScheduledSchema,
   type NewsDigestStanding,
-} from "../../../../proto/gen/ts/zettel/v1/endpoint_watch_daemon_pb";
-import { WatchWebWorkspaceResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_watch_web_workspace_pb";
-import { WorkspaceRefSchema } from "../../../../proto/gen/ts/workspace/v1/workspace_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_watch_daemon_pb";
+import { WatchWebWorkspaceResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_watch_web_workspace_pb";
+import { WorkspaceRefSchema } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
 import {
   OpenExternalResponseSchema,
   type OpenExternalResponse,
-} from "../../../../proto/gen/ts/zettel/v1/endpoint_open_external_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_open_external_pb";
 import { callUnary } from "../../src/rpc/unary.js";
-import type { FailureKind } from "../../../../proto/gen/ts/frontend/v1/failure_pb";
+import type { FailureKind } from "../../../proto/gen/ts/frontend/v1/failure_pb";
 import type { Ticker } from "../../src/clock.js";
 import type { ClientFailureArm, FailureSink } from "../../src/failure/sink.js";
 import type { NewsDigestHandle } from "../../src/news-digest/news-digest.js";
@@ -59,7 +59,7 @@ import {
 import type { PromptEcho } from "../../src/prompt-echo.js";
 import { createWorkspaceMove, type WorkspaceMove } from "../../src/footer/moved.js";
 import { createRestartStanding, type RestartStanding } from "../../src/footer/restart-line.js";
-import { WebWorkspaceSessionIdentitySchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_watch_web_workspace_pb";
+import { WebWorkspaceSessionIdentitySchema } from "../../../proto/gen/ts/zettel/v1/endpoint_watch_web_workspace_pb";
 import { createLogger } from "../../src/log.js";
 import { captureLogRecords, forwardedRecords, recordFor } from "../log-capture.js";
 import { WebappBuildUnknown } from "../../src/webapp-build.js";

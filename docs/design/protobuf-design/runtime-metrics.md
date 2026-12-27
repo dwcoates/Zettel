@@ -75,7 +75,7 @@ owner's delegation.
 - Kinds: `switch_repeat`, `switch_first`, `switch_first_spare` (a first
   switch that took the spare page, reported beside `switch_first`,
   `2026-12-26-spare-page.md`), `page_boot`, the client-measured
-  entries of `proto/vocab/latencies.json`. The enum is a closed set of
+  entries of `src/proto/vocab/latencies.json`. The enum is a closed set of
   interaction names, not a state, and no sibling field means anything for
   only some kinds, so it stands as an enum.
 - Outcome: success holds a `oneof`:
@@ -113,7 +113,7 @@ owner's delegation.
 - Why cumulative: see the second principle. A delta frame lost on a
   reconnect would be lost for good.
 - Why the buckets are stated in every frame: the daemon checks them against
-  `proto/vocab/latencies.json` and refuses a frame whose buckets disagree,
+  `src/proto/vocab/latencies.json` and refuses a frame whose buckets disagree,
   loudly, so a shim built against another vocabulary can never be summed into
   the wrong buckets.
 - Cadence (producer obligation, stated at the arm): sent once right after
@@ -225,7 +225,7 @@ owner's delegation.
     `prompt_echo = 4`, carrying `zettel.v1.WebWorkspacePromptEcho` (the
     minted `conversation.v1.TurnId` and the submit instant).
   - `zettel.v1.ReportedLatencyKind` gains `PROMPT_ECHO`, and
-    `prompt_echo` in `proto/vocab/latencies.json` is now `measured_by:
+    `prompt_echo` in `src/proto/vocab/latencies.json` is now `measured_by:
     webapp` with navigation buckets.
 - Why an event and not an element on the feed row (entry 3's proposal): the
   accepted prompt's row is upserted into feed state and replayed to every
@@ -293,7 +293,7 @@ owner's delegation.
 - What:
   - `zettel.v1.ReportedLatencyKind` gains `VIEWED_DOWNTIME = 8`, how long the workspace the person is viewing could not be used while a daemon change took its daemon away.
   - The host-to-page presence message (webapp `host/protocol.ts`, not a protobuf) gains `downtimeStartedAtMs`, which Emacs hands the host with the `ensure` or `reload` call that loads the page after the detachment.
-- Definition of usable (decided under the owner's delegation, recorded in `proto/vocab/latencies.json`): the host stream is walked onto the serving daemon and the page, loaded against it, has drawn its conversation. Start is the instant Emacs begins a reattach walk of a workspace that stood on a daemon, if the workspace is the shown one.
+- Definition of usable (decided under the owner's delegation, recorded in `src/proto/vocab/latencies.json`): the host stream is walked onto the serving daemon and the page, loaded against it, has drawn its conversation. Start is the instant Emacs begins a reattach walk of a workspace that stood on a daemon, if the workspace is the shown one.
 - Why the page ends it: Emacs sees the host stream's reattach but cannot see a page draw, and the page sees its draw. A page loads against the serving daemon only once Emacs has chosen it (adopt: beside the adopt, whose answer waits on the page's call; register: after the reattach), so the page's first shown draw after the load comes no earlier than the stream's return. One runtime therefore sees the end, and the start rides the load, the channel that already carries a reload's start (decision 11).
 - Why no `stream`/`page` metric label: `ReportedLatency` carries no label, and adding one is a wider contract change than the owner asked for. The page records the split (start to its reload, reload to its draw) at INFO as `page.viewed-downtime-parts` with `slower` set to `stream` or `page`.
 - Consequences:

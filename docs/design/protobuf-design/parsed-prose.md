@@ -114,7 +114,7 @@ wrong labels). That needs one parse, in one place, that every program reads.
   labels rewritten in place to the labels its nodes carry. `ProseTreeNodeRoot.marker`
   became optional.
 - **Why:**
-  - The daemon reads served text back: `daemon/internal/resolve/feed/selection.go`
+  - The daemon reads served text back: `src/daemon/internal/resolve/feed/selection.go`
     takes a selected bubble's markdown for the Emacs response view's search and for
     the copy a reply prepends to the prompt. With the parse on the wire, that text
     had no home. Carrying the repaired text keeps one parse (no second renderer of
@@ -239,7 +239,7 @@ wrong labels). That needs one parse, in one place, that every program reads.
   - **The tree is the labels'**, built by the daemon with no response read: `5.5.1`
     implies `5` and `5.5`. Siblings keep the order their first entry appeared in; two
     entries answering one label are two sibling nodes.
-  - **One target rule** (`daemon/internal/resolve/feed/composer.go` `entryTarget`)
+  - **One target rule** (`src/daemon/internal/resolve/feed/composer.go` `entryTarget`)
     binds a sent prompt's entries and the composer's: a reply to a response with a
     tree answers that response when it holds the label, and nothing otherwise; any
     other entry answers the nearest earlier response holding the label. A reply

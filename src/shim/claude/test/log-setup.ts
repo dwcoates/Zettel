@@ -14,7 +14,7 @@ vi.mock("node:fs", async (importOriginal) => {
 // Production still defaults to info; test/log.test.ts exercises that default
 // explicitly with a fresh logger module.
 process.env.ZETTEL_LOG_LEVEL = "debug";
-// Debug is a window, never a standing level (proto/vocab/log-level-window.json).
+// Debug is a window, never a standing level (src/proto/vocab/log-level-window.json).
 process.env.ZETTEL_LOG_LEVEL_UNTIL = String(Math.floor(Date.now() / 1000) + 300);
 
 await configureWorkerLog(() => import("../src/log.js"));

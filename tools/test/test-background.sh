@@ -11,7 +11,7 @@
 # test-background.sh -- tests for tools/test/background.sh, the helper every test run
 # goes through so it runs at background priority. The SOURCE SCAN that fails
 # when any test entry point does not route through it reads the whole checkout,
-# so it is a repository scan (daemon/reposcans/checkoutscans, background_test.go).
+# so it is a repository scan (src/daemon/reposcans/checkoutscans, background_test.go).
 #
 # Two parts:
 #   1. The helper, HERMETICALLY: uname, perl and nice are stubs, so every

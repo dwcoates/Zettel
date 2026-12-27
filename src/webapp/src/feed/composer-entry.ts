@@ -23,7 +23,7 @@
  * already in view moves nothing. A push restating the node already boxed moves
  * nothing either: only a change moves the feed.
  */
-import type { FeedComposerEntry } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
+import type { FeedComposerEntry } from "../../../proto/gen/ts/frontend/v1/feed_pb";
 import { queryAll } from "../dom.js";
 import { createLogger } from "../log.js";
 import type { RevealGeometry, TailFollow } from "../scroll.js";

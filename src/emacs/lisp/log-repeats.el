@@ -6,7 +6,7 @@
 ;; reader nothing but that it happened again (docs/developer/logging-contract.md "Repeated
 ;; records").  core.el's log writer asks this file whether a record repeats one
 ;; it wrote, before it builds the record at all, and is handed each COUNT to
-;; write when one is due.  `proto/vocab/log-repeats.json' holds this writer and
+;; write when one is due.  `src/proto/vocab/log-repeats.json' holds this writer and
 ;; every other to one behavior.
 ;;
 ;; THE KEY IS WHAT THE RECORD SAYS (`zettel-workspace-log-repeats-key'): its
@@ -61,7 +61,7 @@
 
 (defconst zettel-workspace-log-repeats-window (* 60 1000000)
   "Microseconds after a record is written during which its repeats are counted.
-`proto/vocab/log-repeats.json' holds every runtime to it.")
+`src/proto/vocab/log-repeats.json' holds every runtime to it.")
 
 (defconst zettel-workspace-log-repeats-max-records 256
   "Most records one file holds open, a power of two.
@@ -81,7 +81,7 @@ most.  One that alone holds more is never held.")
 The same logs were written to at most 71 at a time in any minute.")
 
 (defconst zettel-workspace-log-repeats-count-fields '("repeats" "first_repeat" "last_repeat")
-  "The context fields of a count record (`proto/vocab/log-repeats.json').
+  "The context fields of a count record (`src/proto/vocab/log-repeats.json').
 A record whose call names one of them is written in full, never counted.")
 
 (define-error 'zettel-workspace-log-repeats-unwritten

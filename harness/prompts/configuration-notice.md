@@ -1,4 +1,4 @@
-<!-- used by: daemon/internal/configmonitor (the Configuration Monitor's notice that a workspace met an unconfigured feature); placeholders: {{feature}}, {{missing}}, {{effect}}, {{setup}} -->
+<!-- used by: src/daemon/internal/configmonitor (the Configuration Monitor's notice that a workspace met an unconfigured feature); placeholders: {{feature}}, {{missing}}, {{effect}}, {{setup}} -->
 This workspace just met a feature of Zettel that is not configured on this machine: {{feature}}.
 
 - What is missing: {{missing}}.

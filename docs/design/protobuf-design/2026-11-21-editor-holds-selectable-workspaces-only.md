@@ -176,7 +176,7 @@ daemon stream's editor events, then the composer draft the daemon keeps.
   the announced drop and the gate check on each roster push. Its status
   buckets, the hold after a turn's end, the leave grace, the working cap, the
   pass timer and the residency reports are gone, and so is
-  `proto/vocab/page-hold.json`, which only it read.
+  `src/proto/vocab/page-hold.json`, which only it read.
 - **Why.** Emacs holds a page only for a workspace it holds, and it holds
   exactly the visible ones, so a rule of its own would be a second predicate.
 - **Accepted cost.** A visible workspace that is idle keeps its page loaded

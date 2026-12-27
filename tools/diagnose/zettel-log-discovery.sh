@@ -245,7 +245,7 @@ runtime_path() {
 }
 
 # warnings_path names the warnings file of the log at $1: ".warn" before a
-# final ".log", or ".warn.log" appended (proto/vocab/log-warnings-sink.json).
+# final ".log", or ".warn.log" appended (src/proto/vocab/log-warnings-sink.json).
 warnings_path() {
   case "$1" in
     *.log) printf '%s.warn.log' "${1%.log}" ;;
@@ -281,7 +281,7 @@ for runtime in "${runtimes[@]}"; do
       printf 'workspace runtime=%s canonical=%s target=%s\n' "$runtime" "$canonical" "$target" >&"$location_fd"
       paths+=("$canonical")
       # Its warn and error records live only in its warnings file
-      # (proto/vocab/log-warnings-sink.json), linked beside it.
+      # (src/proto/vocab/log-warnings-sink.json), linked beside it.
       warnings="$(warnings_path "$canonical")"
       if [ -L "$warnings" ]; then
         printf 'workspace runtime=%s canonical=%s\n' "$runtime" "$warnings" >&"$location_fd"

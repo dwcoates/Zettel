@@ -1,7 +1,7 @@
 /** Where a row sits in its feed. See src/feed/order-key.ts. */
 import { create } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
-import { FeedRowSchema } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
+import { FeedRowSchema } from "../../../proto/gen/ts/frontend/v1/feed_pb";
 import { orderKeyOf } from "../../src/feed/order-key.js";
 import { MalformedView } from "../../src/rpc/malformed.js";
 

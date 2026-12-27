@@ -38,7 +38,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 # signing identity is the machine's.
 while IFS= read -r name; do unset "$name"; done < <(compgen -e | grep -E '^(ZETTEL_|CLAUDE|MULTI_REPO_|DOOM|EMACSDIR)' | grep -vx ZETTEL_SIGNING_IDENTITY)
 # IN THE TEMPORARY DIRECTORY, the one place a run on the fake vendor may keep
-# metrics (daemon/cmd/zettel refuses any other). Its name holds a space, as
+# metrics (src/daemon/cmd/zettel refuses any other). Its name holds a space, as
 # the real home's path does, and is short, for a socket's path is limited.
 CHECK_HOME="${TMPDIR%/}/Zettel 2"
 export ZETTEL_HOME="$CHECK_HOME"
@@ -55,7 +55,7 @@ SUFFIX="$(zettel_label_suffix)"
 [ -n "$SUFFIX" ] || die "$CHECK_HOME has no suffix of its own; it would be the running install"
 CHECK_APP="$CHECK_HOME/Applications/Zettel Emacs.app"
 CHECK_CLIENT="$CHECK_APP/Contents/MacOS/bin/emacsclient"
-CHECK_ZETTEL="$CHECK_MODULE/daemon/bin/zettel"
+CHECK_ZETTEL="$CHECK_MODULE/src/daemon/bin/zettel"
 
 check_eval() { "$CHECK_CLIENT" -s "server$SUFFIX" --eval "$1"; }
 # Every process of the second install names its home in its command: its

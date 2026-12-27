@@ -94,7 +94,7 @@ keeps its consumers.
 
 ## Implementation notes
 
-- The store owns the pause (`daemon/internal/wsm/productionpause.go`, layout
+- The store owns the pause (`src/daemon/internal/wsm/productionpause.go`, layout
   217). No undecided check exists while a repository is paused: the pause
   deletes them in the write that takes it, and no span is owed while it
   stands, so every mark, resumption or decision of a span during a pause finds

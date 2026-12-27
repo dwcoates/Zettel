@@ -50,7 +50,7 @@ in-flight create. The contract change was pre-approved (owner, 2026-10-27:
 
 ## Implementation record
 
-- **One owner of the pending creates.** `daemon/internal/workspace/pendingcreates.go`
+- **One owner of the pending creates.** `src/daemon/internal/workspace/pendingcreates.go`
   holds every create running or held, keyed by the normalized request
   (`createKey`). Entering the set makes the create or joins the standing one
   under one lock, so a duplicate is structurally impossible within a daemon.
@@ -59,7 +59,7 @@ in-flight create. The contract change was pre-approved (owner, 2026-10-27:
 - **Who asked is not part of the key**, per the owner's list of identical
   facts. Deploy hooks, permission mode and consent ARE part of it: they change
   what is built, so two requests differing in them are not identical.
-- **Classification** lives in `daemon/internal/netstate`: an open
+- **Classification** lives in `src/daemon/internal/netstate`: an open
   `network_unreachable` fault, the CLI's own words (the shim's socket-code
   list), or the daemon's own HEAD probe of the API host. Only a naming call
   that ran (`timeout`, `exit_status`) is classified; a network verdict ends the

@@ -31,7 +31,7 @@ type Excuse struct {
 }
 
 // Excused are the waits of Limit or more that unit tests may sit through, by
-// site as the census names it. daemon/reposcans' TestEveryExcusedWaitIsArmed
+// site as the census names it. src/daemon/reposcans' TestEveryExcusedWaitIsArmed
 // refuses an entry whose function is gone or arms no wait any more.
 var Excused = map[string]Excuse{}
 

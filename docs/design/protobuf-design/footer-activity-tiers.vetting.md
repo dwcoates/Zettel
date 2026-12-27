@@ -31,7 +31,7 @@ has landed (see `footer-activity-tiers.md`).
     `total`)
 - **Verify:**
   - Read `conversation.v1.AgentActivity` `TaskAct` and the resolver's tasks
-    panel state in `daemon/internal/resolve/footer/chips.go`.
+    panel state in `src/daemon/internal/resolve/footer/chips.go`.
 - **Status:** OPEN
 
 ## V3. Context-usage reports arrive often enough to be the enduring context line

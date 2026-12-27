@@ -36,7 +36,7 @@ type budget struct {
 }
 
 // profileKinds are the interactions pairLatencies measures from log edges.
-// Each one's budget is read from proto/vocab/latencies.json (--latencies), the
+// Each one's budget is read from src/proto/vocab/latencies.json (--latencies), the
 // vocabulary the always-on metrics share, so the profile and the metrics hold
 // one threshold per latency.
 var profileKinds = []string{"prompt_echo", "switch_repeat", "switch_first", "switch_first_spare", "page_boot", "workspace_open", "prompt_first_output"}
@@ -98,7 +98,7 @@ func main() {
 	session := flag.String("session", "", "the session directory")
 	logs := flag.String("logs", "", "the session's logs as JSONL (- is stdin)")
 	startup := flag.String("startup", "", "RFC3339 instant the editor was launched at: add the startup assessment")
-	latencies := flag.String("latencies", "", "proto/vocab/latencies.json: every interaction's budget")
+	latencies := flag.String("latencies", "", "src/proto/vocab/latencies.json: every interaction's budget")
 	flag.Parse()
 	if *session == "" {
 		fail(errors.New("--session is required"))
@@ -449,7 +449,7 @@ func readJSON(path string, v any) error {
 
 // isCount answers whether R stands for records its writer did not write, each
 // of which said what one already written said (docs/developer/logging-contract.md "Repeated
-// records"; proto/vocab/log-repeats.json names the fields).
+// records"; src/proto/vocab/log-repeats.json names the fields).
 func (r record) isCount() bool {
 	for _, field := range [...]string{"repeats", "first_repeat", "last_repeat"} {
 		if _, ok := r.Context[field]; !ok {
@@ -503,7 +503,7 @@ func readRecords(path string) ([]record, error) {
 // emacsEdges is the first word of every Emacs message the report reads, one
 // for each emacsEdge. Emacs counts a record that repeats another within a
 // minute instead of writing it, so each of them must name the one event it is
-// about: proto/vocab/log-repeats.json says by which field, and Emacs's own test
+// about: src/proto/vocab/log-repeats.json says by which field, and Emacs's own test
 // holds its calls to it.
 var emacsEdges []string
 

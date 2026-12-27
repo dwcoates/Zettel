@@ -27,7 +27,7 @@ import type {
   FeedQuoteBlock,
   FeedTextBlock,
   FeedUnsupportedBlock,
-} from "../../../../../proto/gen/ts/frontend/v1/feed_pb";
+} from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 
 const log = createLogger("webapp.feed.rows.blocks");
 
@@ -62,7 +62,7 @@ export function drawFeedTextBlock(block: FeedTextBlock, mark?: SlotMark): HTMLEl
 /**
  * What an image the webview cannot load is drawn as, in its place. Emacs's
  * composer says the same words: both are asserted against
- * proto/vocab/image-thumbnail.json.
+ * src/proto/vocab/image-thumbnail.json.
  */
 export const IMAGE_MISSING_TEXT = "Image no longer available";
 

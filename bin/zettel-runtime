@@ -28,11 +28,11 @@
 #                                   (tools/diagnose/readiness-report.sh)
 #   logs [args...]                  the canonical log reader (bin/logs.sh)
 #   call [args...]                  one unary rpc to the serving daemon
-#                                   (daemon/bin/zettel call)
+#                                   (src/daemon/bin/zettel call)
 #   deploy [-force]                 rolling deploy: the serving daemon rebuilds
 #                                   what is stale and moves every workspace
 #                                   onto it without killing turns (-force ends
-#                                   them) (daemon/bin/zettel deploy)
+#                                   them) (src/daemon/bin/zettel deploy)
 #   hot-reload FILE.el...           load changed elisp into the running Emacs,
 #                                   applying every default it changed;
 #                                   refuses every test-*.el, which is a

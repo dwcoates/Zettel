@@ -16,7 +16,7 @@
  * `--fake`, and a test that reached here has a real bug.
  *
  * A GUARDED DAEMON NEVER PRODUCES THAT BUG: it spawns every shim with `--fake`
- * (daemon/internal/shimclient/supervisor.go, `fakeMode`) precisely so a guarded
+ * (src/daemon/internal/shimclient/supervisor.go, `fakeMode`) precisely so a guarded
  * run can create and prompt workspaces over the mocked vendor. It still states
  * the variable on the child, so this module stays armed as the backstop rather
  * than as the thing that makes a workspace impossible.

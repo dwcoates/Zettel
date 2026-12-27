@@ -5,7 +5,7 @@ design is `docs/design/merge-bubble/README.md`.
 
 ## The parts
 
-- `daemon/internal/mergerecord`: the history and its projection. It holds no
+- `src/daemon/internal/mergerecord`: the history and its projection. It holds no
   clock and no storage.
   - `History` is a record's events in order: `Join`, `Mediate`, `Enter`,
     `Came` (how a step's run came out), `Hold`, `End`. Each answers the event
@@ -13,17 +13,17 @@ design is `docs/design/merge-bubble/README.md`.
   - `Project(id, history)` answers the `frontend.v1.MergeRecord`.
   - `WordOf`, `LabelOf`, `Progress`, `Repairing`, `CurrentStepStartedMS`.
   - Its step table is the only wording of a merge step.
-- `daemon/internal/wsm/mergerecords.go`: the histories, one row per event
+- `src/daemon/internal/wsm/mergerecords.go`: the histories, one row per event
   (`merge_record_events`). A second writer of one number is refused.
-- `daemon/internal/merge/record.go`: the one writer. It is called from the
+- `src/daemon/internal/merge/record.go`: the one writer. It is called from the
   funnel every surface is told through (`surface`), so a step is recorded
   before the surfaces or the work see it, and it reconciles the live records at
   boot (`reconcileRecords`).
-- `daemon/internal/merge/leadrecord.go`: the record of a merge queue lead's
+- `src/daemon/internal/merge/leadrecord.go`: the record of a merge queue lead's
   landing. Its finish's facts never move that record.
-- `daemon/internal/merge/leadbubble.go`: the bubble of a lead's landing and of a
+- `src/daemon/internal/merge/leadbubble.go`: the bubble of a lead's landing and of a
   deploy, and the hot reload under every deploying step.
-- `daemon/internal/merge/stepstamp.go`: which step each detail row is under.
+- `src/daemon/internal/merge/stepstamp.go`: which step each detail row is under.
 - `src/webapp/src/feed/merge/record-tabs.ts` and `merge-body.ts`: the bubble's tabs,
   read off the record, over the shown step's detail rows.
 - `src/webapp/src/merge-record.ts`: what the page reads off a record, and the
@@ -60,7 +60,7 @@ and the page remembers what was open.
 
 1. A `Step` and its row in `mergerecord`'s table (tab, subtab label, word,
    progress).
-2. Its `MergeStep` arm in `proto/src/frontend/v1/merge_record.proto`.
+2. Its `MergeStep` arm in `src/proto/src/frontend/v1/merge_record.proto`.
 3. The `mergefacts.MergeStep` that maps to it (`RecordStep`).
 4. Its case in the generated-history tests.
 5. The rows it is detailed by, in `tabCanBeOf` (`merge/stepstamp.go`).

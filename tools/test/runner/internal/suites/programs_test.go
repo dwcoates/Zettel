@@ -48,8 +48,8 @@ func TestTheDaemonProgramIsLinkedToTheRunsMockedGit(t *testing.T) {
 		" -X zettel/services/watcher/internal/ghclient.ghBinary=/dev/null/no-github-in-tests" +
 		" -X zettel/shared/gnsclient.gnsBinary=/dev/null/no-slack-in-tests",
 		"-o", "/w/programs/zettel", "./cmd/zettel"}
-	if !reflect.DeepEqual(specs[0].Argv, want) || specs[0].Dir != "/m/daemon" {
-		t.Fatalf("spec = %v in %s, want %v in /m/daemon", specs[0].Argv, specs[0].Dir, want)
+	if !reflect.DeepEqual(specs[0].Argv, want) || specs[0].Dir != "/m/src/daemon" {
+		t.Fatalf("spec = %v in %s, want %v in /m/src/daemon", specs[0].Argv, specs[0].Dir, want)
 	}
 }
 
@@ -243,7 +243,7 @@ func TestEveryLinkInARunTakesItsFlagsFromLinkFlags(t *testing.T) {
 				t.Errorf("program %s (debug info %v): -ldflags %q, want LinkFlags' %q", p.Name, debugInfo, got, want)
 			}
 		}
-		o := moduleBuild(l, "daemon", "/m/daemon", "", false).Options
+		o := moduleBuild(l, "daemon", "/m/src/daemon", "", false).Options
 		o.Packages = []string{"a"}
 		args, err := gobuild.GoTestArgs(o)
 		if err != nil {

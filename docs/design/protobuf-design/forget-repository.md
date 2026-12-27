@@ -75,7 +75,7 @@ endpoint's shapes.
     workspace.
   - Store rows (shim-store) are kept, per the owner's ruling above.
   - Implementation: `wsm.ForgetRepository` shares one deletion body with the
-    boot's `RetireRepository` (`daemon/internal/wsm/retire.go`
+    boot's `RetireRepository` (`src/daemon/internal/wsm/retire.go`
     `deleteRepository`), and both metrics and banner decorators of `wsm.DB`
     observe both deletions.
 - Sweep: the change only adds; nothing in the package is obviated.

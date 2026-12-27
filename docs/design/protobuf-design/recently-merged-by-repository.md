@@ -26,8 +26,8 @@ intent.
 - **Consequences.**
   - A collapsed repository's group still rides the wire, so every reader that
     walks roster rows (`lisp/roster.el` `zettel-workspace-roster-walk`, the daemon's
-    `daemon/internal/resolve/sidebar/taborder.go` `TabOrder`,
-    `proto/helpers/go/rosterwalk/rosterwalk.go` `AllRows`) still sees every
+    `src/daemon/internal/resolve/sidebar/taborder.go` `TabOrder`,
+    `src/proto/helpers/go/rosterwalk/rosterwalk.go` `AllRows`) still sees every
     merged workspace. Dropping the group from the wire instead was rejected:
     the merge-queue verb and the Emacs reconciler look merged workspaces up by
     walking the roster, and would lose a collapsed repository's merges.

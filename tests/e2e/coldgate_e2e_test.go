@@ -27,13 +27,13 @@
 //     named no remediation. engine/cold.ts's own header says why the refusal
 //     rather than a warning: "a warning arrives after the money is spent."
 //   - The daemon turns that refusal into the gate:
-//     daemon/internal/workspace/sessions.go:698-782 (`raiseColdGate` — the
+//     src/daemon/internal/workspace/sessions.go:698-782 (`raiseColdGate` — the
 //     standing FeedColdGate row with the shim's own facts, plus
 //     Footer.SetColdGate), and answers it by re-opening with the chosen
-//     remediation (daemon/internal/workspace/answers.go:167-214).
-//   - proto/src/zettel/v1/endpoint_answer_cold_gate.proto: the three
+//     remediation (src/daemon/internal/workspace/answers.go:167-214).
+//   - src/proto/src/zettel/v1/endpoint_answer_cold_gate.proto: the three
 //     buttons (pay | clear | compact{model, scope}), and
-//     proto/src/frontend/v1/feed.proto's FeedColdGate{standing, resolved}.
+//     src/proto/src/frontend/v1/feed.proto's FeedColdGate{standing, resolved}.
 //
 // SO THE ARRANGEMENT IS: one real turn that leaves a STALE transcript, a real
 // crash-restart cold boot with no surviving shim, and a real mount whose
@@ -113,7 +113,7 @@ const coldSeedContextTokens = 180_000
 // legitimately produces: the graceful stand-down and the shim exit it causes, the
 // session/link faults a workspace with no producer opens, and the bring-up
 // whose resume the shim REFUSES as cold (the subject itself). Declared as
-// daemon/integration's own cold-gate tests declare them
+// src/daemon/integration's own cold-gate tests declare them
 // (session_lifecycle_test.go's TestStartSessionResumeCold...).
 var coldGateWarnings = []string{
 	"daemon.workspace.kill",
@@ -173,7 +173,7 @@ type coldGate struct {
 // a successor boots against the same state root, lock dir and store socket:
 // with no shim to re-adopt, the successor's own bring-up RESUMES the recorded
 // conversation, judges its transcript two hours on, and is refused
-// (daemon/internal/workspace/sessions.go:698-782 raises the gate from that
+// (src/daemon/internal/workspace/sessions.go:698-782 raises the gate from that
 // refusal).
 //
 // WHY THE LAPSE, AND ONLY THE LAPSE, IS DRIVEN HERE: the resume site cannot

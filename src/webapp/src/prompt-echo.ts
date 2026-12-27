@@ -2,7 +2,7 @@
  * prompt-echo — HOW LONG A SUBMITTED PROMPT TOOK TO BE DRAWN.
  *
  * A prompt the person submits ends its wait at one of two draws in this page,
- * each a latency of its own in proto/vocab/latencies.json:
+ * each a latency of its own in src/proto/vocab/latencies.json:
  *
  *   - `prompt_echo`: its user-prompt ROW, for a prompt that opened its turn at
  *     once. The daemon hands the start back as
@@ -26,7 +26,7 @@
  * into a subagent's feed) would otherwise wait forever. The oldest go first;
  * the latest prompt is the one being timed.
  */
-import { ReportedLatencyKind } from "../../../proto/gen/ts/zettel/v1/endpoint_report_latencies_pb";
+import { ReportedLatencyKind } from "../../proto/gen/ts/zettel/v1/endpoint_report_latencies_pb";
 import { createLogger } from "./log.js";
 import { recordWallLatency, type RecordLatency } from "./wall-latency.js";
 

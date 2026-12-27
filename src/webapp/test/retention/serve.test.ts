@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { create, toJsonString } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
-import { FeedRowSchema } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
-import { ClientLogRequestSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_client_log_pb";
+import { FeedRowSchema } from "../../../proto/gen/ts/frontend/v1/feed_pb";
+import { ClientLogRequestSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_client_log_pb";
 import { readWebappBuild } from "../../src/webapp-build";
 import {
   answerDelayMs,

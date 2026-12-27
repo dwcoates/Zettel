@@ -8,7 +8,7 @@
     "types": ["node"],
     "outDir": "dist",
     // rootDir spans zettel/ so the committed protobuf TS stubs at
-    // proto/gen/ts (imported relatively by src/uds and src/proto) are legal
+    // src/proto/gen/ts (imported relatively by src/uds and src/proto) are legal
     // program inputs. The stubs live outside this package by design (one
     // generated set shared by claude-shim + webapp), so a src-only rootDir
     // rejects them (TS6059). Emit layout shifts accordingly; the runtime
@@ -16,7 +16,7 @@
     "rootDir": "../../..",
     // The generated stubs import @bufbuild/protobuf and its subpath exports.
     // They resolve those from THIS package's node_modules, but NodeNext walks
-    // up from the stub's own directory (proto/gen/ts) where no node_modules
+    // up from the stub's own directory (src/proto/gen/ts) where no node_modules
     // exists, so map the subpaths explicitly to the installed ESM typings.
     "paths": {
       "typescript": ["./node_modules/typescript/lib/typescript.d.ts"],
@@ -37,5 +37,5 @@
   // mapping -- which resolves @bufbuild/protobuf twice and degrades
   // MessageShape<Desc> inference to the bare `Message | Message<string>`
   // constraint, producing phantom property-access errors on framed messages.
-  "include": ["src/**/*.ts", "test/**/*.ts", "scripts/**/*.ts", "../../../proto/gen/ts/**/*.ts", "../../logging/ts/**/*.ts"]
+  "include": ["src/**/*.ts", "test/**/*.ts", "scripts/**/*.ts", "../../proto/gen/ts/**/*.ts", "../../logging/ts/**/*.ts"]
 }

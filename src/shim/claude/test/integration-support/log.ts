@@ -316,7 +316,7 @@ export function parseRecords(text: string): LogRecord[] {
 
 /**
  * Two sinks read as one: a shim's log and its warnings file, where every warn
- * and error record lands and nothing else (proto/vocab/log-warnings-sink.json).
+ * and error record lands and nothing else (src/proto/vocab/log-warnings-sink.json).
  * Records are ordered by their timestamps, which one process stamps in the
  * order it writes them.
  */

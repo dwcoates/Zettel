@@ -22,7 +22,7 @@ ruling (2026-10-14), implemented exactly:
   new drawn box. The fact changes how two existing elements are drawn: the
   status mark's ink and the name's breath.
 - Systems: the protobuf contract (`frontend.v1`), the shared color vocabulary
-  (`proto/vocab/render-colors.json`), the daemon (merge orchestrator, roster
+  (`src/proto/vocab/render-colors.json`), the daemon (merge orchestrator, roster
   resolver, vocab loader) and the webapp sidebar. The Emacs tab bar is outside
   the ruling and draws nothing for the fact.
 - Non-additive changes: the daemon's `sidebar.Resolver.SetAsyncMerges` is

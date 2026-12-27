@@ -31,7 +31,7 @@ import { createCallAnswers, runQueuedCalls } from "./answers.js";
 import { reportFirstPaint, type FirstPaintEnv } from "./first-paint.js";
 import { pageMutationObserver } from "../dom.js";
 import { fromJson, type JsonObject } from "@bufbuild/protobuf";
-import { UserSaidSchema } from "../../../../proto/gen/ts/conversation/v1/user_pb";
+import { UserSaidSchema } from "../../../proto/gen/ts/conversation/v1/user_pb";
 import type { EditorIngressEntry, EditorIngressView } from "../held/editor-ingress.js";
 import type { EditorNotices } from "../footer/editor-notice.js";
 import type { HeldIngressWireEntry } from "./protocol.js";

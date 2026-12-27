@@ -16,7 +16,7 @@ package convert
 // exemptTools are dropped at the call and at the result alike.
 //
 // The shim holds the same set (`EXEMPT_TOOLS`, convert/tool-calls.ts), and
-// proto/vocab/exempt-tools.json is the list both are asserted against: a tool
+// src/proto/vocab/exempt-tools.json is the list both are asserted against: a tool
 // exempted in one producer alone fails a suite.
 var exemptTools = map[string]bool{
 	// The background-task control surface: polling and listing are machinery,

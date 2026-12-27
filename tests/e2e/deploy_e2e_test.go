@@ -191,7 +191,7 @@ func testADeployOverARunningTurnHandsItOverAndEndsNothing(t *testing.T) {
 	successor := dpDial(addr)
 
 	// Act: the host half of the page's rendezvous on the successor. "EVERY
-	// EXPECTED PARTICIPANT SUCCEEDS TOGETHER" (daemon/internal/rollout/adopt.go),
+	// EXPECTED PARTICIPANT SUCCEEDS TOGETHER" (src/daemon/internal/rollout/adopt.go),
 	// so this returning is the page having adopted too.
 	adopted := make(chan error, 1)
 	go func() {

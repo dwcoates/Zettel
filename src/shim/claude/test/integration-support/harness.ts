@@ -286,7 +286,7 @@ function shimEnv(dirs: ShimDirectories, overrides: SpawnShimOptions["env"], ownP
     // Integration assertions consume the production remediation trace. The
     // runtime default remains info and is pinned independently in log.test.ts.
     ZETTEL_LOG_LEVEL: "debug",
-    // Debug is a window, never a standing level (proto/vocab/log-level-window.json):
+    // Debug is a window, never a standing level (src/proto/vocab/log-level-window.json):
     // the suite asks for the longest one there is.
     ZETTEL_LOG_LEVEL_UNTIL: String(Math.floor(Date.now() / 1000) + 300),
     // THE PRODUCTION WINDOW, SCALED — not weakened. It is a `--fake`-only
@@ -458,7 +458,7 @@ export async function spawnShim(options: SpawnShimOptions = {}): Promise<ShimHan
   // Either way the suites read one interface, so only the poisoned-sink test
   // knows which sink it got.
   // THE LOG AND ITS WARNINGS FILE ARE ONE RECORD: every warn and error record
-  // lands only in the warnings file (proto/vocab/log-warnings-sink.json).
+  // lands only in the warnings file (src/proto/vocab/log-warnings-sink.json).
   const mainRecords: RecordSink = pipeEnd === null ? LogTail.open(dirs.logPath) : new StreamRecords(pipeEnd);
   const warningRecords = LogTail.open(dirs.warningsPath);
   const log: RecordSink = new MergedRecords(mainRecords, warningRecords);

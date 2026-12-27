@@ -24,8 +24,8 @@
  * push the change causes.
  */
 import { type Control } from "../control.js";
-import { UpdateRemoteControlModeResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_update_remote_control_mode_pb";
-import type { TopbarRemoteControl } from "../../../../proto/gen/ts/frontend/v1/topbar_pb";
+import { UpdateRemoteControlModeResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_update_remote_control_mode_pb";
+import type { TopbarRemoteControl } from "../../../proto/gen/ts/frontend/v1/topbar_pb";
 import { createLogger } from "../log.js";
 import type { SentenceTable } from "../rpc/refuse.js";
 import { requireCase, requireMessage, unreachableArm } from "../rpc/strict.js";

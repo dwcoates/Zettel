@@ -14,7 +14,7 @@ import {
 import type { RowContext } from "../../../src/feed/renderers.js";
 import { harness, rowContext } from "../harness.js";
 import { create } from "@bufbuild/protobuf";
-import { FeedRowSchema } from "../../../../../proto/gen/ts/frontend/v1/feed_pb";
+import { FeedRowSchema } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 
 /** A row context whose only interesting part is `previous`. */
 function rc(previous?: HTMLElement): RowContext {

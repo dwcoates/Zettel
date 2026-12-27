@@ -10,7 +10,7 @@
  * WHAT IT MEASURES IS WHAT IS PAINTED: every sample is a painted frame's
  * (`paintedFrames`, painted-frames.ts), the frame the reader sees.
  */
-import type { FeedRow } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
+import type { FeedRow } from "../../../proto/gen/ts/frontend/v1/feed_pb";
 import { mountFeed } from "../../src/feed/feed.js";
 import { createRowRenderers } from "../../src/feed/row-renderers.js";
 import {

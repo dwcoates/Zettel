@@ -4,7 +4,7 @@
 
 ;; The tracked file .zettel/layout.json names where Zettel's own files stand,
 ;; and marks a directory as a checkout of Zettel.  This is elisp's resolver of
-;; proto/vocab/layout.json's contract, which every other runtime's resolver is
+;; src/proto/vocab/layout.json's contract, which every other runtime's resolver is
 ;; asserted against too.
 ;;
 ;; A source is asked for at each use, never kept: a landing moves it under a

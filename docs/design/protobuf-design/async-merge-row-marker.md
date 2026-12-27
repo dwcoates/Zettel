@@ -29,11 +29,11 @@ status color with only the status dot purple, and the Emacs tab with only its
   shows a purple dot too, per the owner's "overrides the plain idle/working
   dots".
 - CONSEQUENCES:
-  - `daemon/internal/resolve/sidebar/status.go`: `asyncMergeArm` is gone;
+  - `src/daemon/internal/resolve/sidebar/status.go`: `asyncMergeArm` is gone;
     `asyncMergingMarker` sets the marker in `rows.go`. `viewReadsResult` no
     longer special-cases the arm, since the real turn-end arm stands under
     the marker and reads as usual.
-  - `daemon/internal/resolve/ladder/projection.go` drops the arm's claim.
+  - `src/daemon/internal/resolve/ladder/projection.go` drops the arm's claim.
   - `lisp/roster.el` drops `:async-merging` from the settled statuses;
     `lisp/workspace.el` drops its state icon. The tab bar draws no glyph for
     the marker.

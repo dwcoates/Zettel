@@ -59,8 +59,8 @@ import type {
   FeedSkill,
   FeedSubagent,
   FeedSubagentResult,
-} from "../../../../proto/gen/ts/frontend/v1/feed_pb";
-import type { FeedChessBoard } from "../../../../proto/gen/ts/frontend/v1/chess_board_pb";
+} from "../../../proto/gen/ts/frontend/v1/feed_pb";
+import type { FeedChessBoard } from "../../../proto/gen/ts/frontend/v1/chess_board_pb";
 import type { RowArrival, RowContext } from "./cards/context.js";
 import { FEED_ROWS_CLASS, FEED_ROW_SELECTOR } from "./row-id.js";
 

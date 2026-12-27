@@ -4,7 +4,7 @@ learn is Zettel's knowledge graph: every question asked in a chat thread,
 and its answer, as a node in a graph of questions asked of answers. This
 directory is the learn service, a singleton launchd-managed Go process that
 alone owns learn's SQLite database and serves `learn.v1.Learn`
-(`proto/src/learn/v1/`) over Connect on a unix socket. The daemon is its only
+(`src/proto/src/learn/v1/`) over Connect on a unix socket. The daemon is its only
 caller. The planning record is `docs/plans/knowledge-graph/PLAN.md`; the contract's
 design record is `docs/design/protobuf-design/learn-phase1.md`.
 

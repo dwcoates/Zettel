@@ -1598,7 +1598,7 @@ randomly-named sockets, and its own sidecar and store processes, and the only pa
   The failure surfaces on whichever WatchAgent tail happened to share the
   connection, as `incomplete envelope: … use of closed network connection`, so
   it names an innocent scenario. The daemon fixed the h2c shape of the same
-  defect in `daemon/internal/shimclient/transport.go`; the two must stay in
+  defect in `src/daemon/internal/shimclient/transport.go`; the two must stay in
   step.
 - **Never wait on a count where you mean a set.** Four lines are any four
   lines; `awaitBookUnits(…, ids…)` waits for the units the assertions actually
@@ -1901,7 +1901,7 @@ feed; one observed book held 24 such sets.
 
 ### The exempt set, and its one carve-out
 
-Dropped entirely: every tool in `proto/vocab/exempt-tools.json`, the list this
+Dropped entirely: every tool in `src/proto/vocab/exempt-tools.json`, the list this
 producer's `exemptTools` and the shim's `EXEMPT_TOOLS` are each asserted against.
 No tool is exempt in only one producer. A dropped result still reports the
 launch it names, because a `Workflow` run's spool is attributed from it alone.

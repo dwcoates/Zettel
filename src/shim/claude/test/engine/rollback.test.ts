@@ -779,7 +779,7 @@ describe("planCut, a turn the vendor refused for a usage limit", () => {
   // 2026-10-06): the prompt's user record, its attachments, then a
   // `<synthetic>` assistant record carrying the 429, then the turn's system
   // records. The prompt IS recorded, so the daemon cuts it out before it holds
-  // the prompt again (daemon/internal/promptqueue/rehold.go).
+  // the prompt again (src/daemon/internal/promptqueue/rehold.go).
   const rateLimited = (): TranscriptChain =>
     chainOf(
       transcript([

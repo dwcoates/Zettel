@@ -21,28 +21,28 @@
  * command was answered and never appears in a paged history, so nothing here
  * may assume a second draw of the same panel will ever happen.
  */
-import type { SubmitPromptCommandPanel } from "../../../../proto/gen/ts/zettel/v1/endpoint_submit_prompt_pb";
+import type { SubmitPromptCommandPanel } from "../../../proto/gen/ts/zettel/v1/endpoint_submit_prompt_pb";
 import type {
   AgentsPanelRow,
   AgentsPanelView,
-} from "../../../../proto/gen/ts/frontend/v1/agents_panel_pb";
+} from "../../../proto/gen/ts/frontend/v1/agents_panel_pb";
 import type {
   ContextPanelHeader,
   ContextPanelItem,
   ContextPanelSection,
   ContextPanelView,
-} from "../../../../proto/gen/ts/frontend/v1/context_panel_pb";
-import type { FeedCommandPanel } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
-import type { HelpPanelRow, HelpPanelView } from "../../../../proto/gen/ts/frontend/v1/help_panel_pb";
-import type { McpPanelRow, McpPanelView } from "../../../../proto/gen/ts/frontend/v1/mcp_panel_pb";
+} from "../../../proto/gen/ts/frontend/v1/context_panel_pb";
+import type { FeedCommandPanel } from "../../../proto/gen/ts/frontend/v1/feed_pb";
+import type { HelpPanelRow, HelpPanelView } from "../../../proto/gen/ts/frontend/v1/help_panel_pb";
+import type { McpPanelRow, McpPanelView } from "../../../proto/gen/ts/frontend/v1/mcp_panel_pb";
 import type {
   StatusPanelRow,
   StatusPanelView,
-} from "../../../../proto/gen/ts/frontend/v1/status_panel_pb";
+} from "../../../proto/gen/ts/frontend/v1/status_panel_pb";
 import type {
   TodosPanelRow,
   TodosPanelView,
-} from "../../../../proto/gen/ts/frontend/v1/todos_panel_pb";
+} from "../../../proto/gen/ts/frontend/v1/todos_panel_pb";
 import type { RowContext } from "../feed/cards/context.js";
 import { createLogger } from "../log.js";
 import type { AppContext } from "../rpc/context.js";

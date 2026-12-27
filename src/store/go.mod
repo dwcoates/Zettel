@@ -36,10 +36,10 @@ require (
 	modernc.org/memory v1.12.1 // indirect
 )
 
-replace zettel/proto => ../../proto/gen/go
+replace zettel/proto => ../proto/gen/go
 
 replace zettel/logging => ../logging/go
 
-replace zettel/protohelpers => ../../proto/helpers/go
+replace zettel/protohelpers => ../proto/helpers/go
 
 replace zettel/testrun => ../../tools/test/runner

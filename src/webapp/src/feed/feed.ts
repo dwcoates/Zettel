@@ -46,7 +46,7 @@ import { applyResponseHighlight, installResponseHighlight } from "./response-hig
 import { applyResponseQuestion, installResponseQuestion } from "./response-question.js";
 import { installImageOpen } from "./feed-image.js";
 import type { ImageOverlayHandle } from "../image-overlay/image-overlay.js";
-import type { FeedImageOverlay } from "../../../../proto/gen/ts/frontend/v1/feed_image_overlay_pb";
+import type { FeedImageOverlay } from "../../../proto/gen/ts/frontend/v1/feed_image_overlay_pb";
 import {
   governedRowAt,
   installBubbleSelect,
@@ -79,12 +79,12 @@ import { installFeedInteractionReport } from "./interaction-report.js";
 import {
   OpenFeedResponseSchema,
   type OpenFeedResponse,
-} from "../../../../proto/gen/ts/zettel/v1/endpoint_open_feed_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_open_feed_pb";
 import {
   WatchFeedResponseSchema,
   type WatchFeedHeldChange,
   type WatchFeedResponse,
-} from "../../../../proto/gen/ts/zettel/v1/endpoint_watch_feed_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_watch_feed_pb";
 import {
   FeedRowSchema,
   type FeedBreadcrumb,
@@ -94,11 +94,11 @@ import {
   type FeedRow,
   type FeedShell,
   type FeedSubagent,
-} from "../../../../proto/gen/ts/frontend/v1/feed_pb";
+} from "../../../proto/gen/ts/frontend/v1/feed_pb";
 import type { AppContext } from "../rpc/context.js";
 import type { ZettelClient } from "../rpc/client.js";
 import { FEED_STREAM, describeFeedPush, feedDelivery } from "./feed-delivery.js";
-import type { WorkspaceMentionTargets } from "../../../../proto/gen/ts/frontend/v1/workspace_mention_pb";
+import type { WorkspaceMentionTargets } from "../../../proto/gen/ts/frontend/v1/workspace_mention_pb";
 import { buildOpenFeedRequest, buildWatchFeedRequest } from "./requests.js";
 import { mountBubble, type SharedFeed } from "./bubble.js";
 import { isMergeBubble } from "./merge-bubble.js";

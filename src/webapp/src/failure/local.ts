@@ -30,7 +30,7 @@
  * relays no card. A report after expiry stands normally, which is the whole
  * point: an outage that overran its announcement is news again.
  */
-import type { FailureKind } from "../../../../proto/gen/ts/frontend/v1/failure_pb";
+import type { FailureKind } from "../../../proto/gen/ts/frontend/v1/failure_pb";
 import { createLogger } from "../log.js";
 import { reportClientFailure } from "../rpc/link.js";
 import { requireCase } from "../rpc/strict.js";

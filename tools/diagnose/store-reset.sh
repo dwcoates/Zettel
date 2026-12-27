@@ -16,7 +16,7 @@
 # that no longer exists, so its next successful batch would advance positions
 # against a database that never saw the records they claim. Stopping it first
 # and starting it after the store is serving is the same recorded safe order
-# the daemon's deploy (daemon/internal/deploy) uses (store strictly before
+# the daemon's deploy (src/daemon/internal/deploy) uses (store strictly before
 # sidecar, with a wait on the socket in between); a simultaneous bounce once
 # cost a silent full re-read.
 #

@@ -5,7 +5,7 @@ Zettel's resource measures and sweeps outside the daemon. The plan it
 carries out is `docs/investigations/2026-11-26-daemon-refactor-plan.md`,
 section 5.1; the procedure is `/zettel-extract-service`; the contracts
 are `AGENTS.md` ("Frontends connect only to the daemon; auxiliary services
-sit behind it"), `proto/AGENTS.md` ("An auxiliary service's protos are its
+sit behind it"), `src/proto/AGENTS.md` ("An auxiliary service's protos are its
 own, and import no core package") and `src/services/AGENTS.md` ("An auxiliary
 service is isolated from the daemon").
 
@@ -109,7 +109,7 @@ The daemon is its only caller, over the unix socket a socket holder keeps
 - The service classifies itself and every tool it runs (the reaper's git) as
   the `resources` group (`restarttiming.ProcessResources`).
 
-`go list -deps ./cmd/zettel-resources | grep proto/` names only
+`go list -deps ./cmd/zettel-resources | grep src/proto/` names only
 `zettel/proto/resourcemanager/v1` and its connect package.
 
 ## 6. What the service owns at boot, and how it recovers

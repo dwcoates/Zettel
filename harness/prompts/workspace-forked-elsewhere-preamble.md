@@ -1,4 +1,4 @@
-<!-- used by: daemon/internal/workspace (Create, a conversation forked from a workspace other than the one whose branch this worktree was cut from); placeholders: {{origin}}, {{source}} -->
+<!-- used by: src/daemon/internal/workspace (Create, a conversation forked from a workspace other than the one whose branch this worktree was cut from); placeholders: {{origin}}, {{source}} -->
 This workspace is a fork of the workspace `{{origin}}`. The conversation
 above was copied from `{{origin}}`, but this worktree was cut fresh from
 {{source}}, so none of `{{origin}}`'s uncommitted or unmerged

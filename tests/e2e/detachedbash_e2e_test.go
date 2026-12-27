@@ -53,7 +53,7 @@ func openRootFeed(t *testing.T, w *stack.World, ws *workspacev1.WorkspaceRef) ([
 // `detached_shell` is therefore never a top-level row, and a test that waits
 // for one on the root feed waits until its bound expires. That is exactly
 // what every detached test in this file did until the helpers below replaced
-// the one that looked for it; daemon/integration made the same correction in
+// the one that looked for it; src/daemon/integration made the same correction in
 // e70d3068d.
 
 // dbShellHead answers the row's shell HEAD when its drawn command line

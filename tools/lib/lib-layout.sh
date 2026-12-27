@@ -2,7 +2,7 @@
 
 # lib-layout.sh — where Zettel's own files stand in its checkout.
 #
-# The shell's one resolver of proto/vocab/layout.json's contract, which the
+# The shell's one resolver of src/proto/vocab/layout.json's contract, which the
 # other runtimes' resolvers are asserted against too. .zettel/layout.json names
 # each location; .zettel/installed.json, when there is one, names where the
 # built artifacts are installed, which is not where the layout names them

@@ -44,7 +44,7 @@ import (
 
 // DefaultTimeout bounds an ordinary per-test wait. Reuses
 // harness.DefaultTimeout verbatim rather than minting a same-value twin — see
-// that constant's own sizing rationale (a 443-test daemon/integration run:
+// that constant's own sizing rationale (a 443-test src/daemon/integration run:
 // median 0.2s, observed max 1.7s), independently corroborated by the deleted
 // daemon/e2e's own ~0.65s-per-await baseline for a real node-shim spawn plus
 // a turn through a real store ("roughly an 8x margin"). Two independently
@@ -111,7 +111,7 @@ type World struct {
 // sets itself (ShimNode, ShimMain, StoreSocket) — a caller that sets those is
 // overridden, since this suite's whole point is exercising the real shim and
 // real store against the daemon's scripted fake git, exactly as
-// daemon/integration does (SPEC.md section B, "Every external dependency is
+// src/daemon/integration does (SPEC.md section B, "Every external dependency is
 // MOCKED").
 //
 // DaemonOpts.ExtraEnv is the seam for a world-wide lever the real shim reads
@@ -400,7 +400,7 @@ func (f *FooterWatch) Close() {
 // this suite is participant-gated by construction.
 //
 // The footer resolver only ever learns that a host or web participant is
-// present from server.holdParticipant (daemon/internal/server/streams.go:378),
+// present from server.holdParticipant (src/daemon/internal/server/streams.go:378),
 // which fires on the open/close edges of WatchHostWorkspace and
 // WatchWebWorkspace and states the pair to footer.SetParticipants. A test
 // that opened only the footer stream held NEITHER hop, so the footer
@@ -1382,7 +1382,7 @@ func sidecarRecords(own, dir string) func() []string {
 }
 
 // Git is the daemon's own scripted fake (harness.GitWorld, installed on the
-// daemon's PATH exactly as daemon/integration installs it — SPEC.md section
+// daemon's PATH exactly as src/daemon/integration installs it — SPEC.md section
 // B, "Every external dependency is MOCKED"). This suite never runs a real
 // `git` process: every git fact the daemon reads comes from the fixture the
 // harness's World(t) mints, reachable off the embedded *harness.Daemon as

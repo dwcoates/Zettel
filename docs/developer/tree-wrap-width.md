@@ -10,7 +10,7 @@ writes trees that fit.
 
 - ONLY in the webapp: `src/webapp/src/metaprompt-tree.ts` (the wrap engine) and
   `src/webapp/src/bubble/body.ts` (the budget it wraps to).
-- The daemon's feed resolver parses trees (`daemon/internal/prose`) and never
+- The daemon's feed resolver parses trees (`src/daemon/internal/prose`) and never
   wraps them. Its former wrapper (`treefmt`) was deleted.
 - The tree-sitter grammar (`tree-sitter-tldr`) only parses.
 - Trees reach the webapp unwrapped, one physical line per branch, and the wrap
@@ -19,7 +19,7 @@ writes trees that fit.
 ## The setting
 
 - Per workspace, kept by the daemon in `workspaces.tree_wrap_columns`
-  (`daemon/internal/wsm/treewrap.go`, layout 225). Unset is the default.
+  (`src/daemon/internal/wsm/treewrap.go`, layout 225). Unset is the default.
 - Range 20 to 200 columns (`wsm.MinTreeWrapColumns`, `wsm.MaxTreeWrapColumns`).
   A width outside it answers `invalid_columns` carrying the range.
 - Set ONLY through the agent API (owner ruling, 2026-11-27): the rpc

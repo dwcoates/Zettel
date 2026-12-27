@@ -22,7 +22,7 @@ for both machines, in one change.
   surface closes, so what it recorded after its last scrape is kept (an
   outgoing daemon's handover transfers, judgement call 13). Its port and job
   must match the service entry's `-httpListenAddr` and `scrape.yml`'s `job_name`;
-  `daemon/reposcans` fails when they drift.
+  `src/daemon/reposcans` fails when they drift.
 - `requirements.json` installs VictoriaMetrics (Homebrew) and the service.
 - The store answers PromQL on `127.0.0.1:8428`. No test starts it: tests read
   a runtime's `/metrics` directly.
@@ -59,7 +59,7 @@ series a day), the same queries on each:
   of their 30 seconds.
 - Ingestion needs neither cache. A merge gate's test samples are found through
   the series ID cache, which held 135 MB with 314,000 series.
-- `daemon/reposcans` holds the entry to both rules.
+- `src/daemon/reposcans` holds the entry to both rules.
 - A service already installed takes a changed flag at its next install, since
   no deploy restarts the metrics store:
   `tools/install/requirements.sh install --only service-victoriametrics`.
@@ -78,7 +78,7 @@ series a day), the same queries on each:
 - Every Go runtime (`zettel/logging/metrics`): the Go runtime collector
   and `zettel_build_info{program, build}`.
 - The daemon only: `zettel_deployed_version_info{version}`
-  (`daemon/internal/runtimemetrics`).
+  (`src/daemon/internal/runtimemetrics`).
 - The Resource Manager only (program `resources`,
   `src/services/resources`): `zettel_process_*{process, workspace, tool}`,
   `zettel_host_*` and the restart windows' series

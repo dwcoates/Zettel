@@ -6,7 +6,7 @@
 // (src/shim/claude/src/fake/scenarios/skills.ts), reproduced only as
 // the expected value and never written to a transcript or a store by the test.
 // "A skill IS a markdown document, so it is carried and rendered as one"
-// (proto/src/conversation/v1/agent_activity.proto, AgentSkillDocument), so it
+// (src/proto/src/conversation/v1/agent_activity.proto, AgentSkillDocument), so it
 // is compared byte for byte.
 package e2e
 

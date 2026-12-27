@@ -42,8 +42,8 @@ import type {
   FeedMergeTabTestsRunFixing,
   FeedMergeTabUpdatingMain,
   FeedMergeUpdatingMainStep,
-} from "../../../../../proto/gen/ts/frontend/v1/feed_pb";
-import type { WorkspaceRef } from "../../../../../proto/gen/ts/workspace/v1/workspace_pb";
+} from "../../../../proto/gen/ts/frontend/v1/feed_pb";
+import type { WorkspaceRef } from "../../../../proto/gen/ts/workspace/v1/workspace_pb";
 
 const log = createLogger("webapp.feed.merge.step-tabs");
 

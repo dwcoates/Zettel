@@ -75,7 +75,7 @@ every banner and reports each click.
 
 ### 1. `launcher.v1`: what a daemon says to the launcher
 
-What: `proto/src/launcher/v1/launcher.proto`, with `PostBannerRequest` (an
+What: `src/proto/src/launcher/v1/launcher.proto`, with `PostBannerRequest` (an
 `zettel.v1.DesktopBanner` and `PostingDaemon.pid`), `PostBannerResponse`
 (either `zettel.v1.DesktopBannerPostOutcome`, one of posted, not_allowed or
 failed, or `PostBannerRefused`) and the socket at
@@ -194,7 +194,7 @@ reopens that instance (`applicationShouldHandleReopen`), which opens Emacs.
 
 ### 6. The integration harness
 
-`FakeLauncher` (`daemon/integration/harness/launcher.go`) accepts on its own
+`FakeLauncher` (`src/daemon/integration/harness/launcher.go`) accepts on its own
 socket for the whole test, outliving every daemon of the test, records banners,
 answers posted, and writes the launcher build report so deploys judge it
 current. It replaced `FakeNotifierApp`, which held a stream and so could not

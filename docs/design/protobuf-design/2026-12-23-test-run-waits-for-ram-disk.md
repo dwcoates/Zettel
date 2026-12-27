@@ -15,7 +15,7 @@ Designed autonomously (no co-design was asked for).
   component is new. The merge bubble's tests tab keeps reading the same wait off
   the gate's log lines (`tools/test/runner/seatwait`).
 - Systems: the runner (`testrun`) writes the events, the daemon relays them
-  verbatim (`daemon/internal/server/runtests.go`), and the command line prints
+  verbatim (`src/daemon/internal/server/runtests.go`), and the command line prints
   each event as it arrives.
 - Every change is an addition. A daemon or a command line from before it relays
   and prints an event with no arm it knows.

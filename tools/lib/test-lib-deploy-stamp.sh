@@ -107,11 +107,11 @@ go_fixture() {
 
 func Log() string { return "log" }'
     write "$root" src/logging/go/unused/unused.go 'package unused'
-    write "$root" proto/gen/go/go.mod 'module zettel/proto'
-    write "$root" proto/gen/go/a/a.go 'package a
+    write "$root" src/proto/gen/go/go.mod 'module zettel/proto'
+    write "$root" src/proto/gen/go/a/a.go 'package a
 
 const A = "a"'
-    write "$root" proto/gen/go/b/b.go 'package b
+    write "$root" src/proto/gen/go/b/b.go 'package b
 
 const B = "b"'
     write "$root" src/store/go.mod 'module zettel/shim-store
@@ -123,7 +123,7 @@ require (
 	zettel/proto v0.0.0
 )
 
-replace zettel/proto => ../../proto/gen/go
+replace zettel/proto => ../proto/gen/go
 
 replace zettel/logging => ../logging/go'
     write "$root" src/store/go.sum ''
@@ -155,9 +155,9 @@ require (
 	zettel/proto v0.0.0
 )
 
-replace zettel/proto => ../../../proto/gen/go
+replace zettel/proto => ../../proto/gen/go
 
-replace zettel/logging => ../../../src/logging/go'
+replace zettel/logging => ../../logging/go'
     write "$root" src/services/learn/main.go 'package main
 
 import (
@@ -193,15 +193,15 @@ func main() { _ = logging.Log() }'
     # The daemon, and each auxiliary service a module of its own importing a
     # package of its own. The persistent-wifi service also imports the shared
     # module.
-    write "$root" daemon/go.mod 'module zettel/daemon
+    write "$root" src/daemon/go.mod 'module zettel/daemon
 
 go 1.24.0'
-    write "$root" daemon/cmd/zettel/main.go 'package main
+    write "$root" src/daemon/cmd/zettel/main.go 'package main
 
 import "zettel/daemon/internal/merge"
 
 func main() { _ = merge.M }'
-    write "$root" daemon/internal/merge/merge.go 'package merge
+    write "$root" src/daemon/internal/merge/merge.go 'package merge
 
 var M = 1'
     write "$root" src/shared/go.mod 'module zettel/shared
@@ -298,7 +298,7 @@ test_go_files_are_the_packages_the_build_compiles() {
     local root files want
     root="$(new_go_fixture)"
     files="$(deploy_stamp_system_files shim-store "$root" "" | tr '\n' ' ')"
-    want="proto/gen/go/a/a.go proto/gen/go/go.mod src/logging/go/go.mod src/logging/go/log.go src/store/data.txt src/store/go.mod src/store/go.sum src/store/main.go "
+    want="src/logging/go/go.mod src/logging/go/log.go src/proto/gen/go/a/a.go src/proto/gen/go/go.mod src/store/data.txt src/store/go.mod src/store/go.sum src/store/main.go "
     if [ "$files" = "$want" ]; then
         pass "go: the files are the imported packages' sources, the embedded file, the modules' go.mod and the main go.sum"
     else
@@ -312,14 +312,14 @@ test_go_files_are_the_packages_the_build_compiles() {
 test_go_files_are_the_same_in_a_workspace() {
     local root alone within
     root="$(new_go_fixture)"
-    write "$root" proto/gen/go/go.sum ''
+    write "$root" src/proto/gen/go/go.sum ''
     alone="$(deploy_stamp_system_files shim-store "$root" "")"
     write "$root" go.work 'go 1.24.0
 
 use (
 	./src/logging/go
 	./src/store
-	./proto/gen/go
+	./src/proto/gen/go
 )'
     within="$(unset GOWORK; GOFLAGS='' deploy_stamp_system_files shim-store "$root" "")"
     if [ -n "$alone" ] && [ "$within" = "$alone" ]; then
@@ -332,7 +332,7 @@ use (
 test_go_change_in_a_package_the_target_does_not_import_keeps_the_id() {
     local root; root="$(new_go_fixture)"
     assert_edit_effect keeps "go: a change in a generated package the target does not import keeps its id" \
-        "$root" learn proto/gen/go/a/a.go
+        "$root" learn src/proto/gen/go/a/a.go
     assert_edit_effect keeps "go: a change in an unimported package of an imported module keeps the id" \
         "$root" learn src/logging/go/unused/unused.go
     assert_edit_effect keeps "go: a change in a service the target does not build keeps the id" \
@@ -349,7 +349,7 @@ test_go_change_in_an_imported_package_changes_the_id() {
     assert_edit_effect changes "go: a change in the target's own source changes the id" \
         "$root" shim-store src/store/main.go
     assert_edit_effect changes "go: a change in a generated package the target imports changes the id" \
-        "$root" shim-store proto/gen/go/a/a.go
+        "$root" shim-store src/proto/gen/go/a/a.go
     assert_edit_effect changes "go: a change in the shared logging package changes the id" \
         "$root" shim-lock src/logging/go/log.go
 }
@@ -363,7 +363,7 @@ test_go_change_in_an_embedded_file_or_the_module_files_changes_the_id() {
     assert_edit_effect changes "go: a change in the main module's go.sum changes the id" \
         "$root" shim-store src/store/go.sum
     assert_edit_effect changes "go: a change in an imported module's go.mod changes the id" \
-        "$root" shim-store proto/gen/go/go.mod
+        "$root" shim-store src/proto/gen/go/go.mod
 }
 
 # EACH AUXILIARY SERVICE IS A MODULE OF ITS OWN, and its id is its own package
@@ -372,15 +372,15 @@ test_go_change_in_an_embedded_file_or_the_module_files_changes_the_id() {
 test_the_persistent_wifi_service_id_is_its_own_closure_and_not_the_daemons() {
     local root; root="$(new_go_fixture)"
     assert_edit_effect keeps "go: a change in a daemon package the persistent-wifi service does not import keeps its id" \
-        "$root" zettel-wifi daemon/internal/merge/merge.go
+        "$root" zettel-wifi src/daemon/internal/merge/merge.go
     assert_edit_effect keeps "go: a change in the daemon's own command keeps the persistent-wifi service's id" \
-        "$root" zettel-wifi daemon/cmd/zettel/main.go
+        "$root" zettel-wifi src/daemon/cmd/zettel/main.go
     assert_edit_effect changes "go: a change in a package the persistent-wifi service imports changes its id" \
         "$root" zettel-wifi src/services/wifi/internal/wifi/wifi.go
     assert_edit_effect changes "go: a change in the persistent-wifi service's own command changes its id" \
         "$root" zettel-wifi src/services/wifi/main.go
     assert_edit_effect keeps "go: a change in a daemon package the news digest service does not import keeps its id" \
-        "$root" zettel-newsdigest daemon/internal/merge/merge.go
+        "$root" zettel-newsdigest src/daemon/internal/merge/merge.go
     assert_edit_effect changes "go: a change in a package the news digest service imports changes its id" \
         "$root" zettel-newsdigest src/services/news-digest/internal/newsdigest/newsdigest.go
     assert_edit_effect changes "go: a change in the news digest service's own command changes its id" \
@@ -400,7 +400,7 @@ test_a_shared_package_redeploys_only_the_services_that_import_it() {
 test_the_watcher_service_id_is_its_own_closure_and_not_the_daemons() {
     local root; root="$(new_go_fixture)"
     assert_edit_effect keeps "go: a change in a daemon package the Watcher service does not import keeps its id" \
-        "$root" zettel-watcher daemon/internal/merge/merge.go
+        "$root" zettel-watcher src/daemon/internal/merge/merge.go
     assert_edit_effect keeps "go: a change in another service's package keeps the Watcher service's id" \
         "$root" zettel-watcher src/services/wifi/internal/wifi/wifi.go
     assert_edit_effect changes "go: a change in a package the Watcher service imports changes its id" \
@@ -415,9 +415,9 @@ test_the_watcher_service_id_is_its_own_closure_and_not_the_daemons() {
 test_the_login_service_id_is_its_own_closure_and_not_the_daemons() {
     local root; root="$(new_go_fixture)"
     assert_edit_effect keeps "go: a change in a daemon package the login service does not import keeps its id" \
-        "$root" zettel-login daemon/internal/merge/merge.go
+        "$root" zettel-login src/daemon/internal/merge/merge.go
     assert_edit_effect keeps "go: a change in the daemon's own command keeps the login service's id" \
-        "$root" zettel-login daemon/cmd/zettel/main.go
+        "$root" zettel-login src/daemon/cmd/zettel/main.go
     assert_edit_effect keeps "go: a change in the persistent-wifi service's package keeps the login service's id" \
         "$root" zettel-login src/services/wifi/internal/wifi/wifi.go
     assert_edit_effect changes "go: a change in a package the login service imports changes its id" \
@@ -433,11 +433,11 @@ test_the_login_service_id_is_its_own_closure_and_not_the_daemons() {
 test_the_chessboard_service_id_is_its_own_closure_and_not_the_daemons() {
     local root; root="$(new_go_fixture)"
     assert_edit_effect keeps "go: a change in a daemon package the chess board service does not import keeps its id" \
-        "$root" zettel-chessboard daemon/internal/merge/merge.go
+        "$root" zettel-chessboard src/daemon/internal/merge/merge.go
     assert_edit_effect keeps "go: a change in the persistent-wifi service's package keeps the chess board service's id" \
         "$root" zettel-chessboard src/services/wifi/internal/wifi/wifi.go
     assert_edit_effect keeps "go: a change in the daemon's own command keeps the chess board service's id" \
-        "$root" zettel-chessboard daemon/cmd/zettel/main.go
+        "$root" zettel-chessboard src/daemon/cmd/zettel/main.go
     assert_edit_effect changes "go: a change in a package the chess board service imports changes its id" \
         "$root" zettel-chessboard src/services/chessboard/internal/chessboard/chessboard.go
     assert_edit_effect changes "go: a change in the chess board service's own command changes its id" \
@@ -451,9 +451,9 @@ test_the_chessboard_service_id_is_its_own_closure_and_not_the_daemons() {
 test_the_resource_manager_id_is_its_own_closure_and_not_the_daemons() {
     local root; root="$(new_go_fixture)"
     assert_edit_effect keeps "go: a change in a daemon package the Resource Manager does not import keeps its id" \
-        "$root" zettel-resources daemon/internal/merge/merge.go
+        "$root" zettel-resources src/daemon/internal/merge/merge.go
     assert_edit_effect keeps "go: a change in the daemon's own command keeps the Resource Manager's id" \
-        "$root" zettel-resources daemon/cmd/zettel/main.go
+        "$root" zettel-resources src/daemon/cmd/zettel/main.go
     assert_edit_effect keeps "go: a change in the persistent-wifi service's command keeps the Resource Manager's id" \
         "$root" zettel-resources src/services/wifi/main.go
     assert_edit_effect changes "go: a change in a package the Resource Manager imports changes its id" \
@@ -479,8 +479,8 @@ test_go_target_whose_files_cannot_be_listed_has_no_source_set() {
 js_fixture() {
     local root="$1" pkg
     mkdir -p "$root"
-    write "$root" proto/gen/ts/used_pb.ts 'export const used = 1;'
-    write "$root" proto/gen/ts/unused_pb.ts 'export const unused = 1;'
+    write "$root" src/proto/gen/ts/used_pb.ts 'export const used = 1;'
+    write "$root" src/proto/gen/ts/unused_pb.ts 'export const unused = 1;'
     for pkg in src/shim/claude src/webapp; do
         write "$root" "$pkg/package.json" '{"name":"fixture","type":"module"}'
         write "$root" "$pkg/package-lock.json" '{"lockfileVersion":3}'
@@ -492,11 +492,11 @@ js_fixture() {
         ln -s "$NODE_MODULES" "$root/$pkg/node_modules"
     done
     write "$root" src/shim/claude/build.mjs 'export const built = true;'
-    write "$root" src/shim/claude/src/main.ts 'import { dep } from "./dep"; import { used } from "../../../../proto/gen/ts/used_pb"; export const m = dep + used;'
+    write "$root" src/shim/claude/src/main.ts 'import { dep } from "./dep"; import { used } from "../../../proto/gen/ts/used_pb"; export const m = dep + used;'
     write "$root" src/webapp/index.html '<!doctype html><script type="module" src="/src/main.ts"></script>'
     write "$root" src/webapp/vite.config.ts 'export default {};'
     write "$root" src/webapp/vitest.config.ts 'export default {};'
-    write "$root" src/webapp/src/main.ts 'import { dep } from "./dep"; import { used } from "../../../proto/gen/ts/used_pb"; export const m = dep + used;'
+    write "$root" src/webapp/src/main.ts 'import { dep } from "./dep"; import { used } from "../../proto/gen/ts/used_pb"; export const m = dep + used;'
     printf '.fakegit\nnode_modules\n' > "$root/.gitignore"
     git -C "$root" init -q
     commit "$root" seed
@@ -515,7 +515,7 @@ test_shim_change_outside_the_bundle_graph_keeps_the_id() {
     assert_edit_effect keeps "shim: a change in the shim's tests keeps the id" \
         "$root" shim src/shim/claude/test/dep.test.ts
     assert_edit_effect keeps "shim: a change in a generated binding the bundle does not import keeps the id" \
-        "$root" shim proto/gen/ts/unused_pb.ts
+        "$root" shim src/proto/gen/ts/unused_pb.ts
     assert_edit_effect keeps "shim: a change in the webapp keeps the id" \
         "$root" shim src/webapp/src/main.ts
 }
@@ -525,7 +525,7 @@ test_shim_change_inside_the_bundle_graph_changes_the_id() {
     assert_edit_effect changes "shim: a change in an imported source file changes the id" \
         "$root" shim src/shim/claude/src/dep.ts
     assert_edit_effect changes "shim: a change in a generated binding the bundle imports changes the id" \
-        "$root" shim proto/gen/ts/used_pb.ts
+        "$root" shim src/proto/gen/ts/used_pb.ts
     assert_edit_effect changes "shim: a change in the lockfile changes the id" \
         "$root" shim src/shim/claude/package-lock.json
     assert_edit_effect changes "shim: a change in the build script changes the id" \
@@ -535,7 +535,7 @@ test_shim_change_inside_the_bundle_graph_changes_the_id() {
 test_webapp_change_outside_its_graph_keeps_the_id() {
     local root; root="$(new_js_fixture)"
     assert_edit_effect keeps "webapp: a change in a generated binding it does not import keeps the id" \
-        "$root" webapp proto/gen/ts/unused_pb.ts
+        "$root" webapp src/proto/gen/ts/unused_pb.ts
     assert_edit_effect keeps "webapp: a change in the vitest config keeps the id" \
         "$root" webapp src/webapp/vitest.config.ts
     assert_edit_effect keeps "webapp: a change in the shim keeps the id" \
@@ -551,7 +551,7 @@ test_webapp_change_inside_its_graph_changes_the_id() {
     assert_edit_effect changes "webapp: a change in a test changes the id (the build typechecks it)" \
         "$root" webapp src/webapp/test/dep.test.ts
     assert_edit_effect changes "webapp: a change in a generated binding it imports changes the id" \
-        "$root" webapp proto/gen/ts/used_pb.ts
+        "$root" webapp src/proto/gen/ts/used_pb.ts
     assert_edit_effect changes "webapp: a change in the lockfile changes the id" \
         "$root" webapp src/webapp/package-lock.json
     assert_edit_effect changes "webapp: a change in the Vite config changes the id" \
@@ -583,10 +583,10 @@ launcher_fixture() {
     write "$root" src/launcher/Sources/Zettel/main.swift 'print("z")'
     write "$root" src/launcher/Tests/ZettelTests/ClicksTests.swift '// test'
     write "$root" src/launcher/README.md 'readme'
-    write "$root" proto/gen/swift/launcher/v1/click.pb.swift '// binding'
-    write "$root" proto/gen/go/proto.go 'package proto'
+    write "$root" src/proto/gen/swift/launcher/v1/click.pb.swift '// binding'
+    write "$root" src/proto/gen/go/proto.go 'package proto'
     write "$root" tools/build/build-launcher.sh '#!/bin/sh'
-    ln -s ../../../proto/gen/swift "$root/src/launcher/Sources/ZettelProto"
+    ln -s ../../proto/gen/swift "$root/src/launcher/Sources/ZettelProto"
     mkdir -p "$root/stubs"
     cat > "$root/stubs/swift" <<'SWIFT'
 #!/usr/bin/env bash
@@ -625,7 +625,7 @@ test_launcher_change_outside_the_swiftpm_sources_keeps_the_id() {
     assert_launcher_effect keeps "launcher: a change in a file no target compiles keeps the id" \
         "$root" src/launcher/README.md
     assert_launcher_effect keeps "launcher: a change in the generated Go bindings keeps the id" \
-        "$root" proto/gen/go/proto.go
+        "$root" src/proto/gen/go/proto.go
 }
 
 test_launcher_change_inside_the_swiftpm_sources_changes_the_id() {
@@ -634,7 +634,7 @@ test_launcher_change_inside_the_swiftpm_sources_changes_the_id() {
     assert_launcher_effect changes "launcher: a change in a target's source changes the id" \
         "$root" src/launcher/Sources/Zettel/main.swift
     assert_launcher_effect changes "launcher: a change in the Swift bindings it links through the symlink changes the id" \
-        "$root" proto/gen/swift/launcher/v1/click.pb.swift
+        "$root" src/proto/gen/swift/launcher/v1/click.pb.swift
     assert_launcher_effect changes "launcher: a change in Package.resolved changes the id" \
         "$root" src/launcher/Package.resolved
     assert_launcher_effect changes "launcher: a change in the bundle's Info.plist changes the id" \
@@ -647,14 +647,14 @@ test_launcher_change_inside_the_swiftpm_sources_changes_the_id() {
 
 test_proto_change_in_a_review_artifact_keeps_the_id_and_a_schema_changes_it() {
     local root; root="$(mktemp -d "$TMP/proto.XXXXXX")"
-    write "$root" proto/src/a/v1/a.proto 'syntax = "proto3";'
-    write "$root" proto/figma-idl-draft/draft.md 'draft'
-    write "$root" proto/SKETCH-figma-idl.md 'sketch'
+    write "$root" src/proto/src/a/v1/a.proto 'syntax = "proto3";'
+    write "$root" src/proto/figma-idl-draft/draft.md 'draft'
+    write "$root" src/proto/SKETCH-figma-idl.md 'sketch'
     printf '.fakegit\n' > "$root/.gitignore"
     git -C "$root" init -q
     commit "$root" seed
-    assert_edit_effect keeps "proto: a change in the review artifacts keeps the id" "$root" proto proto/figma-idl-draft/draft.md
-    assert_edit_effect changes "proto: a change in a schema changes the id" "$root" proto proto/src/a/v1/a.proto
+    assert_edit_effect keeps "proto: a change in the review artifacts keeps the id" "$root" proto src/proto/figma-idl-draft/draft.md
+    assert_edit_effect changes "proto: a change in a schema changes the id" "$root" proto src/proto/src/a/v1/a.proto
 }
 
 test_unknown_system_has_no_source_set() {

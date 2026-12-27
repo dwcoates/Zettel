@@ -26,7 +26,7 @@ count and the countdown to the next attempt.
   color is never a fact the roster lacks. The API-retry block therefore
   needs a roster arm as well as a footer substatus.
 - **Reopens:** nothing landed in this change; it also governs the existing
-  "facts only one resolver observes" list in `daemon/internal/resolve/ladder`
+  "facts only one resolver observes" list in `src/daemon/internal/resolve/ladder`
   (each such fact is a standing violation to close by feeding the other
   resolver). To be recorded in `modules/app/zettel/AGENTS.md`.
 - **Does not claim:** that the footer and roster draw the same detail. Only
@@ -63,9 +63,9 @@ count and the countdown to the next attempt.
 - **Consequences:**
   - The daemon's ladder gains a fact on the `blocked` rung for both resolvers:
     the footer resolver's standing retry state, and a new retry fact in the
-    sidebar resolver (`daemon/internal/resolve/sidebar`), fed the same api-error
+    sidebar resolver (`src/daemon/internal/resolve/sidebar`), fed the same api-error
     and cleared by the same predicate as the footer's `clearRetry`
-    (`daemon/internal/resolve/footer/resolver.go`). That predicate becomes one
+    (`src/daemon/internal/resolve/footer/resolver.go`). That predicate becomes one
     shared helper so the two cannot drift.
   - `FooterStatusWorkingSalient.retrying` is no longer emitted: whenever the
     retry stands the status is `blocked`. It is kept on the wire (removing an

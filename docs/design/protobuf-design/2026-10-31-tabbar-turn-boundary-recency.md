@@ -40,7 +40,7 @@ order.
     durable start to put in the first.
   - Elisp reading the when-column: misses the masked arms (above).
 - Consequences:
-  - Resolved in `daemon/internal/resolve/sidebar/rows.go` from the same
+  - Resolved in `src/daemon/internal/resolve/sidebar/rows.go` from the same
     footer clock the when-column reads (`footer.Resolver.TurnClock`), so the
     two cannot disagree about a running turn.
   - A cold submit whose route is not yet seen has no clock start, so the row

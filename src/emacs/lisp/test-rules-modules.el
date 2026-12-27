@@ -604,7 +604,7 @@ signal through it (2026-12-24)."
     (should-not offenders)))
 
 (ert-deftest zettel-workspace-test-core-every-vocab-file-is-read-through-the-reader ()
-  "No source outside core.el resolves a proto/vocab path by hand."
+  "No source outside core.el resolves a src/proto/vocab path by hand."
   ;; Arrange
   (let* ((dir (file-name-directory (symbol-file 'zettel-workspace-vocab-read)))
          (sources (seq-remove (lambda (f) (string-prefix-p "test-" (file-name-nondirectory f)))

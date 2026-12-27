@@ -201,7 +201,7 @@ test_typescript_change_runs_the_lint() {
 test_go_change_runs_the_lint() {
   local repo
   repo="$(mkrepo)"
-  stage_module_file "$repo" "daemon/internal/dummy.go"
+  stage_module_file "$repo" "src/daemon/internal/dummy.go"
   run_commit "$repo"
   assert_gated "Go change runs the boundary lint"
   rm -rf "$repo"
@@ -310,7 +310,7 @@ git -C $owner rev-parse --git-common-dir}"
 test_checkout_hooks_gate_their_own_checkout() {
   local repo
   repo="$(mkcheckout)"
-  stage_module_file "$repo" "daemon/internal/dummy.go"
+  stage_module_file "$repo" "src/daemon/internal/dummy.go"
   run_hook "$repo" "$repo/.githooks/pre-commit"
   GATED_CALLS="$(checkout_calls "$repo")" assert_gated "a commit in the checkout holding the hooks runs the gate"
   rm -rf "$repo"
@@ -420,7 +420,7 @@ test_a_failing_suite_no_longer_blocks_commit() {
   # runner that would have exited non-zero cannot refuse a commit any more.
   local repo
   repo="$(mkrepo)"
-  stage_module_file "$repo" "daemon/internal/would-have-failed.go"
+  stage_module_file "$repo" "src/daemon/internal/would-have-failed.go"
   run_hook "$repo" "$repo/.fakegit/hooks/pre-commit" 0 7
 
   if [ "$RUN_RC" -eq 0 ] && [ ! -f "$RUN_LOG" ]; then

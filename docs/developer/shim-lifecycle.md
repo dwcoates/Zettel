@@ -153,7 +153,7 @@ reached its ceiling, does not wait for the session's turn or detached work, and
 ends neither. The vendor child is held outside the shim by
 `src/shim/vendor-holder`, a process that knows nothing but bytes, so the two
 shims pass the child between them. The daemon's side is
-`daemon/internal/rollout/carrywork.go`, the shim's `engine/detach.ts`,
+`src/daemon/internal/rollout/carrywork.go`, the shim's `engine/detach.ts`,
 `engine/carry.ts` and `sdk/held-child.ts`, and the contract
 `docs/design/protobuf-design/shim-detach-attach.md`.
 
@@ -242,7 +242,7 @@ live shim. See `remote-control.md`, "The two lifecycles".
 ## Keep-alives
 
 The daemon drives every keep-alive (owner ruling, 2026-10-26). A shim runs no
-timer of its own. The details live in `daemon/internal/cachelapse`:
+timer of its own. The details live in `src/daemon/internal/cachelapse`:
 
 - **Cadence.** One beat every `KeepaliveInterval` (52 minutes), timed from the
   cache clock: the later of the last turn's end and the last beat sent

@@ -70,8 +70,8 @@ func pinSystem(p retiredPin) string {
 const (
 	shimSessionTests = "src/shim/claude/test/engine/session.test.ts"
 	shimUpdateTests  = "src/shim/claude/test/convert/session-updates.test.ts"
-	daemonFooter     = "daemon/internal/resolve/footer"
-	daemonTopbar     = "daemon/internal/resolve/topbar"
+	daemonFooter     = "src/daemon/internal/resolve/footer"
+	daemonTopbar     = "src/daemon/internal/resolve/topbar"
 )
 
 // seamFamilies is every family a golden may name.
@@ -95,7 +95,7 @@ var seamFamilies = map[string]familyJoin{
 	// The cancel is the daemon's act on a live fan, and a golden records a
 	// scenario nobody cancels.
 	"fan-cancel": {pinned: []retiredPin{
-		{"-go", "daemon/internal/workspace", "TestInterruptAllAgentsStopsEveryLiveDetachedItem"},
+		{"-go", "src/daemon/internal/workspace", "TestInterruptAllAgentsStopsEveryLiveDetachedItem"},
 		{"-vitest", "src/shim/claude/test/integration/detached.test.ts", "a fan-wide cancel !cancel-all concludes every live item"},
 	}},
 	// Each side holds the marker against the one vocabulary file.
@@ -120,9 +120,9 @@ var seamFamilies = map[string]familyJoin{
 	// A diagnostic opens and clears a workspace fault, which no feed row draws.
 	"shim-diagnostics": {pinned: []retiredPin{
 		{"-vitest", shimSessionTests, "the converter's own health reports a refused message as a converter_defect fault"},
-		{"-go", "daemon/internal/shimclient", "TestFaultKindNamesEveryArm"},
-		{"-go", "daemon/internal/turnpath", "TestAnUnhealthyDiagnosticsPushOpensAShimReportedFault"},
-		{"-go", "daemon/internal/turnpath", "TestAHealthyDiagnosticsPushRetractsTheStandingShimReportedFault"},
+		{"-go", "src/daemon/internal/shimclient", "TestFaultKindNamesEveryArm"},
+		{"-go", "src/daemon/internal/turnpath", "TestAnUnhealthyDiagnosticsPushOpensAShimReportedFault"},
+		{"-go", "src/daemon/internal/turnpath", "TestAHealthyDiagnosticsPushRetractsTheStandingShimReportedFault"},
 	}},
 }
 

@@ -23,7 +23,7 @@ the parent's shim, its delivery hold and its turn ends.
   serving daemon exits, the stream drops, the bound passes). The fork is recorded
   only when the release answers that the hold still stood.
 - A HANDOVER THAT GAVE UP ON OFFERING THE PARENT WHOLE waits for no hold
-  (`daemon/internal/rollout/handover.go`, `surrender`). So whether the serving
+  (`src/daemon/internal/rollout/handover.go`, `surrender`). So whether the serving
   daemon still serves the parent is asked again once the fork is made, while the
   hold stands: at the release or, for a parent served by the daemon making the
   fork, before it is recorded (`Fleet.ForkPointStands`).
@@ -83,7 +83,7 @@ the parent's shim, its delivery hold and its turn ends.
 - A TURN THAT WAS CUT SHORT IS A FINISHED ONE. A turn whose shim died or was
   replaced is closed as interrupted, as one the user stopped is, so a fork carries
   it as far as it came. What Zettel sends to continue it is a turn of its own
-  (`daemon/internal/promptqueue/restartredrive.go`), which the fork leaves out
+  (`src/daemon/internal/promptqueue/restartredrive.go`), which the fork leaves out
   until it ends.
 
 ### The fork-point messages moved to `conversation.v1`
@@ -99,7 +99,7 @@ the parent's shim, its delivery hold and its turn ends.
 
 - This daemon holding no client of the parent's shim is never read as nothing
   running it: the whole transcript is forked only on the serving daemon, and only
-  when the workspace's kernel lock is free (`daemon/internal/workspace/forking.go`).
+  when the workspace's kernel lock is free (`src/daemon/internal/workspace/forking.go`).
   A held lock with no client is a shim being adopted, handed on or stopped: the
   fork waits, bounded, for the connection, the move or the end.
 - A held create waiting on its requester's first turn waits at the serving

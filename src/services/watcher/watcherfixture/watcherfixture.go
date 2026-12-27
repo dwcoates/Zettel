@@ -1,5 +1,5 @@
 // Package watcherfixture hands the Watcher service's server to the tests of its
-// client (daemon/internal/watcherrpc), so the client is driven against the real
+// client (src/daemon/internal/watcherrpc), so the client is driven against the real
 // server. Only tests import it.
 package watcherfixture
 

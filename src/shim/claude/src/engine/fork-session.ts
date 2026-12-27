@@ -2,7 +2,7 @@
  * engine/fork-session.ts — ForkSession: make this shim's conversation a vendor
  * fork of another, cut at a fork point, before any session starts.
  *
- * THE VENDOR WRITES THE FORK (proto/src/shim/v1/endpoint_fork_session.proto).
+ * THE VENDOR WRITES THE FORK (src/proto/src/shim/v1/endpoint_fork_session.proto).
  * Its fork copies the parent's records with their content unchanged, so the
  * fork's first request reads the parent's whole prefix from the prompt cache; a
  * fork the shim wrote itself would be a second spelling of the vendor's format

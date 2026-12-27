@@ -6,7 +6,7 @@ import { zettelViteServer } from "../../../tools/build/vite-server.mjs";
 import { protobufRuntimeAliases } from "./protobuf-runtime-aliases.js";
 import { viteCacheDir, vitestModuleCacheDir } from "./vite-cache.js";
 
-// The generated protobuf TS stubs live at proto/gen/ts, outside this
+// The generated protobuf TS stubs live at src/proto/gen/ts, outside this
 // package. Vite's dev-server fs guard blocks files outside the project
 // root by default, so the server serves the Zettel module
 // (tools/build/vite-server.mjs) and the relatively-imported stubs load. Their bare `@bufbuild/protobuf` imports resolve to this

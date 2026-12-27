@@ -149,16 +149,16 @@ idle park). claude.ai reaches a workspace only through a live shim, and a
 parked workspace has none, so the daemon keeps two session lifecycles and a
 workspace holds exactly the one its remote-control mode names:
 
-- **The ordinary lifecycle** (`daemon/internal/lifecycle/ordinary`) owns
+- **The ordinary lifecycle** (`src/daemon/internal/lifecycle/ordinary`) owns
   parking, the cold gate, and the keep-alives that bring a parked shim up and
   stand it back down.
-- **The remote lifecycle** (`daemon/internal/lifecycle/remote`) owns the
+- **The remote lifecycle** (`src/daemon/internal/lifecycle/remote`) owns the
   keep-alives sent inside the live session, with no restore and no stand-down
   around them. It never compacts and never gates: a workspace in remote control
   pays the cold read and resumes with its whole conversation (owner ruling,
   2026-12-19, reversing the 2026-11-27 compaction). Its type has no park or gate method, and its package does not
   import the packages that park or gate.
-- **The registry** (`daemon/internal/lifecycle`) decides each workspace's
+- **The registry** (`src/daemon/internal/lifecycle`) decides each workspace's
   lifecycle from its standing in the store (`wsm.Standing`): live with remote
   control on, live with it off, or parked. A parked workspace carries no
   remote-control arm, and the store refuses to record one (`wsm.ParkSession`

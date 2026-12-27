@@ -1,7 +1,7 @@
 # The sidebar: folds, visibility and workspace resource allocation
 
 The sidebar draws what the daemon decides. Every rule below is derived in the
-daemon's roster (`daemon/internal/resolve/sidebar`) and carried on the wire;
+daemon's roster (`src/daemon/internal/resolve/sidebar`) and carried on the wire;
 the webapp and Emacs draw and carry it out, and derive none of it themselves.
 The settled rulings and their reasons are in
 `docs/design/protobuf-design/2026-11-24-sidebar-visibility-and-allocation.md`.
@@ -79,7 +79,7 @@ The settled rulings and their reasons are in
   header, which is always drawn: an unfolded subsection inside a collapsed
   repository shows every one of its rows. The daemon states it
   (`RosterOpenRowFoldCover`), and the one statement is
-  `daemon/internal/resolve/sidebar/taborder.go`; the tab bar, the visibility
+  `src/daemon/internal/resolve/sidebar/taborder.go`; the tab bar, the visibility
   and the rows all read it.
 - A covered row stays visible (surfaced) while it is selected, working,
   unread, starting, of priority P0.5 or P1, a standing lead or a
@@ -112,7 +112,7 @@ The settled rulings and their reasons are in
   the shown section to the one the selected workspace is drawn in on every
   new selection and every standing change of the selected workspace
   (backlogged, landed, reopened), whatever made it
-  (`daemon/internal/resolve/sidebar/followshown.go`), so the webapp never
+  (`src/daemon/internal/resolve/sidebar/followshown.go`), so the webapp never
   derives it: a hand pick is browsed until the next such move. The three
   sections' wire folds and heights are the build before this one's, and are
   not read.
@@ -123,7 +123,7 @@ The settled rulings and their reasons are in
 
 - A VISIBLE workspace is one that gets a number in the sidebar's Open
   section (`frontend.v1.RosterOpenRowTab`, numbered by the daemon,
-  `daemon/internal/resolve/sidebar/taborder.go`). So it is an open workspace
+  `src/daemon/internal/resolve/sidebar/taborder.go`). So it is an open workspace
   that no fold has rendered invisible as inactive; a backlogged, closed or
   merged workspace is never visible. The daemon states it on every row
   (`frontend.v1.RosterRowVisibility`, derived by `wsm.Visibilities`).
@@ -149,7 +149,7 @@ its shim unparked. NOT VISIBLE MEANS NO PAGE AND A PARKED SHIM, structurally:
 both halves below read visibility first. Visible does not mean loaded.
 
 - The page verdict (`frontend.v1.RosterRowPage`,
-  `daemon/internal/resolve/sidebar/page.go`, `pageVerdict`), first rule that
+  `src/daemon/internal/resolve/sidebar/page.go`, `pageVerdict`), first rule that
   holds:
   - not visible: unloaded;
   - the selection: loaded;
@@ -187,7 +187,7 @@ both halves below read visibility first. Visible does not mean loaded.
 - Otherwise the shim hold (`wsm.ShimHold`, `shimHoldOf` in `page.go`, joined
   with the session's own `wsm.Session.BringUpHold`) says until when an idle
   shim stays up; the cache keeper parks by it
-  (`daemon/internal/cachelapse/standdown.go`, `parkWaits`):
+  (`src/daemon/internal/cachelapse/standdown.go`, `parkWaits`):
   - not visible: no hold;
   - a synchronous merge waiting in line: no hold (its enqueue parks it,
     `drain.Controller.MergeQueuedDown`); one awaiting its workspace's

@@ -6,7 +6,7 @@ branch, a fence or an entry is.
 
 | Grammar        | Parses                                                     | Read by |
 |----------------|------------------------------------------------------------|---------|
-| `tldr/`        | a response's tree: where it starts and ends, each line's class, each branch's indent, prefix, label and body, the fences | the daemon (`daemon/internal/prose`), through cgo (`tldr/src/binding.go`) |
+| `tldr/`        | a response's tree: where it starts and ends, each line's class, each branch's indent, prefix, label and body, the fences | the daemon (`src/daemon/internal/prose`), through cgo (`tldr/src/binding.go`) |
 | `tldr_prompt/` | a prompt's entries answering a tree's labels (`3.1.2 - my answer`) | nothing yet |
 
 ## `tldr` is the webapp's old parser, exactly
@@ -28,7 +28,7 @@ stayed in the webapp, which draws that graph and parses nothing.
 - `tldr/test/golden/golden.json` is the old parser's own answers over 3,613
   texts and 5,652 distinct lines, recorded once by `generate.mjs` against the
   commit it names. It is frozen: the old parser is gone, so it cannot be
-  regenerated. `daemon/internal/prose/golden_test.go` holds the daemon's
+  regenerated. `src/daemon/internal/prose/golden_test.go` holds the daemon's
   reading of the parse to every answer in it; any other program that reads
   the parse should hold its own reading to it the same way.
 

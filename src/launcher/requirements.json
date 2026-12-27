@@ -35,7 +35,7 @@
     {
       "id": "service-launcher",
       "kind": "service",
-      "why": "Zettel.app, the launcher: it opens Emacs when opened, and posts every desktop banner under its own name and icon (daemon/internal/desktopnotify), kept running by launchd",
+      "why": "Zettel.app, the launcher: it opens Emacs when opened, and posts every desktop banner under its own name and icon (src/daemon/internal/desktopnotify), kept running by launchd",
       "profile": "run",
       "platforms": [
         "darwin"

@@ -16,13 +16,13 @@ rebasing (2) | tests | fixing | tests (2) | …`).
 Today `frontend.v1.FeedMergeTabRebasing` carries only a replay count and
 narration lines, so no per-commit subtab can be drawn from the wire, and a
 conflicts tab does not name the commit it resolves. The daemon
-(`daemon/internal/merge/process.go`) knows every commit's sha and subject and
+(`src/daemon/internal/merge/process.go`) knows every commit's sha and subject and
 which commit each conflict stopped on.
 
 ## Systems involved
 
-- `proto/src/frontend/v1/feed.proto` (the merge tab family).
-- The daemon's merge run (`daemon/internal/merge`): tab rounds, the progress
+- `src/proto/src/frontend/v1/feed.proto` (the merge tab family).
+- The daemon's merge run (`src/daemon/internal/merge`): tab rounds, the progress
   record and its resume paths.
 - The webapp's merge body (`webapp/src/feed/merge/`).
 
@@ -61,7 +61,7 @@ The owner answered "continue" to the proposed layout and questions
   - The daemon's ledger rounds (`wsm.TabInterval`) and its progress record
     keep their internal kinds (`conflicts`, `fixes`): they are the daemon's
     own bookkeeping, and the footer and resume paths read them. Only the
-    projection onto feed rows changes (`daemon/internal/merge/tabs.go`).
+    projection onto feed rows changes (`src/daemon/internal/merge/tabs.go`).
   - The merge's output address for a conflict resolution is the commit's
     row, and for a fixing attempt the run's row.
   - The rebasing and tests tabs are no longer append-only: they are one row

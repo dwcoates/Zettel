@@ -51,7 +51,7 @@ import { setInlineMarkdown } from "../../markdown.js";
 import {
   UpdateQuestionDraftResponseSchema,
   type UpdateQuestionDraftResponse,
-} from "../../../../../proto/gen/ts/zettel/v1/endpoint_update_question_draft_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_update_question_draft_pb";
 import {
   FeedQuestionGivenAnswerSchema,
   type FeedQuestion,
@@ -63,7 +63,7 @@ import {
   type FeedQuestionOpen,
   type FeedQuestionOption,
   type FeedQuestionText,
-} from "../../../../../proto/gen/ts/frontend/v1/feed_pb";
+} from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 import { MalformedView } from "../../rpc/malformed.js";
 import { requireCase, requireMessage, unreachableArm } from "../../rpc/strict.js";
 import { callUnary } from "../../rpc/unary.js";

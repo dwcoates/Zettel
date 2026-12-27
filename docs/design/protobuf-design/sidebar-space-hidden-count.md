@@ -31,6 +31,6 @@ space with two members still drawn (unread, working) and three hidden draws
   - The daemon computes both from one subtraction,
     `zettel.internal.resolve.sidebar.hiddenOf()`, over the row family the
     resolver already builds; the space header is therefore stated after the
-    family is composed (`openRow` in `daemon/internal/resolve/sidebar/sections.go`).
+    family is composed (`openRow` in `src/daemon/internal/resolve/sidebar/sections.go`).
   - `frontend.v1.RosterBacklogSubsectionCount.members` is unchanged: a
     Backlog group's rows are all drawn, and the group keeps its row count.

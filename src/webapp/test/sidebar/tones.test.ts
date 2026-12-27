@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import renderColors from "../../../../proto/vocab/render-colors.json";
-import { RosterRowSchema } from "../../../../proto/gen/ts/frontend/v1/sidebar_pb";
+import renderColors from "../../../proto/vocab/render-colors.json";
+import { RosterRowSchema } from "../../../proto/gen/ts/frontend/v1/sidebar_pb";
 import { toneClass, rosterStatusColor, protoArmName } from "../../src/vocab.js";
 import { MalformedView } from "../../src/rpc/malformed.js";
 import { oneofArms } from "../../src/rpc/oneof.js";

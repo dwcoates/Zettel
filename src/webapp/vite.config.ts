@@ -3,7 +3,7 @@ import { layerChunks, type ModuleGraph } from "./app-layers";
 import { protobufRuntimeAliases } from "./protobuf-runtime-aliases";
 import { viteCacheDir } from "./vite-cache";
 import { zettelViteServer } from "../../tools/build/vite-server.mjs";
-import { viteRegistryGuard } from "../../proto/ts/registry-guard.mjs";
+import { viteRegistryGuard } from "../proto/ts/registry-guard.mjs";
 
 /**
  * Production build config. Tests read vitest.config.ts (which wins when both
@@ -14,7 +14,7 @@ import { viteRegistryGuard } from "../../proto/ts/registry-guard.mjs";
  * the browser can cache each independently of the app code.
  *
  * THE WIRE CODE IS SPLIT TOO. The generated protobuf code under
- * proto/gen/ts/ (every message schema plus its embedded file descriptor) is
+ * src/proto/gen/ts/ (every message schema plus its embedded file descriptor) is
  * the single largest thing the app imports, and with the protobuf-es runtime
  * and the Connect client it put the entry chunk over the advisory on its own.
  * All three are needed at boot (the app opens its daemon streams as it
@@ -73,7 +73,7 @@ export default defineConfig({
   resolve: { alias: protobufRuntimeAliases },
   // protobuf-es re-walks every booted dependency's closure for each file it
   // boots; the guard cuts the page's proto boot from ~0.20s to ~0.13s of CPU
-  // (proto/ts/registry-guard.mjs).
+  // (src/proto/ts/registry-guard.mjs).
   plugins: [viteRegistryGuard(), appLayersPlugin],
   build: {
     rollupOptions: {

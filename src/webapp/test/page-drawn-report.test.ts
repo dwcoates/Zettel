@@ -8,7 +8,7 @@ import {
   ReportPageDrawnResponseSchema,
   type ReportPageDrawnRequest,
   type ReportPageDrawnResponse,
-} from "../../../proto/gen/ts/zettel/v1/endpoint_report_page_drawn_pb";
+} from "../../proto/gen/ts/zettel/v1/endpoint_report_page_drawn_pb";
 import { CONVERSATION_DRAWN_ATTRIBUTE } from "../src/feed/conversation-drawn.js";
 import { installPageDrawnReport, type PageDrawnReport } from "../src/page-drawn-report.js";
 import type { AppContext } from "../src/rpc/context.js";

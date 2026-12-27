@@ -11,77 +11,77 @@ import {
   ReadMergeCommitFilesResponseSchema,
   type ReadMergeCommitFilesRequest,
   type ReadMergeCommitFilesResponse,
-} from "../../../../proto/gen/ts/zettel/v1/endpoint_read_merge_commit_files_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_read_merge_commit_files_pb";
 import {
   ReadMergeTestsRunTestsResponseSchema,
   type ReadMergeTestsRunTestsRequest,
   type ReadMergeTestsRunTestsResponse,
-} from "../../../../proto/gen/ts/zettel/v1/endpoint_read_merge_tests_run_tests_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_read_merge_tests_run_tests_pb";
 import { childHeadInit } from "./child-init.js";
 import { drawFeedChild } from "../../src/feed/child.js";
 import { branchLineInit } from "./branch-line.js";
 import type { EditorIngressEntry } from "../../src/held/editor-ingress.js";
-import { UserSaidSchema } from "../../../../proto/gen/ts/conversation/v1/user_pb";
+import { UserSaidSchema } from "../../../proto/gen/ts/conversation/v1/user_pb";
 import { clone, create, type MessageInitShape } from "@bufbuild/protobuf";
 import { createRouterTransport } from "@connectrpc/connect";
-import { Zettel } from "../../../../proto/gen/ts/zettel/v1/service_pb";
+import { Zettel } from "../../../proto/gen/ts/zettel/v1/service_pb";
 import {
   OpenFeedResponseSchema,
   type OpenFeedRequest,
   type OpenFeedResponse,
-} from "../../../../proto/gen/ts/zettel/v1/endpoint_open_feed_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_open_feed_pb";
 import {
   WatchFeedResponseSchema,
   type WatchFeedRequest,
   type WatchFeedResponse,
-} from "../../../../proto/gen/ts/zettel/v1/endpoint_watch_feed_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_watch_feed_pb";
 import {
   GetFeedPageResponseSchema,
   type GetFeedPageRequest,
   type GetFeedPageResponse,
-} from "../../../../proto/gen/ts/zettel/v1/endpoint_get_feed_page_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_get_feed_page_pb";
 import {
   InterruptResponseSchema,
   type InterruptRequest,
   type InterruptResponse,
-} from "../../../../proto/gen/ts/zettel/v1/endpoint_interrupt_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_interrupt_pb";
 import {
   SelectFeedRowResponseSchema,
   type SelectFeedRowRequest,
   type SelectFeedRowResponse,
-} from "../../../../proto/gen/ts/zettel/v1/endpoint_select_feed_row_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_select_feed_row_pb";
 import type {
   ReadMergeTestsRunOutputRequest,
   ReadMergeTestsRunOutputResponse,
-} from "../../../../proto/gen/ts/zettel/v1/endpoint_read_merge_tests_run_output_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_read_merge_tests_run_output_pb";
 import {
   SubmitPromptResponseSchema,
   type SubmitPromptRequest,
   type SubmitPromptResponse,
-} from "../../../../proto/gen/ts/zettel/v1/endpoint_submit_prompt_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_submit_prompt_pb";
 import {
   type LoadFeedThroughRequest,
   type LoadFeedThroughResponse,
-} from "../../../../proto/gen/ts/zettel/v1/endpoint_load_feed_through_pb";
-import { FeedWatchTokenSchema } from "../../../../proto/gen/ts/zettel/v1/feed_token_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_load_feed_through_pb";
+import { FeedWatchTokenSchema } from "../../../proto/gen/ts/zettel/v1/feed_token_pb";
 import {
   OpenFeedImageResponseSchema,
   type OpenFeedImageRequest,
   type OpenFeedImageResponse,
-} from "../../../../proto/gen/ts/zettel/v1/endpoint_open_feed_image_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_open_feed_image_pb";
 import {
   CloseFeedImageResponseSchema,
   type CloseFeedImageRequest,
   type CloseFeedImageResponse,
-} from "../../../../proto/gen/ts/zettel/v1/endpoint_close_feed_image_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_close_feed_image_pb";
 import {
   FeedHeldItemSchema,
   FeedHeldSchema,
   type FeedHeld,
   type FeedHeldItem,
-} from "../../../../proto/gen/ts/frontend/v1/feed_held_pb";
-import { WorkspaceRefSchema } from "../../../../proto/gen/ts/workspace/v1/workspace_pb";
-import { TurnIdSchema } from "../../../../proto/gen/ts/conversation/v1/turn_pb";
+} from "../../../proto/gen/ts/frontend/v1/feed_held_pb";
+import { WorkspaceRefSchema } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
+import { TurnIdSchema } from "../../../proto/gen/ts/conversation/v1/turn_pb";
 import {
   FeedAgentPromptSchema,
   FeedBreadcrumbsSchema,
@@ -104,8 +104,8 @@ import {
   type FeedSelection,
   type FeedToolCardClock,
   FeedOutcomeMarkerSchema,
-} from "../../../../proto/gen/ts/frontend/v1/feed_pb";
-import type { FailureKind } from "../../../../proto/gen/ts/frontend/v1/failure_pb";
+} from "../../../proto/gen/ts/frontend/v1/feed_pb";
+import type { FailureKind } from "../../../proto/gen/ts/frontend/v1/failure_pb";
 import { createTicker, type Ticker } from "../../src/clock.js";
 import type { ClientFailureArm, FailureSink } from "../../src/failure/sink.js";
 import { createZettelClient } from "../../src/rpc/client.js";

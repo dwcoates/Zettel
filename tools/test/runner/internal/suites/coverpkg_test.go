@@ -17,13 +17,13 @@ func systemTree(t *testing.T) Layout {
 	t.Helper()
 	root := t.TempDir()
 	mods := map[string]string{
-		"daemon":                   "module zettel/daemon\n\ngo 1.24\n\nrequire (\n\tzettel/logging v0.0.0 // indirect\n\tzettel/proto v0.0.0\n)\n",
+		"src/daemon":               "module zettel/daemon\n\ngo 1.24\n\nrequire (\n\tzettel/logging v0.0.0 // indirect\n\tzettel/proto v0.0.0\n)\n",
 		"src/sidecar/claude":       "module zettel/shim-claude-sidecar\n\nrequire zettel/shim-lock v0.0.0\n",
 		"src/store":                "module zettel/shim-store\n",
 		"src/shim/lock":            "module zettel/shim-lock\n",
 		"src/shim/vendor-holder":   "module zettel/vendor-holder\n",
 		"src/logging/go":           "module zettel/logging\n",
-		"proto/helpers/go":         "module zettel/protohelpers\n",
+		"src/proto/helpers/go":     "module zettel/protohelpers\n",
 		"src/services/learn":       "module zettel/services/learn\n",
 		"tools/test/service":       "module zettel/testservice\n",
 		"src/shared":               "module zettel/shared\n",
@@ -50,7 +50,7 @@ func TestGoModFileReadsTheModuleAndItsRequires(t *testing.T) {
 	l := systemTree(t)
 
 	// Act
-	module, requires, err := goModFile(filepath.Join(l.Repo, "daemon"))
+	module, requires, err := goModFile(filepath.Join(l.Repo, "src", "daemon"))
 
 	// Assert
 	if err != nil {
@@ -113,7 +113,7 @@ func TestCoverPkgNamesTheModuleAndTheSystemsItRequires(t *testing.T) {
 	l := systemTree(t)
 
 	// Act
-	got, err := coverPkg(l, filepath.Join(l.Repo, "daemon"))
+	got, err := coverPkg(l, filepath.Join(l.Repo, "src", "daemon"))
 
 	// Assert: logging is a system, proto is not.
 	if err != nil {

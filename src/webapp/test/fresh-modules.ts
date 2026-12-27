@@ -4,7 +4,7 @@
  * A suite whose subject runs at import time (`src/main.ts` boots itself), or
  * that substitutes a module other files already loaded, evaluates the app
  * afresh. `vi.resetModules()` alone also drops every module of
- * `proto/gen/ts/`, and the next import decodes each generated descriptor
+ * `src/proto/gen/ts/`, and the next import decodes each generated descriptor
  * again: 1.6 of the 4.0 CPU-seconds of test/main.test.ts (profiled
  * 2026-12-23), and once more in every later file of the un-isolated process.
  *

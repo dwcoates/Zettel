@@ -32,7 +32,7 @@ view Emacs shows that holds every workspace page as an iframe.
     (`dlog.Surfaces.CentralClientLog`), with `client_source: webhost` in the
     record's context and no workspace fields. `bin/logs.sh --central` reads it.
   - A request with neither arm is refused InvalidArgument
-    (`daemon/internal/server/validate.go` `validateClientLogRequest`).
+    (`src/daemon/internal/server/validate.go` `validateClientLogRequest`).
   - The webapp's sink moved out of `main.ts` into
     `webapp/src/rpc/client-log-sink.ts` and takes the source, so the page and
     the webhost share it; the lint rule naming the one sanctioned `ClientLog`

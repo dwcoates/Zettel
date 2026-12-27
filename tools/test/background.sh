@@ -65,7 +65,7 @@
 # merge gate that lands a change is run by the daemon already deployed, so a
 # refusal landed with the marking daemon would refuse its own gate. Once it
 # lands, a run is refused unless ZETTEL_TEST_RUN_BY_DAEMON=1, which the daemon sets on
-# every test command it starts (daemon/internal/merge.TestCommandFor: the
+# every test command it starts (src/daemon/internal/merge.TestCommandFor: the
 # merge queue's gates, zettel.v1.RunTests, RunRedundancy) and every process
 # of the run inherits. A test run by hand is refused here, before anything is
 # demoted; the marker is what the runners that cannot be wrapped wait for, so
@@ -78,14 +78,14 @@
 # THIS FILE NAMES NO SCRIPT IT DOES NOT NEED, IN A COMMENT EITHER. Every script
 # harness reads it, and a harness is keyed on every script a script it reads
 # names (tools/test/runner/internal/reuse/scriptgraph.go), so one idle name here re-runs
-# all of them on a change to that script (daemon/reposcans/checkoutscans
+# all of them on a change to that script (src/daemon/reposcans/checkoutscans
 # requires it).
 #
 # Usage:
 #   tools/test/background.sh <command> [args...]
 #
 # The self-wrapping prologue a bash test entry point carries as its first
-# executable line (daemon/reposcans/checkoutscans requires it):
+# executable line (src/daemon/reposcans/checkoutscans requires it):
 #
 #   [[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "<dir>/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 #
@@ -167,7 +167,7 @@ priority_exec() {
 
 # A TEST'S RUNTIMES PROFILE INTO THE TEST'S OWN TREE. Every daemon, store,
 # sidecar and shim arms runtime profiling at boot and writes an armed marker
-# under the profiles root (proto/vocab/profile-session.json); left at the
+# under the profiles root (src/proto/vocab/profile-session.json); left at the
 # default, every test-spawned runtime would mark itself in the operator's
 # $ZETTEL_HOME/profiles, where the operator's own profiling session
 # would find and signal it. An explicit setting is kept.

@@ -23,7 +23,7 @@ func TestTheExemptSetIsExactlyTheSharedList(t *testing.T) {
 
 	// Assert.
 	if !slices.Equal(got, want) {
-		t.Fatalf("exempt tools = %v, want exactly proto/vocab/exempt-tools.json's %v", got, want)
+		t.Fatalf("exempt tools = %v, want exactly src/proto/vocab/exempt-tools.json's %v", got, want)
 	}
 }
 

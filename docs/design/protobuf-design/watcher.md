@@ -9,14 +9,14 @@ service posts on GitHub and Slack itself, keeps its subscription tables in its
 own SQLite file, and reaches workspaces only through a host service the daemon
 serves to it. The owner directed that the protobufs be designed autonomously
 (2026-11-27), under `/zettel-extract-service` and the three contracts it
-names (`AGENTS.md`, `proto/AGENTS.md`, `src/services/AGENTS.md`).
+names (`AGENTS.md`, `src/proto/AGENTS.md`, `src/services/AGENTS.md`).
 
 ## Context (step 1, autonomous assumptions)
 
 - OBJECTIVE: a change to the daemon, a frontend or a core proto never rebuilds,
   retests or redeploys the watchers, and a fault in them never takes the
   daemon down.
-- WHAT IS BUILT: the command `daemon/cmd/zettel-watcher`, its packages,
+- WHAT IS BUILT: the command `src/daemon/cmd/zettel-watcher`, its packages,
   the package `watcher.v1` holding both directions, the daemon's passthrough
   and host service, and the service's wiring (copied from persistent wifi).
 - FRONTEND: none. No frontend message changes; the public API stays
@@ -45,7 +45,7 @@ Measured 2026-11-27 with `go list` over `modules/app/zettel/daemon`.
   untold-notice machinery and its failure records, and nothing but the
   agent API reaches them. Leaving them in the daemon would split one poller.
 - SHARED LEAVES the service keeps importing, each proto-free (`go list -deps
-  ... | grep proto/` empty): `dlog`, `clock`, `ids`, `inflight`, `ghclient`,
+  ... | grep src/proto/` empty): `dlog`, `clock`, `ids`, `inflight`, `ghclient`,
   `gnsclient`, `slacklink`, `pullrefs`, `untoldnotice`, `prompts`.
   `slackrefs` and `slackchannels` stay daemon-only (the feed and
   `ListSlackChannels`).
@@ -107,7 +107,7 @@ Measured 2026-11-27 with `go list` over `modules/app/zettel/daemon`.
   respelled `watcher.v1.Workspace` with only its id (field 1): the Watcher
   never knows a worktree, and the daemon fills `dir` (field 2) after
   translating. `workspace.v1.RepositoryRef` is likewise `watcher.v1.Repository`.
-- WHY: `proto/AGENTS.md` — a service's package imports no core package, and
+- WHY: `src/proto/AGENTS.md` — a service's package imports no core package, and
   the mirrored messages stop a core change at the daemon.
 - THE TRANSLATION IS WIRE-LEVEL. Because each mirrored message keeps the
   core message's names and numbers, the daemon translates by marshalling one

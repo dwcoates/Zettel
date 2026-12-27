@@ -35,7 +35,7 @@ import {
   drawsWidth,
   readTree,
 } from "../src/metaprompt-tree.js";
-import { ProseTreeCodeSchema, ProseTreeSchema, type ProseTree } from "../../../proto/gen/ts/frontend/v1/prose_pb";
+import { ProseTreeCodeSchema, ProseTreeSchema, type ProseTree } from "../../proto/gen/ts/frontend/v1/prose_pb";
 import { captureLogRecords, forwardedRecord, forwardedRecords } from "./log-capture.js";
 import { inline } from "../src/markdown.js";
 import { treeProse } from "./prose.js";

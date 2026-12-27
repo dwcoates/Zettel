@@ -5,7 +5,7 @@
 import { createControl, onOwnClick } from "../../control.js";
 import { guardMalformed } from "../../rpc/guard.js";
 import { requireMessage } from "../../rpc/strict.js";
-import type { MergeWorkspace } from "../../../../../proto/gen/ts/frontend/v1/merge_record_pb";
+import type { MergeWorkspace } from "../../../../proto/gen/ts/frontend/v1/merge_record_pb";
 import type { RowContext } from "../renderers.js";
 import { selectQueueEntryWorkspace } from "./queue.js";
 

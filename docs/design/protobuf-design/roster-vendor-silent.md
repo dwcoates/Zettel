@@ -21,7 +21,7 @@ Design ran in autonomous mode.
 - Systems: daemon (`resolve/sidebar`, `resolve/ladder`, `vocab`), webapp
   (`sidebar/tones.ts`), editor lisp (`wire-roster.el`, `status.el`,
   `page-unload.el`, `workspace.el`), and the shared vocabulary file
-  `proto/vocab/render-colors.json`.
+  `src/proto/vocab/render-colors.json`.
 - Non-additive changes: none. A row that drew `thinking` while the vendor was
   silent now draws `vendor_silent`.
 

@@ -38,7 +38,7 @@
  *   ROOT  directory to scan (default: the Zettel module root)
  *   --files-from LIST  read exactly the files LIST names, one path relative to
  *         ROOT per line, instead of walking ROOT. The repository scan hands
- *         over the sources git holds (daemon/reposcans/checkoutscans); what is
+ *         over the sources git holds (src/daemon/reposcans/checkoutscans); what is
  *         skipped below is skipped there too, and a LIST naming nothing is a
  *         usage error, so an empty listing never reads as a clean tree.
  *   --host-digest  print the SHA-256 of this machine's own values, the ones
@@ -139,7 +139,7 @@ function publicFaults(line) {
 // machine's directories (.claude/emacs), and other checkouts whole
 // (.claude/worktrees). Git ignores or never lists either. The merge queue
 // writes the failing tests of its last gate run at the root of the merging
-// worktree (daemon/internal/merge/failingtests.go), naming that worktree's own
+// worktree (src/daemon/internal/merge/failingtests.go), naming that worktree's own
 // paths, and excludes the file from commits. It stands through the next gate
 // run, which would otherwise fail on it.
 const SKIPPED_PATHS = new Set([

@@ -124,7 +124,7 @@ interface WebhostPressedMessage {
 
 /**
  * host -> page: the log level the page records at. A level other than info is
- * a window ending at UNTILMS (epoch ms; proto/vocab/log-level-window.json); info,
+ * a window ending at UNTILMS (epoch ms; src/proto/vocab/log-level-window.json); info,
  * with no end, closes any window. A profiling session raises every page this
  * way while it runs, and the host replays a standing window to a page that
  * says hello before it ends.

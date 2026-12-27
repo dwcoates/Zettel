@@ -5,7 +5,7 @@ tool, whose single input field `message` is the subagent's final report to
 its parent. The schema did not model it, so it travelled as
 `conversation.v1.AgentUnmodeled` and the daemon logged
 `daemon.sessionwatcher.unmodeled_activity` (WARN,
-`daemon/internal/sessionwatcher/route.go:677`) once per subagent — three
+`src/daemon/internal/sessionwatcher/route.go:677`) once per subagent — three
 times in one hour on 2026-09-27. The owner approved modeling it (2026-09-27).
 
 ## Core design principles

@@ -85,7 +85,7 @@ and its shims down so every one of them comes back on the fresh build:
 THE SERVICES ARE NEVER TOUCHED HERE. The daemon Emacs starts next finds the
 store and the sidecar running an older build than the installed one and
 restarts them, in the safe order, before it lets any shim start
-(daemon/AGENTS.md, "The boot makes the services current before any shim
+(src/daemon/AGENTS.md, "The boot makes the services current before any shim
 starts"). Stopped from the script instead, they went down under whatever the
 freshly relaunched daemon had already started.
 

@@ -37,7 +37,7 @@
  * lands as (a final response, a rollback prompt, any other bubble) is the
  * daemon's to decide.
  */
-import type { FeedResponse, FeedRow } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
+import type { FeedResponse, FeedRow } from "../../../proto/gen/ts/frontend/v1/feed_pb";
 import { CLICK_THROUGH_SELECTOR } from "../expand.js";
 import { isInterimResponse } from "./cards/response.js";
 import { createLogger } from "../log.js";

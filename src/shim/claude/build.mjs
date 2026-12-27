@@ -2,8 +2,8 @@
 //
 // WHY A BUNDLE (the runtime-resolution problem this solves):
 //   The committed protobuf TS stubs live OUTSIDE this package, at
-//   proto/gen/ts. They `import { ... } from "@bufbuild/protobuf"`, but Node's
-//   runtime resolver walks up from the stub's OWN directory (proto/gen/ts),
+//   src/proto/gen/ts. They `import { ... } from "@bufbuild/protobuf"`, but Node's
+//   runtime resolver walks up from the stub's OWN directory (src/proto/gen/ts),
 //   where no node_modules exists, so a plain `tsc` emit cannot run: the stub
 //   cannot find @bufbuild/protobuf at runtime. (tsc also emits under a deep
 //   rootDir-mirrored path — dist/src/shim/claude/src/main.js — not the

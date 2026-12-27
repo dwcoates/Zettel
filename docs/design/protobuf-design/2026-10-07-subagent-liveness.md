@@ -15,7 +15,7 @@ by tier:
   them afterwards (every retirement was `bash_terminal`).
 - Observed (store): the `agent` table marks all 12 subagents of main agent
   `69a42c9f…` ended.
-- Code: `daemon/internal/sessionwatcher/route.go`
+- Code: `src/daemon/internal/sessionwatcher/route.go`
   `routeDetachedWorkLocked` admits an item live from ANY
   `conversation.v1.AgentDetachedWork` frame it routes, replayed history
   included, after `reconcileLiveWorkLocked` has already applied

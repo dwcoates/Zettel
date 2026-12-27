@@ -697,7 +697,7 @@ func parseAdvertisement(raw string) (address string, pid int, pidKnown bool) {
 // processAlive reports whether pid names a live process, via the null signal:
 // ESRCH means the process is gone, EPERM means it exists but is owned by
 // someone else (still alive), and a nil error means it exists and is ours to
-// signal. This mirrors the liveness check daemon/internal/shimclient already
+// signal. This mirrors the liveness check src/daemon/internal/shimclient already
 // uses for an adopted shim's process group.
 func processAlive(pid int) bool {
 	if pid <= 0 {

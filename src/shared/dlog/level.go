@@ -7,7 +7,7 @@ import (
 // LevelEnvironment is the one process switch governing which daemon records
 // reach both durable storage and the terminal mirror. A level other than info
 // holds only inside the window logging.UntilEnvironment names
-// (proto/vocab/log-level-window.json).
+// (src/proto/vocab/log-level-window.json).
 const LevelEnvironment = "ZETTEL_LOG_LEVEL"
 
 // levelWindowOperation is the operation of every level window record: the

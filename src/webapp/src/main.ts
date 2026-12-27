@@ -113,8 +113,8 @@ import { createAppContext, type AppContext } from "./rpc/context.js";
 import { isHostAddress, isSidebarAddress, isSpareAddress, pageAddress } from "./rpc/page-address.js";
 import { bootWebhostDocument } from "./host/boot.js";
 import { workspaceRef } from "./rpc/workspace-ref.js";
-import type { SubmitPromptCommandPanel } from "../../../proto/gen/ts/zettel/v1/endpoint_submit_prompt_pb";
-import type { FeedId } from "../../../proto/gen/ts/frontend/v1/feed_pb";
+import type { SubmitPromptCommandPanel } from "../../proto/gen/ts/zettel/v1/endpoint_submit_prompt_pb";
+import type { FeedId } from "../../proto/gen/ts/frontend/v1/feed_pb";
 import { shellElements } from "./shell.js";
 import { composerClosedFor, installColorValues } from "./vocab.js";
 import { childrenMatching } from "./dom.js";
@@ -173,7 +173,7 @@ export async function boot(spare?: SpareAssignment): Promise<void> {
     const address = pageAddress(window.location.search);
     const workspace = workspaceRef(address.workspaceId, address.workspaceDir);
 
-    // A level other than info is a window (proto/vocab/log-level-window.json):
+    // A level other than info is a window (src/proto/vocab/log-level-window.json):
     // a page reloaded from an address whose window has ended boots at info.
     const levelSelection = selectLevel(address.logLevel, address.logLevelUntil, Date.now(), "log_level");
     const levelWindow = new LevelWindow(levelSelection);

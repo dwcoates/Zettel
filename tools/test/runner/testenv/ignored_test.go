@@ -9,7 +9,7 @@ import (
 )
 
 func TestIgnoredHas(t *testing.T) {
-	ignored := Ignored{".claude/emacs/", "daemon/cmd/zettel/zettel"}
+	ignored := Ignored{".claude/emacs/", "src/daemon/cmd/zettel/zettel"}
 	tests := []struct {
 		rel  string
 		want bool
@@ -18,8 +18,8 @@ func TestIgnoredHas(t *testing.T) {
 		{rel: ".claude/emacs/daemon.log", want: true},
 		{rel: ".claude/emacsy", want: false},
 		{rel: "bin/zettel-install", want: false},
-		{rel: "daemon/cmd/zettel/zettel", want: true},
-		{rel: "daemon/cmd/zettel/main.go", want: false},
+		{rel: "src/daemon/cmd/zettel/zettel", want: true},
+		{rel: "src/daemon/cmd/zettel/main.go", want: false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.rel, func(t *testing.T) {

@@ -10,7 +10,7 @@ Design mode: autonomous.
 
 ## Assumptions
 
-- The text the daemon appends to a workspace's prompt while it owes a summary is the `workspace-summary-owed` brief (`harness/prompts/workspace-summary-owed.md`, read by `daemon/internal/wssummary`). It is the "initial prompt" text the owner referred to. Evidence tier: code.
+- The text the daemon appends to a workspace's prompt while it owes a summary is the `workspace-summary-owed` brief (`harness/prompts/workspace-summary-owed.md`, read by `src/daemon/internal/wssummary`). It is the "initial prompt" text the owner referred to. Evidence tier: code.
 - A workspace whose agent set a short summary before this change has no long summary. It keeps its short summary on the topbar and owes a summary again, so its next prompt carries the owed brief and the agent sets both parts. Evidence tier: decision.
 
 ## Iteration sequence
@@ -45,4 +45,4 @@ Design mode: autonomous.
 
 - WHAT: `TopbarView.warnings` (5) is retired, and `TopbarWarningStrip` with every `TopbarWarning*` message and every warning detail message is deleted.
 - WHY: owner ruling, 2026-11-25: the warnings are shown nowhere.
-- Consequences, accepted: the daemon's warning producer (`daemon/internal/resolve/topbar/warnings.go`) and its raise API (`Resolver.RaiseWarning`, `RaiseDaemonWarning`, `RetractDaemonWarning`) go with the surface. Their callers (`internal/workspace/remotecontrol.go`, `parkedbridge.go`, `effort.go`, `internal/resolve/feed/resolver.go`, `cmd/zettel/graph.go`'s fault surfaces) keep recording each condition through their own canonical log calls. The webapp's client-local failures (`webapp/src/failure/local.ts`), which the topbar listed, are recorded in the page's log only.
+- Consequences, accepted: the daemon's warning producer (`src/daemon/internal/resolve/topbar/warnings.go`) and its raise API (`Resolver.RaiseWarning`, `RaiseDaemonWarning`, `RetractDaemonWarning`) go with the surface. Their callers (`internal/workspace/remotecontrol.go`, `parkedbridge.go`, `effort.go`, `internal/resolve/feed/resolver.go`, `cmd/zettel/graph.go`'s fault surfaces) keep recording each condition through their own canonical log calls. The webapp's client-local failures (`webapp/src/failure/local.ts`), which the topbar listed, are recorded in the page's log only.

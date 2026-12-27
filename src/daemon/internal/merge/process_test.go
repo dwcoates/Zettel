@@ -1,0 +1,3725 @@
+package merge
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"sort"
+	"strings"
+	"testing"
+
+	"zettel/daemon/internal/mergefacts"
+	"zettel/daemon/internal/promptapi"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/workspacestate"
+	"zettel/logging/logsite"
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	repoconfigv1 "zettel/proto/repoconfig/v1"
+
+	"zettel/daemon/internal/feedid"
+	"zettel/daemon/internal/lifecycleconfig"
+	"zettel/shared/dlog"
+	"zettel/shared/gitclient"
+	"zettel/shared/ids"
+)
+
+// TestOtherRepoTabSequence covers the other method: landing, tests and PR work
+// are the configured prompts' job there, so nothing between them runs.
+func TestOtherRepoTabSequence(t *testing.T) {
+	// Arrange: a workspace of a repository that is not the daemon's, with both
+	// prompts configured.
+	h := newHarness(t)
+	h.configurePromptHooks([]string{"before"}, []string{"after"})
+	h.briefs["before"] = nil
+	h.briefs["after"] = nil
+	enqueue(t, h)
+
+	// Act.
+	if err := h.admit(context.Background()); err != nil {
+		t.Fatalf("the merge failed: %v", err)
+	}
+
+	// Assert.
+	want := []string{TabQueue, TabPreDeploy, TabPostDeploy}
+	if got := h.feed.tabSequence(); !equal(got, want) {
+		t.Fatalf("the tab sequence is %v, want %v", got, want)
+	}
+}
+
+// TestAnUntestedLocalMergeLandsWithNoGate covers a repository whose local
+// merge states it runs no tests (repoconfig.v1.DeployTestsUntested): the
+// rebased branch lands with no tests round and no runner started.
+func TestAnUntestedLocalMergeLandsWithNoGate(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	h.emacsRepo()
+	h.mu.Lock()
+	lm := h.config.GetPreDeploy().GetLocalMerge()
+	lm.Tests = &repoconfigv1.DeployLocalMergeTests{Kind: &repoconfigv1.DeployLocalMergeTests_Untested{Untested: &repoconfigv1.DeployTestsUntested{}}}
+	lm.VersionTag = nil
+	h.mu.Unlock()
+	h.landsCleanly("abc123def4567")
+	h.git.changed = []string{"src/emacs.c"}
+	enqueue(t, h)
+
+	// Act
+	if err := h.admit(context.Background()); err != nil {
+		t.Fatalf("the merge failed: %v", err)
+	}
+
+	// Assert
+	if facts, _ := h.o.Facts(theWorkspace); facts.State != StateMerged {
+		t.Fatalf("the merge is %q, want %q", facts.State, StateMerged)
+	}
+	if !h.git.seen("commit_merge") {
+		t.Fatal("the untested local merge never landed its branch")
+	}
+	if got := h.feed.tabSequence(); slices.Contains(got, rowTestsRun) || slices.Contains(got, rowTestsRunFixing) {
+		t.Fatalf("the tab sequence is %v, want no tests or fixes tab", got)
+	}
+	h.runner.mu.Lock()
+	runs := len(h.runner.argv)
+	h.runner.mu.Unlock()
+	if runs != 0 {
+		t.Fatalf("test runner invocations = %d, want none", runs)
+	}
+	if asked := h.handover.asked(); len(asked) != 0 {
+		t.Fatalf("the handover check ran for an untested landing: %+v", asked)
+	}
+	if _, ok := h.recordFor(dlog.LevelInfo, "daemon.merge.tests"); !ok {
+		t.Fatal("no daemon.merge.tests record says the branch landed untested")
+	}
+}
+
+// TestOtherRepoNeverTouchesGitsMergeVerb covers the same ruling from the git
+// side: a repository that lands through a CI merge queue is never merged
+// locally, because that would duplicate the commits CI owns.
+func TestOtherRepoNeverTouchesGitsMergeVerb(t *testing.T) {
+	// Arrange: a non-self repository with no configured prompts.
+	h := newHarness(t)
+	enqueue(t, h)
+
+	// Act.
+	if err := h.admit(context.Background()); err != nil {
+		t.Fatalf("the merge failed: %v", err)
+	}
+
+	// Assert.
+	if h.git.seen("commit_merge") {
+		t.Fatal("a merge outside the daemon's own repository ran the local merge")
+	}
+}
+
+// TestPrePromptFailureFailsTheRun covers the configured before-action: it is
+// the workspace's own precondition, so merging past a failed one would land
+// work its author said was not ready.
+func TestPrePromptFailureFailsTheRun(t *testing.T) {
+	// Arrange: a before-action whose turn fails.
+	h := newHarness(t)
+	h.emacsRepo()
+	h.configurePromptHooks([]string{"before"}, nil)
+	h.briefs["before"] = nil
+	h.turnCloses = []promptstate.TurnClose{promptstate.CloseFailed}
+	enqueue(t, h)
+
+	// Act.
+	_ = h.admit(context.Background())
+
+	// Assert.
+	if h.git.seen("commit_merge") {
+		t.Fatal("the merge ran after its before-action failed")
+	}
+	if facts, _ := h.o.Facts(theWorkspace); facts.State != StateFailed {
+		t.Fatalf("the merge is %q, want %q", facts.State, StateFailed)
+	}
+	if got, want := h.feed.tabSequence(), []string{TabQueue, TabPreDeploy}; !equal(got, want) {
+		t.Fatalf("the tab sequence is %v, want %v: nothing starts after the failed before-action", got, want)
+	}
+}
+
+// TestAPrePromptWhoseAgentProcessDiedFailsTheRun covers the other failed
+// close: a before-action whose turn the agent process cut by dying did not
+// complete either.
+func TestAPrePromptWhoseAgentProcessDiedFailsTheRun(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	h.emacsRepo()
+	h.configurePromptHooks([]string{"before"}, nil)
+	h.briefs["before"] = nil
+	h.turnCloses = []promptstate.TurnClose{promptstate.CloseAgentDied}
+	enqueue(t, h)
+
+	// Act
+	_ = h.admit(context.Background())
+
+	// Assert
+	if facts, _ := h.o.Facts(theWorkspace); facts.State != StateFailed {
+		t.Fatalf("the merge is %q, want %q", facts.State, StateFailed)
+	}
+}
+
+// TestAPostDeployHookFailureFailsTheDeployAndKeepsTheLanding covers a hook
+// that fails after the local merge landed: the deploy fails, so the workspace
+// is told to investigate, and its account names the commit that stands.
+func TestAPostDeployHookFailureFailsTheDeployAndKeepsTheLanding(t *testing.T) {
+	// Arrange: a landed merge whose post-deploy prompt hook's turn fails.
+	h := newHarness(t)
+	h.emacsRepo()
+	h.configurePromptHooks(nil, []string{"after"})
+	h.briefs["after"] = nil
+	h.landsCleanly("abc123def4567")
+	h.git.changed = []string{"src/daemon/x.go"}
+	h.gatePasses("daemon")
+	h.turnCloses = []promptstate.TurnClose{promptstate.CloseFailed}
+	enqueue(t, h)
+
+	// Act.
+	_ = h.admit(context.Background())
+
+	// Assert.
+	facts, _ := h.o.Facts(theWorkspace)
+	if facts.State != StateFailed || facts.FailedArea != mergefacts.FailedHook {
+		t.Fatalf("the deploy is %q in %q, want %q in %q", facts.State, facts.FailedArea, StateFailed, mergefacts.FailedHook)
+	}
+	if !strings.Contains(facts.Detail, "it landed as commit abc123def4") {
+		t.Fatalf("the failure reads %q, want the landed commit named", facts.Detail)
+	}
+}
+
+// TestSessionlessWorkspaceWithAConfiguredPromptIsRevived covers
+// revival-is-implicit: a configured prompt needs a session, so one is started
+// under the lease rather than the merge refusing.
+func TestSessionlessWorkspaceWithAConfiguredPromptIsRevived(t *testing.T) {
+	// Arrange: a workspace with no session and a before-action.
+	h := newHarness(t)
+	h.configurePromptHooks([]string{"before"}, nil)
+	h.briefs["before"] = nil
+	h.db.mu.Lock()
+	delete(h.db.sessions, theWorkspace)
+	h.db.mu.Unlock()
+	enqueue(t, h)
+
+	// Act.
+	if err := h.admit(context.Background()); err != nil {
+		t.Fatalf("the merge failed: %v", err)
+	}
+
+	// Assert.
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if len(h.startedSessions) != 1 || h.startedSessions[0] != theWorkspace {
+		t.Fatalf("sessions started: %v, want exactly this workspace's", h.startedSessions)
+	}
+}
+
+// TestSessionlessWorkspaceWithNoPromptsMergesSessionless covers the other half:
+// only a workspace with no configured prompts merges truly sessionless.
+func TestSessionlessWorkspaceWithNoPromptsMergesSessionless(t *testing.T) {
+	// Arrange: no session and no configured actions.
+	h := newHarness(t)
+	h.db.mu.Lock()
+	delete(h.db.sessions, theWorkspace)
+	h.db.mu.Unlock()
+	enqueue(t, h)
+
+	// Act.
+	if err := h.admit(context.Background()); err != nil {
+		t.Fatalf("the merge failed: %v", err)
+	}
+
+	// Assert.
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if len(h.startedSessions) != 0 {
+		t.Fatalf("a sessionless merge with no prompts revived %v", h.startedSessions)
+	}
+}
+
+// TestAResolvedConflictCommitsNothingOfTheDaemonsOwn pins who writes a
+// resolution: the agent, on its own branch. The daemon records no commit of its
+// own anywhere, so nothing it made can land on the target unreviewed.
+func TestAResolvedConflictCommitsNothingOfTheDaemonsOwn(t *testing.T) {
+	// Arrange: a conflict the agent resolves on its branch.
+	h := newHarness(t)
+	landing(h, 1)
+	h.git.rebaseConflicts[1] = []string{"a.go"}
+	enqueue(t, h)
+
+	// Act.
+	if err := h.admit(context.Background()); err != nil {
+		t.Fatalf("the merge failed: %v", err)
+	}
+
+	// Assert.
+	if got := h.queue.countOrigin(conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_CONFLICT_REPAIR); got != 1 {
+		t.Fatalf("conflict briefs = %d, want 1", got)
+	}
+	h.git.mu.Lock()
+	defer h.git.mu.Unlock()
+	if len(h.git.commitMessages) != 0 {
+		t.Fatalf("the daemon made commits %v, want none of its own", h.git.commitMessages)
+	}
+}
+
+// TestAMergeGitRefusesSurfacesTheGitFailure covers the seam: the leaf's
+// failure to make the merge at all is the merge's failure, never swallowed.
+func TestAMergeGitRefusesSurfacesTheGitFailure(t *testing.T) {
+	// Arrange: a merge git refuses outright.
+	h := newHarness(t)
+	h.emacsRepo()
+	h.git.mergeErr = errors.New("refusing to merge unrelated histories")
+	enqueue(t, h)
+
+	// Act.
+	_ = h.admit(context.Background())
+
+	// Assert: the failure is the MERGE's, stated on its own facts. The pump's
+	// return is not where it surfaces: one merge ending badly must not stop
+	// the queue behind it, so the run's terminal is the report.
+	facts, _ := h.o.Facts(theWorkspace)
+	if facts.State != StateFailed {
+		t.Fatalf("the merge is %q after git refused it, want it failed", facts.State)
+	}
+	if !strings.Contains(facts.Detail, "unrelated histories") {
+		t.Fatalf("the merge's detail = %q, want git's own account of the refusal", facts.Detail)
+	}
+}
+
+// TestGateSelectsSuitesFromTheLandedRange covers the narrowing: the gate runs
+// the suites the landed paths can break, and passes them to the script.
+func TestGateSelectsSuitesFromTheLandedRange(t *testing.T) {
+	// Arrange: a merge touching only the webapp.
+	h := newHarness(t)
+	h.emacsRepo()
+	h.landsCleanly("abc123def4567")
+	h.git.changed = []string{"src/webapp/src/App.tsx"}
+	h.gatePasses("build-frontend-harness", "webapp")
+	enqueue(t, h)
+
+	// Act.
+	if err := h.admit(context.Background()); err != nil {
+		t.Fatalf("the merge failed: %v", err)
+	}
+
+	// Assert.
+	h.runner.mu.Lock()
+	defer h.runner.mu.Unlock()
+	if len(h.runner.argv) != 1 {
+		t.Fatalf("the gate ran %d times, want once", len(h.runner.argv))
+	}
+	got := strings.Join(h.runner.argv[0], " ")
+	if !strings.Contains(got, "--suites build-frontend-harness,requirements-manifests-harness,repo-scans,webapp") {
+		t.Fatalf("the gate was invoked as %q, want the narrowed suites", got)
+	}
+}
+
+// TestGatePassesNoNarrowingForTheFullSet covers the conservative answer: running
+// everything is the script's own default, so a full selection hands it no flag.
+func TestGatePassesNoNarrowingForTheFullSet(t *testing.T) {
+	// Arrange: a merge touching a module path no rule maps.
+	h := newHarness(t)
+	h.emacsRepo()
+	h.landsCleanly("abc123def4567")
+	h.git.changed = []string{"unknown/main.go"}
+	h.gatePasses("daemon")
+	enqueue(t, h)
+
+	// Act.
+	if err := h.admit(context.Background()); err != nil {
+		t.Fatalf("the merge failed: %v", err)
+	}
+
+	// Assert.
+	h.runner.mu.Lock()
+	defer h.runner.mu.Unlock()
+	if strings.Contains(strings.Join(h.runner.argv[0], " "), "--suites") {
+		t.Fatalf("a full selection was narrowed: %v", h.runner.argv[0])
+	}
+}
+
+// TestFixesLoopOpensASecondRunInTheOneTestsTab covers the nesting: a re-run is
+// a SECOND RUN subtab of the one tests tab, never a second tests tab.
+func TestFixesLoopOpensASecondRunInTheOneTestsTab(t *testing.T) {
+	// Arrange: a gate that fails once and then passes.
+	h := newHarness(t)
+	h.emacsRepo()
+	h.landsCleanly("abc123def4567")
+	h.git.changed = []string{"src/daemon/x.go"}
+	h.gateFails("daemon")
+	h.gatePasses("daemon")
+	enqueue(t, h)
+
+	// Act.
+	if err := h.admit(context.Background()); err != nil {
+		t.Fatalf("the merge failed: %v", err)
+	}
+
+	// Assert.
+	if runs := h.feed.labelsOfKind(rowTestsRun); !slices.Equal(runs, []string{"run 1", "run 2"}) {
+		t.Fatalf("the runs drawn are %v, want a first and a second", runs)
+	}
+	if fixing := h.feed.labelsOfKind(rowTestsRunFixing); !slices.Equal(fixing, []string{"run 1"}) {
+		t.Fatalf("the fixing attempts drawn are %v, want the one that followed run 1", fixing)
+	}
+}
+
+// TestTestsTabStoresPaintedSpansBesideItsRow covers the tab's content: the
+// daemon parses the terminal's escapes once and stores the painted spans under
+// the run's row before the row says they are there.
+func TestTestsTabStoresPaintedSpansBesideItsRow(t *testing.T) {
+	// Arrange: a passing gate with output.
+	h := newHarness(t)
+	h.emacsRepo()
+	h.landsCleanly("abc123def4567")
+	// The whole-module scans are a region whose blast radius is a SINGLE
+	// suite, which is what keeps this test about one painted span rather than
+	// about the selector's fan-out.
+	h.git.changed = []string{"src/daemon/reposcans/scan.go"}
+	h.gatePasses("repo-scans")
+	enqueue(t, h)
+
+	// Act.
+	if err := h.admit(context.Background()); err != nil {
+		t.Fatalf("the merge failed: %v", err)
+	}
+
+	// Assert.
+	tab := h.feed.lastTabOfKind(rowTestsRun)
+	suites := tab.GetTestsRun().GetOutput().GetSuites()
+	if len(suites) != 1 || suites[0].GetName() != "repo-scans" {
+		t.Fatalf("the run drew %d suite(s), want the one that ran", len(suites))
+	}
+	if _, passed := suites[0].GetState().(*frontendv1.FeedMergeTestSuite_Passed); !passed {
+		t.Fatalf("the suite's state is %T, want passed", suites[0].GetState())
+	}
+	if len(suites[0].GetOutput()) != 0 || suites[0].GetOutputStored() == nil {
+		t.Fatalf("the suite is %v, want it marked as having stored output and carrying none", suites[0])
+	}
+	if len(h.db.runOutputs) != 1 || len(h.db.runOutputsLate) != 0 {
+		t.Fatalf("stored the output of %d run(s), %v of them after the row said so; want the one run's, before its row", len(h.db.runOutputs), h.db.runOutputsLate)
+	}
+	for _, output := range h.db.runOutputs {
+		if got := output.GetSuites(); len(got) != 1 || got[0].GetSuiteName() != "repo-scans" || len(got[0].GetSpans()) == 0 {
+			t.Fatalf("the stored output is %v, want repo-scans' painted spans", got)
+		}
+	}
+}
+
+// TestGateArchivesEveryRun covers the archive: a multi-suite runner buries a
+// failure's own output, so the whole run is kept and named.
+func TestGateArchivesEveryRun(t *testing.T) {
+	// Arrange: a passing gate.
+	h := newHarness(t)
+	h.emacsRepo()
+	h.landsCleanly("abc123def4567")
+	h.git.changed = []string{"src/daemon/x.go"}
+	h.gatePasses("daemon")
+	enqueue(t, h)
+
+	// Act.
+	if err := h.admit(context.Background()); err != nil {
+		t.Fatalf("the merge failed: %v", err)
+	}
+
+	// Assert.
+	entries, err := os.ReadDir(filepath.Join(h.stateDir, "merge-logs"))
+	if err != nil {
+		t.Fatalf("reading the archive directory: %v", err)
+	}
+	got := names(entries)
+	// A daemon change also runs the handover check, which keeps its own log.
+	if len(got) != 3 || !strings.Contains(got[0], "-handover-") || !strings.HasSuffix(got[1], "-tests-1-events.log") || !strings.HasSuffix(got[2], "-tests-1.log") {
+		t.Fatalf("the archive holds %v, want the handover check's log, one round-numbered log and its results file", got)
+	}
+}
+
+// TestFirstLineKeepsAComposedLineToOneLine covers the parked line's shape: it is
+// a line, whatever the agent wrote.
+func TestFirstLineKeepsAComposedLineToOneLine(t *testing.T) {
+	tests := []struct {
+		name string
+		text string
+		want string
+	}{
+		{name: "several lines", text: "the reason\nand more detail", want: "the reason"},
+		{name: "nothing at all", text: "   ", want: "no reason was given"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange: the agent's text.
+			text := tc.text
+
+			// Act.
+			got := firstLine(text)
+
+			// Assert.
+			if got != tc.want {
+				t.Fatalf("firstLine(%q) = %q, want %q", text, got, tc.want)
+			}
+		})
+	}
+}
+
+// TestShortRendersACommitTheWayNarrationNamesIt covers the merge tab's lines.
+func TestShortRendersACommitTheWayNarrationNamesIt(t *testing.T) {
+	// Arrange: a full sha.
+	sha := "abcdef0123456789abcdef0123456789abcdef01"
+
+	// Act.
+	got := short(sha)
+
+	// Assert.
+	if got != "abcdef012345" {
+		t.Fatalf("short(%q) = %q, want the narration's own length", sha, got)
+	}
+}
+
+// TestAPostDeployHookFailureFailsADeployWithNoLocalMerge covers the same for
+// a repository whose deploy is hooks alone: nothing landed, so the account
+// names the hook alone.
+func TestAPostDeployHookFailureFailsADeployWithNoLocalMerge(t *testing.T) {
+	// Arrange: a repository with no local merge whose post-deploy hook fails.
+	h := newHarness(t)
+	h.configurePromptHooks(nil, []string{"after"})
+	h.briefs["after"] = nil
+	h.turnCloses = []promptstate.TurnClose{promptstate.CloseFailed}
+	enqueue(t, h)
+
+	// Act.
+	_ = h.admit(context.Background())
+
+	// Assert.
+	facts, _ := h.o.Facts(theWorkspace)
+	if facts.State != StateFailed || facts.FailedArea != mergefacts.FailedHook {
+		t.Fatalf("the deploy is %q in %q, want %q in %q", facts.State, facts.FailedArea, StateFailed, mergefacts.FailedHook)
+	}
+	if strings.Contains(facts.Detail, "landed") {
+		t.Fatalf("the failure reads %q, want no landing claimed", facts.Detail)
+	}
+}
+
+// TestAFailedPromptHookIsRecorded covers the failure's canonical record: the
+// stage and the hook's place in it, and how its turn closed.
+func TestAFailedPromptHookIsRecorded(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	h.configurePromptHooks(nil, []string{"after"})
+	h.briefs["after"] = nil
+	h.turnCloses = []promptstate.TurnClose{promptstate.CloseFailed}
+	enqueue(t, h)
+
+	// Act.
+	_ = h.admit(context.Background())
+
+	// Assert.
+	record, ok := h.recordFor(dlog.LevelInfo, "daemon.merge.hook")
+	if !ok || record.Message != "a prompt hook did not complete; the deploy fails" {
+		t.Fatalf("daemon.merge.hook record = %+v (found %v), want the failed hook named", record, ok)
+	}
+	if record.Context["stage"] != TabPostDeploy || record.Context["hook"] != 0 || record.Context["close"] != promptstate.CloseFailed.String() {
+		t.Fatalf("the record's context is %v, want the stage, the hook's index and its close", record.Context)
+	}
+}
+
+// TestASucceededPromptHookIsRecorded covers the success's canonical record:
+// the stage, the hook's place in it, and how its turn closed.
+func TestASucceededPromptHookIsRecorded(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	h.configurePromptHooks(nil, []string{"after"})
+	h.briefs["after"] = nil
+	enqueue(t, h)
+
+	// Act.
+	_ = h.admit(context.Background())
+
+	// Assert.
+	record, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: dlog.LevelInfo, Operation: "daemon.merge.hook", Message: "a prompt hook succeeded"})
+	if !ok || record.Context["stage"] != TabPostDeploy || record.Context["hook"] != 0 {
+		t.Fatalf("daemon.merge.hook record = %+v (found %v), want the succeeded hook's stage and index", record, ok)
+	}
+}
+
+// TestAFailedPromptHooksTabSettlesFailed covers the feed's half of the same
+// failure at each stage: the hook's tab settles failed with its composed
+// summary, and it is the last tab drawn, so nothing after a failed pre-deploy
+// hook ran.
+func TestAFailedPromptHooksTabSettlesFailed(t *testing.T) {
+	tests := []struct {
+		name          string
+		before, after []string
+		tab, summary  string
+	}{
+		{name: "pre-deploy", before: []string{"hook"}, tab: TabPreDeploy, summary: "its pre-deploy prompt hook did not complete"},
+		{name: "post-deploy", after: []string{"hook"}, tab: TabPostDeploy, summary: "its post-deploy prompt hook did not complete"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange.
+			h := newHarness(t)
+			h.configurePromptHooks(tc.before, tc.after)
+			h.briefs["hook"] = nil
+			h.turnCloses = []promptstate.TurnClose{promptstate.CloseFailed}
+			enqueue(t, h)
+
+			// Act.
+			_ = h.admit(context.Background())
+
+			// Assert.
+			want := []string{TabQueue, tc.tab}
+			if got := h.feed.tabSequence(); !equal(got, want) {
+				t.Fatalf("the tab sequence is %v, want %v", got, want)
+			}
+			summary := h.feed.lastTabOfKind(tc.tab).GetHookPrompt().GetSettled().GetFailed().GetSummary()
+			if summary != tc.summary {
+				t.Fatalf("the settled hook tab reads %q, want the composed summary %q", summary, tc.summary)
+			}
+		})
+	}
+}
+
+// ---- The repository's own deploy hooks ----
+
+// submittedWith answers the texts submitted under one merge origin.
+func submittedWith(h *harness, origin conversationv1.PromptOrigin) []string {
+	h.queue.mu.Lock()
+	defer h.queue.mu.Unlock()
+	var out []string
+	for _, sub := range h.queue.submissions {
+		if sub.Origin != origin {
+			continue
+		}
+		for _, block := range sub.Said.GetContent().GetBlocks() {
+			if text := block.GetText(); text != nil {
+				out = append(out, text.GetText())
+			}
+		}
+	}
+	return out
+}
+
+// TestTheRepositorysPreDeployHooksRun covers the deploy config's first stage:
+// a workspace that supplied no hooks runs its repository's pre-deploy hooks.
+func TestTheRepositorysPreDeployHooksRun(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	h.emacsRepo()
+	h.repoPreHooks("run the repository's checklist")
+	h.landsCleanly("abc123def4567")
+	h.git.changed = []string{"src/daemon/x.go"}
+	h.gatePasses("daemon")
+	enqueue(t, h)
+
+	// Act.
+	if err := h.admit(context.Background()); err != nil {
+		t.Fatalf("the deploy failed: %v", err)
+	}
+
+	// Assert.
+	got := submittedWith(h, conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_BEFORE_ACTION)
+	if len(got) != 1 || got[0] != BriefHookPrompt+" run the repository's checklist" {
+		t.Fatalf("pre-deploy submissions = %v, want the repository's own hook", got)
+	}
+}
+
+// TestAPreDeployHookTabRunsAddressedAndSettlesSucceeded covers the hook's own
+// tab: its turn is addressed to the merge's output, the tab is labeled
+// "pre-deploy", and a turn that completes settles it succeeded.
+func TestAPreDeployHookTabRunsAddressedAndSettlesSucceeded(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	h.emacsRepo()
+	h.repoPreHooks("run the repository's checklist")
+	h.landsCleanly("abc123def4567")
+	h.git.changed = []string{"src/daemon/x.go"}
+	h.gatePasses("daemon")
+	enqueue(t, h)
+
+	// Act.
+	if err := h.admit(context.Background()); err != nil {
+		t.Fatalf("the deploy failed: %v", err)
+	}
+
+	// Assert.
+	if len(h.feed.installed()) == 0 {
+		t.Fatal("the hook's turn was given no output address")
+	}
+	tab := h.feed.lastTabOfKind(TabPreDeploy)
+	if tab == nil {
+		t.Fatal("no pre-deploy hook tab was drawn")
+	}
+	if got := tab.GetLabel().GetText(); got != "pre-deploy" {
+		t.Fatalf("the hook tab's label = %q, want pre-deploy", got)
+	}
+	if tab.GetHookPrompt().GetSettled().GetSucceeded() == nil {
+		t.Fatalf("the hook tab = %v, want it settled succeeded", tab.GetHookPrompt())
+	}
+}
+
+// TestTheRepositorysPostDeployHooksRun covers the same for the last stage.
+func TestTheRepositorysPostDeployHooksRun(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	h.emacsRepo()
+	h.repoPostHooks("announce the landing")
+	h.landsCleanly("abc123def4567")
+	h.git.changed = []string{"src/daemon/x.go"}
+	h.gatePasses("daemon")
+	enqueue(t, h)
+
+	// Act.
+	if err := h.admit(context.Background()); err != nil {
+		t.Fatalf("the deploy failed: %v", err)
+	}
+
+	// Assert.
+	got := submittedWith(h, conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_AFTER_ACTION)
+	if len(got) != 1 || got[0] != BriefHookPrompt+" announce the landing" {
+		t.Fatalf("post-deploy submissions = %v, want the repository's own hook", got)
+	}
+}
+
+// TestARequestsHooksReplaceTheRepositorysForTheirStage covers the precedence:
+// a stage the workspace supplied replaces the repository's hooks for that
+// stage, and a stage it left empty still runs the repository's.
+func TestARequestsHooksReplaceTheRepositorysForTheirStage(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	h.emacsRepo()
+	h.configurePromptHooks([]string{"the workspace's own precondition"}, nil)
+	h.repoPreHooks("the repository's precondition")
+	h.repoPostHooks("the repository's announcement")
+	h.landsCleanly("abc123def4567")
+	h.git.changed = []string{"src/daemon/x.go"}
+	h.gatePasses("daemon")
+	enqueue(t, h)
+
+	// Act.
+	if err := h.admit(context.Background()); err != nil {
+		t.Fatalf("the deploy failed: %v", err)
+	}
+
+	// Assert.
+	pre := submittedWith(h, conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_BEFORE_ACTION)
+	post := submittedWith(h, conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_AFTER_ACTION)
+	if len(pre) != 1 || pre[0] != BriefHookPrompt+" the workspace's own precondition" {
+		t.Fatalf("pre-deploy submissions = %v, want the workspace's hook alone", pre)
+	}
+	if len(post) != 1 || post[0] != BriefHookPrompt+" the repository's announcement" {
+		t.Fatalf("post-deploy submissions = %v, want the repository's hook", post)
+	}
+}
+
+// TestAConfigWithNoHooksRunsNone covers Zettel's own config: a local merge
+// and no prompt hook in any stage.
+func TestAConfigWithNoHooksRunsNone(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	h.emacsRepo()
+	h.landsCleanly("abc123def4567")
+	h.git.changed = []string{"src/daemon/x.go"}
+	h.gatePasses("daemon")
+	enqueue(t, h)
+
+	// Act.
+	if err := h.admit(context.Background()); err != nil {
+		t.Fatalf("the deploy failed: %v", err)
+	}
+
+	// Assert.
+	pre := submittedWith(h, conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_BEFORE_ACTION)
+	post := submittedWith(h, conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_AFTER_ACTION)
+	if len(pre) != 0 || len(post) != 0 {
+		t.Fatalf("hook submissions = (%v, %v), want none", pre, post)
+	}
+}
+
+// TestAConfigThatBreaksAfterEnqueueFailsTheDeploy covers a config edited into
+// an unusable state while its deploy waited: the run reads it again when it
+// starts, and refuses to merge on a config it cannot use.
+func TestAConfigThatBreaksAfterEnqueueFailsTheDeploy(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	h.emacsRepo()
+	enqueue(t, h)
+	h.mu.Lock()
+	h.configErr = &lifecycleconfig.InvalidError{Path: "/repo/.zettel/lifecycle.yaml", Detail: "pre_deploy is required"}
+	h.mu.Unlock()
+
+	// Act.
+	_ = h.admit(context.Background())
+
+	// Assert.
+	if facts, _ := h.o.Facts(theWorkspace); facts.State != StateFailed {
+		t.Fatalf("the deploy is %q, want %q", facts.State, StateFailed)
+	}
+	if h.git.seen("commit_merge") {
+		t.Fatal("the merge ran on an unusable deploy config")
+	}
+}
+
+// --- a park stays alive until it is resolved (2026-09-28, lease c8a3a664006f46c1)
+
+// --- a broken gate is not a test failure --------------------------------
+
+// TestAFailingSuiteIsStillATestFailure is the other side of the line: a gate
+// that RAN and failed goes to the repair round as before.
+func TestAFailingSuiteIsStillATestFailure(t *testing.T) {
+	// Arrange: a gate that ran and failed, then passes.
+	h := newHarness(t)
+	h.emacsRepo()
+	h.landsCleanly("abc123def4567")
+	h.git.changed = []string{"src/daemon/x.go"}
+	h.gateFails("daemon")
+	h.gatePasses("daemon")
+	enqueue(t, h)
+
+	// Act.
+	if err := h.admit(context.Background()); err != nil {
+		t.Fatalf("the merge failed: %v", err)
+	}
+
+	// Assert.
+	if n := h.queue.countOrigin(conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_TEST_REPAIR); n != 1 {
+		t.Fatalf("%d repair round(s) for a failing suite, want 1", n)
+	}
+}
+
+// --- the queue owns the target ------------------------------------------
+
+// TestTheMergeIsNeverMadeInTheTarget covers where the merge is made: no git
+// runs in the target but its fast-forward, so the live checkout never carries
+// a half-made merge.
+func TestTheMergeIsNeverMadeInTheTarget(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	h.emacsRepo()
+	h.landsCleanly("abc123def4567")
+	h.git.changed = []string{"src/daemon/x.go"}
+	h.gatePasses("daemon")
+	enqueue(t, h)
+
+	// Act.
+	if err := h.admit(context.Background()); err != nil {
+		t.Fatalf("the merge failed: %v", err)
+	}
+
+	// Assert.
+	h.git.mu.Lock()
+	defer h.git.mu.Unlock()
+	if len(h.git.merges) != 1 || h.git.merges[0].Dir != h.sourceD {
+		t.Fatalf("merges made = %+v, want the one, in the branch's own worktree %s", h.git.merges, h.sourceD)
+	}
+}
+
+// TestAPassingGateFastForwardsTheTargetToTheTestedCommit covers the landing:
+// one fast-forward, to exactly the commit the gate passed.
+func TestAPassingGateFastForwardsTheTargetToTheTestedCommit(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	h.emacsRepo()
+	h.landsCleanly("abc123def4567")
+	h.git.changed = []string{"src/daemon/x.go"}
+	h.gatePasses("daemon")
+	enqueue(t, h)
+
+	// Act.
+	if err := h.admit(context.Background()); err != nil {
+		t.Fatalf("the merge failed: %v", err)
+	}
+
+	// Assert.
+	h.git.mu.Lock()
+	defer h.git.mu.Unlock()
+	if want := []string{h.targetD + "@abc123def4567"}; !equal(h.git.fastForwards, want) {
+		t.Fatalf("fast-forwards = %v, want %v", h.git.fastForwards, want)
+	}
+}
+
+// TestAFailedMergeLeavesTheTargetUntouched covers each way a merge can stop
+// short of landing: none moves the target.
+func TestAFailedMergeLeavesTheTargetUntouched(t *testing.T) {
+	tests := []struct {
+		name  string
+		setup func(h *harness)
+	}{
+		{name: "the fixing attempt commits nothing to a failing gate", setup: func(h *harness) {
+			h.landsCleanly("abc123def4567")
+			h.gateFails("daemon")
+			h.git.fixesCommitNothing = true
+		}},
+		{name: "the gated head does not descend from the tip", setup: func(h *harness) {
+			h.gatePasses("daemon")
+			h.git.mergeErr = &gitclient.NotDescendedError{Base: "tip", Head: "head"}
+		}},
+		{name: "the gate itself is broken", setup: func(h *harness) {
+			h.landsCleanly("abc123def4567")
+			h.gateBroken(1)
+		}},
+		{name: "git refuses the merge", setup: func(h *harness) {
+			h.git.mergeErr = errors.New("refusing to merge unrelated histories")
+		}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange.
+			h := newHarness(t)
+			h.emacsRepo()
+			h.git.changed = []string{"src/daemon/x.go"}
+			tc.setup(h)
+			enqueue(t, h)
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+
+			// Act.
+			if err := h.admit(ctx); err != nil {
+				t.Fatalf("admitting: %v", err)
+			}
+
+			// Assert.
+			h.git.mu.Lock()
+			defer h.git.mu.Unlock()
+			if len(h.git.fastForwards) != 0 || slices.ContainsFunc(h.git.merges, func(m gitclient.MergeCommit) bool { return m.Dir == h.targetD }) || len(h.git.commitMessages) != 0 {
+				t.Fatalf("the target was touched: fast-forwards %v, merges in %v, commits %v",
+					h.git.fastForwards, h.git.merges, h.git.commitMessages)
+			}
+		})
+	}
+}
+
+// TestALandingWhoseRangeWillNotReadStillConcludesAsMerged covers the account
+// of a landing that has happened: a fault in reading it is not a failed merge.
+func TestALandingWhoseRangeWillNotReadStillConcludesAsMerged(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	h.emacsRepo()
+	h.landsCleanly("abc123def4567")
+	h.git.landedErr = errors.New("fatal: bad revision")
+	h.git.changed = []string{"src/daemon/x.go"}
+	h.gatePasses("daemon")
+	enqueue(t, h)
+
+	// Act.
+	if err := h.admit(context.Background()); err != nil {
+		t.Fatalf("the merge failed: %v", err)
+	}
+
+	// Assert.
+	if facts, _ := h.o.Facts(theWorkspace); facts.State != StateMerged {
+		t.Fatalf("the merge is %q, want merged: the target had already moved", facts.State)
+	}
+}
+
+// --- a branch already on the target (2026-09-28 15:28:24, lease 9cf657a4654d4c93)
+
+// TestABranchAlreadyOnTheTargetConcludesAsMerged covers the no-op merge: it
+// landed long ago, and says so honestly rather than failing.
+func TestABranchAlreadyOnTheTargetConcludesAsMerged(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	h.emacsRepo()
+	h.git.contained = true
+	enqueue(t, h)
+
+	// Act.
+	if err := h.admit(context.Background()); err != nil {
+		t.Fatalf("the merge failed: %v", err)
+	}
+
+	// Assert.
+	facts, _ := h.o.Facts(theWorkspace)
+	if facts.State != StateMerged || facts.Detail != "already on master; nothing to merge" {
+		t.Fatalf("facts = %q / %q, want merged, already on master", facts.State, facts.Detail)
+	}
+}
+
+// TestABranchAlreadyOnTheTargetMakesNoMerge covers what the no-op merge does
+// NOT do: no merge commit, no landed-range read of a one-parent commit, no
+// fast-forward.
+func TestABranchAlreadyOnTheTargetMakesNoMerge(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	h.emacsRepo()
+	h.git.contained = true
+	enqueue(t, h)
+
+	// Act.
+	if err := h.admit(context.Background()); err != nil {
+		t.Fatalf("the merge failed: %v", err)
+	}
+
+	// Assert.
+	if h.git.seen("commit_merge") || h.git.seen("landed_range") || h.git.seen("fast_forward") {
+		t.Fatalf("git was asked %v, want no merge, range or fast-forward", h.git.calls)
+	}
+}
+
+// --- a branch whose work is already on the target (2026-11-17 13:44, workspace-cycle-skip-folded)
+
+// TestABranchWhoseWorkIsAlreadyOnTheTargetConcludesAsMerged covers landedOn:
+// a branch whose work reached the target under other commits concludes as
+// already on it, before any rebase could drop its commits as empty, while a
+// branch whose merge would change the tip, or conflicts, still rebases.
+func TestABranchWhoseWorkIsAlreadyOnTheTargetConcludesAsMerged(t *testing.T) {
+	tests := []struct {
+		name          string
+		workLanded    bool
+		mergeAddsWork bool
+		wantState     string
+		wantRebased   bool
+		wantTreeRead  bool
+	}{
+		{name: "work already on the tip concludes merged with nothing to land", workLanded: true, wantState: StateMerged, wantTreeRead: true},
+		{name: "a merge that changes the tip's tree rebases the branch", mergeAddsWork: true, wantState: StateMerged, wantRebased: true, wantTreeRead: true},
+		{name: "a merge that conflicts rebases the branch and reads no tree", wantState: StateMerged, wantRebased: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			h := newHarness(t)
+			landing(h, 1)
+			h.git.mu.Lock()
+			h.git.workLanded, h.git.mergeAddsWork = tt.workLanded, tt.mergeAddsWork
+			h.git.mu.Unlock()
+
+			// Act.
+			admitted(t, h)
+
+			// Assert.
+			if got := h.footer.last(); got.State != tt.wantState {
+				t.Fatalf("facts = %+v, want %q", got, tt.wantState)
+			}
+			if h.git.seen("start_rebase") != tt.wantRebased {
+				t.Fatalf("git was asked %v, want rebased %v", h.git.calls, tt.wantRebased)
+			}
+			if read := h.git.seen("tree_of"); tt.wantTreeRead && !read {
+				t.Fatalf("git was asked %v, want the tip's tree read", h.git.calls)
+			}
+			_, logged := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: dlog.LevelInfo, Operation: "daemon.merge.rebase",
+				Message: "the target's tip already carries the branch's work under other commits; merging it would change nothing"})
+			if logged != tt.workLanded {
+				t.Fatalf("records = %+v, want the landed-work record %v", h.logs.Records(), tt.workLanded)
+			}
+		})
+	}
+}
+
+// TestAFailedReadOfWhetherTheWorkLandedFailsTheMerge covers landedOn's error:
+// the merge stops loudly and nothing is rebased or landed.
+func TestAFailedReadOfWhetherTheWorkLandedFailsTheMerge(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	landing(h, 1)
+	h.git.mu.Lock()
+	h.git.mergeTreeErr = errors.New("merge-tree refused")
+	h.git.mu.Unlock()
+
+	// Act.
+	admitted(t, h)
+
+	// Assert.
+	if got := h.footer.last(); got.State != StateFailed {
+		t.Fatalf("facts = %+v, want the merge failed", got)
+	}
+	if h.git.seen("start_rebase") || h.git.seen("fast_forward") || h.git.seen("commit_merge") {
+		t.Fatalf("git was asked %v, want nothing rebased or landed", h.git.calls)
+	}
+	if _, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: "daemon.merge.fault"}); !ok {
+		t.Fatalf("records = %+v, want the merge's fault at ERROR", h.logs.Records())
+	}
+}
+
+// --- a repair may change any file ------------------------------------------
+
+// TestATestRepairMayChangeTheMergeAndItsGate covers the owner's ruling
+// (2026-12-25): a test repair that newly changes the merge queue, the test
+// runner or the suite script goes on to the next gate run and lands.
+func TestATestRepairMayChangeTheMergeAndItsGate(t *testing.T) {
+	for _, path := range []string{"src/daemon/internal/merge/run.go", "tools/test/runner/roster/roster.go", "tools/test/test-all.sh"} {
+		t.Run(path, func(t *testing.T) {
+			// Arrange: the branch changes none of them until its repair does.
+			h := newHarness(t)
+			landing(h, 1)
+			h.runner.runs = nil
+			h.gateFails("daemon")
+			h.gatePasses(fullRunSuites(t)...)
+			h.queue.onSubmit = func(sub promptapi.Submission) {
+				if sub.Origin != conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_TEST_REPAIR {
+					return
+				}
+				h.git.mu.Lock()
+				defer h.git.mu.Unlock()
+				h.git.changed = []string{"src/daemon/x.go", path}
+			}
+
+			// Act.
+			admitted(t, h)
+
+			// Assert.
+			if got := h.footer.last().State; got != StateMerged {
+				t.Fatalf("state = %q, want the repaired merge landed", got)
+			}
+			if got := len(h.runner.runs); got != 0 {
+				t.Fatalf("%d scripted gate run(s) unused, want the gate run again after the repair", got)
+			}
+		})
+	}
+}
+
+// TestABranchsOwnChangeToTheMergeLandsThroughATestRepair covers the author's
+// own side: a branch whose work is in the merge package is repaired and lands.
+func TestABranchsOwnChangeToTheMergeLandsThroughATestRepair(t *testing.T) {
+	// Arrange: the branch's own work touches the merge package throughout.
+	h := newHarness(t)
+	h.emacsRepo()
+	h.landsCleanly("abc123def4567")
+	h.git.changed = []string{"src/daemon/internal/merge/run.go"}
+	h.gateFails("daemon")
+	h.gatePasses("daemon")
+	enqueue(t, h)
+
+	// Act.
+	if err := h.admit(context.Background()); err != nil {
+		t.Fatalf("the merge failed: %v", err)
+	}
+
+	// Assert.
+	if facts, _ := h.o.Facts(theWorkspace); facts.State != StateMerged {
+		t.Fatalf("the merge is %q, want the author's own change landed", facts.State)
+	}
+}
+
+// TestAConflictResolutionMayChangeTheMergePackage covers a resolution that
+// edits the merge package the branch did not change before: it resolves and
+// the merge lands.
+func TestAConflictResolutionMayChangeTheMergePackage(t *testing.T) {
+	// Arrange: only the resolution changes the merge package.
+	h := newHarness(t)
+	landing(h, 2)
+	h.git.rebaseConflicts[2] = []string{"src/daemon/internal/merge/run.go"}
+	h.git.changedIn["master...feature"] = [][]string{{}, {"src/daemon/internal/merge/run.go"}}
+
+	// Act.
+	admitted(t, h)
+
+	// Assert.
+	if got := h.footer.last().State; got != StateMerged {
+		t.Fatalf("state = %q, want the resolved merge landed", got)
+	}
+}
+
+// --- the shim that resolves a merge is the workspace agent's own ----------
+
+// landing arranges the harness's Emacs-repo merge to land: n commits to
+// replay, a clean merge commit, a passing gate, and the version tag every
+// landing on a versioned main branch increments.
+func landing(h *harness, n int) {
+	h.emacsRepo()
+	h.git.tagsMerged = []string{"0.4.7"}
+	h.git.between = commits(n)
+	h.landsCleanly("merge0000commit")
+	h.git.changed = []string{"src/daemon/x.go"}
+	h.gatePasses("daemon")
+}
+
+// admitted enqueues the harness's merge as the user asks and runs it to its
+// end.
+func admitted(t *testing.T, h *harness) {
+	t.Helper()
+	enqueue(t, h)
+	if err := h.admit(context.Background()); err != nil {
+		t.Logf("the merge ended on: %v", err)
+	}
+}
+
+func TestEveryStepOfALandingCarriesWhenTheMergeWasQueued(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	landing(h, 2)
+	enqueue(t, h)
+	queued := queuedAtMS(t, h, theWorkspace)
+
+	// Act.
+	if err := h.admit(context.Background()); err != nil {
+		t.Logf("the merge ended on: %v", err)
+	}
+
+	// Assert: every fact in line or in flight counts from the queue entry.
+	standing := 0
+	for _, f := range h.footer.all() {
+		if f.State != StateQueued && f.State != StateMerging {
+			continue
+		}
+		standing++
+		if got := f.QueuedAt.UnixMilli(); got != queued {
+			t.Fatalf("%s facts on step %q are queued at %d, want the entry's %d", f.State, f.Step, got, queued)
+		}
+	}
+	if standing == 0 {
+		t.Fatal("the landing published no fact in line or in flight")
+	}
+	if record, ok := h.recordFor("error", "daemon.merge.publish"); ok {
+		t.Fatalf("recorded %v", record)
+	}
+}
+
+func TestTheEmacsRepoMethodWalksItsStepsInOrder(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	landing(h, 2)
+
+	// Act.
+	admitted(t, h)
+
+	// Assert: the admitted merge holds its workspace (awaiting_free) before
+	// its first step (owner ruling, 2026-10-08).
+	want := []string{"enqueued", "awaiting_free", "rebasing", "testing", "committing", StateMerged}
+	if got := h.footer.steps(); !equal(got, want) {
+		t.Fatalf("steps = %v, want %v", got, want)
+	}
+}
+
+func TestTheEmacsRepoMethodDrawsItsTabsInOrder(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	landing(h, 2)
+
+	// Act.
+	admitted(t, h)
+
+	// Assert.
+	// Assert: the bubble's own strip, and the subtabs drawn inside it.
+	want := []string{TabQueue, TabRebasing, rowTestsRun, TabCommitting}
+	if got := h.feed.topTabSequence(); !equal(got, want) {
+		t.Fatalf("top-level tab sequence = %v, want %v", got, want)
+	}
+	if got := h.feed.labelsOfKind(rowRebaseCommit); len(got) != 2 {
+		t.Fatalf("commit subtabs = %v, want one per replayed commit", got)
+	}
+	if got := h.feed.labelsOfKind(rowTestsRun); !slices.Equal(got, []string{"run 1"}) {
+		t.Fatalf("run subtabs = %v, want the one run", got)
+	}
+}
+
+func TestTheRebaseReportsEachCommitReplayed(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	landing(h, 3)
+
+	// Act.
+	admitted(t, h)
+
+	// Assert: 0/3 as it starts, then 1/3, 2/3, 3/3.
+	var got []int
+	for _, f := range h.footer.all() {
+		if f.Step == "rebasing" && (len(got) == 0 || got[len(got)-1] != f.Replayed) {
+			got = append(got, f.Replayed)
+		}
+		if f.Step == "rebasing" && f.Total != 3 {
+			t.Fatalf("rebasing total = %d, want 3", f.Total)
+		}
+	}
+	if want := []int{0, 1, 2, 3}; !slices.Equal(got, want) {
+		t.Fatalf("replayed = %v, want %v", got, want)
+	}
+}
+
+func TestTheRebasesLineIsTheCommandReplayingTheCurrentCommit(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	landing(h, 2)
+
+	// Act.
+	admitted(t, h)
+
+	// Assert.
+	var lines []string
+	for _, f := range h.footer.all() {
+		if running := f.Line.GetRebasing().GetRunning(); running != nil {
+			lines = append(lines, running.GetText())
+		}
+	}
+	want := []string{replayCommand, "pick c00000000000 commit 1", "pick c00000000000 commit 2"}
+	if lines = slices.Compact(lines); !slices.Equal(lines, want) {
+		t.Fatalf("rebase lines = %v, want %v: the replay the rebase was left to the worktree by, then each pick", lines, want)
+	}
+}
+
+func TestTheRebaseReplaysOntoTheTargetsTip(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	landing(h, 1)
+	h.git.refs["HEAD"] = "tip0000000000"
+
+	// Act.
+	admitted(t, h)
+
+	// Assert.
+	if len(h.git.rebaseCommands) == 0 || h.git.rebaseCommands[0] != "start tip0000000000" {
+		t.Fatalf("rebase commands = %v, want a start onto the tip", h.git.rebaseCommands)
+	}
+}
+
+func TestABranchAlreadyOnTheTipReplaysNothing(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	landing(h, 2)
+	h.git.ancestry["0000000000000000000000000000000000000000>feature"] = true
+
+	// Act.
+	admitted(t, h)
+
+	// Assert.
+	if h.git.seen("start_rebase") {
+		t.Fatal("a branch already on the tip was rebased")
+	}
+	if got := h.footer.last().State; got != StateMerged {
+		t.Fatalf("state = %q, want merged", got)
+	}
+}
+
+func TestAWorktreeThatStaysDirtyIsNeverRebased(t *testing.T) {
+	// Arrange: no prompt to commit cleans the worktree.
+	h := newHarness(t)
+	landing(h, 1)
+	h.git.clean = false
+
+	// Act.
+	admitted(t, h)
+
+	// Assert.
+	if h.git.seen("start_rebase") {
+		t.Fatal("a dirty worktree was rebased")
+	}
+	if got := h.footer.last(); got.State != StateFailed || got.FailedArea != "conflicts" {
+		t.Fatalf("facts = %+v, want the merge failed in conflicts once its prompts to commit were spent", got)
+	}
+}
+
+func TestAWorktreeOffItsCreationBranchMergesTheBranchCheckedOut(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	landing(h, 1)
+	h.git.mu.Lock()
+	h.git.branches[h.sourceD] = "renamed"
+	h.git.mu.Unlock()
+
+	// Act.
+	admitted(t, h)
+
+	// Assert.
+	if got := h.footer.last(); got.State != StateMerged {
+		t.Fatalf("facts = %+v, want merged", got)
+	}
+}
+
+func TestARequestRecordedWithNoBranchMergesTheBranchCheckedOutAtAdmission(t *testing.T) {
+	// Arrange: a request an earlier build recorded, before branches were.
+	h := newHarness(t)
+	landing(h, 1)
+	if err := h.db.RequestMerge(context.Background(), h.repoKey(), theWorkspace, ownBranch, h.clock()); err != nil {
+		t.Fatalf("RequestMerge: %v", err)
+	}
+	if _, err := h.db.QueueMerge(context.Background(), h.repoKey(), theWorkspace, "lease-queued"); err != nil {
+		t.Fatalf("QueueMerge: %v", err)
+	}
+	holdMerges(h, theWorkspace)
+
+	// Act.
+	if err := h.admit(context.Background()); err != nil {
+		t.Logf("the merge ended on: %v", err)
+	}
+
+	// Assert.
+	if got := h.footer.last(); got.State != StateMerged {
+		t.Fatalf("facts = %+v, want merged", got)
+	}
+	if _, logged := h.recordFor("info", "daemon.merge.subject"); !logged {
+		t.Fatalf("reading the branch at admission was not recorded: %+v", h.logs.Records())
+	}
+}
+
+func TestAWorktreeSwitchedToAnotherBranchAfterTheRequestFailsTheMerge(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	landing(h, 1)
+	enqueue(t, h)
+	h.git.mu.Lock()
+	h.git.branches[h.sourceD] = "something-else"
+	h.git.mu.Unlock()
+
+	// Act.
+	if err := h.admit(context.Background()); err != nil {
+		t.Logf("the merge ended on: %v", err)
+	}
+
+	// Assert.
+	if got := h.footer.last(); got.State != StateFailed || got.FailedArea != "other" {
+		t.Fatalf("facts = %+v, want merge failed in other", got)
+	}
+}
+
+func TestARebaseCommandThatFailsFailsTheMerge(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	landing(h, 1)
+	h.git.rebaseErr = &gitclient.Error{Stderr: "error: could not apply c1\nmore\n", ExitCode: 1}
+
+	// Act.
+	admitted(t, h)
+
+	// Assert.
+	drawn := false
+	for _, f := range h.footer.all() {
+		drawn = drawn || f.Line.GetRebasing().GetFailed() != nil
+	}
+	if !drawn {
+		t.Fatal("no rebase failure line was drawn")
+	}
+	if got := h.footer.last(); got.State != StateFailed || got.FailedArea != "other" {
+		t.Fatalf("facts = %+v, want merge failed in other", got)
+	}
+}
+
+func TestAConflictIsResolvedByTheRequestersSessionAndTheRebaseContinues(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	landing(h, 2)
+	h.git.rebaseConflicts[2] = []string{"a.go", "b.go"}
+
+	// Act.
+	admitted(t, h)
+
+	// Assert.
+	if got := h.queue.countOrigin(conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_CONFLICT_REPAIR); got != 1 {
+		t.Fatalf("conflict briefs = %d, want 1", got)
+	}
+	if got := h.footer.last().State; got != StateMerged {
+		t.Fatalf("state = %q, want merged", got)
+	}
+	// The queue continued to the conflict and handed the rebase over there, and
+	// the session it was handed to ran it to its end.
+	h.git.mu.Lock()
+	commands, finished := slices.Clone(h.git.rebaseCommands), h.git.rebaseFinished
+	h.git.mu.Unlock()
+	if len(commands) != 2 || commands[1] != "continue" || !h.git.seen("hand_over_rebase") || !finished {
+		t.Fatalf("rebase commands = %v, handed over %v, finished %v, want the start, one continue to the conflict, and the rebase handed over and run to its end", commands, h.git.seen("hand_over_rebase"), finished)
+	}
+	// The rebase continued in the ONE rebasing tab, and the resolution is its
+	// own subtab of the resolving-conflicts tab, settled with the commit on the
+	// tip.
+	if rounds := h.feed.roundsOfKind(TabRebasing); !slices.Equal(rounds, []int{1}) {
+		t.Fatalf("rebasing rounds = %v, want the one rebasing tab", rounds)
+	}
+	if got := h.feed.lastTabOfKind(TabRebasing).GetRebasing(); got.GetSettled().GetSucceeded() == nil || got.GetProgress().GetReplayed() != 2 {
+		t.Fatalf("rebasing tab = %+v, want it settled with both commits replayed", got)
+	}
+	resolution := h.feed.lastResolution()
+	if resolution.GetSettled().GetSucceeded() == nil {
+		t.Fatalf("conflict resolution = %+v, want it settled resolved", resolution)
+	}
+	if files := resolution.GetFiles(); len(files) != 2 || files[0].GetPath() != "a.go" {
+		t.Fatalf("conflict files = %+v, want git's two", files)
+	}
+	if commits := h.feed.commitSubtabs(); len(commits) != 2 || commits[1].GetRebaseCommit().GetSettled().GetSucceeded() == nil {
+		t.Fatalf("commit subtabs = %+v, want the conflicted commit settled on the tip", commits)
+	}
+}
+
+// TestAContinueThatFailsFailsTheMerge holds git's failure
+// apart from a commit replayed: it was once lost, and the commit counted as on
+// the tip.
+func TestAContinueThatFailsFailsTheMerge(t *testing.T) {
+	// Arrange: the queue's own continue, past the break after the first commit.
+	h := newHarness(t)
+	landing(h, 2)
+	h.git.continueErr = &gitclient.Error{Stderr: "fatal: could not write the index\n", ExitCode: 128}
+
+	// Act.
+	admitted(t, h)
+
+	// Assert.
+	if got := h.footer.last(); got.State != StateFailed || got.FailedArea != "other" {
+		t.Fatalf("facts = %+v, want the merge failed in other", got)
+	}
+	if h.git.seen("fast_forward") || h.git.seen("merge_no_ff") {
+		t.Fatalf("git was asked %v, want no landing after the failure", h.git.calls)
+	}
+	record, recorded := recordWith(h, "error", "daemon.merge.fault")
+	if cause, _ := record.Context["summary"].(string); !recorded || !strings.Contains(cause, "could not write the index") {
+		t.Fatalf("record = %+v (recorded %v), want git's failure at ERROR", record, recorded)
+	}
+}
+
+func TestAConflictRerereResolvedPromptsNothingAndTheRebaseContinues(t *testing.T) {
+	// Arrange: the second commit meets a conflict whose resolution was
+	// recorded, and rerere staged it.
+	h := newHarness(t)
+	landing(h, 2)
+	h.git.rebaseResolved[2] = []string{"a.go"}
+
+	// Act.
+	admitted(t, h)
+
+	// Assert.
+	if got := h.queue.countOrigin(conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_CONFLICT_REPAIR); got != 0 {
+		t.Fatalf("conflict briefs = %d, want none for a conflict rerere resolved", got)
+	}
+	if got := h.footer.last().State; got != StateMerged {
+		t.Fatalf("state = %q, want merged", got)
+	}
+	if resolution := h.feed.lastTabOfKind(rowConflictResolution); resolution != nil {
+		t.Fatalf("conflict resolution = %+v, want none for a conflict rerere resolved", resolution)
+	}
+	if _, found := h.recordFor("info", "daemon.merge.rerere"); !found {
+		t.Fatal("the reused resolution was not recorded")
+	}
+}
+
+func TestARerereResolutionGitRefusesToCommitFailsTheMerge(t *testing.T) {
+	// Arrange: every continue of the second commit leaves it stopped with
+	// rerere's resolution staged, as when git refuses the commit.
+	h := newHarness(t)
+	landing(h, 2)
+	h.git.rebaseStuck[2] = []string{"a.go"}
+
+	// Act.
+	admitted(t, h)
+
+	// Assert.
+	if got := h.footer.last(); got.State != StateFailed || got.FailedArea != "other" {
+		t.Fatalf("facts = %+v, want merge failed in other", got)
+	}
+}
+
+func TestARerereResolutionGitRefusesToCommitIsContinuedOnce(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	landing(h, 2)
+	h.git.rebaseStuck[2] = []string{"a.go"}
+
+	// Act.
+	admitted(t, h)
+
+	// Assert: the start replays commit 1, one continue stops on commit 2, and
+	// the one continue of that stop is the last command.
+	h.git.mu.Lock()
+	commands := append([]string(nil), h.git.rebaseCommands...)
+	h.git.mu.Unlock()
+	if len(commands) != 3 || commands[1] != "continue" || commands[2] != "continue" {
+		t.Fatalf("rebase commands = %v, want the start and two continues", commands)
+	}
+}
+
+func TestARerereResolutionGitRefusesToCommitIsRecordedAsAnError(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	landing(h, 2)
+	h.git.rebaseStuck[2] = []string{"a.go"}
+
+	// Act.
+	admitted(t, h)
+
+	// Assert.
+	if _, found := h.recordFor("error", "daemon.merge.rerere"); !found {
+		t.Fatal("the refused continue was not recorded as an error")
+	}
+}
+
+func TestTheConflictResolutionsLineNamesTheCommitAndTheFileCount(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	landing(h, 2)
+	h.git.rebaseConflicts[2] = []string{"a.go", "b.go"}
+
+	// Act.
+	admitted(t, h)
+
+	// Assert.
+	var line *frontendv1.FooterMergeStepConflict
+	for _, f := range h.footer.all() {
+		if c := f.Line.GetConflictResolution(); c != nil {
+			line = c
+		}
+	}
+	if line.GetCommitSubject() != "commit 2" || line.GetFiles() != 2 {
+		t.Fatalf("conflict line = %+v, want commit 2 with 2 files", line)
+	}
+}
+
+func TestTheConflictBriefNamesTheWorktreeItResolvesIn(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	landing(h, 1)
+	h.git.rebaseConflicts[1] = []string{"a.go"}
+
+	// Act.
+	admitted(t, h)
+
+	// Assert.
+	if len(h.briefValues) == 0 || h.briefValues[0]["worktree_dir"] != h.sourceD {
+		t.Fatalf("brief values = %+v, want the worktree %s", h.briefValues, h.sourceD)
+	}
+}
+
+func TestAConflictResolutionThatGivesUpFailsTheMergeInConflicts(t *testing.T) {
+	// Arrange: the files still conflict when the turn ends.
+	h := newHarness(t)
+	landing(h, 1)
+	h.git.rebaseConflicts[1] = []string{"a.go"}
+	h.git.conflicted = everyAttemptLeaves("a.go")
+
+	// Act.
+	admitted(t, h)
+
+	// Assert.
+	if got := h.footer.last(); got.State != StateFailed || got.FailedArea != "conflicts" {
+		t.Fatalf("facts = %+v, want merge failed in conflicts", got)
+	}
+	if len(h.git.fastForwards) != 0 {
+		t.Fatalf("a failed merge moved the target: %v", h.git.fastForwards)
+	}
+}
+
+func TestAConflictResolutionThatGivesUpHandsTheWorkspaceBackInPlace(t *testing.T) {
+	// Arrange: a sync merge of the workspace's own branch whose conflicts
+	// still stand when every resolution attempt ends.
+	h := newHarness(t)
+	landing(h, 1)
+	h.git.rebaseConflicts[1] = []string{"a.go"}
+	h.git.conflicted = everyAttemptLeaves("a.go")
+
+	// Act.
+	admitted(t, h)
+
+	// Assert: the failure is handed to the workspace itself, in place, and
+	// its lease is let go, so its next prompt runs as an ordinary turn.
+	sent := h.handBacks.sent()
+	if len(sent) != 1 || sent[0].ws != theWorkspace {
+		t.Fatalf("handbacks = %+v, want one to the workspace itself", sent)
+	}
+	if out := sent[0].outcome; out.Kind != EndingFailed {
+		t.Fatalf("outcome = %+v, want a failure", out)
+	}
+	if h.leaseHeld() {
+		t.Fatal("the lease is still held after the merge gave up")
+	}
+}
+
+func TestAConflictWhoseBriefIsMissingFailsTheMergeLoudly(t *testing.T) {
+	// Arrange: the rebase stops on a conflict, and the conflict brief is not
+	// there to compose.
+	h := newHarness(t)
+	landing(h, 1)
+	h.git.rebaseConflicts[1] = []string{"a.go"}
+	delete(h.briefs, BriefConflictResolve)
+
+	// Act.
+	admitted(t, h)
+
+	// Assert.
+	if got := h.footer.last(); got.State != StateFailed || got.FailedArea != "other" {
+		t.Fatalf("facts = %+v, want merge failed in other", got)
+	}
+	if _, ok := h.recordFor(dlog.LevelError, "daemon.merge.fault"); !ok {
+		t.Fatal("the missing brief was not recorded at ERROR")
+	}
+	if n := h.queue.countOrigin(conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_CONFLICT_REPAIR); n != 0 {
+		t.Fatalf("conflict repairs submitted = %d, want none", n)
+	}
+	if len(h.git.fastForwards) != 0 {
+		t.Fatalf("a failed merge moved the target: %v", h.git.fastForwards)
+	}
+}
+
+func TestAConflictResolutionThatGivesUpLeavesTheRebaseInProgress(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	landing(h, 2)
+	h.git.rebaseConflicts[1] = []string{"a.go"}
+	h.git.conflicted = everyAttemptLeaves("a.go")
+
+	// Act.
+	admitted(t, h)
+
+	// Assert: no command after the conflict, and nothing aborted.
+	if !slices.Equal(h.git.rebaseCommands, []string{"start 0000000000000000000000000000000000000000"}) {
+		t.Fatalf("rebase commands = %v, want only the start that stopped", h.git.rebaseCommands)
+	}
+	if h.git.seen("abort_merge") {
+		t.Fatal("the rebase was aborted")
+	}
+}
+
+func TestAConflictResolutionWhoseTurnFailedGivesUp(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	landing(h, 1)
+	h.git.rebaseConflicts[1] = []string{"a.go"}
+	h.turnCloses = everyAttemptCloses(promptstate.CloseFailed)
+
+	// Act.
+	admitted(t, h)
+
+	// Assert.
+	if got := h.footer.last(); got.State != StateFailed || got.FailedArea != "conflicts" {
+		t.Fatalf("facts = %+v, want merge failed in conflicts", got)
+	}
+}
+
+func TestAGivenUpConflictIsAnOutcomeRecordedAtInfo(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	landing(h, 1)
+	h.git.rebaseConflicts[1] = []string{"a.go"}
+	h.git.conflicted = everyAttemptLeaves("a.go")
+
+	// Act.
+	admitted(t, h)
+
+	// Assert: a give-up is the merge's ordinary failed outcome, never a fault.
+	if _, logged := h.recordFor("info", "daemon.merge.conflicts"); !logged {
+		t.Fatalf("the give-up was not recorded at INFO: %+v", h.logs.Records())
+	}
+	for _, record := range h.logs.Records() {
+		if record.Level == "warn" || record.Level == "error" {
+			t.Fatalf("a given-up conflict produced a %s record: %+v", record.Level, record)
+		}
+	}
+}
+
+func TestAConflictRepairStandsItsAddressAtItsCommitsSubtab(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	landing(h, 1)
+	h.git.rebaseConflicts[1] = []string{"a.go"}
+
+	// Act.
+	admitted(t, h)
+
+	// Assert: the merge's own turns are recorded at the conflict resolution's subtab of the commit
+	// that conflicted (the first of the first replay), and only there.
+	for _, addr := range h.feed.installed() {
+		if addr == nil {
+			continue
+		}
+		want := tabRef(theWorkspace, *addr.Feed.Merge, resolutionKey(1, 0))
+		if addr.Parent == nil || addr.Parent.Row != want.Row || addr.Parent.Feed.Merge == nil || *addr.Parent.Feed.Merge != *want.Feed.Merge {
+			t.Fatalf("address = %+v, want the conflict resolution's subtab %+v", addr, want)
+		}
+		return
+	}
+	t.Fatalf("addresses = %+v, want the conflict resolution's subtab addressed", h.feed.installed())
+}
+
+func TestFixingAttemptsAreBoundedByTheOneBoundAndThenFailTheMergeInTests(t *testing.T) {
+	// Arrange: every gate fails.
+	h := newHarness(t)
+	landing(h, 1)
+	h.runner.runs = nil
+	for i := 0; i <= MaxFixAttempts; i++ {
+		h.gateFails("daemon")
+	}
+
+	// Act.
+	admitted(t, h)
+
+	// Assert.
+	var attempts []int
+	for _, f := range h.footer.all() {
+		if f.Step == "fixing" && (len(attempts) == 0 || attempts[len(attempts)-1] != f.Attempt) {
+			attempts = append(attempts, f.Attempt)
+			if f.MaxAttempts != MaxFixAttempts {
+				t.Fatalf("fixing max = %d, want %d", f.MaxAttempts, MaxFixAttempts)
+			}
+		}
+	}
+	if want := attemptsUpTo(MaxFixAttempts); !slices.Equal(attempts, want) {
+		t.Fatalf("fixing attempts = %v, want %v", attempts, want)
+	}
+	if got := h.footer.last(); got.State != StateFailed || got.FailedArea != "tests" {
+		t.Fatalf("facts = %+v, want merge failed in tests", got)
+	}
+}
+
+func TestTheFifthFailingRunFailsTheMergeAfterFourFixingAttempts(t *testing.T) {
+	// Arrange: five gates fail in a row, and a sixth would pass if it ran.
+	h := newHarness(t)
+	landing(h, 1)
+	h.runner.runs = nil
+	for i := 0; i < 5; i++ {
+		h.gateFails("daemon")
+	}
+	h.gatePasses("daemon")
+
+	// Act.
+	admitted(t, h)
+
+	// Assert: the owner-ruled bound (2026-11-09), four fixing attempts and
+	// five gate runs, the fifth failing the merge in tests.
+	if MaxFixAttempts != 4 {
+		t.Fatalf("MaxFixAttempts = %d, want 4", MaxFixAttempts)
+	}
+	if got := h.queue.countOrigin(conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_TEST_REPAIR); got != 4 {
+		t.Fatalf("fixing briefs = %d, want 4", got)
+	}
+	if got := len(h.runner.runs); got != 1 {
+		t.Fatalf("unrun gates = %d, want only the sixth left: five gates ran", got)
+	}
+	if got := h.footer.last(); got.State != StateFailed || got.FailedArea != "tests" {
+		t.Fatalf("facts = %+v, want merge failed in tests", got)
+	}
+}
+
+func TestAFixingAttemptThatMakesTheGatePassLands(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	landing(h, 1)
+	h.runner.runs = nil
+	h.gateFails("daemon")
+	h.gatePasses("daemon")
+
+	// Act.
+	admitted(t, h)
+
+	// Assert.
+	if got := h.footer.last().State; got != StateMerged {
+		t.Fatalf("state = %q, want merged", got)
+	}
+	if got := h.queue.countOrigin(conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_TEST_REPAIR); got != 1 {
+		t.Fatalf("fixing briefs = %d, want 1", got)
+	}
+}
+
+func TestTheFixingLineNamesTheSuitesBeingFixed(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	landing(h, 1)
+	h.runner.runs = nil
+	h.gateFails("daemon")
+	h.gatePasses("daemon")
+
+	// Act.
+	admitted(t, h)
+
+	// Assert.
+	var suites []string
+	for _, f := range h.footer.all() {
+		if fixing := f.Line.GetFixing(); fixing != nil {
+			suites = fixing.GetSuites()
+		}
+	}
+	if !slices.Equal(suites, []string{"daemon"}) {
+		t.Fatalf("fixing line = %v, want [daemon]", suites)
+	}
+}
+
+func TestTheFixesTabCarriesItsAttemptAndTheBound(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	landing(h, 1)
+	h.runner.runs = nil
+	h.gateFails("daemon")
+	h.gatePasses("daemon")
+
+	// Act.
+	admitted(t, h)
+
+	// Assert.
+	attempt := h.feed.lastTabOfKind(rowTestsRunFixing).GetTestsRunFixing().GetAttempt()
+	if attempt.GetAttempt() != 1 || attempt.GetMaxAttempts() != MaxFixAttempts {
+		t.Fatalf("fixing attempt = %+v, want 1 of %d", attempt, MaxFixAttempts)
+	}
+}
+
+func TestAFixThatCommitsNothingFailsTheMergeInTestsWithoutRunningTheSuiteAgain(t *testing.T) {
+	// Arrange: the fixing turn ends with the branch where it stood.
+	h := newHarness(t)
+	landing(h, 1)
+	h.runner.runs = nil
+	h.gateFails("daemon")
+	h.gatePasses("daemon")
+	h.git.fixesCommitNothing = true
+
+	// Act.
+	admitted(t, h)
+
+	// Assert: failed in tests, the suite run once, never on the same head
+	// again.
+	if got := h.footer.last(); got.State != StateFailed || got.FailedArea != "tests" || !strings.Contains(got.Detail, "committed nothing") {
+		t.Fatalf("facts = %+v, want merge failed in tests for a fix that committed nothing", got)
+	}
+	if len(h.runner.runs) != 1 {
+		t.Fatalf("scripted runs left %d, want the second gate never run", len(h.runner.runs))
+	}
+}
+
+func TestATargetThatMovedBeforeCommittingStartsTheProcessOver(t *testing.T) {
+	// Arrange: the tip reads "old" for the first attempt's rebase and its
+	// committing check reads "new"; the second attempt stands on "new".
+	h := newHarness(t)
+	landing(h, 1)
+	h.gatePasses("daemon")
+	h.git.refSeqs["HEAD"] = []string{"old", "new", "new", "new"}
+
+	// Act.
+	admitted(t, h)
+
+	// Assert.
+	if !slices.Equal(h.git.rebaseCommands, []string{"start old", "start new"}) {
+		t.Fatalf("rebase commands = %v, want the rebase again onto the new tip", h.git.rebaseCommands)
+	}
+	if len(h.git.merges) != 1 || h.git.merges[0].Base != "new" {
+		t.Fatalf("merge commits made = %+v, want one on the new tip", h.git.merges)
+	}
+}
+
+func TestTheMergeCommitIsMadeOfTheGatedHeadOntoTheTip(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	landing(h, 1)
+	h.git.refs["feature"] = "gated0000head"
+	h.git.refs["HEAD"] = "thetip"
+
+	// Act.
+	admitted(t, h)
+
+	// Assert.
+	want := gitclient.MergeCommit{Dir: h.sourceD, Base: "thetip", Head: "gated0000head", Message: "merge(master): feature"}
+	if len(h.git.merges) != 1 || h.git.merges[0] != want {
+		t.Fatalf("merge commits made = %+v, want %+v", h.git.merges, want)
+	}
+	if len(h.git.fastForwards) != 1 || h.git.fastForwards[0] != h.targetD+"@merge0000commit" {
+		t.Fatalf("fast-forwards = %v, want the target to the merge commit", h.git.fastForwards)
+	}
+}
+
+// TestALandingChecksNothingOutButItsFastForward pins what a landing asks of
+// git from its gated head on, in order: one merge commit made of objects and
+// one fast-forward, with no worktree made or removed for them. The one removal
+// after them is the landed workspace's own worktree.
+func TestALandingChecksNothingOutButItsFastForward(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	landing(h, 1)
+
+	// Act.
+	admitted(t, h)
+
+	// Assert.
+	var moves []string
+	for _, call := range h.git.calls {
+		switch call {
+		case "commit_merge", "fast_forward", "create_worktree", "restore_worktree", "remove_worktree":
+			moves = append(moves, call)
+		}
+	}
+	if want := []string{"commit_merge", "fast_forward", "remove_worktree"}; !slices.Equal(moves, want) {
+		t.Fatalf("the landing asked git for %v, want %v", moves, want)
+	}
+	if want := []string{h.sourceD}; !slices.Equal(h.git.removedWorktrees, want) {
+		t.Fatalf("removed worktrees are %v, want the landed source alone, %v", h.git.removedWorktrees, want)
+	}
+	if entries, err := os.ReadDir(filepath.Join(h.stateDir, mergeTreesDir)); !os.IsNotExist(err) {
+		t.Fatalf("the queue's scratch trees hold %v (%v), want no such directory made", entries, err)
+	}
+}
+
+// TestAHeadThatDoesNotDescendFromTheTipFailsItsMerge covers the merge
+// commit's precondition: the merge fails naming both commits, and no other
+// way of making the commit is tried.
+func TestAHeadThatDoesNotDescendFromTheTipFailsItsMerge(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	landing(h, 1)
+	h.git.mergeErr = &gitclient.NotDescendedError{Base: "thetip", Head: "thehead"}
+
+	// Act.
+	admitted(t, h)
+
+	// Assert.
+	facts, _ := h.o.Facts(theWorkspace)
+	if facts.State != StateFailed || !strings.Contains(facts.Detail, "thehead does not descend from thetip") {
+		t.Fatalf("facts = %+v, want the merge failed naming both commits", facts)
+	}
+	if len(h.git.merges) != 1 || len(h.git.fastForwards) != 0 {
+		t.Fatalf("merges %+v, fast-forwards %v; want one attempt and the target unmoved", h.git.merges, h.git.fastForwards)
+	}
+	if _, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: "daemon.merge.fault"}); !ok {
+		t.Fatalf("records = %+v, want the merge's fault at ERROR", h.logs.Records())
+	}
+}
+
+func TestTheCommittingLineIsTheMergeCommitsSubject(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	landing(h, 1)
+
+	// Act.
+	admitted(t, h)
+
+	// Assert.
+	var subject string
+	for _, f := range h.footer.all() {
+		if c := f.Line.GetCommitting(); c != nil {
+			subject = c.GetSubject()
+		}
+	}
+	if subject != "merge(master): feature" {
+		t.Fatalf("committing line = %q, want the merge commit's subject", subject)
+	}
+}
+
+func TestShasOfAnswersTheCommitsShasInOrder(t *testing.T) {
+	// Arrange, Act.
+	got := shasOf(commits(3))
+
+	// Assert.
+	if want := []string{"c000000000001", "c000000000002", "c000000000003"}; !slices.Equal(got, want) {
+		t.Fatalf("shasOf = %v, want %v", got, want)
+	}
+}
+
+func TestDrawFixingStandsTheAttemptLive(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	r := ledgeredRun(t, h)
+	round := r.openTab(context.Background(), TabFixes)
+
+	// Act.
+	r.drawFixing(context.Background(), round, 1, 2, []string{"daemon"})
+
+	// Assert.
+	facts := h.footer.last()
+	if facts.Attempt != 2 || facts.MaxAttempts != MaxFixAttempts || h.feed.lastTabOfKind(rowTestsRunFixing).GetTestsRunFixing().GetAttempt().GetAttempt() != 2 {
+		t.Fatalf("facts = %+v, want attempt 2 of %d drawn", facts, MaxFixAttempts)
+	}
+}
+
+func TestAConflictTheFirstAttemptLeavesUnresolvedIsTriedAgainAndTheMergeLands(t *testing.T) {
+	// Arrange: the first attempt leaves a.go conflicted, the second resolves it.
+	h := newHarness(t)
+	landing(h, 1)
+	h.git.rebaseConflicts[1] = []string{"a.go"}
+	h.git.conflicted = [][]string{{"a.go"}}
+
+	// Act.
+	admitted(t, h)
+
+	// Assert.
+	if got := h.queue.countOrigin(conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_CONFLICT_REPAIR); got != 2 {
+		t.Fatalf("conflict briefs = %d, want 2: one attempt, then one more on the same commit", got)
+	}
+	if got := h.footer.last().State; got != StateMerged {
+		t.Fatalf("state = %q, want merged", got)
+	}
+}
+
+func TestAConflictFailsTheMergeOnlyAfterItsAttemptsOnOneCommitRunOut(t *testing.T) {
+	// Arrange: every attempt leaves a.go conflicted.
+	h := newHarness(t)
+	landing(h, 1)
+	h.git.rebaseConflicts[1] = []string{"a.go"}
+	h.git.conflicted = everyAttemptLeaves("a.go")
+
+	// Act.
+	admitted(t, h)
+
+	// Assert.
+	if got := h.queue.countOrigin(conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_CONFLICT_REPAIR); got != MaxConflictAttempts {
+		t.Fatalf("conflict briefs = %d, want %d before the merge fails", got, MaxConflictAttempts)
+	}
+	if got := h.footer.last(); got.State != StateFailed || got.FailedArea != "conflicts" {
+		t.Fatalf("facts = %+v, want merge failed in conflicts", got)
+	}
+}
+
+func TestEveryLaterConflictOfARebaseIsTheSameTurnsToResolve(t *testing.T) {
+	// Arrange: two commits conflict. The first turn resolves one and leaves the
+	// rebase stopped on the other, and the second finishes it.
+	h := newHarness(t)
+	landing(h, 2)
+	h.git.rebaseConflicts[1] = []string{"a.go"}
+	h.git.conflicted = [][]string{{"b.go"}}
+
+	// Act.
+	admitted(t, h)
+
+	// Assert.
+	if got := h.queue.countOrigin(conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_CONFLICT_REPAIR); got != 2 {
+		t.Fatalf("conflict briefs = %d, want 2: the attempts count on the rebase, not on a commit", got)
+	}
+	if n := slices.Index(h.git.calls, "continue_rebase"); n >= 0 {
+		t.Fatal("the queue continued the rebase itself, want its session to")
+	}
+	if got := h.footer.last().State; got != StateMerged {
+		t.Fatalf("state = %q, want merged", got)
+	}
+}
+
+func TestAPassingGateStartsTheFixingCountOver(t *testing.T) {
+	// Arrange: the first attempt passes after MaxFixAttempts-1 fixes, the
+	// target moves before it commits, and the second attempt needs two more:
+	// over the bound in all, never over it in a row.
+	h := newHarness(t)
+	landing(h, 1)
+	h.runner.runs = nil
+	for i := 0; i < MaxFixAttempts-1; i++ {
+		h.gateFails("daemon")
+	}
+	h.gatePasses("daemon")
+	h.gateFails("daemon")
+	h.gateFails("daemon")
+	h.gatePasses("daemon")
+	h.git.refSeqs["HEAD"] = []string{"old", "new", "new", "new"}
+
+	// Act.
+	admitted(t, h)
+
+	// Assert.
+	if got := h.footer.last(); got.State != StateMerged {
+		t.Fatalf("facts = %+v, want merged: a pass starts the count over", got)
+	}
+}
+
+func TestAResolvedConflictStartsTheCountOver(t *testing.T) {
+	// Arrange: a run one attempt short of the bound, whose session finished
+	// the rebase.
+	h := newHarness(t)
+	enqueue(t, h)
+	r := ledgeredRun(t, h)
+	r.subject = subject{dir: h.sourceD, branch: "feature", targetDir: h.targetD}
+	r.conflictAttempts, r.handedOver = MaxConflictAttempts-1, true
+	h.git.finishedOnto = "tip-sha"
+	p := &replay{commits: h.git.between, tip: "tip-sha"}
+	p.commits, _ = h.git.CommitsBetween(context.Background(), h.sourceD, "tip-sha", "feature")
+	round := r.openTab(context.Background(), TabConflicts)
+	r.rebasing.beginReplay(p.commits, 1)
+	r.rebasing.reachCommit(0, 1)
+	r.rebasing.Commits[0].Conflict = &conflictView{Span: span{StartedMS: 1}, Files: []string{"a.go"}}
+
+	// Act.
+	left, ended, err := r.resolutionEnded(context.Background(), p, round, promptstate.CloseCompleted, "master", false)
+
+	// Assert.
+	if err != nil || ended != nil || left != nil {
+		t.Fatalf("resolutionEnded = (%+v, %+v, %v), want the rebase finished", left, ended, err)
+	}
+	if r.conflictAttempts != 0 || r.handedOver {
+		t.Fatalf("count = %d, handed over %v, want both started over", r.conflictAttempts, r.handedOver)
+	}
+}
+
+func TestCutByRestartReadsOnlyARestartsCloses(t *testing.T) {
+	tests := []struct {
+		name    string
+		close   promptstate.TurnClose
+		resumed bool
+		want    bool
+	}{
+		{name: "an orphaned turn", close: promptstate.CloseOrphaned, want: true},
+		{name: "an agent that died while the merge was suspended", close: promptstate.CloseAgentDied, resumed: true, want: true},
+		{name: "an agent that died under a live merge", close: promptstate.CloseAgentDied, want: false},
+		{name: "a failed turn read back on a resume", close: promptstate.CloseFailed, resumed: true, want: false},
+		{name: "a completed turn", close: promptstate.CloseCompleted, resumed: true, want: false},
+		{name: "a user's interrupt", close: promptstate.CloseKilled, resumed: true, want: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act.
+			got := cutByRestart(tt.close, tt.resumed)
+
+			// Assert.
+			if got != tt.want {
+				t.Fatalf("cutByRestart(%v, %v) = %v, want %v", tt.close, tt.resumed, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestAStartOverThatRebasesToTheTreeThatPassedRunsNoGateAgain(t *testing.T) {
+	// Arrange: the target moves before committing; the rebase onto it gives
+	// the very tree the gate passed.
+	h := newHarness(t)
+	landing(h, 1)
+	h.gatePasses("daemon")
+	h.git.refSeqs["HEAD"] = []string{"old", "new", "new", "new"}
+	h.git.treeSeq = []string{"same-tree", "same-tree"}
+
+	// Act.
+	admitted(t, h)
+
+	// Assert.
+	if len(h.runner.argv) != 1 {
+		t.Fatalf("the gate ran %d times, want once: the pass stands for the same tree", len(h.runner.argv))
+	}
+	if len(h.git.merges) != 1 || h.git.merges[0].Base != "new" {
+		t.Fatalf("merge commits made = %+v, want one on the new tip", h.git.merges)
+	}
+}
+
+func TestAStartOverThatRebasesToANewTreeRunsTheGateAgain(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	landing(h, 1)
+	h.gatePasses("daemon")
+	h.gatePasses("daemon")
+	h.git.refSeqs["HEAD"] = []string{"old", "new", "new", "new"}
+	h.git.treeSeq = []string{"passed-tree", "new-tree"}
+
+	// Act.
+	admitted(t, h)
+
+	// Assert.
+	if len(h.runner.argv) != 2 {
+		t.Fatalf("the gate ran %d times, want twice: a new tree is tested again", len(h.runner.argv))
+	}
+}
+
+// commitSubtabs reports the last push of each commit subtab, in the order the
+// subtabs were first published.
+func (f *fakeFeed) commitSubtabs() []*frontendv1.FeedMergeTab {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var order []string
+	last := map[string]*frontendv1.FeedMergeTab{}
+	for _, row := range f.rows {
+		tab := row.Row.GetMergeTab()
+		if tab.GetRebaseCommit() == nil {
+			continue
+		}
+		id := row.Row.GetId().GetValue()
+		if _, seen := last[id]; !seen {
+			order = append(order, id)
+		}
+		last[id] = tab
+	}
+	out := make([]*frontendv1.FeedMergeTab, 0, len(order))
+	for _, id := range order {
+		out = append(out, last[id])
+	}
+	return out
+}
+
+func TestEveryReplayedCommitIsASubtabSettledOnTheTip(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	landing(h, 3)
+
+	// Act.
+	admitted(t, h)
+
+	// Assert: three subtabs, each settled succeeded with its replay line, and
+	// the rebasing tab settled at 3/3.
+	subtabs := h.feed.commitSubtabs()
+	if len(subtabs) != 3 {
+		t.Fatalf("commit subtabs = %d, want 3", len(subtabs))
+	}
+	for i, tab := range subtabs {
+		commit := tab.GetRebaseCommit()
+		if commit.GetSettled().GetSucceeded() == nil {
+			t.Fatalf("commit %d = %+v, want it settled on the tip", i, commit)
+		}
+		if lines := commit.GetLines(); len(lines) != 1 || lines[0].GetText() != fmt.Sprintf("replayed %d/3", i+1) {
+			t.Fatalf("commit %d lines = %+v, want its replay line", i, lines)
+		}
+		if tab.GetLabel().GetRound() != 1 {
+			t.Fatalf("commit %d label = %+v, want round 1 (the first replay)", i, tab.GetLabel())
+		}
+	}
+	rebasing := h.feed.lastTabOfKind(TabRebasing).GetRebasing()
+	if rebasing.GetSettled().GetSucceeded() == nil || rebasing.GetProgress().GetReplayed() != 3 || rebasing.GetProgress().GetTotal() != 3 {
+		t.Fatalf("rebasing tab = %+v, want it settled at 3/3", rebasing)
+	}
+}
+
+func TestTheReplayHeaderNamesItsPartsAndTheTargetsWorkspace(t *testing.T) {
+	tests := []struct {
+		name       string
+		registered bool
+	}{
+		{name: "a target checkout that is a workspace is named by it", registered: true},
+		{name: "a target checkout that is no workspace names none", registered: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			h := newHarness(t)
+			landing(h, 2)
+			if tt.registered {
+				h.db.mu.Lock()
+				h.db.workspaces["ws-target"] = workspacestate.Workspace{ID: "ws-target", Dir: h.targetD}
+				h.db.mu.Unlock()
+			}
+
+			// Act.
+			admitted(t, h)
+
+			// Assert.
+			lines := h.feed.lastTabOfKind(TabRebasing).GetRebasing().GetLines()
+			if len(lines) != 1 || lines[0].GetReplaying() == nil {
+				t.Fatalf("rebasing lines = %v, want the one replay header", lines)
+			}
+			replaying := lines[0].GetReplaying()
+			if replaying.GetCommits() != 2 || replaying.GetBranch() != "feature" || replaying.GetTarget().GetRepositoryDir() != h.targetD {
+				t.Fatalf("replay header = %v, want 2 commits of feature onto %s", replaying, h.targetD)
+			}
+			if replaying.GetTip() == "" || replaying.GetTipShortSha() != short(replaying.GetTip()) {
+				t.Fatalf("replay header tip = %q (%q), want the tip and its short hash", replaying.GetTip(), replaying.GetTipShortSha())
+			}
+			workspace := replaying.GetTarget().GetWorkspace()
+			if tt.registered && (workspace.GetId() != "ws-target" || workspace.GetDir() != h.targetD) {
+				t.Fatalf("target workspace = %v, want ws-target at %s", workspace, h.targetD)
+			}
+			if !tt.registered && workspace != nil {
+				t.Fatalf("target workspace = %v, want none", workspace)
+			}
+		})
+	}
+}
+
+func TestAReplayWhoseTargetWorkspaceCannotBeReadFailsBeforeGitStarts(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	landing(h, 2)
+	h.db.mu.Lock()
+	h.db.byDirErr = errors.New("the state client is gone")
+	h.db.mu.Unlock()
+
+	// Act.
+	admitted(t, h)
+
+	// Assert: the merge failed on the read, the rebase never started, and the
+	// failure is recorded with its cause.
+	h.git.mu.Lock()
+	commands := slices.Clone(h.git.rebaseCommands)
+	h.git.mu.Unlock()
+	if len(commands) != 0 || h.git.seen("replay_commits") {
+		t.Fatalf("rebase commands = %v and git was asked %v, want no rebase after the failed read", commands, h.git.calls)
+	}
+	if lines := h.feed.lastTabOfKind(TabRebasing).GetRebasing().GetLines(); slices.ContainsFunc(lines, func(l *frontendv1.FeedMergeRebaseLine) bool { return l.GetReplaying() != nil }) {
+		t.Fatalf("rebasing lines = %v, want no replay header for a replay that never began", lines)
+	}
+	logged := false
+	for _, rec := range h.logs.Records() {
+		for _, v := range rec.Context {
+			if text, ok := v.(string); ok && strings.Contains(text, "reading the workspace registered on the target's checkout") && strings.Contains(text, "the state client is gone") {
+				logged = true
+			}
+		}
+	}
+	if !logged {
+		t.Fatalf("no record carries the failed read with its cause: %+v", h.logs.Records())
+	}
+}
+
+func TestEveryCommitSubtabIsParentedToTheRebasingTab(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	landing(h, 2)
+
+	// Act.
+	admitted(t, h)
+
+	// Assert.
+	h.feed.mu.Lock()
+	defer h.feed.mu.Unlock()
+	lease := ids.LeaseID(h.db.ledger[theWorkspace][0].Lease)
+	want := feedid.Encode(tabRef(theWorkspace, lease, rebasingKey())).GetValue()
+	checked := 0
+	for _, row := range h.feed.rows {
+		if row.Row.GetMergeTab().GetRebaseCommit() == nil {
+			continue
+		}
+		if got := row.Row.GetParent().GetRow().GetValue(); got != want {
+			t.Fatalf("commit subtab parent = %q, want the rebasing tab %q", got, want)
+		}
+		checked++
+	}
+	if checked == 0 {
+		t.Fatal("no commit subtab was published")
+	}
+}
+
+// --- the rebase worked out in git's object database -----------------------
+
+func TestACleanRebaseIsWorkedOutWholeAndMovedOnce(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	landing(h, 3)
+	h.git.refs["HEAD"] = "tip0000000000"
+	h.git.replaysTogether()
+	h.git.refSeqs["feature"] = []string{"beforehead0001"}
+
+	// Act.
+	admitted(t, h)
+
+	// Assert: git worked out the branch's commits onto the tip and moved once,
+	// and no rebase ran in the worktree.
+	h.git.mu.Lock()
+	replays, heads, moves, commands := h.git.replays, h.git.replayHeads, h.git.moves, h.git.rebaseCommands
+	h.git.mu.Unlock()
+	if !slices.Equal(heads, []string{"beforehead0001"}) {
+		t.Fatalf("the replay was given the heads %v, want the branch's own before its commits were listed", heads)
+	}
+	if want := append([]string{"tip0000000000"}, shasOf(commits(3))...); len(replays) != 1 || !slices.Equal(replays[0], want) {
+		t.Fatalf("replays = %v, want the one of %v", replays, want)
+	}
+	if len(moves) != 1 || moves[0] != scriptedReplay {
+		t.Fatalf("moves = %+v, want the one to what was worked out", moves)
+	}
+	if len(commands) != 0 {
+		t.Fatalf("rebase commands = %v, want none in the worktree", commands)
+	}
+	if got := h.footer.last().State; got != StateMerged {
+		t.Fatalf("state = %q, want merged", got)
+	}
+}
+
+func TestACleanRebaseDrawsEveryCommitReplayed(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	landing(h, 3)
+	h.git.replaysTogether()
+
+	// Act.
+	admitted(t, h)
+
+	// Assert: each commit settled with its own line, at the one moment the
+	// move put them all on the tip.
+	subtabs := h.feed.commitSubtabs()
+	if len(subtabs) != 3 {
+		t.Fatalf("commit subtabs = %d, want 3", len(subtabs))
+	}
+	for i, tab := range subtabs {
+		commit := tab.GetRebaseCommit()
+		if commit.GetSettled().GetSucceeded() == nil {
+			t.Fatalf("commit %d = %+v, want it settled on the tip", i, commit)
+		}
+		if lines := commit.GetLines(); len(lines) != 1 || lines[0].GetText() != fmt.Sprintf("replayed %d/3", i+1) {
+			t.Fatalf("commit %d lines = %+v, want its replay line", i, lines)
+		}
+	}
+	rebasing := h.feed.lastTabOfKind(TabRebasing).GetRebasing()
+	if rebasing.GetSettled().GetSucceeded() == nil || rebasing.GetProgress().GetReplayed() != 3 || rebasing.GetProgress().GetTotal() != 3 {
+		t.Fatalf("rebasing tab = %+v, want it settled at 3/3", rebasing)
+	}
+}
+
+func TestACleanRebasesFooterNamesTheCommandsThatRan(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	landing(h, 3)
+	h.git.replaysTogether()
+
+	// Act.
+	admitted(t, h)
+
+	// Assert: 0/3 while it is worked out and moved, then 3/3.
+	var lines []string
+	var replayed []int
+	for _, f := range h.footer.all() {
+		if f.Step != "rebasing" {
+			continue
+		}
+		if running := f.Line.GetRebasing().GetRunning(); running != nil {
+			lines = append(lines, running.GetText())
+		}
+		replayed = append(replayed, f.Replayed)
+	}
+	if want := []string{replayCommand, moveCommand(scriptedReplay)}; !slices.Equal(slices.Compact(lines), want) {
+		t.Fatalf("rebase lines = %v, want %v", lines, want)
+	}
+	if want := []int{0, 3}; !slices.Equal(slices.Compact(replayed), want) {
+		t.Fatalf("replayed = %v, want %v", replayed, want)
+	}
+}
+
+// rebaseRecord is the one record of how a rebase ran.
+func rebaseRecord(t *testing.T, h *harness) dlog.Record {
+	t.Helper()
+	var found []dlog.Record
+	for _, record := range h.logs.Records() {
+		if record.Operation == "daemon.merge.rebase_path" {
+			found = append(found, record)
+		}
+	}
+	if len(found) != 1 || found[0].Level != dlog.LevelInfo {
+		t.Fatalf("%d records say how the rebase ran, want one at INFO: %+v", len(found), found)
+	}
+	return found[0]
+}
+
+func TestHowARebaseRanIsCountedAndRecorded(t *testing.T) {
+	type path struct {
+		name         string
+		arrange      func(g *fakeGit)
+		path, reason string
+		detail       string
+	}
+	tests := []path{{name: "in the object database", arrange: (*fakeGit).replaysTogether, path: RebaseInObjects, reason: RebaseNoReason}}
+	for _, reason := range gitclient.ReplayReasons {
+		refused := path{name: "in the worktree for " + string(reason), path: RebaseInWorktree, reason: string(reason), detail: "why it was refused",
+			arrange: func(g *fakeGit) { g.replayRefused = reason }}
+		if reason == gitclient.ReplayMoveRefused {
+			refused.detail = "why it was not moved"
+			refused.arrange = func(g *fakeGit) {
+				g.replaysTogether()
+				g.moveRefused = reason
+			}
+		}
+		tests = append(tests, refused)
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			h := newHarness(t)
+			landing(h, 2)
+			h.git.refs["HEAD"] = "tip0000000000"
+			tt.arrange(h.git)
+
+			// Act.
+			admitted(t, h)
+
+			// Assert.
+			if got := h.footer.last().State; got != StateMerged {
+				t.Fatalf("state = %q, want merged", got)
+			}
+			if inWorktree := h.git.seen("start_rebase"); inWorktree != (tt.path == RebaseInWorktree) {
+				t.Fatalf("a rebase ran in the worktree: %t, want the path %s: %v", inWorktree, tt.path, h.git.calls)
+			}
+			counted := h.meter.rebasesCounted()
+			if len(counted) != 1 || !strings.HasSuffix(counted[0], "/"+tt.path+":"+tt.reason) {
+				t.Fatalf("rebases counted = %v, want the one %s for %s", counted, tt.path, tt.reason)
+			}
+			got := rebaseRecord(t, h).Context
+			wants := dlog.Context{"path": tt.path, "reason": tt.reason, "detail": tt.detail, "commits": 2, "batches": 2, "conflicts": 0,
+				dlog.KeyWorkspaceID: string(theWorkspace), "branch": "feature", "worktree": h.sourceD, "onto": "tip0000000000", "error": nil}
+			for key, want := range wants {
+				if got[key] != want {
+					t.Fatalf("the record's %s = %v, want %v: %+v", key, got[key], want, got)
+				}
+			}
+			if took, _ := got["duration_ms"].(int64); took <= 0 {
+				t.Fatalf("the record's duration_ms = %v, want how long the rebase took", got["duration_ms"])
+			}
+		})
+	}
+}
+
+func TestARebasesRecordCountsTheConflictsItsDurationHolds(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	landing(h, 3)
+	h.git.rebaseConflicts[1] = []string{"a.go"}
+	h.git.conflicted = [][]string{{"b.go"}}
+
+	// Act.
+	admitted(t, h)
+
+	// Assert.
+	h.git.mu.Lock()
+	replayed, started := slices.Clone(h.git.replayHeads), slices.Clone(h.git.rebaseHeads)
+	h.git.mu.Unlock()
+	if len(replayed) != 1 || !slices.Equal(started, replayed) {
+		t.Fatalf("the rebase was started from the heads %v and replayed from %v, want both from the one its commits were listed from", started, replayed)
+	}
+	got := rebaseRecord(t, h).Context
+	if got["conflicts"] != 2 || got["path"] != RebaseInWorktree || got["error"] != nil {
+		t.Fatalf("the record = %+v, want a finished rebase in the worktree with 2 conflicts", got)
+	}
+}
+
+// TestTheHeadIsReadBeforeTheCommitsAreListed holds the order that lets a
+// replay see a commit made after the list.
+func TestTheHeadIsReadBeforeTheCommitsAreListed(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	landing(h, 2)
+	h.git.replaysTogether()
+
+	// Act.
+	admitted(t, h)
+
+	// Assert.
+	h.git.mu.Lock()
+	calls := slices.Clone(h.git.calls)
+	h.git.mu.Unlock()
+	replay := slices.Index(calls, "replay_commits")
+	if replay < 0 {
+		t.Fatalf("git was asked %v, want a replay", calls)
+	}
+	listed := replay - 1
+	for ; listed > 0 && calls[listed] != "commits_between"; listed-- {
+		if calls[listed] == "resolve_ref" {
+			t.Fatalf("git was asked %v, want no ref read between the list of the commits and the replay", calls)
+		}
+	}
+	if listed <= 0 || calls[listed-1] != "resolve_ref" {
+		t.Fatalf("git was asked %v, want the branch's head read right before its commits are listed", calls)
+	}
+}
+
+func TestARebaseThatFailsInTheWorktreeIsRecordedWithItsError(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	landing(h, 1)
+	h.git.rebaseErr = &gitclient.Error{Stderr: "error: could not apply c1\n", ExitCode: 1}
+
+	// Act.
+	admitted(t, h)
+
+	// Assert.
+	if got, _ := rebaseRecord(t, h).Context["error"].(string); !strings.Contains(got, "could not apply c1") {
+		t.Fatalf("the record's error = %q, want git's", got)
+	}
+}
+
+// TestAReplayThatFailsFailsTheMergeAndNoOtherRebaseIsTried holds a failure of
+// git's apart from a refusal: only a refusal goes on in the worktree.
+func TestAReplayThatFailsFailsTheMergeAndNoOtherRebaseIsTried(t *testing.T) {
+	tests := []struct {
+		name    string
+		arrange func(g *fakeGit)
+		detail  string
+	}{
+		{name: "the replay fails", detail: "fatal: bad object",
+			arrange: func(g *fakeGit) { g.replayErr = &gitclient.Error{Stderr: "fatal: bad object\n", ExitCode: 128} }},
+		{name: "the move fails", detail: "fatal: cannot move",
+			arrange: func(g *fakeGit) {
+				g.replaysTogether()
+				g.moveErr = &gitclient.Error{Stderr: "fatal: cannot move\n", ExitCode: 128}
+			}},
+		{name: "the branch moved before it was replayed",
+			detail: "failed: the branch moved while its rebase was worked out, so it is left where it stands: it stands at 2222, not at 1111",
+			arrange: func(g *fakeGit) {
+				g.replayErr = fmt.Errorf("%w: it stands at 2222, not at 1111", gitclient.ErrBranchMoved)
+			}},
+		{name: "the branch moved while it was replayed",
+			// The refusal git gave is only how the move stopped.
+			detail: "failed: the branch moved while its rebase was worked out, so it is left where it stands: it stands at 2222, not at 1111",
+			arrange: func(g *fakeGit) {
+				g.replaysTogether()
+				g.moveErr = fmt.Errorf("%w: it stands at 2222, not at 1111: %w", gitclient.ErrBranchMoved,
+					&gitclient.Error{Args: []string{"rebase"}, Stderr: "error: there was a problem with the editor\n", ExitCode: 1})
+			}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			h := newHarness(t)
+			landing(h, 2)
+			tt.arrange(h.git)
+
+			// Act.
+			admitted(t, h)
+
+			// Assert.
+			if got := h.footer.last(); got.State != StateFailed || got.FailedArea != "other" {
+				t.Fatalf("facts = %+v, want the merge failed in other", got)
+			}
+			for _, never := range []string{"start_rebase", "restore_branch_head", "fast_forward", "commit_merge"} {
+				if h.git.seen(never) {
+					t.Fatalf("git was asked %v, want no %s after the failure", h.git.calls, never)
+				}
+			}
+			if got := h.feed.lastTabOfKind(TabRebasing).GetRebasing().GetSettled().GetFailed().GetSummary(); got != "the rebase failed" {
+				t.Fatalf("rebasing tab failure = %q, want the rebase failed", got)
+			}
+			if lines := h.feed.commitSubtabs()[0].GetRebaseCommit().GetLines(); len(lines) == 0 || !strings.Contains(lines[len(lines)-1].GetText(), tt.detail) {
+				t.Fatalf("first commit lines = %+v, want the failure %q", lines, tt.detail)
+			}
+			if counted := h.meter.rebasesCounted(); len(counted) != 0 {
+				t.Fatalf("rebases counted = %v, want none for a rebase that took neither way", counted)
+			}
+			ended := rebaseRecord(t, h).Context
+			if cause, _ := ended["error"].(string); ended["path"] != RebaseUndecided || !strings.Contains(cause, strings.TrimPrefix(tt.detail, "failed: ")) {
+				t.Fatalf("the rebase's record = %+v, want its failure %q", ended, tt.detail)
+			}
+			if _, recorded := recordWith(h, "error", "daemon.merge.fault"); !recorded {
+				t.Fatalf("records = %+v, want the merge's failure at ERROR", h.logs.Records())
+			}
+		})
+	}
+}
+
+func TestACleanRebaseThatDropsEveryCommitPutsTheBranchBackAndFailsTheMerge(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	landing(h, 2)
+	h.git.replaysTogether()
+	h.git.refSeqs["feature"] = []string{"beforehead0001"}
+	h.git.dropsEveryCommit = true
+
+	// Act.
+	admitted(t, h)
+
+	// Assert.
+	h.git.mu.Lock()
+	restored := slices.Clone(h.git.restoredHeads)
+	h.git.mu.Unlock()
+	if !slices.Equal(restored, []string{"beforehead0001"}) {
+		t.Fatalf("restored heads = %v, want the branch put back at its head before the rebase", restored)
+	}
+	if got := h.footer.last(); got.State != StateFailed {
+		t.Fatalf("facts = %+v, want the merge failed", got)
+	}
+}
+
+func TestAFailedRebaseCommandSettlesItsCommitAndTheRebasingTabFailed(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	landing(h, 1)
+	h.git.rebaseErr = &gitclient.Error{Stderr: "error: could not apply c1\nmore\n", ExitCode: 1}
+
+	// Act.
+	admitted(t, h)
+
+	// Assert.
+	commit := h.feed.commitSubtabs()[0].GetRebaseCommit()
+	if commit.GetSettled().GetFailed() == nil || commit.GetLines()[len(commit.GetLines())-1].GetText() != "failed: error: could not apply c1" {
+		t.Fatalf("commit = %+v, want it settled failed with git's line", commit)
+	}
+	if got := h.feed.lastTabOfKind(TabRebasing).GetRebasing().GetSettled().GetFailed().GetSummary(); got != "the rebase failed" {
+		t.Fatalf("rebasing tab failure = %q, want the rebase failed", got)
+	}
+}
+
+func TestARerereResolvedConflictIsALineOnItsCommit(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	landing(h, 2)
+	h.git.rebaseResolved[2] = []string{"a.go"}
+
+	// Act.
+	admitted(t, h)
+
+	// Assert.
+	lines := h.feed.commitSubtabs()[1].GetRebaseCommit().GetLines()
+	if len(lines) == 0 || lines[0].GetText() != "conflicted in 1 file(s), resolved as before" {
+		t.Fatalf("second commit lines = %+v, want the reused resolution first", lines)
+	}
+}
+
+func TestAGivenUpConflictSettlesItsResolutionItsCommitAndTheirTabsFailed(t *testing.T) {
+	// Arrange: the files still conflict when the turn ends.
+	h := newHarness(t)
+	landing(h, 1)
+	h.git.rebaseConflicts[1] = []string{"a.go"}
+	h.git.conflicted = everyAttemptLeaves("a.go")
+
+	// Act.
+	admitted(t, h)
+
+	// Assert.
+	if resolution := h.feed.lastResolution(); resolution.GetSettled().GetFailed() == nil {
+		t.Fatalf("conflict resolution = %+v, want it settled failed", resolution)
+	}
+	if commit := h.feed.lastTabOfKind(rowRebaseCommit).GetRebaseCommit(); commit.GetSettled().GetFailed() == nil {
+		t.Fatalf("commit = %+v, want it settled failed", commit)
+	}
+	if h.feed.lastTabOfKind(TabRebasing).GetRebasing().GetSettled().GetFailed() == nil {
+		t.Fatal("the rebasing tab was not settled failed")
+	}
+}
+
+func TestAPassingRunHasNoFixingTab(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	landing(h, 1)
+
+	// Act.
+	admitted(t, h)
+
+	// Assert.
+	if fixing := h.feed.labelsOfKind(rowTestsRunFixing); len(fixing) != 0 {
+		t.Fatalf("fixing attempts = %v, want none after a passing run", fixing)
+	}
+	if h.feed.lastTabOfKind(rowTestsRun).GetTestsRun().GetSettled().GetSucceeded() == nil {
+		t.Fatal("the run was not settled succeeded")
+	}
+}
+
+func TestAFixingAttemptSaysWhatItWasGivenAndTheCommitsItMade(t *testing.T) {
+	// Arrange: a gate that fails once and then passes, its fix one commit.
+	h := newHarness(t)
+	landing(h, 1)
+	h.runner.runs = nil
+	h.gateFails("daemon")
+	h.gatePasses("daemon")
+	h.git.onTip = []gitclient.Commit{{SHA: "c0ffee0000001", Subject: "the fix"}}
+
+	// Act.
+	admitted(t, h)
+
+	// Assert
+	fixing := h.feed.lastTabOfKind(rowTestsRunFixing).GetTestsRunFixing()
+	if fixing.GetSettled().GetSucceeded() == nil {
+		t.Fatalf("fixing = %+v, want it settled with its fix committed", fixing)
+	}
+	if given := fixing.GetFailures(); len(given) != 1 || given[0].GetSuite() != "daemon" {
+		t.Fatalf("failures = %v, want the daemon suite's", given)
+	}
+	if made := fixing.GetCommits(); len(made) != 1 || made[0].GetSubject() != "the fix" {
+		t.Fatalf("commits = %v, want the fix", made)
+	}
+}
+
+func TestAFixingAttemptWhoseCommitsCannotBeReadListsNone(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	r := ledgeredRun(t, h)
+	r.failedHead = "abc"
+	h.git.onTipErr = errors.New("disk gone")
+
+	// Act
+	r.readFixCommits(context.Background())
+
+	// Assert
+	if len(r.fixing.Made) != 0 {
+		t.Fatalf("made = %v, want none", r.fixing.Made)
+	}
+	if record, ok := h.recordFor(dlog.LevelError, "daemon.merge.fixes"); !ok || record.Context["from"] != "abc" {
+		t.Fatalf("records = %v, want the failed read at ERROR", h.logs.Records())
+	}
+}
+
+func TestStoppedByQueue(t *testing.T) {
+	tests := []struct {
+		name    string
+		close   promptstate.TurnClose
+		resumed bool
+		turn    string
+		stopped string
+		want    bool
+	}{
+		{name: "the turn the hard stop recorded, killed", close: promptstate.CloseKilled, resumed: true, turn: "t1", stopped: "t1", want: true},
+		{name: "a user's kill with no hard stop recorded", close: promptstate.CloseKilled, resumed: true, turn: "t1", want: false},
+		{name: "a kill of a later turn than the one stopped", close: promptstate.CloseKilled, resumed: true, turn: "t2", stopped: "t1", want: false},
+		{name: "a stopped turn that completed after all", close: promptstate.CloseCompleted, resumed: true, turn: "t1", stopped: "t1", want: false},
+		{name: "a kill read under a live merge", close: promptstate.CloseKilled, resumed: false, turn: "t1", stopped: "t1", want: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			h := newHarness(t)
+			r := liveRun(t, h, theWorkspace)
+			doc := progressDoc{Turn: tt.turn, StoppedTurn: tt.stopped}
+			if doc.StoppedTurn != "" && doc.StoppedTurn == doc.Turn {
+				r.stoppedTurn = doc.StoppedTurn
+			}
+
+			// Act.
+			got := r.stoppedByQueue(tt.close, tt.resumed)
+
+			// Assert.
+			if got != tt.want {
+				t.Fatalf("stoppedByQueue = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestCutShort(t *testing.T) {
+	tests := []struct {
+		name    string
+		close   promptstate.TurnClose
+		stopped string
+		want    string
+	}{
+		{name: "a turn a restart orphaned", close: promptstate.CloseOrphaned, want: "a restart"},
+		{name: "a turn the hard stop killed", close: promptstate.CloseKilled, stopped: "t1", want: "the queue's hard stop"},
+		{name: "a turn that completed", close: promptstate.CloseCompleted, want: ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			h := newHarness(t)
+			r := liveRun(t, h, theWorkspace)
+			r.stoppedTurn = tt.stopped
+
+			// Act.
+			got := r.cutShort(tt.close, true)
+
+			// Assert.
+			if got != tt.want {
+				t.Fatalf("cutShort = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+// fixTurnsLeave scripts what each of the merge's repair turns leaves in the
+// worktree: the nth MERGE_TEST_REPAIR submission leaves it clean when
+// states[n-1] is true and dirty when it is false, standing for an agent that
+// committed its work or did not. A submission past states leaves it as it is.
+func fixTurnsLeave(h *harness, states ...bool) {
+	n := 0
+	h.queue.onSubmit = func(sub promptapi.Submission) {
+		if sub.Origin != fixOrigin {
+			return
+		}
+		n++
+		if n > len(states) {
+			return
+		}
+		h.git.mu.Lock()
+		h.git.clean = states[n-1]
+		h.git.mu.Unlock()
+	}
+}
+
+// repairSubmissions answers how many repair turns the merge submitted.
+func repairSubmissions(h *harness) int {
+	h.queue.mu.Lock()
+	defer h.queue.mu.Unlock()
+	count := 0
+	for _, sub := range h.queue.submissions {
+		if sub.Origin == fixOrigin {
+			count++
+		}
+	}
+	return count
+}
+
+// commitBriefs answers the values of every commit brief the merge composed.
+func commitBriefs(h *harness) []map[string]string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	var out []map[string]string
+	for _, values := range h.briefValues {
+		if _, ok := values["max_prompts"]; ok {
+			out = append(out, values)
+		}
+	}
+	return out
+}
+
+// fixingMerge arranges a merge whose gate fails once and then passes, so it
+// takes exactly one fixing attempt.
+func fixingMerge(t *testing.T) *harness {
+	t.Helper()
+	h := newHarness(t)
+	landing(h, 1)
+	h.runner.runs = nil
+	h.gateFails("daemon")
+	h.gatePasses("daemon")
+	return h
+}
+
+func TestAFixingTurnThatCommitsItsFixIsNotPromptedToCommit(t *testing.T) {
+	// Arrange: the fixing turn leaves the worktree clean.
+	h := fixingMerge(t)
+	fixTurnsLeave(h, true)
+
+	// Act.
+	admitted(t, h)
+
+	// Assert.
+	if facts, _ := h.o.Facts(theWorkspace); facts.State != StateMerged {
+		t.Fatalf("facts = %+v, want the merge landed", facts)
+	}
+	if got := repairSubmissions(h); got != 1 {
+		t.Fatalf("repair turns submitted = %d, want the one fixing turn", got)
+	}
+	if got := commitBriefs(h); len(got) != 0 {
+		t.Fatalf("commit briefs composed = %v, want none for a committed fix", got)
+	}
+}
+
+func TestAFixingTurnThatLeavesItsFixUncommittedIsPromptedToCommitAndTheMergeLands(t *testing.T) {
+	// Arrange: the fixing turn leaves the worktree dirty, and the commit turn
+	// it is prompted for leaves it clean.
+	h := fixingMerge(t)
+	fixTurnsLeave(h, false, true)
+
+	// Act.
+	admitted(t, h)
+
+	// Assert.
+	if facts, _ := h.o.Facts(theWorkspace); facts.State != StateMerged {
+		t.Fatalf("facts = %+v, want the merge landed in its place, not aborted", facts)
+	}
+	if got := repairSubmissions(h); got != 2 {
+		t.Fatalf("repair turns submitted = %d, want the fixing turn and one commit turn", got)
+	}
+	briefs := commitBriefs(h)
+	if len(briefs) != 1 || briefs[0]["prompt"] != "1" || briefs[0]["max_prompts"] != fmt.Sprint(MaxCommitPrompts) || briefs[0]["worktree_dir"] != h.sourceD {
+		t.Fatalf("commit briefs = %v, want prompt 1 of %d naming the worktree %s", briefs, MaxCommitPrompts, h.sourceD)
+	}
+}
+
+func TestAnUncommittedFixIsLoggedWhenPromptedAndWhenCommitted(t *testing.T) {
+	// Arrange.
+	h := fixingMerge(t)
+	fixTurnsLeave(h, false, true)
+
+	// Act.
+	admitted(t, h)
+
+	// Assert.
+	records := h.logs.Records()
+	prompted, ok := dlog.FindRecord(records, dlog.RecordQuery{Level: dlog.LevelInfo, Operation: "daemon.merge.fixes",
+		Message: "the fixing turn ended with uncommitted changes; the workspace is prompted to commit them and the merge keeps its place"})
+	if !ok {
+		t.Fatalf("no record of the commit prompt: %+v", records)
+	}
+	if prompted.Context["worktree"] != h.sourceD || prompted.Context["prompt"] != 1 || prompted.Context["of"] != MaxCommitPrompts {
+		t.Fatalf("the commit prompt's record carries %+v, want its worktree and prompt 1 of %d", prompted.Context, MaxCommitPrompts)
+	}
+	if _, ok := dlog.FindRecord(records, dlog.RecordQuery{Level: dlog.LevelInfo, Operation: "daemon.merge.fixes",
+		Message: "the fixing attempt's changes are committed; the merge goes on"}); !ok {
+		t.Fatalf("no record of the committed fix: %+v", records)
+	}
+	if _, ok := dlog.FindRecord(records, dlog.RecordQuery{Operation: "daemon.merge.abort"}); ok {
+		t.Fatalf("the merge aborted: %+v", records)
+	}
+}
+
+func TestAFixStillUncommittedAfterTheLastPromptFailsTheMergeInTests(t *testing.T) {
+	// Arrange: neither the fixing turn nor any commit turn cleans the tree.
+	h := fixingMerge(t)
+	fixTurnsLeave(h, false)
+
+	// Act.
+	admitted(t, h)
+
+	// Assert.
+	got := h.footer.last()
+	if got.State != StateFailed || got.FailedArea != "tests" {
+		t.Fatalf("facts = %+v, want the merge failed in tests", got)
+	}
+	if n := repairSubmissions(h); n != 1+MaxCommitPrompts {
+		t.Fatalf("repair turns submitted = %d, want the fixing turn and %d commit turns", n, MaxCommitPrompts)
+	}
+	want := fmt.Sprintf("the fixing attempt left uncommitted changes in %s after %d prompts to commit them", h.sourceD, MaxCommitPrompts)
+	record, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: dlog.LevelInfo, Operation: "daemon.merge.fixes",
+		Message: "the fixing attempt gave up; the merge fails"})
+	if !ok || record.Context["why"] != want {
+		t.Fatalf("give-up record = %+v (found %v), want why %q", record.Context, ok, want)
+	}
+}
+
+func TestAFixingAttemptWhoseWorktreeCannotBeReadSurfacesTheError(t *testing.T) {
+	// Arrange: the fixing turn ends and the clean check fails.
+	h := fixingMerge(t)
+	h.queue.onSubmit = func(sub promptapi.Submission) {
+		if sub.Origin != fixOrigin {
+			return
+		}
+		h.git.mu.Lock()
+		h.git.cleanErr = errors.New("git status: index locked")
+		h.git.mu.Unlock()
+	}
+
+	// Act.
+	admitted(t, h)
+
+	// Assert.
+	want := "reading whether " + h.sourceD + " is clean after the fixing turn"
+	fault, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: "daemon.merge.fault"})
+	if !ok || !strings.Contains(fmt.Sprint(fault.Context["summary"]), want) {
+		t.Fatalf("fault record = %+v (found %v), want its summary to name %q", fault.Context, ok, want)
+	}
+	if got := h.footer.last(); got.State != StateFailed {
+		t.Fatalf("facts = %+v, want the merge failed", got)
+	}
+	if n := repairSubmissions(h); n != 1 {
+		t.Fatalf("repair turns submitted = %d, want only the fixing turn", n)
+	}
+}
+
+func TestAResumedFixingTurnThatLeftItsFixUncommittedIsPromptedToCommitAndTheMergeLands(t *testing.T) {
+	// Arrange: a restart cut the merge in its fixing step, and the fixing turn
+	// it resumes leaves the worktree dirty (2026-10-31, the merge of
+	// workspace-handover-viewability).
+	h := newHarness(t)
+	interruptedAt(t, h, atFix(t))
+	landsAfterResume(h)
+	fixTurnsLeave(h, false, true)
+
+	// Act.
+	resume(t, h)
+
+	// Assert.
+	if facts, _ := h.o.Facts(theWorkspace); facts.State != StateMerged {
+		t.Fatalf("facts = %+v, want the resumed merge landed, not aborted", facts)
+	}
+	if got := commitBriefs(h); len(got) != 1 {
+		t.Fatalf("commit briefs = %v, want one prompt to commit", got)
+	}
+	if _, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Operation: "daemon.merge.abort"}); ok {
+		t.Fatalf("the resumed merge aborted: %+v", h.logs.Records())
+	}
+}
+
+// rebaseCommitTurnsLeave scripts what each of the merge's rebase commit
+// turns (BriefRebaseCommit, a MERGE_CONFLICT_REPAIR submission) leaves in the
+// worktree: clean when states[n-1] is true, dirty when it is false.
+func rebaseCommitTurnsLeave(h *harness, states ...bool) {
+	n := 0
+	h.queue.onSubmit = func(sub promptapi.Submission) {
+		if sub.Origin != conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_CONFLICT_REPAIR || !strings.HasPrefix(submittedText(sub), BriefRebaseCommit) {
+			return
+		}
+		n++
+		if n > len(states) {
+			return
+		}
+		h.git.mu.Lock()
+		h.git.clean = states[n-1]
+		h.git.mu.Unlock()
+	}
+}
+
+func TestARebaseThatMeetsUncommittedChangesPromptsACommitAndLands(t *testing.T) {
+	tests := []struct {
+		name    string
+		arrange func(h *harness)
+	}{
+		{name: "found by the clean check", arrange: func(h *harness) {
+			h.git.clean = false
+			rebaseCommitTurnsLeave(h, true)
+		}},
+		{name: "refused by git at the start", arrange: func(h *harness) {
+			// A writer dirtied the tree after the clean check read it clean.
+			h.git.cleanSeq = []bool{true, false}
+			h.git.startsRefusedDirty = 1
+			rebaseCommitTurnsLeave(h, true)
+		}},
+		{name: "refused by git at the one move of a rebase worked out whole", arrange: func(h *harness) {
+			h.git.cleanSeq = []bool{true, false}
+			h.git.replaysTogether()
+			h.git.moveRefused = gitclient.ReplayMoveRefused
+			h.git.startsRefusedDirty = 1
+			rebaseCommitTurnsLeave(h, true)
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			h := newHarness(t)
+			landing(h, 1)
+			tt.arrange(h)
+
+			// Act.
+			admitted(t, h)
+
+			// Assert.
+			if facts, _ := h.o.Facts(theWorkspace); facts.State != StateMerged {
+				t.Fatalf("facts = %+v, want the merge landed in its place, not failed", facts)
+			}
+			briefs := commitBriefs(h)
+			if len(briefs) != 1 || briefs[0]["prompt"] != "1" || briefs[0]["worktree_dir"] != h.sourceD {
+				t.Fatalf("commit briefs = %v, want prompt 1 naming the worktree %s", briefs, h.sourceD)
+			}
+			if !loggedLike(h, logLike{level: "info", op: "daemon.merge.rebase", text: "the rebase met uncommitted changes in the worktree"}) {
+				t.Fatal("the dirty worktree the rebase met was not recorded")
+			}
+			if loggedLike(h, logLike{level: "error", op: "daemon.merge.fault"}) {
+				t.Fatal("the merge faulted on the dirty worktree")
+			}
+		})
+	}
+}
+
+func TestARebaseRefusedOverChangesStartsAgainOnceThemCommitted(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	landing(h, 1)
+	h.git.cleanSeq = []bool{true, false}
+	h.git.startsRefusedDirty = 1
+	rebaseCommitTurnsLeave(h, true)
+
+	// Act.
+	admitted(t, h)
+
+	// Assert.
+	h.git.mu.Lock()
+	commands := append([]string(nil), h.git.rebaseCommands...)
+	h.git.mu.Unlock()
+	starts := 0
+	for _, c := range commands {
+		if strings.HasPrefix(c, "start ") {
+			starts++
+		}
+	}
+	if starts != 2 {
+		t.Fatalf("rebase commands = %v, want the refused start and one start after the commit", commands)
+	}
+}
+
+func TestAWorktreeStillDirtyAfterTheLastRebaseCommitPromptFailsTheMergeInConflicts(t *testing.T) {
+	// Arrange: no commit turn cleans the tree.
+	h := newHarness(t)
+	landing(h, 1)
+	h.git.clean = false
+
+	// Act.
+	admitted(t, h)
+
+	// Assert.
+	got := h.footer.last()
+	if got.State != StateFailed || got.FailedArea != "conflicts" {
+		t.Fatalf("facts = %+v, want the merge failed in conflicts", got)
+	}
+	if n := len(commitBriefs(h)); n != MaxCommitPrompts {
+		t.Fatalf("commit briefs = %d, want %d", n, MaxCommitPrompts)
+	}
+	want := fmt.Sprintf("the worktree %s still has uncommitted changes after %d prompts to commit them", h.sourceD, MaxCommitPrompts)
+	record, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: dlog.LevelInfo, Operation: "daemon.merge.rebase",
+		Message: "the worktree stayed dirty after the last prompt to commit; the merge fails"})
+	if !ok || !strings.HasPrefix(fmt.Sprint(record.Context["why"]), want) {
+		t.Fatalf("give-up record = %+v (found %v), want why %q", record.Context, ok, want)
+	}
+}
+
+func TestARebaseCommitPromptWhoseWorktreeCannotBeReadSurfacesTheError(t *testing.T) {
+	// Arrange: the clean check fails once the commit turn ends.
+	h := newHarness(t)
+	landing(h, 1)
+	h.git.clean = false
+	h.queue.onSubmit = func(sub promptapi.Submission) {
+		if !strings.HasPrefix(submittedText(sub), BriefRebaseCommit) {
+			return
+		}
+		h.git.mu.Lock()
+		h.git.cleanErr = errors.New("git status: index locked")
+		h.git.cleanByDir = nil
+		h.git.mu.Unlock()
+	}
+
+	// Act.
+	admitted(t, h)
+
+	// Assert.
+	fault, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: "daemon.merge.fault"})
+	if !ok || !strings.Contains(fmt.Sprint(fault.Context["summary"]), "before its rebase starts again") {
+		t.Fatalf("fault record = %+v (found %v), want the failed clean read named", fault.Context, ok)
+	}
+	if got := h.footer.last(); got.State != StateFailed {
+		t.Fatalf("facts = %+v, want the merge failed", got)
+	}
+}
+
+func TestEveryCommitPromptIsRecordedInTheOneShape(t *testing.T) {
+	// Arrange: the fixing turn's commit prompt and the rebase's commit
+	// prompt, in two merges.
+	fix := fixingMerge(t)
+	fixTurnsLeave(fix, false, true)
+	rebase := newHarness(t)
+	landing(rebase, 1)
+	rebase.git.clean = false
+	rebaseCommitTurnsLeave(rebase, true)
+
+	// Act.
+	admitted(t, fix)
+	admitted(t, rebase)
+
+	// Assert: both records come from promptUntilCommitted, so they carry
+	// the same fields beyond the step's own.
+	keys := func(h *harness, op, message string) []string {
+		r, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: dlog.LevelInfo, Operation: op, Message: message})
+		if !ok {
+			t.Fatalf("no %s record %q", op, message)
+		}
+		var out []string
+		for k := range r.Context {
+			if k != "attempt" && k != "workspace_dir_hash" {
+				out = append(out, k)
+			}
+		}
+		sort.Strings(out)
+		return out
+	}
+	gotFix := keys(fix, "daemon.merge.fixes", "the fixing turn ended with uncommitted changes; the workspace is prompted to commit them and the merge keeps its place")
+	gotRebase := keys(rebase, "daemon.merge.rebase", "the worktree the merge rebases has uncommitted changes; the workspace is prompted to commit them")
+	if !reflect.DeepEqual(gotFix, gotRebase) {
+		t.Fatalf("commit prompt fields: fix %v, rebase %v, want one shape", gotFix, gotRebase)
+	}
+}
+
+func TestPromptUntilCommittedPromptsOnlyWhileDirtyAndWithinTheBudget(t *testing.T) {
+	tests := []struct {
+		name        string
+		clean       bool
+		used        int
+		turnCleans  bool
+		wantClean   bool
+		wantPrompts int
+	}{
+		{name: "clean at the first read", clean: true, wantClean: true},
+		{name: "dirty, then committed", turnCleans: true, wantClean: true, wantPrompts: 1},
+		{name: "dirty with the budget spent", used: MaxCommitPrompts, wantClean: false},
+		{name: "dirty after every prompt", wantClean: false, wantPrompts: MaxCommitPrompts},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			h := newHarness(t)
+			h.git.clean = tt.clean
+			if tt.turnCleans {
+				rebaseCommitTurnsLeave(h, true)
+			}
+			r := liveRun(t, h, theWorkspace)
+			r.subject = subject{dir: h.sourceD, branch: "feature"}
+			used := tt.used
+
+			// Act.
+			clean, err := r.promptUntilCommitted(context.Background(), commitAsk{
+				op: "daemon.merge.rebase", brief: BriefRebaseCommit, reading: "before its rebase starts again",
+				origin:   conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_CONFLICT_REPAIR,
+				vars:     map[string]string{"source_branch": "feature", "worktree_dir": h.sourceD, "target_branch": "master"},
+				prompted: logsite.Msg("prompted"), committed: logsite.Msg("committed"),
+			}, &used)
+
+			// Assert.
+			if err != nil || clean != tt.wantClean {
+				t.Fatalf("promptUntilCommitted = %v, %v, want %v", clean, err, tt.wantClean)
+			}
+			if got := len(commitBriefs(h)); got != tt.wantPrompts {
+				t.Fatalf("prompts = %d, want %d", got, tt.wantPrompts)
+			}
+			if used != tt.used+tt.wantPrompts {
+				t.Fatalf("budget used = %d, want %d", used, tt.used+tt.wantPrompts)
+			}
+		})
+	}
+}
+
+func TestAFreshRebaseClearsARebaseACutRunLeftStanding(t *testing.T) {
+	// Arrange: a cut background rebase left its rebase standing.
+	h := newHarness(t)
+	landing(h, 1)
+	h.git.leftStanding = true
+
+	// Act.
+	admitted(t, h)
+
+	// Assert.
+	h.git.mu.Lock()
+	commands := append([]string(nil), h.git.rebaseCommands...)
+	h.git.mu.Unlock()
+	if len(commands) < 2 || commands[0] != "abort" || !strings.HasPrefix(commands[1], "start ") {
+		t.Fatalf("rebase commands = %v, want the leftover aborted before the rebase starts", commands)
+	}
+	if !loggedLike(h, logLike{level: "info", op: "daemon.merge.rebase", text: "a rebase a cut run left standing for its turn was aborted"}) {
+		t.Fatal("the cleared leftover was not recorded")
+	}
+	if facts, _ := h.o.Facts(theWorkspace); facts.State != StateMerged {
+		t.Fatalf("facts = %+v, want the merge landed", facts)
+	}
+}
+
+func TestEveryCommitBriefTakesTheBranchItsWorktreeAndTheTarget(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	r := liveRun(t, h, theWorkspace)
+	r.subject = subject{dir: h.sourceD, branch: "feature"}
+
+	// Act.
+	got := r.commitBriefVars("master")
+
+	// Assert.
+	want := map[string]string{"source_branch": "feature", "worktree_dir": h.sourceD, "target_branch": r.briefTarget("master")}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("commitBriefVars = %v, want %v", got, want)
+	}
+	for _, brief := range []string{BriefFixCommit, BriefRebaseCommit} {
+		for key := range want {
+			if !slices.Contains(h.briefs[brief], key) {
+				t.Fatalf("brief %s takes no %q, which every commit brief shares", brief, key)
+			}
+		}
+	}
+}
+
+func TestARebaseThatDropsEveryCommitPutsTheBranchBackAndFailsTheMerge(t *testing.T) {
+	tests := []struct {
+		name       string
+		restoreErr error
+		wantRecord string
+	}{
+		{name: "the branch is put back where it stood", wantRecord: "the rebase dropped every commit of the branch; the branch is put back where it stood before the rebase and the merge fails"},
+		{name: "a branch that cannot be put back is recorded", restoreErr: errors.New("reset refused"),
+			wantRecord: "the rebase's result is refused, and the branch could not be put back where it stood"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: the branch's head before the rebase, and a rebase that
+			// drops both of its commits.
+			h := newHarness(t)
+			landing(h, 2)
+			h.git.mu.Lock()
+			h.git.refSeqs["feature"] = []string{"beforehead0001"}
+			h.git.dropsEveryCommit, h.git.restoreErr = true, tt.restoreErr
+			h.git.mu.Unlock()
+
+			// Act
+			admitted(t, h)
+
+			// Assert
+			h.git.mu.Lock()
+			restored := slices.Clone(h.git.restoredHeads)
+			h.git.mu.Unlock()
+			if !slices.Equal(restored, []string{"beforehead0001"}) {
+				t.Fatalf("restored heads = %v, want the branch put back at its head before the rebase", restored)
+			}
+			if got := h.footer.last(); got.State != StateFailed {
+				t.Fatalf("facts = %+v, want the merge failed", got)
+			}
+			if h.git.seen("fast_forward") || h.git.seen("commit_merge") {
+				t.Fatalf("git was asked %v, want nothing landed", h.git.calls)
+			}
+			if _, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: "daemon.merge.rebase", Message: tt.wantRecord}); !ok {
+				t.Fatalf("records = %+v, want %q at ERROR", h.logs.Records(), tt.wantRecord)
+			}
+		})
+	}
+}
+
+// declaresOnResolution stands for a conflict resolution that declares the
+// branch's work already on the target: each conflict-repair turn submitted
+// records the declaration on the merge's resolved rebase, as the agent's
+// `merge-queue already-landed` does.
+func declaresOnResolution(t *testing.T, h *harness) {
+	t.Helper()
+	h.queue.onSubmit = func(sub promptapi.Submission) {
+		if sub.Origin != conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_CONFLICT_REPAIR {
+			return
+		}
+		if err := h.db.DeclareAlreadyLanded(context.Background(), theWorkspacesQueue(t, h), theWorkspace, theDeclaration); err != nil {
+			t.Errorf("DeclareAlreadyLanded: %v", err)
+		}
+	}
+}
+
+func TestARebaseDroppingEveryCommitItsResolutionDeclaredLandedConcludesWithNothingToLand(t *testing.T) {
+	// Arrange: the one commit conflicts, its resolution declares the work
+	// already on master, and the rebase then drops it.
+	h := newHarness(t)
+	landing(h, 1)
+	h.git.mu.Lock()
+	h.git.rebaseConflicts[1] = []string{"gitclient.go"}
+	h.git.refSeqs["feature"] = []string{"beforehead0001"}
+	h.git.dropsEveryCommit = true
+	h.git.mu.Unlock()
+	declaresOnResolution(t, h)
+
+	// Act
+	admitted(t, h)
+
+	// Assert
+	if got := h.footer.last(); got.State != StateMerged || got.Detail != "already on master; nothing to merge" {
+		t.Fatalf("facts = %+v, want the merge concluded already on master", got)
+	}
+	if h.git.seen("restore_branch_head") || h.git.seen("fast_forward") || h.git.seen("commit_merge") {
+		t.Fatalf("git was asked %v, want the branch left on the tip and nothing landed", h.git.calls)
+	}
+	record, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: dlog.LevelInfo, Operation: "daemon.merge.rebase",
+		Message: "the rebase dropped every commit its conflict resolution declared already on the target; the merge concludes with nothing to land"})
+	if !ok || record.Context["declared"] != theDeclaration || record.Context[dlog.KeyWorkspaceID] != string(theWorkspace) {
+		t.Fatalf("records = %+v, want the conclusion at INFO with the declaration", h.logs.Records())
+	}
+	if _, bad := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: dlog.LevelError}); bad {
+		t.Fatalf("records = %+v, want no ERROR", h.logs.Records())
+	}
+}
+
+func TestARebaseKeepingACommitItsResolutionDeclaredLandedPutsTheBranchBackAndFails(t *testing.T) {
+	// Arrange: the resolution declares the work already on master, yet the
+	// rebase keeps the commit.
+	h := newHarness(t)
+	landing(h, 1)
+	h.git.mu.Lock()
+	h.git.rebaseConflicts[1] = []string{"gitclient.go"}
+	h.git.refSeqs["feature"] = []string{"beforehead0001"}
+	h.git.mu.Unlock()
+	declaresOnResolution(t, h)
+
+	// Act
+	admitted(t, h)
+
+	// Assert
+	h.git.mu.Lock()
+	restored := slices.Clone(h.git.restoredHeads)
+	h.git.mu.Unlock()
+	if !slices.Equal(restored, []string{"beforehead0001"}) {
+		t.Fatalf("restored heads = %v, want the branch put back at its head before the rebase", restored)
+	}
+	if got := h.footer.last(); got.State != StateFailed {
+		t.Fatalf("facts = %+v, want the merge failed", got)
+	}
+	if h.git.seen("fast_forward") || h.git.seen("commit_merge") {
+		t.Fatalf("git was asked %v, want nothing landed", h.git.calls)
+	}
+	record, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: "daemon.merge.rebase",
+		Message: "the conflict resolution declared the branch's work already on the target, yet the rebase kept a commit of it; the branch is put back where it stood before the rebase and the merge fails"})
+	if !ok || record.Context["declared"] != theDeclaration {
+		t.Fatalf("records = %+v, want the contradiction at ERROR with the declaration", h.logs.Records())
+	}
+}
+
+func TestADeclaredLandingConcludesOnlyAtTheFront(t *testing.T) {
+	tests := []struct {
+		name        string
+		background  bool
+		wantOutcome bool
+		wantRecord  string
+	}{
+		{name: "the merge at the front concludes with nothing to land", wantOutcome: true,
+			wantRecord: "the rebase dropped every commit its conflict resolution declared already on the target; the merge concludes with nothing to land"},
+		{name: "a waiting merge's rebase leaves its conclusion to the front", background: true,
+			wantRecord: "the rebase dropped every commit its conflict resolution declared already on the target; the branch stands on the tip, and the merge concludes with nothing to land once it heads the queue"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			r := liveRun(t, h, theWorkspace)
+			r.background = tt.background
+
+			// Act
+			out := r.declaredLanded(context.Background(), "tip-sha", "master", dlog.Context{dlog.KeyWorkspaceID: string(theWorkspace), "declared": theDeclaration})
+
+			// Assert
+			if tt.wantOutcome && (out == nil || !reflect.DeepEqual(*out, outcome{landed: "tip-sha", target: "master", alreadyOn: "master"})) {
+				t.Fatalf("declaredLanded = %+v, want the merge concluded already on master at the tip", out)
+			}
+			if !tt.wantOutcome && out != nil {
+				t.Fatalf("declaredLanded = %+v, want no conclusion", out)
+			}
+			if _, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: dlog.LevelInfo, Operation: "daemon.merge.rebase", Message: tt.wantRecord}); !ok {
+				t.Fatalf("records = %+v, want %q at INFO", h.logs.Records(), tt.wantRecord)
+			}
+		})
+	}
+}
+
+func TestARebaseThatKeepsItsCommitsRestoresNothing(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	landing(h, 2)
+
+	// Act
+	admitted(t, h)
+
+	// Assert
+	if h.git.seen("restore_branch_head") {
+		t.Fatalf("git was asked %v, want no branch restored", h.git.calls)
+	}
+}
+
+// TestAMergeAtAColdGatedWorkspaceFailsForTheUserAtInfo covers a fixing
+// attempt whose prompt the workspace's cold gate refuses (2026-11-17 16:22):
+// the merge fails naming the gate, recorded at INFO, never a merge fault.
+func TestAMergeAtAColdGatedWorkspaceFailsForTheUserAtInfo(t *testing.T) {
+	// Arrange: a failing gate sends a fixing prompt to a cold-gated session.
+	h := newHarness(t)
+	h.emacsRepo()
+	h.git.changed = []string{"src/daemon/x.go"}
+	h.gateFails("daemon")
+	h.queue.mu.Lock()
+	h.queue.err = &promptapi.ColdGateRefusal{Detail: "the conversation is cold at 839,928 context tokens"}
+	h.queue.mu.Unlock()
+	enqueue(t, h)
+
+	// Act.
+	_ = h.admit(context.Background())
+
+	// Assert.
+	if got := h.footer.last(); got.State != StateFailed || !strings.Contains(got.Detail, "cold gate") {
+		t.Fatalf("facts = %+v, want the merge failed naming the cold gate", got)
+	}
+	if _, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: "info", Operation: "daemon.merge.cold_gated"}); !ok {
+		t.Fatalf("records = %v, want the cold gate at INFO", h.logs.Records())
+	}
+	if _, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: "error", Operation: "daemon.merge.fault"}); ok {
+		t.Fatalf("records = %v, want no merge fault", h.logs.Records())
+	}
+}
+
+func TestRecordRebaseRecordsTheRebaseAndClearsEveryEarlierStepsFacts(t *testing.T) {
+	// Arrange: a record still carrying a conflict's, a fix's and a commit's
+	// facts from earlier steps.
+	h := newHarness(t)
+	r := ledgeredRun(t, h)
+	r.prog = progressDoc{
+		Turn: "turn-earlier", ConflictFiles: []string{"x.go"}, FixAttempt: 2, FailingSuites: []string{"suite"},
+		Head: "head-earlier", MergeCommit: "merge-earlier", FailingArchive: "archive", FailingTail: "tail", FailingTests: "tests",
+	}
+	commits := []gitclient.Commit{{SHA: "a1", Subject: "one"}, {SHA: "a2", Subject: "two"}}
+
+	// Act.
+	err := r.recordRebase(context.Background(), "master", &replay{commits: commits, head: "head-sha", tip: "tip-sha"})
+
+	// Assert.
+	if err != nil {
+		t.Fatalf("recordRebase: %v", err)
+	}
+	got := r.prog
+	if got.Step != TabRebasing || got.TargetBranch != "master" || got.Tip != "tip-sha" || got.BranchHead != "head-sha" || got.Replayed != 0 {
+		t.Fatalf("record = %+v, want the rebase onto tip-sha from head-sha at its start", got)
+	}
+	if !reflect.DeepEqual(fromCommitDocs(got.Commits), commits) {
+		t.Fatalf("commits = %+v, want %+v", fromCommitDocs(got.Commits), commits)
+	}
+	if got.Turn != "" || got.ConflictFiles != nil || got.FixAttempt != 0 || got.FailingSuites != nil ||
+		got.Head != "" || got.MergeCommit != "" || got.FailingArchive != "" || got.FailingTail != "" || got.FailingTests != "" {
+		t.Fatalf("record = %+v, want every earlier step's facts cleared", got)
+	}
+}
+
+func TestAConflictTurnIsHandedOverOnlyOnceItsRebaseIsRecordedOnTheEntry(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	landing(h, 1)
+	h.git.rebaseConflicts[1] = []string{"a.go"}
+	var atSubmit *mergestate.ResolvedRebase
+	var turn ids.TurnID
+	h.queue.onSubmit = func(sub promptapi.Submission) {
+		if sub.Origin != conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_CONFLICT_REPAIR || turn != "" {
+			return
+		}
+		turn = sub.Turn
+		entries, _ := h.db.MergeQueue(context.Background(), h.repoKey())
+		for _, entry := range entries {
+			if entry.Workspace == theWorkspace && entry.Resolved != nil {
+				recorded := *entry.Resolved
+				atSubmit = &recorded
+			}
+		}
+	}
+
+	// Act
+	admitted(t, h)
+
+	// Assert
+	if atSubmit == nil || atSubmit.Turn != turn || atSubmit.Tip == "" || atSubmit.BranchHead == "" {
+		t.Fatalf("resolved rebase at the conflict turn's submission = %+v, want one naming the turn %s, its tip and its branch head", atSubmit, turn)
+	}
+	if facts, _ := h.o.Facts(theWorkspace); facts.State != StateMerged {
+		t.Fatalf("facts = %+v, want the merge landed", facts)
+	}
+}
+
+// faultNaming reports whether h's log holds the merge's fault record whose
+// summary names text.
+func faultNaming(h *harness, text string) bool {
+	for _, rec := range h.logs.Records() {
+		if rec.Level == "error" && rec.Operation == "daemon.merge.fault" && rec.Context[dlog.KeyWorkspaceID] == string(theWorkspace) &&
+			strings.Contains(fmt.Sprint(rec.Context["summary"]), text) {
+			return true
+		}
+	}
+	return false
+}
+
+func TestAConflictTurnWhoseRebaseCannotBeRecordedIsNeverHandedOver(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	landing(h, 1)
+	h.git.rebaseConflicts[1] = []string{"a.go"}
+	h.db.recordResolvedErr = errors.New("store broke")
+
+	// Act
+	admitted(t, h)
+
+	// Assert
+	if n := (&chain{h: h}).prompts(theWorkspace, conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_CONFLICT_REPAIR); n != 0 {
+		t.Fatalf("conflict prompts = %d, want none: the turn is never handed over unrecorded", n)
+	}
+	if !faultNaming(h, "recording the rebase of feature") || !faultNaming(h, "store broke") {
+		t.Fatalf("no fault record naming the recording and its cause: %+v", h.logs.Records())
+	}
+	if facts, _ := h.o.Facts(theWorkspace); facts.State != StateFailed {
+		t.Fatalf("facts = %+v, want the merge failed", facts)
+	}
+}
+
+func TestARebaseWhoseResolvedRebaseCannotBeClearedOnceItFinishedFailsTheMerge(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	landing(h, 1)
+	h.db.clearResolvedErr = errors.New("store broke")
+
+	// Act
+	admitted(t, h)
+
+	// Assert
+	if !faultNaming(h, "clearing the resolved rebase of feature once its rebase onto") || !faultNaming(h, "store broke") {
+		t.Fatalf("no fault record naming the clearing and its cause: %+v", h.logs.Records())
+	}
+	if len(h.git.fastForwards) != 0 {
+		t.Fatalf("a failed merge moved the target: %v", h.git.fastForwards)
+	}
+}
+
+// EVERY FIXING ATTEMPT IS TOLD TO RERUN THE WORKSPACE'S RECORD: the brief
+// goes out before each attempt, the first and the last alike, and each
+// carries `zettel test run -rerun`.
+func TestEveryFixingAttemptsBriefRunsTheWorkspacesRecordedCases(t *testing.T) {
+	for attempt := 1; attempt <= MaxFixAttempts; attempt++ {
+		t.Run(fmt.Sprintf("attempt %d", attempt), func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			brief, err := LoadBrief(filepath.Join("..", "..", "..", "..", "harness", "prompts"), BriefTestFailureResolve)
+			if err != nil {
+				t.Fatal(err)
+			}
+			h.o.deps.Briefs = func(_ string, values map[string]string) (string, error) { return brief.Splice(values) }
+			r := failingTestsRun(t, h)
+
+			// Act
+			text, err := r.fixBrief(attempt, failingRun{suites: []string{"daemon"}, archive: "/logs/x.log", tail: "tail", tests: "the failing tests"}, "master")
+
+			// Assert
+			if err != nil || !strings.Contains(text, "Run `zettel test run -rerun`.") || !strings.Contains(text, fmt.Sprintf("This is fixing attempt %d of %d.", attempt, MaxFixAttempts)) {
+				t.Fatalf("brief for attempt %d (%v):\n%s\nwant it to run the workspace's recorded cases", attempt, err, text)
+			}
+		})
+	}
+}
+
+// BOTH REPAIR BRIEFS SAY WHAT A GIVE-UP LEAVES THEIR AGENT, through the one
+// sentence afterGiveUp composes: its workspace is handed back.
+func TestEveryRepairBriefSaysWhatAGiveUpLeavesItsAgent(t *testing.T) {
+	tests := []struct {
+		name  string
+		brief string
+	}{
+		{name: "a conflict resolution", brief: BriefConflictResolve},
+		{name: "a fixing attempt", brief: BriefTestFailureResolve},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			brief, err := LoadBrief(filepath.Join("..", "..", "..", "..", "harness", "prompts"), tt.brief)
+			if err != nil {
+				t.Fatal(err)
+			}
+			h.o.deps.Briefs = func(_ string, values map[string]string) (string, error) { return brief.Splice(values) }
+			r := failingTestsRun(t, h)
+
+			// Act
+			var text string
+			if tt.brief == BriefConflictResolve {
+				text, err = r.conflictBrief(&replay{commits: []gitclient.Commit{{SHA: "abc1234", Subject: "x"}}}, shortfall{what: "x conflicted", standing: true}, "master")
+			} else {
+				text, err = r.fixBrief(1, failingRun{suites: []string{"daemon"}, archive: "/logs/x.log", tail: "tail", tests: "the failing tests"}, "master")
+			}
+
+			// Assert
+			if err != nil || !strings.Contains(text, afterGiveUpInPlace) {
+				t.Fatalf("brief (%v):\n%s\nwant it to say %q", err, text, afterGiveUpInPlace)
+			}
+		})
+	}
+}

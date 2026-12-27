@@ -27,7 +27,7 @@ import type {
   FeedPlanFailed,
   FeedPlanPlanned,
   FeedPlanProse,
-} from "../../../../../proto/gen/ts/frontend/v1/feed_pb";
+} from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 import { renderEditorLink } from "../../link.js";
 import { createLogger } from "../../log.js";
 import { markdownSlot, proseCharacters } from "../../bubble/body.js";

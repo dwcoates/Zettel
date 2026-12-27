@@ -35,7 +35,7 @@
  */
 import { armButtonRole, createControl, onOwnClick } from "../control.js";
 import { drawFinishChoice } from "../sidebar/verbs.js";
-import type { WorkspaceRef } from "../../../../proto/gen/ts/workspace/v1/workspace_pb";
+import type { WorkspaceRef } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
 import type {
   FooterActivityUsage,
   FooterAgentRow,
@@ -79,8 +79,8 @@ import type {
   FooterWakeupRow,
   FooterWakeupRowReason,
   FooterWakeupRowWakeAt,
-} from "../../../../proto/gen/ts/frontend/v1/footer_pb";
-import type { FeedId } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
+} from "../../../proto/gen/ts/frontend/v1/footer_pb";
+import type { FeedId } from "../../../proto/gen/ts/frontend/v1/feed_pb";
 import { decorativeElement, placeChildren } from "../dom.js";
 import { COLUMNS_ROW_CLASS } from "../columns.js";
 import { liveElapsedClock } from "../elapsed-clock.js";

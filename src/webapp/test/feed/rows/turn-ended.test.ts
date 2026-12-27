@@ -5,7 +5,7 @@ import {
   FeedTurnEndedErroredSchema,
   FeedTurnEndedSchema,
   type FeedTurnEnded,
-} from "../../../../../proto/gen/ts/frontend/v1/feed_pb";
+} from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 import { MalformedView } from "../../../src/rpc/malformed.js";
 import { drawFeedTurnEnded } from "../../../src/feed/rows/turn-ended.js";
 import { OUTCOME_MARKER_CLASS } from "../../../src/feed/marker.js";

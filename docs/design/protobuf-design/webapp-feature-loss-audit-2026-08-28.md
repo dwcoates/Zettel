@@ -2,7 +2,7 @@
 
 ## Method
 
-1. Read every `.proto` under `proto/src/frontend/v1/` in full (agents_panel,
+1. Read every `.proto` under `src/proto/src/frontend/v1/` in full (agents_panel,
    context_panel, daemon_hold, failure, feed, footer, help_panel, mcp_panel,
    sidebar, status_panel, todos_panel, topbar — 4,715 lines), plus every
    `zettel/v1` endpoint the webapp calls and the `service.proto` rpc list
@@ -53,7 +53,7 @@ listed in the closing coverage section.
 - **What is missing**: `frontend/v1/failure.proto` declares `FailureKind` with
   all 17 arms including the six CLIENT-LOCAL ones, but **no component message
   and no endpoint anywhere references `FailureKind`, `FailureCardRef` or any
-  lifecycle** — grep across `proto/src` returns hits only inside
+  lifecycle** — grep across `src/proto/src` returns hits only inside
   `failure.proto` itself. The old `FailureCardView` (message + detail +
   lifecycle) has no successor: `TopbarWarningStrip`'s `detail` oneof carries
   only accounting / unmodeled_tool / detached_unmodeled / session_fault /

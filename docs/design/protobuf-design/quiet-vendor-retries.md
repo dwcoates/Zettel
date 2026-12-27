@@ -17,14 +17,14 @@ Designed autonomously (the owner pre-approved the proto changes).
   stream and, on replay, from the store.
 - The retry's schedule (`conversation.v1.SessionVendorErrorRetry`) reaches the
   daemon on the session stream. Verified in
-  `daemon/internal/sessionwatcher/watcher.go` (`runSession` and `runAgent` are
+  `src/daemon/internal/sessionwatcher/watcher.go` (`runSession` and `runAgent` are
   separate gRPC streams): there is no ordering between the two.
 - The shim decides whether to retry synchronously, from the terminal alone, in
   `agent-shim/claude/shim/src/engine/vendor-error-retry.ts`
   `VendorErrorRetry.turnEnded`, before anything else happens to the session.
 - The automatic retry's own prompt already draws no bubble: the shim writes its
   turn's prompt row as `PROMPT_ORIGIN_VENDOR_STARTED` with nothing said, which
-  `daemon/internal/resolve/feed/prompt.go` suppresses, and the sidecar
+  `src/daemon/internal/resolve/feed/prompt.go` suppresses, and the sidecar
   withholds every `sdk-cli` prompt (`shim-sidecar/internal/convert/user.go`).
   Checked against the store and logs for both the evidence workspace
   (`sidebar-fold-workspace-selection`, 13:37:20 UTC) and `quiet-vendor-retries`

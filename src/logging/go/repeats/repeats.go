@@ -48,7 +48,7 @@ import (
 
 const (
 	// Window is how long after a record written in full its repeats are
-	// counted. proto/vocab/log-repeats.json holds every runtime to it.
+	// counted. src/proto/vocab/log-repeats.json holds every runtime to it.
 	Window = 60 * time.Second
 	// TableSize is how many records one sink's table holds open. Replaying the
 	// standing logs through tables of 8 to 4096 (2026-12-24), 256 folded all
@@ -76,7 +76,7 @@ const (
 )
 
 // The context fields of a count record, and the two of a measuring field's
-// range. proto/vocab/log-repeats.json is their contract.
+// range. src/proto/vocab/log-repeats.json is their contract.
 const (
 	FieldRepeats     = "repeats"
 	FieldFirstRepeat = "first_repeat"

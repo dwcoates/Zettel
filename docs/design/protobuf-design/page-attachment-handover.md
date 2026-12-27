@@ -18,9 +18,9 @@ Design mode: autonomous. Landing: ONE landing, with no compatibility path
 - Objective: a page's subscriptions are only ever evaluated by the daemon that
   holds the page's stream, and a workspace's data reaches the page from the
   daemon that serves the workspace, whichever daemons those are.
-- Systems: the daemon (`daemon/internal/server`, `daemon/cmd/zettel`,
-  `daemon/internal/resolve/feed`), the webapp (`webapp/src/rpc`), the test
-  fakes (`webapp/test`, `lisp/testsupport/fakedaemon`, `daemon/integration`).
+- Systems: the daemon (`src/daemon/internal/server`, `src/daemon/cmd/zettel`,
+  `src/daemon/internal/resolve/feed`), the webapp (`webapp/src/rpc`), the test
+  fakes (`webapp/test`, `lisp/testsupport/fakedaemon`, `src/daemon/integration`).
 - Frontend: no drawn element changes. The page files nothing for the new
   planned outcomes.
 - Non-additive: `SubscribePageResponse` gains an outcome oneof, so an answer
@@ -67,7 +67,7 @@ Design mode: autonomous. Landing: ONE landing, with no compatibility path
   second stream for one page id replaces the first.
 - Why: the page's stream lives in one daemon and a unary call can be accepted
   by another, so the call has to say which daemon holds its stream.
-- Consequences: `daemon/internal/server/forward.go` routes a page call by its
+- Consequences: `src/daemon/internal/server/forward.go` routes a page call by its
   attachment's instance BEFORE the workspace rule, and never by an arm's
   workspace (today `requestWorkspaceID` descends into the `request` oneof and
   forwards the subscribe to a daemon that does not hold the page). A call with
@@ -116,12 +116,12 @@ Design mode: autonomous. Landing: ONE landing, with no compatibility path
 Landed on the workspace's branch, in one landing:
 
 - Protos and regenerated bindings.
-- Daemon (`daemon/internal/server`): `forward.go` (`requestInstance`,
+- Daemon (`src/daemon/internal/server`): `forward.go` (`requestInstance`,
   `instanceTarget`, `servingTarget`, `pipeStream`), `relay.go`
   (`relayTarget`, `relayWatch`), `page.go` (attachment mint and check,
   `pageGone`, newer attach replaces older, `holdRelayedPage`), `accept.go`
-  (`Zettel-Accepted`, `withAcceptHook`). `daemon/internal/resolve/feed`
-  mints tokens under its instance. `daemon/cmd/zettel/sharedtake.go`
+  (`Zettel-Accepted`, `withAcceptHook`). `src/daemon/internal/resolve/feed`
+  mints tokens under its instance. `src/daemon/cmd/zettel/sharedtake.go`
   resolves an instance's address (`instanceAddress`).
 - Webapp (`webapp/src/rpc`): `page-streams.ts`, `streams.ts`
   (`StreamHandle.reopen`), `planned-reopen.ts`.

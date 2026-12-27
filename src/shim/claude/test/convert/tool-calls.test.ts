@@ -623,7 +623,7 @@ describe("disposition", () => {
 
   it("exempts exactly the list the sidecar is held to", () => {
     const vocab = JSON.parse(
-      readFileSync(new URL("../../../../../proto/vocab/exempt-tools.json", import.meta.url), "utf8"),
+      readFileSync(new URL("../../../../proto/vocab/exempt-tools.json", import.meta.url), "utf8"),
     ) as { tools: string[] };
     expect([...EXEMPT_TOOLS].sort()).toEqual([...vocab.tools].sort());
   });

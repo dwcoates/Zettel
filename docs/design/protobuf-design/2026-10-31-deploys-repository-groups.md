@@ -18,7 +18,7 @@ Design mode: autonomous.
 - The objective, in the owner's terms: "The RECENTLY DEPLOYED subsection
   should be made repository-specific in the main deploy queues section."
 - Systems: the daemon's sidebar resolver
-  (`daemon/internal/resolve/sidebar/sections.go`), the webapp's sidebar
+  (`src/daemon/internal/resolve/sidebar/sections.go`), the webapp's sidebar
   (`webapp/src/sidebar/`), and the Emacs wire codec and roster walker
   (`lisp/wire-roster.el`, `lisp/roster.el`), which decode the section
   strictly and walk its merged rows for the workspace switcher.

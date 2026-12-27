@@ -15,7 +15,7 @@
  *
  * The FIRST value never waits for the push: the daemon serves the entry
  * document with every zoom in force already stamped onto the <html> element's
- * inline style (daemon/internal/server/assets.go), so the first paint is at
+ * inline style (src/daemon/internal/server/assets.go), so the first paint is at
  * the saved zoom. The push then rewrites that same inline property, with every
  * later change.
  *

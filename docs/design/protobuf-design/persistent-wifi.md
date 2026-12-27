@@ -118,7 +118,7 @@ quiet state, not the switch.
 
 - WHAT: while the mode is on, every re-read that finds the Wi-Fi interface
   joined to nothing joins the configured hotspot
-  (`daemon/internal/persistentwifi/failover.go`). A join that does not take is
+  (`src/daemon/internal/persistentwifi/failover.go`). A join that does not take is
   tried again on the next re-read, so the hotspot is rejoined within one
   cadence of it coming back in reach.
 - WHY: the owner asked that persistent wifi mode guarantee the hotspot is
@@ -141,7 +141,7 @@ quiet state, not the switch.
 
 - WHAT: a failed failover join is retried on a schedule measured from the
   beat that first found Wi-Fi lost (`failoverBackoff` in
-  `daemon/internal/persistentwifi/failover.go`): five seconds after the failure
+  `src/daemon/internal/persistentwifi/failover.go`): five seconds after the failure
   for the first five minutes, then a minute, then an hour from thirty minutes,
   and no join is started once three hours have passed.
 - WHY: the owner asked that the hotspot be tried continually right after the
@@ -161,7 +161,7 @@ quiet state, not the switch.
   standing, and when no network is joined waits `knownNetworkSettle` (20s)
   for macOS's own auto-join before joining the hotspot
   (`rejoinKnownLocked` and `joinHotspotLocked` in
-  `daemon/internal/persistentwifi/failover.go`). A radio that cannot be
+  `src/daemon/internal/persistentwifi/failover.go`). A radio that cannot be
   cycled, or a machine with no Wi-Fi interface, goes straight to the hotspot.
   The first read that finds Wi-Fi lost also records the radio's power
   (`networksetup -getairportpower`), the link summary, the lid, the quiet
@@ -201,7 +201,7 @@ quiet state, not the switch.
 ### 10. The energy mode follows the lid-closed quiet state (2026-11-13)
 
 - WHAT: the energy mode is written only on the quiet state's two edges
-  (`daemon/internal/persistentwifi/energy.go`). Entering it records the mode
+  (`src/daemon/internal/persistentwifi/energy.go`). Entering it records the mode
   in use (the user's) in `persistent-wifi/energy-mode.json` under the state
   root, atomically and before the write, then sets Low Power Mode
   (`powermode 1`). Leaving it (the lid opened, the mode turned off, the lid
@@ -247,7 +247,7 @@ quiet state, not the switch.
 ### 10a. Low Power Mode under a closed lid follows the power source (2026-11-14, comments only)
 
 - WHAT: the power source is a heard fact, like the lid
-  (`daemon/internal/persistentwifi/power.go`): IOKit's limited-power
+  (`src/daemon/internal/persistentwifi/power.go`): IOKit's limited-power
   notification (`IOPSCreateLimitedPowerNotification`, read by
   `IOPSGetProvidingPowerSourceType`) in `notify_darwin.go`, a fake socket or
   fixed state through `ZETTEL_PERSISTENT_WIFI_POWER_SOURCE` beside the
@@ -286,7 +286,7 @@ quiet state, not the switch.
   -setairportnetwork` (macOS supplies each password from the keychain), and
   then the configured hotspot, which is never tried twice
   (`rejoinSavedLocked` and `joinHotspotLocked` in
-  `daemon/internal/persistentwifi/failover.go`). It never power-cycles the
+  `src/daemon/internal/persistentwifi/failover.go`). It never power-cycles the
   radio. Section 8's radio cycle and settle are removed.
 - WHY: at 13:25 on 2026-11-13, with the lid open, the radio cycle ran 71ms into
   an ordinary network switch and cut the owner's connection twice. The cycle
@@ -313,7 +313,7 @@ quiet state, not the switch.
   nothing is answered AT ONCE, with no grace: a saved network that a scan sees
   now, in the owner's preference order, then the hotspot. No saved network out
   of sight is tried, and no unknown network ever is
-  (`joinVisibleKnown` in `daemon/internal/persistentwifi/failover.go`). The
+  (`joinVisibleKnown` in `src/daemon/internal/persistentwifi/failover.go`). The
   hotspot is never left with the lid closed (owner ruling, 2026-11-18, which
   retired the one-minute dwell that left it for a saved network in sight;
   SUPERSEDED by section 18: macOS never leaves a working network for a known
@@ -415,23 +415,23 @@ quiet state, not the switch.
 ### 15. Persistent wifi is its own service (2026-11-26, a new `persistentwifi.v1` contract; the topbar's wire is unchanged)
 
 - What changed:
-  - The controller (`daemon/internal/persistentwifi`), the application
-    freezer (`daemon/internal/appfreeze`) and the thaw guard moved out of
+  - The controller (`src/daemon/internal/persistentwifi`), the application
+    freezer (`src/daemon/internal/appfreeze`) and the thaw guard moved out of
     the daemon into their own launchd and systemd service,
-    `com.zettel.persistent-wifi` (`daemon/cmd/zettel-wifi`). The lid
+    `com.zettel.persistent-wifi` (`src/daemon/cmd/zettel-wifi`). The lid
     and power-source watchers, the `pmset` settings, the display sleep, the
     freeze and the Wi-Fi failover (sections 13 and 14, unchanged) run there.
   - The daemon keeps `UpdatePersistentWifiMode` and the standing the topbar
     watches (`zettel.v1.WatchDaemonResponse.persistent_wifi`), and
-    passes both through to the service (`daemon/internal/wifirpc`).
+    passes both through to the service (`src/daemon/internal/wifirpc`).
   - New contract `persistentwifi.v1.PersistentWifi`
-    (`proto/src/persistentwifi/v1/`): `UpdateMode` carries the service's own
+    (`src/proto/src/persistentwifi/v1/`): `UpdateMode` carries the service's own
     `UpdatePersistentWifiModeRequest` and `UpdatePersistentWifiModeResponse`
     (`update_mode_messages.proto`), and `WatchStanding` streams its own
     `PersistentWifiState` (`standing.proto`; the current standing first, then
     every change). The package imports no core proto package: the messages
     are the topbar's respelled one to one with the same field numbers, and the
-    daemon translates between them (`daemon/internal/wifitranslate`), so a
+    daemon translates between them (`src/daemon/internal/wifitranslate`), so a
     change to a core proto never rebuilds or redeploys the service. No message
     of the topbar's wire changed; one
     `DEPLOY_COMPONENT_PERSISTENT_WIFI` value and one footer
@@ -537,7 +537,7 @@ quiet state, not the switch.
   - THE SERVICES' OWN BOUNDS ARE COUNTED IN STEPS, each at the longest one step
     took in a merge gate (351ms, 2026-12-23): 1.5s for the stop's drain, 5s for
     its loops, 1s for the probe of a socket and 1.75s for a request's headers,
-    for every service (`daemon/internal/servicemain/bounds.go`).
+    for every service (`src/daemon/internal/servicemain/bounds.go`).
     Earlier bounds of 100ms and 300ms were smaller than one stalled step and
     fired on services that were ending. Each stop records its own times
     (`drain_us`, `loops_us`), and the bounds are re-sized from them.
@@ -617,7 +617,7 @@ quiet state, not the switch.
   and the mode on, a known network (one in `networksetup
   -listpreferredwirelessnetworks`, other than the hotspot) in sight wins over
   the phone hotspot while macOS can still join it
-  (`daemon/internal/persistentwifi/supersede.go`).
+  (`src/daemon/internal/persistentwifi/supersede.go`).
   - An attempt of the failover never joins the hotspot while a known network
     has been in sight for no more than 30s (`chooseOnLoss`): the Mac is left
     to macOS's auto-join. A scan that does not see the network, or one that
@@ -702,7 +702,7 @@ spelling). A withheld network name, no network and no configured hotspot
 leave it unset, and so does a standing the daemon publishes for a service it
 cannot reach.
 
-**The pace.** `daemon/internal/hotspotpace` holds whether the standing says
+**The pace.** `src/daemon/internal/hotspotpace` holds whether the standing says
 the Mac is on the hotspot, and paces a job between its normal cadence and a
 slower hotspot one. A wait starts again the moment the pace changes, so
 leaving the hotspot never waits out a slow interval. The daemon's standing
@@ -747,7 +747,7 @@ off, since an employer can require the VPN; the install asks) disconnects a
 connected Cloudflare WARP while the Mac is on the hotspot (`warp-cli
 disconnect`), and connects it again (`warp-cli connect`) when the Mac is on
 any other network or none, when the setting is turned off, and when the
-service stops (`daemon/internal/persistentwifi/warp.go`).
+service stops (`src/daemon/internal/persistentwifi/warp.go`).
 
 - The decision reads states after every read of the standing
   (`warpPauseWanted`), so a restart or a repeated report reaches the same

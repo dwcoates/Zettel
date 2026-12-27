@@ -66,7 +66,7 @@
 
 (defcustom zettel-workspace-image-thumbnail-height 40
   "Pixel height every image in the composer is drawn at, large or small.
-A third of the feed's thumbnail height (proto/vocab/image-thumbnail.json):
+A third of the feed's thumbnail height (src/proto/vocab/image-thumbnail.json):
 the composer's images are small previews, the feed's are read.
 Affects display only; the agent is sent the image file itself."
   :type 'integer
@@ -96,7 +96,7 @@ is said by its `display'.")
 (defconst zettel-workspace--image-missing-display "[Image no longer available]"
   "What an image whose file is gone is drawn as (its worktree was deleted).
 The feed says the same words in the same place: both sides are asserted
-against proto/vocab/image-thumbnail.json.")
+against src/proto/vocab/image-thumbnail.json.")
 
 ;;;; ---- External boundary ----------------------------------------------------
 

@@ -23,7 +23,7 @@ is kept there). Design ran autonomously.
   what changed. Evidence tier: observed (the alloc and stall records above).
 - **Systems**: daemon (`internal/server/streams.go`, the page mux that carries
   the same body, `internal/rostermirror`), the Go readers
-  (`proto/helpers/go/rosterwalk`, `daemon/integration/harness/watch.go`,
+  (`src/proto/helpers/go/rosterwalk`, `src/daemon/integration/harness/watch.go`,
   the sidecar's first-frame read), Emacs (`lisp/wire-roster.el`,
   `lisp/roster.el`), the webapp (`src/sidebar/roster-streams.ts`).
 - **Closed, merge queue and recently merged streams stay whole when carried.**
@@ -112,7 +112,7 @@ Why a gap is unrepresentable or always recovered:
 comment, `sidebar-roster-streams.md` (reversal recorded, old text kept),
 `skills/zettel-profile/SKILL.md`, `webapp/src/sidebar/sidebar.ts`,
 `roster-streams.ts`, `lisp/roster.el`, `lisp/wire-roster.el`,
-`daemon/internal/server/streams.go`.
+`src/daemon/internal/server/streams.go`.
 
 ## Verification owed after deploy
 

@@ -14,9 +14,9 @@ const recordPress = (_arrange: unknown, spec: DragSpec): void => {
   pressed.push(spec.item.getAttribute("data-roster-row") ?? "");
   pressedSpec = spec;
 };
-import { DiscardMergeResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_discard_merge_pb";
-import { RequeueMergeResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_requeue_merge_pb";
-import { UpdateMergeQueueResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_update_merge_queue_pb";
+import { DiscardMergeResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_discard_merge_pb";
+import { RequeueMergeResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_requeue_merge_pb";
+import { UpdateMergeQueueResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_update_merge_queue_pb";
 import {
   RosterOpenRowSpaceMergeQueueCountSchema,
   RosterOpenRowSpaceMergeQueueDeploySchema,
@@ -25,9 +25,9 @@ import {
   RosterRowQueueSchema,
   type RosterOpenRowSpaceMergeQueue,
   type RosterRowQueue,
-} from "../../../../proto/gen/ts/frontend/v1/sidebar_pb";
-import { UpdateSidebarViewResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_update_sidebar_view_pb";
-import { SelectInEditorResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_select_in_editor_pb";
+} from "../../../proto/gen/ts/frontend/v1/sidebar_pb";
+import { UpdateSidebarViewResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_update_sidebar_view_pb";
+import { SelectInEditorResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_select_in_editor_pb";
 import type { DragSpec } from "../../src/drag.js";
 import { MERGE_GLYPH } from "../../src/merge-glyph.js";
 import { MalformedView } from "../../src/rpc/malformed.js";
@@ -57,7 +57,7 @@ import { formatAge } from "../../src/duration.js";
 import { cascadedValue, inRail } from "../stylesheet.js";
 import { appContext, fakeTicker, roster, row, sidebarContext } from "./harness.js";
 import { settle } from "../settled.js";
-import { MergeRecordSchema } from "../../../../proto/gen/ts/frontend/v1/merge_record_pb";
+import { MergeRecordSchema } from "../../../proto/gen/ts/frontend/v1/merge_record_pb";
 import { mergeRecordInit } from "../merge-record-init.js";
 import { PAUSED_MARK_CLASS } from "../../src/feed/merge/paused.js";
 

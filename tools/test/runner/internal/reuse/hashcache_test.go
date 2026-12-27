@@ -38,8 +38,8 @@ func cacheTree(t *testing.T) string {
 		"web/vitest.config.ts":                   "config",
 		"web/dist/bundle.js":                     "ignored",
 		"web/vitest.config.ts.timestamp-1-a.mjs": "bundled",
-		"proto/gen/go/m/v1/thing.pb.go":          "// \tprotoc-gen-go v1.36.11\npackage mv1",
-		"proto/gen/go/m/v1/other.pb.go":          "// \tprotoc-gen-go v1.36.11\npackage mv1",
+		"src/proto/gen/go/m/v1/thing.pb.go":      "// \tprotoc-gen-go v1.36.11\npackage mv1",
+		"src/proto/gen/go/m/v1/other.pb.go":      "// \tprotoc-gen-go v1.36.11\npackage mv1",
 	})
 	chmod(t, root, "pkg/run.sh", 0o755)
 	for link, target := range map[string]string{"pkg/link.go": "a.go", "web/src/dir": "deep", "web/src/dangling": "gone"} {
@@ -75,7 +75,7 @@ func cacheEnv(t *testing.T, cache *HashCache) KeyEnv {
 		Name: proto.String("m/v1/thing.proto"), Package: proto.String("m.v1"),
 		MessageType: []*descriptorpb.DescriptorProto{{Name: proto.String("Thing")}},
 	}}}
-	b, err := NewBindings([]string{"proto/gen/"}, map[string]*descriptorpb.FileDescriptorSet{"go": set, "ts": set})
+	b, err := NewBindings([]string{"src/proto/gen/"}, map[string]*descriptorpb.FileDescriptorSet{"go": set, "ts": set})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,9 +99,9 @@ func cacheSets(t *testing.T) map[string]*confine.InputSet {
 		"a listing":                            setOf(t, nil, []string{"pkg", "web", "."}, nil, nil, nil),
 		"the listing less a generated subtree": setOf(t, nil, []string{"pkg", "web", "."}, nil, nil, []string{"pkg/gen", "web/node_modules"}),
 		"files, links and an executable":       setOf(t, []string{"go.mod", "pkg/run.sh", "pkg/link.go", "web/src/dir", "web/src/dangling"}, nil, nil, nil, nil),
-		"generated code and what names it":     setOf(t, []string{"proto/gen/go/m/v1/thing.pb.go"}, nil, []string{"pkg"}, nil, nil),
-		"generated code nothing names":         setOf(t, []string{"go.mod"}, nil, nil, []string{"proto"}, nil),
-		"every kind at once":                   setOf(t, []string{"go.mod"}, []string{"web"}, []string{"pkg"}, []string{"web/src", "proto"}, []string{"pkg/gen", "web/src/deep"}),
+		"generated code and what names it":     setOf(t, []string{"src/proto/gen/go/m/v1/thing.pb.go"}, nil, []string{"pkg"}, nil, nil),
+		"generated code nothing names":         setOf(t, []string{"go.mod"}, nil, nil, []string{"src/proto"}, nil),
+		"every kind at once":                   setOf(t, []string{"go.mod"}, []string{"web"}, []string{"pkg"}, []string{"web/src", "src/proto"}, []string{"pkg/gen", "web/src/deep"}),
 	}
 }
 

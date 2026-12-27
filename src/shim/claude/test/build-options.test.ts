@@ -43,7 +43,7 @@ describe("bundleOptions", () => {
 describe("the protobuf runtime of a bundle", () => {
   it("is this package's one copy, though another stands beside the generated code", async () => {
     // Arrange: generated code importing every part of the library, with a copy
-    // of its own above it, as proto/node_modules is above proto/gen.
+    // of its own above it, as src/proto/node_modules is above src/proto/gen.
     const dir = mkdtempSync(path.join(os.tmpdir(), "shim-one-protobuf-"));
     const parts = ["", "/codegenv2", "/reflect", "/wire", "/wkt"];
     const second = path.join(dir, "node_modules/@bufbuild/protobuf");

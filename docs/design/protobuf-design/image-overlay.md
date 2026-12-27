@@ -69,13 +69,13 @@ load a host path.
   open the webapp's overlay and lets the overlay survive a workspace switch.
 - **Consequences:**
   - The daemon keeps a per-workspace overlay topic, modeled on the selection
-    topic (`daemon/internal/server/select_feed_row.go` `selectionTopic`): it
+    topic (`src/daemon/internal/server/select_feed_row.go` `selectionTopic`): it
     replays its latest value, so a root watch accepted late is told what is
     open. A workspace never touched publishes nothing; the webapp's default is
     closed.
   - The `drawn` arm is a typed echo of what the daemon served. The daemon
     opens only a source its image origin serves or a url of a scheme the feed
-    would draw (`daemon/internal/resolve/feed/image.go` `safeImageSchemes`);
+    would draw (`src/daemon/internal/resolve/feed/image.go` `safeImageSchemes`);
     anything else is the `not_drawn` refusal.
   - The `composer` arm is resolved by the same `feed.ImageResolver` the feed
     draws prompts with, so a path the overlay shows is registered with the

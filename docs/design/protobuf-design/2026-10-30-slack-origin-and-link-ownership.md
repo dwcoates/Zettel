@@ -73,13 +73,13 @@ twice nor loses the message a reaction goes on.
 
 ## Where it lives
 
-- `daemon/internal/slackfmt`: the port of send-to-slack's `format_message.py`.
-- `daemon/internal/slackpost`: thread link parsing and the `gns slack send`
+- `src/daemon/internal/slackfmt`: the port of send-to-slack's `format_message.py`.
+- `src/daemon/internal/slackpost`: thread link parsing and the `gns slack send`
   poster.
-- `daemon/internal/workspace/slackorigin.go`: the posts and the reaction.
-- `daemon/internal/wsm/slackorigin.go`: the origin, and the claims and
+- `src/daemon/internal/workspace/slackorigin.go`: the posts and the reaction.
+- `src/daemon/internal/wsm/slackorigin.go`: the origin, and the claims and
   records of what was posted.
-- `daemon/internal/merge` `Deps.Ends`: the merge-end observer the failed
+- `src/daemon/internal/merge` `Deps.Ends`: the merge-end observer the failed
   deploy's post hangs off.
-- `daemon/internal/titlesynth` `Deps.Installed` and `daemon/internal/prwatch`
+- `src/daemon/internal/titlesynth` `Deps.Installed` and `src/daemon/internal/prwatch`
   `Deps.Merges`: the observers the opening and the reaction hang off.

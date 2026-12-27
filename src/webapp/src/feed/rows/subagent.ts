@@ -40,7 +40,7 @@ import type {
   FeedSubagentLost,
   FeedSubagentModel,
   FeedSubagentRuntime,
-} from "../../../../../proto/gen/ts/frontend/v1/feed_pb";
+} from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 import { drawStopControl, type StopSite } from "../stop-control.js";
 import { buildInterruptDetachedRequest } from "../requests.js";
 import { armName } from "../renderers.js";

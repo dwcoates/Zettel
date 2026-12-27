@@ -4,7 +4,7 @@
  * glyph is drawn with, the ink the mark takes, and its motion.
  *
  * THIS TABLE IS A THIN WRAPPER, NEVER A SECOND OPINION. The colors live in
- * `proto/vocab/render-colors.json`, which Go, TypeScript and elisp all read,
+ * `src/proto/vocab/render-colors.json`, which Go, TypeScript and elisp all read,
  * and `src/vocab.ts` is this renderer's one reader of it. The table below
  * exists so the rail has a single enumerated home for its arms — and so
  * `test/sidebar/tones.test.ts` can assert it ROW FOR ROW against the file and
@@ -40,7 +40,7 @@ import askPicture from "../../../../assets/glyphs/ask.svg?raw";
 import snowflakePicture from "../../../../assets/glyphs/snowflake.svg?raw";
 import targetPicture from "../../../../assets/glyphs/target.svg?raw";
 import { oneofArms } from "../rpc/oneof.js";
-import { RosterRowSchema, type RosterRow } from "../../../../proto/gen/ts/frontend/v1/sidebar_pb";
+import { RosterRowSchema, type RosterRow } from "../../../proto/gen/ts/frontend/v1/sidebar_pb";
 
 /** One arm of the status oneof, as the generated code spells it. */
 export type RosterStatusCase = NonNullable<RosterRow["status"]["case"]>;

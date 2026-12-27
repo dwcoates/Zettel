@@ -1,6 +1,6 @@
 /**
  * Where Zettel keeps everything it installs or stores: TypeScript's one
- * resolver of `proto/vocab/home.json`'s contract, which every other runtime's
+ * resolver of `src/proto/vocab/home.json`'s contract, which every other runtime's
  * resolver is asserted against too.
  */
 import os from "node:os";

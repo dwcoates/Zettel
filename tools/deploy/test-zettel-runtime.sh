@@ -324,4 +324,35 @@ else
     fail "every elisp-build call is built by the one form"
 fi
 
+echo "zettel-runtime: the daemon across the move under src/"
+# A landing that moves the daemon leaves its binary where the last deploy
+# installed it until the deploy that carries the move records the new place.
+# Both commands run the installed one at each point.
+MOVE="$TMP/move"
+mkdir -p "$MOVE/bin" "$MOVE/tools/lib" "$MOVE/.zettel" "$MOVE/daemon/bin" "$MOVE/src/daemon/bin"
+cp "$MODULE"/bin/{zettel,zettel-runtime} "$MOVE/bin/"
+cp "$MODULE"/tools/lib/{lib-layout.sh,lib-poll.sh} "$MOVE/tools/lib/"
+cp "$MODULE/.zettel/layout.json" "$MOVE/.zettel/"
+for place in daemon src/daemon; do
+    printf '#!/usr/bin/env bash\necho "%s $*"\n' "$place" >"$MOVE/$place/bin/zettel"
+    chmod +x "$MOVE/$place/bin/zettel"
+done
+
+# reached NAME WANT: what each command says it ran.
+reached() {
+    local got
+    got="$(env -u ZETTEL_ZETTELD "$MOVE/bin/zettel" ping 2>&1; env -u ZETTEL_RUNTIME_ZETTELD "$MOVE/bin/zettel-runtime" call ping 2>&1)" || true
+    if [ "$got" = "$2 ping
+$2 call ping" ]; then pass "$1"; else fail "$1 (got: $(printf '%s' "$got" | tr '\n' '|'))"; fi
+}
+record() {
+    printf '{"daemon":"%s","shim":"s/main.js","webapp":"w/dist"}\n' "$1" >"$MOVE/.zettel/installed.json"
+}
+record daemon/bin/zettel
+reached "before the deploy records the move, the daemon at the old place is run" daemon
+record src/daemon/bin/zettel
+reached "once the deploy records the move, the daemon at the new place is run" src/daemon
+rm "$MOVE/.zettel/installed.json"
+reached "with no record, the daemon the repository's layout names is run" src/daemon
+
 harness_finish

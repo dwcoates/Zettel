@@ -16,7 +16,7 @@ import {
   type RosterPush,
   type RosterRow,
   type WorkspaceRoster,
-} from "../../../proto/gen/ts/frontend/v1/sidebar_pb";
+} from "../../proto/gen/ts/frontend/v1/sidebar_pb";
 import { mapTreeRows } from "../src/sidebar/roster-streams.js";
 
 /** The streams a wire push may carry, as joined messages; a missing one is left out of the push. */

@@ -19,7 +19,7 @@
  * (`drawRosterFoldHides`, `space-header.ts`). The fold itself is still the
  * box's folded class (`folded-class.ts`).
  */
-import type { RosterFoldHides } from "../../../../proto/gen/ts/frontend/v1/sidebar_pb";
+import type { RosterFoldHides } from "../../../proto/gen/ts/frontend/v1/sidebar_pb";
 import { MalformedView } from "../rpc/malformed.js";
 import { drawHiddenCount, hiddenCountText } from "./hidden-count.js";
 

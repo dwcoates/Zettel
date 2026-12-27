@@ -37,7 +37,7 @@ Default sequence applied: the endpoint inventory is unchanged; walked
   `.racing_not_disabled` (12) are reserved. Their four messages are deleted.
 - WHY: no racing exists to switch; the owner asked that no dormant flag stay.
 - CONSEQUENCES: the `merge-queue enable-racing|disable-racing` verbs, the
-  daemon's admin arms (`daemon/internal/server/admin.go`), the elisp encoders
+  daemon's admin arms (`src/daemon/internal/server/admin.go`), the elisp encoders
   and decoders in `lisp/wire-verbs.el`, and the store's
   `merge_racing_disabled` table (dropped by layout 123) all go.
 
@@ -55,7 +55,7 @@ Default sequence applied: the endpoint inventory is unchanged; walked
   (line, then holders, then awaiting) so notices and reads still share one
   shape.
 - CONSEQUENCES: the daemon's status builder and the merge-queue notices
-  (`daemon/internal/mergenotice`) switch on the new arms; the
+  (`src/daemon/internal/mergenotice`) switch on the new arms; the
   `/zettel-merge-queue` skill's description of status changes.
 - WHY NOT queue-level optional holders here: status is one ordered entry list
   shared by reads, subscriptions and notices; the per-entry arm keeps that,
@@ -88,7 +88,7 @@ Default sequence applied: the endpoint inventory is unchanged; walked
 +---------------------------------------------+
 ```
 
-- CONSEQUENCES: `daemon/internal/merge/rosterqueue.go` fills the four fields
+- CONSEQUENCES: `src/daemon/internal/merge/rosterqueue.go` fills the four fields
   from the store's stamped slots; `webapp/src/sidebar/merge-queue-view.ts`
   draws them; `lisp/wire-roster.el` decodes them.
 
@@ -119,7 +119,7 @@ Default sequence applied: the endpoint inventory is unchanged; walked
 ## Obviated-declaration sweep
 
 Package-wide reference graph read after the landings: no remaining reference
-to the deleted messages in `proto/src`. Nothing else found.
+to the deleted messages in `src/proto/src`. Nothing else found.
 
 ## Retired after the rebase onto master (2026-11-12)
 

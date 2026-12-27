@@ -11,7 +11,7 @@ The SSM database is:
 $ZETTEL_HOME/ssm/state.db
 ```
 
-It is SQLite in WAL mode and is owned by `daemon/internal/ssm`. Query it
+It is SQLite in WAL mode and is owned by `src/daemon/internal/ssm`. Query it
 read-only:
 
 ```sh
@@ -108,7 +108,7 @@ as the idle session it stands in for, and the trigger that parked it is read
 from `terminal_detail`. Old `hibernated` and `keepalive_cycle` terminal rows
 were rewritten to `parked` by the `parked_terminal` migration.
 
-Read the current implementation in `daemon/internal/ssm/resolve.go` when the
+Read the current implementation in `src/daemon/internal/ssm/resolve.go` when the
 exact precedence is under investigation. The SQL query is authoritative.
 
 ## Query a workspace

@@ -67,11 +67,11 @@ import type {
   RosterOpenRowRepositoryDivider,
   RosterOpenRowChildrenFold,
   RosterFoldHides,
-} from "../../../../proto/gen/ts/frontend/v1/sidebar_pb";
-import { SetWorkspaceBackloggedResponseSchema, type SetWorkspaceBackloggedError } from "../../../../proto/gen/ts/zettel/v1/endpoint_set_workspace_backlogged_pb";
-import type { WorkspaceRef } from "../../../../proto/gen/ts/workspace/v1/workspace_pb";
+} from "../../../proto/gen/ts/frontend/v1/sidebar_pb";
+import { SetWorkspaceBackloggedResponseSchema, type SetWorkspaceBackloggedError } from "../../../proto/gen/ts/zettel/v1/endpoint_set_workspace_backlogged_pb";
+import type { WorkspaceRef } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
 import { formatTickedAge } from "../duration.js";
-import { TokenHeatBand } from "../../../../proto/gen/ts/frontend/v1/token_heat_pb";
+import { TokenHeatBand } from "../../../proto/gen/ts/frontend/v1/token_heat_pb";
 import { heatColor } from "../heat.js";
 import { sameLocalDate } from "../clock.js";
 import { liveElapsedReading, settledElapsedClock } from "../elapsed-clock.js";

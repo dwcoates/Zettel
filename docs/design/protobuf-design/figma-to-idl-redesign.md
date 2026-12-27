@@ -23,7 +23,7 @@ then the shapes.
 
 ## The record this supersedes
 
-`proto/DESIGN-protobuf-surfaces.superseded.md` is the previous design record,
+`src/proto/DESIGN-protobuf-surfaces.superseded.md` is the previous design record,
 kept as a backup. Every decision it records STANDS unless an entry below
 reopens it by name. In particular the following are settled and are NOT
 re-litigated here:
@@ -4804,7 +4804,7 @@ feature detection rather than version sniffing.
 stream plus one stream per in-flight detached item; a stream ends iff its work
 concludes, so "zero item streams" IS "no detached work in flight" — liveness
 becomes structural instead of derived. It deletes the phantom-task reconciler
-(`daemon/internal/sessioncontroller/phantomtask.go`) and `QueryLiveTasks`'
+(`src/daemon/internal/sessioncontroller/phantomtask.go`) and `QueryLiveTasks`'
 steady-state role.
 
 **THE DISCRIMINATOR IS THE USER'S TURN DEFINITION, and the vendor makes it
@@ -5036,7 +5036,7 @@ dependencies live in a LEAF PACKAGE — frontend.v1 must not import
 zettel.v1 (confirmed it does not today; that direction was already
 removed in stage 2 and stays removed).
 
-**What changed.** NEW proto/src/workspace/v1/workspace.proto: WorkspaceRef
+**What changed.** NEW src/proto/src/workspace/v1/workspace.proto: WorkspaceRef
 {id, dir} and RepositoryRef {id, dir} (same minting logic — a repo's
 main-worktree path has the same spelling problem; clients get one from the
 roster's repo sections). zettel/v1/workspace.proto DELETED; every
@@ -5979,7 +5979,7 @@ knowledge lives once, in the resolver. `ToolCallVerdict.spawned_message_id`
 became the `detached {bubble}` outcome; the stop notice draws only stops
 worth drawing.
 
-**Consequences.** `daemon/internal/frontend/translate.go`'s re-encoding
+**Consequences.** `src/daemon/internal/frontend/translate.go`'s re-encoding
 becomes the row resolver; the webapp's `render.ts` per-tool branches
 (`render.ts:1691-1740`) are deleted — it draws headline/arguments verbatim.
 
@@ -6109,7 +6109,7 @@ the query on its own terms, or no response at all — is a card kind here.
 
 **Consequences.**
 
-- `daemon/internal/errclass` classifies API failures into
+- `src/daemon/internal/errclass` classifies API failures into
   `ApiRequestFailed.kind` for the record path, not into ten `FailureKind`
   arms; the ten `errclass` types that mapped to them lose their frontend
   arm.
@@ -6184,7 +6184,7 @@ when the daemon has any, is a `StatusActivity` update.
 **Consequences.**
 
 - The daemon's SSM keeps its state machine internally; the wire carries only
-  the projections. `daemon/internal/ssm/resolve.go`'s rank table stays; the
+  the projections. `src/daemon/internal/ssm/resolve.go`'s rank table stays; the
   `frontendv1.RenderState` Go type it emits does not.
 - The `fence` every component view carries is anchored on
   `WorkspaceState.fence`, which is now in the holding file — STAGE-3b decides
@@ -6265,7 +6265,7 @@ oneof verdict { complete; incomplete{missing}; invalid{problems} } }` and
   here is pushed WHOLE; if a ticker's rate ever mattered, the fix is
   daemon-side coalescing, not deltas on the wire. The user: "okay proceed".
 
-**Consequences.** `daemon/internal/progress` publishes the whole cell per
+**Consequences.** `src/daemon/internal/progress` publishes the whole cell per
 change and projects `PromptOrigin` to two arms; the webapp's expensive-turn
 and accounting renderers read the tokens cell.
 
@@ -6451,7 +6451,7 @@ anything. There is no shared hold type; the hold oneof stays on the entry.
 
 - The tray's stream is `WatchDaemonHolds` (stage 3a); the footer counter reads
   "N held".
-- `daemon/internal/sessioncontroller/queue.go` drops `newQueueEntryID()`; the
+- `src/daemon/internal/sessioncontroller/queue.go` drops `newQueueEntryID()`; the
   entry is keyed by the daemon-minted turn id, and duplicate submissions are
   refused by idempotency key rather than by a second id.
 - `promptreceipt.go`'s "refuse a turn claim with no request id" becomes
@@ -6587,7 +6587,7 @@ the user; both corrections are the convention now.
   `TokenBreakdownFence`, `TokenBreakdownHeading` are new element wrappers;
   `share_permille` is `optional` (was a -1 sentinel).
 - `TopbarConnectivity.tone` stays a string: a color-class NAME from the
-  shared `proto/vocab/render-colors.json` vocabulary, a rendering token, not
+  shared `src/proto/vocab/render-colors.json` vocabulary, a rendering token, not
   a state. The state it derives from (`SessionConnectivity`, footer.proto) is
   an enum and is raised at the footer's turn.
 - `workspace` and `fence` are KEPT (wrapped) and marked STAGE-3b: whether a
@@ -6599,7 +6599,7 @@ the two corrections above.
 
 **Consequences.**
 
-- The daemon's topbar resolver (`daemon/internal/frontend/topbar.go`) and
+- The daemon's topbar resolver (`src/daemon/internal/frontend/topbar.go`) and
   the webapp's topbar renderer read element messages; the health-view
   producers move to stage-3 RPC handlers.
 - Every consumer of `shim.v1.ModelOption` (shim, daemon, webapp) reads
@@ -6700,7 +6700,7 @@ the only genuinely Emacs-held facts, and both are events, not state.
   they guarded against an out-of-order STATE publish; a command has no stale
   roster to resurrect. The daemon's own stream ordering replaces them.
 - Emacs's `publishWorkspaceRoster` path and the daemon's roster retainer
-  (`daemon/internal/frontend/roster.go`) — the daemon resolves, so there is
+  (`src/daemon/internal/frontend/roster.go`) — the daemon resolves, so there is
   nothing to retain from outside.
 - `RosterRow.current` / `last_viewed_at_ms` as Emacs-supplied — the daemon
   stamps both on `SelectWorkspace`.
@@ -7806,7 +7806,7 @@ data.v1/state.v1 (9,724 dangling reference sites, 452/830 files), so
 "minimum adaptation" would hollow it into an empty shell — its
 re-targeting is fanout implementation, per the record's own routing;
 ruling owed. Findings absorbed at the orchestrator: the binding regen had
-dropped proto/gen/go's hand-written go.mod/go.sum (restored);
+dropped src/proto/gen/go's hand-written go.mod/go.sum (restored);
 protoc-gen-connect-go joins the Makefile's go target, because
 protoc-gen-go emits message types only and NOTHING could serve the three
 Connect services — zettelv1connect/shimv1connect/storev1connect

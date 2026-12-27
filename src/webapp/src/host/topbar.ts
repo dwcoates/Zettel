@@ -16,7 +16,7 @@
  * fresh one. The login overlay its account chip opens is mounted with it.
  */
 import { create } from "@bufbuild/protobuf";
-import { WorkspaceRefSchema } from "../../../../proto/gen/ts/workspace/v1/workspace_pb";
+import { WorkspaceRefSchema } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
 import { pageFocusLeft, type FocusLeft } from "../focus-left.js";
 import { createLogger } from "../log.js";
 import { mountLoginOverlay, type LoginHandle } from "../login/login.js";

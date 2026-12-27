@@ -1,4 +1,4 @@
-<!-- used by: daemon/internal/gather (a workspace gather's notice to its caller: the first update, or one later answer); placeholders: {{label}}, {{gather}}, {{notice}} -->
+<!-- used by: src/daemon/internal/gather (a workspace gather's notice to its caller: the first update, or one later answer); placeholders: {{label}}, {{gather}}, {{notice}} -->
 {{label}}
 
 This is a notice from a workspace gather you made (`zettel workspace gather`), not a request from the user. It carries the gather's `zettel.v1.GatherNotice`: `firstUpdate` holds every answer so far (`resolved`, each under its workspace's name, `answered.text` or `finished`) and every target still `outstanding` with why; `laterAnswer` holds one answer that came after the first update and how many targets are still outstanding.

@@ -4,7 +4,7 @@
  * compile. It lives in this package because the shim's program already spans
  * `zettel/`; the webapp asserts only that its emitted records conform.
  *
- * Every assertion is made against `proto/vocab/log-timestamp.json`, the
+ * Every assertion is made against `src/proto/vocab/log-timestamp.json`, the
  * cross-language contract, so a TypeScript-side drift away from Go or elisp
  * fails here rather than in a log nobody can interleave.
  */
@@ -21,7 +21,7 @@ interface TimestampFixture {
 }
 
 const fixture = JSON.parse(
-  readFileSync(fileURLToPath(new URL("../../../../proto/vocab/log-timestamp.json", import.meta.url)), "utf8"),
+  readFileSync(fileURLToPath(new URL("../../../proto/vocab/log-timestamp.json", import.meta.url)), "utf8"),
 ) as TimestampFixture;
 
 describe("the shared log timestamp renderer", () => {

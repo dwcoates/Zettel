@@ -17,7 +17,7 @@ import "time"
 // RFC3339Nano because RFC3339Nano drops trailing zeros, which makes a record
 // landing on a whole second sort out of order against its neighbors.
 //
-// proto/vocab/log-timestamp.json holds this same answer for the TypeScript and
+// src/proto/vocab/log-timestamp.json holds this same answer for the TypeScript and
 // elisp runtimes, and each language's tests assert against it.
 const TimestampLayout = "2006-01-02T15:04:05.000000-07:00"
 

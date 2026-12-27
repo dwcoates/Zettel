@@ -15,7 +15,7 @@
  * aspect kept; one that fails to load is drawn as the feed's "Image no longer
  * available" note (drawFeedImageBlock).
  */
-import type { FeedImageOverlay } from "../../../../proto/gen/ts/frontend/v1/feed_image_overlay_pb";
+import type { FeedImageOverlay } from "../../../proto/gen/ts/frontend/v1/feed_image_overlay_pb";
 import { closeFeedImage } from "../feed/feed-image.js";
 import { drawFeedImageBlock, type FeedImageClasses } from "../feed/rows/blocks.js";
 import { createLogger } from "../log.js";

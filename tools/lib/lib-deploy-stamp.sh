@@ -36,7 +36,7 @@
 #      and refused to rebuild it.
 #
 # Family 2's file is owned by the Go package above, which the daemon's deploy
-# (daemon/internal/deploy) reads too; the shape read here is that package's.
+# (src/daemon/internal/deploy) reads too; the shape read here is that package's.
 # All three live here so the scripts cannot drift apart on any.
 
 # Every digest a stamp or a report is compared by comes from load_sha256, which
@@ -213,7 +213,7 @@ service_needs_bounce() {
 #
 #   - The hand-listed set was NARROWER than the set the readiness report
 #     attributes to the same system. The shim scanned only `shim/src` plus a
-#     few manifests, while the report counted all of `shim/`, `proto/` and
+#     few manifests, while the report counted all of `shim/`, `src/proto/` and
 #     `src/logging/`. Twelve merges landed changes under `shim/test/`
 #     and `src/logging/go/`; the build saw nothing newer in its narrow
 #     set and skipped, and the gate then reported the shim three commits
@@ -253,7 +253,7 @@ DEPLOY_STAMP_LIFECYCLE_CONFIG=".zettel/lifecycle.yaml"
 DEPLOY_STAMP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 
 # THE SOURCE SET IS THE FILES THE BUILD READS. A target's set used to be a
-# hand-kept list of directories, every Go target's with the whole proto/ tree
+# hand-kept list of directories, every Go target's with the whole src/proto/ tree
 # in it. Landing one new field in one .proto therefore changed the id of every
 # target, including those that compile none of the generated code that
 # changed, and a deploy rebuilt all of them (2026-11-23: learn, the sidecar
@@ -276,7 +276,7 @@ DEPLOY_STAMP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 #               (`swift package describe`), resolved through the symlink to
 #               the generated Swift bindings, plus Package.swift,
 #               Package.resolved, the bundle's Info.plist and the build script.
-#   proto       the whole proto/ tree minus review artifacts: the generator's
+#   proto       the whole src/proto/ tree minus review artifacts: the generator's
 #               inputs are the schemas, the Makefile and a lockfile, and its
 #               outputs are in the tree so a hand edit reads as dirty.
 #
@@ -380,9 +380,9 @@ deploy_stamp_swift_files() {
 # rebuilding, because the staleness check (correctly) sees no buildable input
 # change and the stamp can never catch up to the gate.
 deploy_stamp_proto_paths() {
-    printf '%s %s %s' "$(deploy_stamp_prefix proto "$1")" \
-        ":(exclude)$(deploy_stamp_prefix proto/figma-idl-draft "$1")" \
-        ":(exclude)$(deploy_stamp_prefix proto/SKETCH-figma-idl.md "$1")"
+    printf '%s %s %s' "$(deploy_stamp_prefix src/proto "$1")" \
+        ":(exclude)$(deploy_stamp_prefix src/proto/figma-idl-draft "$1")" \
+        ":(exclude)$(deploy_stamp_prefix src/proto/SKETCH-figma-idl.md "$1")"
 }
 
 # deploy_stamp_go_target NAME — for a system Go builds, leave its module's
@@ -397,7 +397,7 @@ DEPLOY_STAMP_GO_PACKAGE=""
 deploy_stamp_go_target() {
     DEPLOY_STAMP_GO_PACKAGE=.
     case "$1" in
-        daemon)              DEPLOY_STAMP_GO_DIR=daemon; DEPLOY_STAMP_GO_PACKAGE=./cmd/zettel ;;
+        daemon)              DEPLOY_STAMP_GO_DIR=src/daemon; DEPLOY_STAMP_GO_PACKAGE=./cmd/zettel ;;
         shim-store)          DEPLOY_STAMP_GO_DIR=src/store ;;
         shim-claude-sidecar) DEPLOY_STAMP_GO_DIR=src/sidecar/claude ;;
         shim-lock)           DEPLOY_STAMP_GO_DIR=src/shim/lock ;;

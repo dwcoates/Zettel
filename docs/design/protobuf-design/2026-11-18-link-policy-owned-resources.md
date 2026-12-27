@@ -20,7 +20,7 @@ Designed autonomously (the default mode); every assumption is stated below.
   the hierarchy. `gns://` deep links never reach the daemon, since a link
   must be http or https.
 - A GNS host is one whose name carries "gns", the rule the topbar's link
-  icon already used. It now lives in one place, `daemon/internal/gnsurl`.
+  icon already used. It now lives in one place, `src/daemon/internal/gnsurl`.
 
 ## Landed changes
 
@@ -45,11 +45,11 @@ Designed autonomously (the default mode); every assumption is stated below.
   rule, and the arm names the page that already stands for the subpage.
 - Consequences:
   - The check reads the workspace's owned links inside the set's own
-    transaction (`daemon/internal/wsm/workspacelinks.go`
+    transaction (`src/daemon/internal/wsm/workspacelinks.go`
     `refuseSubpageOfOwnedInTx`), so a subpage can never slip in beside an
     owned page that another set is storing at the same time.
   - The store logs the refusal at DEBUG (`isLinkRefusal` in
-    `daemon/internal/wsm/open.go`'s `writeTx`), and the verb records it once
+    `src/daemon/internal/wsm/open.go`'s `writeTx`), and the verb records it once
     as the INFO refusal record.
   - Storing a parent page owned after its subpages were stored owned is
     allowed. The subpages' links stay, since nothing removes links on the
@@ -67,7 +67,7 @@ Designed autonomously (the default mode); every assumption is stated below.
   full, a newly set owned link is shown in place of the oldest shown
   reference. A show never leaves an owned link unshown while a reference is
   shown, unless the owned links alone exceed the cap.
-- Placement on a set (`daemon/internal/wsm/workspacelinks.go` `placeLinkInTx`):
+- Placement on a set (`src/daemon/internal/wsm/workspacelinks.go` `placeLinkInTx`):
   - A shown link stays shown, and a relabeled reference keeps its placement.
     So demoting a shown owned link to a reference leaves it shown.
   - A new link, or an owned set of an unshown link, is shown while the menu
@@ -91,5 +91,5 @@ Designed autonomously (the default mode); every assumption is stated below.
     five. The metaprompt's ranking text says so.
   - Removing a link frees a slot but does not promote an unshown link. That is
     unchanged.
-  - The workspace package's fake store (`daemon/internal/workspace/fakes_test.go`)
+  - The workspace package's fake store (`src/daemon/internal/workspace/fakes_test.go`)
     does not model owned-first placement. The store's own tests cover it.

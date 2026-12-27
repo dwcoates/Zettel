@@ -2,7 +2,7 @@
 
 The daemon reaches this service over its socket and never links its code. Paths are from the repository root. What every auxiliary service keeps is `src/services/AGENTS.md`, and what the daemon and the services share is `src/shared/`.
 
-## The Watcher is its own service (`src/services/watcher`, `daemon/internal/watcherpass`, `daemon/internal/watcherrpc`)
+## The Watcher is its own service (`src/services/watcher`, `src/daemon/internal/watcherpass`, `src/daemon/internal/watcherrpc`)
 
 - THE DAEMON WATCHES NO OUTSIDE SYSTEM. Pull requests, GitHub merge queues and
   workflow runs (`src/services/watcher/internal/prwatch`) and Slack threads with the reaction

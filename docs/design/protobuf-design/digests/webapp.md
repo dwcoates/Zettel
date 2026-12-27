@@ -603,7 +603,7 @@ topbar AS IT NOW STANDS, never an event naming what changed.
   is the SESSION's accounting; the footer's tokens are the TURN's — different
   values, architecturally uncoupled, never a shared type.
 - CONNECTIVITY: `tone` is a COLOR-CLASS NAME from the shared
-  `proto/vocab/render-colors.json` vocabulary — a rendering token, not a
+  `src/proto/vocab/render-colors.json` vocabulary — a rendering token, not a
   state.
 - WARNING STRIP: the last warnings newest-first, daemon-capped. Each
   `TopbarWarning = { line (the dropdown row's sentence); oneof detail — the

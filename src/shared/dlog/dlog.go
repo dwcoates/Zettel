@@ -3,7 +3,7 @@
 // Nothing in the daemon writes a diagnostic through fmt, log, slog or an ad
 // hoc logger; every record goes through a Logger obtained here. The durable
 // sink is authoritative and synchronous, the terminal is a mirror and is not.
-// See daemon/AGENTS.md "Logging" and docs/archive/overhaul/daemon.md.
+// See src/daemon/AGENTS.md "Logging" and docs/archive/overhaul/daemon.md.
 package dlog
 
 import (

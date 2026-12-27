@@ -3,7 +3,7 @@
  * always-on metrics (docs/archive/PLAN-runtime-metrics.md,
  * docs/design/protobuf-design/runtime-metrics.md).
  *
- * WHAT IS MEASURED HERE: what only the shim can see (proto/vocab/latencies.json).
+ * WHAT IS MEASURED HERE: what only the shim can see (src/proto/vocab/latencies.json).
  * `vendor_first_output` is from the vendor taking a prompt into a turn (its
  * `command_lifecycle` `started`, else the prompt's registration with the send
  * ledger) to the first top-level reply frame to that prompt, so a tool running
@@ -46,7 +46,7 @@ const LOGGER = bindLog("shim.engine.measurements", {
 export const MEASUREMENTS_INTERVAL_MS = 15_000;
 
 /**
- * `vendor_first_output`'s histogram bounds, in seconds. proto/vocab/latencies.json
+ * `vendor_first_output`'s histogram bounds, in seconds. src/proto/vocab/latencies.json
  * holds the same list; the daemon refuses a frame whose bounds differ, and
  * test/engine/measurements.test.ts compares the two.
  */

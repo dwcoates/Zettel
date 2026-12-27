@@ -18,7 +18,7 @@ import { create } from "@bufbuild/protobuf";
 import {
   WorkspaceRefSchema,
   type WorkspaceRef,
-} from "../../../../proto/gen/ts/workspace/v1/workspace_pb";
+} from "../../../proto/gen/ts/workspace/v1/workspace_pb";
 
 /** The ref addressing every request this page makes. */
 export function workspaceRef(id: string, dir: string): WorkspaceRef {

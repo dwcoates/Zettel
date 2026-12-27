@@ -48,7 +48,7 @@ Autonomous default: one change to an existing endpoint
   write so no page ever draws half a drag.
 - Consequences:
   - The server refuses an empty `sizes` or a section named twice as
-    InvalidArgument (`daemon/internal/server/validate*.go`).
+    InvalidArgument (`src/daemon/internal/server/validate*.go`).
   - `fitted` is a oneof arm rather than an optional `lines`, per the
     no-sentinel rule. `lines = 0` is legal: it shows the header alone.
 
@@ -61,7 +61,7 @@ Autonomous default: one change to an existing endpoint
   the fold.
 - Consequences:
   - Storage: three nullable INTEGER columns on the `sidebar_view` singleton,
-    NULL meaning fitted (`daemon/internal/wsm/sidebarview.go`).
+    NULL meaning fitted (`src/daemon/internal/wsm/sidebarview.go`).
   - The webapp requires the arm on every push (`requireCase`), so every
     roster fixture in the webapp tests states it.
   - The band fit gains a sized mode: a sized band shows

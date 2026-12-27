@@ -46,7 +46,7 @@ older entry in this file disagrees with it.
    message, every field documented, no process history in comments) with best
    judgment, and record every contract decision in "Landed changes" below as
    it is made.
-   - Proto (`frontend/v1/footer.proto`), regenerate bindings (`proto/`
+   - Proto (`frontend/v1/footer.proto`), regenerate bindings (`src/proto/`
      `make all`, `make lint`, `make check-generated`).
    - Daemon footer resolver and its sources, with unit tests (one edge case
      per test, AAA, table-driven where it fits, canonical `dlog` logging,
@@ -410,7 +410,7 @@ already hold `[killed]`), and this workspace's merge and restart stop waiting.
 
 Because the owner asked for autonomous design, the work is one increment
 covering one concern: the activity cell of the footer's status family, in
-`proto/src/frontend/v1/footer.proto`. The increment was walked top-down by
+`src/proto/src/frontend/v1/footer.proto`. The increment was walked top-down by
 containment:
 
 1. The status-family header rules.
@@ -528,7 +528,7 @@ unchanged.
     `idle · done`. Making transients status-bound would drop exactly that
     carry-over.
 - **Consequences, including accepted costs:**
-  - **Daemon resolver (`daemon/internal/resolve/footer/`):**
+  - **Daemon resolver (`src/daemon/internal/resolve/footer/`):**
     - `activity.go` is rewritten. Each per-status function returns the tier
       container.
     - `rateLine()` (`activity.go:74`) loses its newsworthy gate, because the
@@ -963,5 +963,5 @@ unchanged.
 ## Sweep
 
 - Nothing in `footer.proto` is left unreferenced after the change.
-  - The check was a grep of every message name against `proto/src`.
+  - The check was a grep of every message name against `src/proto/src`.
 - Nothing outside `footer.proto` referenced any moved or renamed type.

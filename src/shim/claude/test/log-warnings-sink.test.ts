@@ -1,7 +1,7 @@
 /**
  * The owner suite for the shared TypeScript warnings-sink contract at
  * `src/logging/ts/warnings.ts`, asserted against
- * `proto/vocab/log-warnings-sink.json`, the cross-language contract Go and
+ * `src/proto/vocab/log-warnings-sink.json`, the cross-language contract Go and
  * elisp answer too.
  */
 import { readFileSync } from "node:fs";
@@ -17,7 +17,7 @@ interface WarningsFixture {
 }
 
 const fixture = JSON.parse(
-  readFileSync(fileURLToPath(new URL("../../../../proto/vocab/log-warnings-sink.json", import.meta.url)), "utf8"),
+  readFileSync(fileURLToPath(new URL("../../../proto/vocab/log-warnings-sink.json", import.meta.url)), "utf8"),
 ) as WarningsFixture;
 
 describe("the shared warnings-sink contract", () => {

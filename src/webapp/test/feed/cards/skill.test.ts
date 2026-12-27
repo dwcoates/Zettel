@@ -5,7 +5,7 @@ import {
   FeedRowSchema,
   FeedSkillSchema,
   type FeedSkill,
-} from "../../../../../proto/gen/ts/frontend/v1/feed_pb";
+} from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 import { percentGradientColor, HUE_GREEN, HUE_RED, HUE_YELLOW } from "../../../src/percent-gradient.js";
 import { MalformedView } from "../../../src/rpc/malformed.js";
 import { drawFeedSkill, estimateSkillTokens, SKILL_OUTCOME_ARMS, SKILL_TITLE } from "../../../src/feed/cards/skill.js";

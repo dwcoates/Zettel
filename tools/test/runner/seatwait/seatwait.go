@@ -1,7 +1,7 @@
 // Package seatwait is the ONE spelling of the runner's RAM disk seat lines:
 // the line a run writes on its log each time its wait for a seat begins or
 // changes, the line it writes when it takes one, and the parse the merge
-// gate (daemon/internal/merge) reads them back with to draw the wait in the
+// gate (src/daemon/internal/merge) reads them back with to draw the wait in the
 // bubble's tests tab.
 //
 // THE FORMAT AND ITS PARSE LIVE TOGETHER, in a package both the runner and the

@@ -18,6 +18,6 @@ require (
 
 replace zettel/logging => ../../../src/logging/go
 
-replace zettel/proto => ../../../proto/gen/go
+replace zettel/proto => ../../../src/proto/gen/go
 
-replace zettel/protohelpers => ../../../proto/helpers/go
+replace zettel/protohelpers => ../../../src/proto/helpers/go

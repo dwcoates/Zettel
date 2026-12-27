@@ -21,7 +21,7 @@
  * the account options; the glyph's click is taken here and goes no further, so
  * one click opens one dropdown.
  */
-import type { TopbarZettelSession } from "../../../../proto/gen/ts/frontend/v1/topbar_pb";
+import type { TopbarZettelSession } from "../../../proto/gen/ts/frontend/v1/topbar_pb";
 import { formatTickedAge } from "../duration.js";
 import { tickWhileShown } from "../feed/ticking.js";
 import { createLogger } from "../log.js";

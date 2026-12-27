@@ -1,4 +1,4 @@
-<!-- used by: daemon/internal/landingreports (HandBack, the report of how a workspace's own merge ended without landing); placeholders: {{label}}, {{report}} -->
+<!-- used by: src/daemon/internal/landingreports (HandBack, the report of how a workspace's own merge ended without landing); placeholders: {{label}}, {{report}} -->
 {{label}}
 
 Your merge has ended without landing. {{report}}

@@ -1,5 +1,5 @@
 /**
- * The shim's half of the shared `proto/ts/schema-literals.ts` contract.
+ * The shim's half of the shared `src/proto/ts/schema-literals.ts` contract.
  *
  * WHY THIS SUITE EXISTS ALONGSIDE THE WEBAPP'S. The accessors are shared
  * precisely so the shim and the webapp cannot answer differently, and the two
@@ -13,8 +13,8 @@ import { describe, expect, it } from "vitest";
 import {
   sessionCommandSpecs,
   syntheticModelLiteral,
-} from "../../../../proto/ts/schema-literals.js";
-import { SessionCommand } from "../../../../proto/gen/ts/conversation/v1/slash_command_pb.js";
+} from "../../../proto/ts/schema-literals.js";
+import { SessionCommand } from "../../../proto/gen/ts/conversation/v1/slash_command_pb.js";
 
 describe("schema literals from the shim", () => {
   it("reads the model command's literal and argument form", () => {

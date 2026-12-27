@@ -10,7 +10,7 @@ highlight sets up.
 - The webview already reports every settled highlight to the daemon
   (`zettel.v1.SelectResponseText`), and the daemon is the highlight's only
   holder, so the daemon is where the focus request originates. Evidence tier:
-  existing code (`daemon/internal/server/response_text.go`).
+  existing code (`src/daemon/internal/server/response_text.go`).
 - Chat threads already do exactly this for their own highlight through
   `zettel.v1.WatchHostWorkspaceResponse.chat_text_highlighted`, and Emacs
   handles both reply picks through one handler

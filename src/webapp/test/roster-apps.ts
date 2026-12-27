@@ -5,7 +5,7 @@
  * every test roster builder spreads `rosterApps()` rather than spelling them.
  */
 import type { MessageInitShape } from "@bufbuild/protobuf";
-import type { RosterThreadOutlineSchema, WorkspaceRosterSchema } from "../../../proto/gen/ts/frontend/v1/sidebar_pb";
+import type { RosterThreadOutlineSchema, WorkspaceRosterSchema } from "../../proto/gen/ts/frontend/v1/sidebar_pb";
 
 /** One thread row of a test roster. */
 export interface TestThread {

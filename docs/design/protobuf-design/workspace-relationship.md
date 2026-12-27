@@ -133,7 +133,7 @@ WHAT. Landed on this branch in `a37d866dbd` (daemon), `d9f6d7af69` (Emacs),
 
 NON-OBVIOUS CONSEQUENCES.
 - `wsm.Workspace.LandsInto` is READ BACK, never stored: `landsIntoColumn`
-  (`daemon/internal/wsm/derivation.go`) joins `creation_jobs.target_dir` to the
+  (`src/daemon/internal/wsm/derivation.go`) joins `creation_jobs.target_dir` to the
   workspace at that directory, excluding the repository's main checkout. No
   migration was needed; every existing row already reads correctly.
 - `wsm.SetParent` takes a `wsm.Retarget` (keep or set the parent, plus an
@@ -229,6 +229,6 @@ CONSEQUENCES (accepted).
 - The daemon no longer reports a refusal the caller already received as a
   failed create to the main workspace: the create refusal arms are classified
   exhaustively (caller input or not) in one map in
-  `daemon/internal/workspace/createfailed.go`, and a test checks the map
+  `src/daemon/internal/workspace/createfailed.go`, and a test checks the map
   against every `CreateWorkspaceError` arm, so a new arm cannot go
   unclassified.

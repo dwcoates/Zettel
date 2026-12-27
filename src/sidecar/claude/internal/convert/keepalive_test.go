@@ -132,7 +132,7 @@ func entriesPerLine(t *testing.T, c *Converter, from int64, lines ...string) []i
 const ka = KeepaliveMarker + "\nRespond with the single character \".\" and nothing else. (1)"
 
 // TestTheShimsKeepalivePromptIsWithheld holds the marker to the one both planes
-// share (proto/vocab/keepalive-prompt.json): the shim's own suite asserts it
+// share (src/proto/vocab/keepalive-prompt.json): the shim's own suite asserts it
 // writes exactly this prompt, and here the transcript record carrying it, and
 // the reply to it, are stored as nothing.
 func TestTheShimsKeepalivePromptIsWithheld(t *testing.T) {

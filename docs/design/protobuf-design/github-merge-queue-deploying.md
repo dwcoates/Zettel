@@ -22,10 +22,10 @@ it. A pull request has at most one owning workspace, which the daemon ensures.
 
 - The claim is the existing owned pull-request link: the user's "workspaces
   only owning PRs" names that mechanism. Evidence tier: the user's wording plus
-  existing code (`daemon/internal/workspace/workspacelinks.go`).
+  existing code (`src/daemon/internal/workspace/workspacelinks.go`).
 - The place is GitHub's entry order (`zettel.v1.PullRequestMergeQueuePosition`),
   already read by the pull-request poller for every owned link
-  (`daemon/internal/prwatch/poller.go`, `readSnapshot`).
+  (`src/daemon/internal/prwatch/poller.go`, `readSnapshot`).
 
 ## Landed changes
 

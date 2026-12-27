@@ -4,7 +4,7 @@
  *
  * THE DAEMON PAINTS, THE CLIENT STYLES. `FeedCodeSpan.paint_class` (and the
  * merge bubble's test spans) carry a name out of the closed inventory in
- * `proto/vocab/paint-classes.json`: the daemon's highlighter and its ANSI
+ * `src/proto/vocab/paint-classes.json`: the daemon's highlighter and its ANSI
  * parser both assert against that file, so the client never parses escapes,
  * never guesses a language, and never owns a token table. It maps a name to
  * `paint-<name>` and lets the stylesheet do the rest.

@@ -3,7 +3,7 @@
 ;;; Commentary:
 
 ;; Emacs's corner of the runtime profiling session every Zettel runtime
-;; answers identically (proto/vocab/profile-session.json).
+;; answers identically (src/proto/vocab/profile-session.json).
 ;; tools/diagnose/profile-zettel.sh opens a session by writing its id into
 ;; `<root>/active' and calls `zettel-workspace-profiling-reconcile' through
 ;; emacsclient (Emacs is called, where the Go runtimes and the shim are
@@ -84,7 +84,8 @@ Emacs is called rather than signaled, so it writes no marker of its own.")
 
 (defconst zettel-workspace-profiling-log-level-file "log-level"
   "The file in a session's directory naming a log level every runtime raises
-itself to while it profiles into the session (proto/vocab/profile-session.json).")
+itself to while it profiles into the session
+\(src/proto/vocab/profile-session.json).")
 
 (defvar zettel-workspace-profiling--level-open nil
   "Non-nil while this profile's session holds Emacs and the webhost at a raised

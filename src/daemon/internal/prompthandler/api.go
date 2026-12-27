@@ -1,0 +1,201 @@
+// Package prompthandler is SubmitPrompt's body: command recognition, the feed
+// mirror, and the forward into the queue.
+//
+// The CLIENT does not recognize slash commands — recognition is the daemon's,
+// transparently, and the success oneof is where the answer forks. `/agents`
+// and `/help` ARE recognized and never forwarded: they answer as a refusal
+// with the add-support offer. See ARCHITECTURE.md's Q1/Q3 rulings.
+package prompthandler
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"zettel/daemon/internal/state/deploystate"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/promptstate"
+	conversationv1 "zettel/proto/conversation/v1"
+
+	"zettel/daemon/internal/classifier"
+	"zettel/daemon/internal/feedid"
+	"zettel/daemon/internal/promptorigin"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/prompts"
+)
+
+// The typed refusals this package answers with.
+//
+// THE SERVER MAPS THESE ONTO THE LANDED ERROR ARMS, one for one, and this is
+// the one place the mapping is written down:
+//
+//	ErrOriginRequired      → Connect InvalidArgument (a validation failure, never an arm)
+//	ErrFeedNotInWorkspace  → SubmitPromptError.feed_not_in_workspace
+//	ErrDuplicateSubmission → no landed arm; see src/daemon/ERROR-ARMS.md
+//
+// `feed_undecodable` is deliberately NOT produced here: the server decodes a
+// FeedId before it reaches this package, so a value that does not decode never
+// becomes a handler call.
+//
+// The queue's own refusals (merging, no_session) travel through unchanged and
+// are mapped where promptqueue documents them.
+var (
+	// ErrOriginRequired is a submission carrying PROMPT_ORIGIN_UNSPECIFIED. It
+	// is refused HERE, before anything is minted or mirrored.
+	ErrOriginRequired = errors.New("prompthandler: the prompt origin is required")
+	// ErrSenderMismatch is a submission whose sender disagrees with its
+	// origin: a sender on a prompt no agent sent, or an agent-sent prompt
+	// naming none. The rpc's validation refuses both before this, so reaching
+	// it is a defect.
+	ErrSenderMismatch = promptorigin.ErrSenderMismatch
+)
+
+// TypedAnswerOrigins are the send sites whose text can be a TYPED ANSWER to a
+// standing ask: the plain sends, whose text is exactly what the person typed.
+// Every other origin decorates the text (a metaprompt, a prefix, a postfix) or
+// is a program's own submission, and is never taken as an answer.
+var TypedAnswerOrigins = map[conversationv1.PromptOrigin]bool{
+	conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT:          true,
+	conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT_AND_HIDE: true,
+	conversationv1.PromptOrigin_PROMPT_ORIGIN_WEBAPP_USER_SENT:   true,
+}
+
+// AskAnswerer delivers a typed send to the ask standing on the addressed feed
+// (workspace.Verbs.AnswerStandingAsk). It answers false, having done nothing,
+// when no ask stands there.
+type AskAnswerer interface {
+	AnswerStandingAsk(ctx context.Context, ws ids.WorkspaceID, target *feedid.Ref, text string) (bool, error)
+}
+
+// Handler is SubmitPrompt's body.
+type Handler interface {
+	Submitter
+	// SubmitThreadQuestion runs one submission to a learn chat thread: exactly
+	// Submit, except that an ordinary prompt reaches the queue carrying ASK,
+	// where its question was asked from, so the turn it is delivered as records
+	// the question whole. A recognized command, panel or act is handled as
+	// Submit handles it and carries no ask: it is not a question.
+	SubmitThreadQuestion(ctx context.Context, ws ids.WorkspaceID, said *conversationv1.UserSaid, idempotencyKey string, origin conversationv1.PromptOrigin, ask *promptstate.ThreadAsk) (Outcome, error)
+	// HandOff runs SEND, a submission to WS under IDEMPOTENCYKEY that starts
+	// no turn there: a question handed to another workspace, or a revision of
+	// a response. It holds the key exactly as Submit does and records it
+	// accepted once SEND answers that it was TAKEN, so a retry, by whatever
+	// path, answers ErrDuplicateSubmission. A send that was refused or failed
+	// leaves the key unaccepted, and its retry runs SEND again. SEND must
+	// itself be safe to run again after a process that died in it.
+	HandOff(ctx context.Context, ws ids.WorkspaceID, idempotencyKey string, send func() (taken bool, err error)) error
+	// EarlierTry reports how an earlier try of the submission IDEMPOTENCYKEY
+	// names stands, claiming nothing: ErrDuplicateSubmission when it was
+	// accepted, *InFlightError while it runs in this process, nil when there
+	// is none to be answered by. A re-driver asks it before it judges anything
+	// else about the submission, so a prompt already delivered is never judged
+	// by what has changed since.
+	EarlierTry(ctx context.Context, ws ids.WorkspaceID, idempotencyKey string) error
+	// Recognize reports what the daemon makes of a submission's text without
+	// acting on it. It is exported so the recognition table has one home and
+	// one test surface.
+	Recognize(text string) (Recognition, string)
+}
+
+// Deps are the handler's collaborators.
+type Deps struct {
+	// Queue is where an ordinary prompt goes.
+	Queue Queue
+	// Feed mirrors panels, refusals and accepted prompts.
+	Feed Feed
+	// DB claims the client's idempotency key — so a retried request is not a
+	// second turn — and resolves the workspace whose log sink the handler
+	// writes to.
+	DB State
+	// Asks takes a plain user send as the typed answer to a standing ask
+	// before it can become a turn.
+	Asks AskAnswerer
+	// Summaries answers the note a prompt to a workspace with no summary
+	// closes with (wssummary.Keeper).
+	Summaries OwedSummaries
+	// Placements answers the subsection placement note a prompt-less root's
+	// first prompt closes with (workspace.Verbs.TakeOwedPlacementNote).
+	Placements OwedPlacements
+	// Merge steps a waiting merge off its queue for an imperative prompt and
+	// puts it back (merge.Orchestrator).
+	Merge StepAsider
+	// Production pauses a repository's production checks for the user's
+	// prompt to its lead (merge.Orchestrator.PauseProductionForUser).
+	Production ProductionPauser
+	// Imperative judges whether a prompt to a workspace whose merge waits in
+	// line is purely imperative (classifier.ImperativeJudge).
+	Imperative classifier.ImperativeJudge
+	// PromptsDir is where the briefs are read from: the BriefContextSummary
+	// note a prompt opens with is composed from it.
+	PromptsDir prompts.Dir
+	// Panels resolves a recognized panel command. It is a FUNCTION because the
+	// four panels are assembled from facts this package does not own (the
+	// session's status, the tracker's checklist, the MCP roster, the context
+	// tree), and the server that owns them wires it.
+	//
+	// SEAM ADDITION (recorded): the skeleton named no panel source, and a
+	// panel command cannot be answered without one.
+	Panels PanelFunc
+	// MintTurn mints the turn the daemon acknowledges with. nil means
+	// ids.NewTurnID.
+	MintTurn func() ids.TurnID
+	// MovedOn, when set, is told each time the queue ACCEPTED a submission of
+	// the workspace's own (a prompt or a session act): the workspace has moved
+	// on, which is what retires a concluded merge's standing state
+	// (merge.Orchestrator.RetireConcluded). nil tells nobody.
+	MovedOn func(ctx context.Context, ws ids.WorkspaceID)
+	// Now supplies the instant a user's prompt is stamped at
+	// (viewstate.AttentionPrompt). nil means time.Now.
+	Now func() time.Time
+	// Log is the handler's logger.
+	Log dlog.Surfaces
+}
+
+// StepAsider is the merge queue's step aside for a prompt, seen from the
+// handler (merge.Orchestrator).
+type StepAsider interface {
+	// StandsWaiting reports whether the workspace has an own-branch merge
+	// waiting in line.
+	StandsWaiting(ctx context.Context, ws ids.WorkspaceID) (bool, error)
+	// StepAsideForPrompt takes that merge off its queue, answering whether it
+	// did.
+	StepAsideForPrompt(ctx context.Context, ws ids.WorkspaceID) (bool, error)
+	// RequeueSteppedAside puts a merge that stepped aside back in line,
+	// answering whether it did.
+	RequeueSteppedAside(ctx context.Context, ws ids.WorkspaceID) (bool, error)
+}
+
+// ProductionPauser is the production checks' pause for the user, seen from
+// the handler (merge.Orchestrator).
+type ProductionPauser interface {
+	// PauseProductionForUser pauses the production checks and the
+	// auto-compaction of the repository WS leads, for the user's prompt to
+	// it, answering checks already paused or off, and a workspace that leads
+	// no repository, as done.
+	PauseProductionForUser(ctx context.Context, ws ids.WorkspaceID) error
+	// ProductionPauseOfLead answers the pause of the repository WS leads,
+	// its queue key, and whether WS leads its repository.
+	ProductionPauseOfLead(ctx context.Context, ws ids.WorkspaceID) (deploystate.ProductionPause, mergestate.RepoKey, bool, error)
+}
+
+// OwedPlacements is the workspace verbs' owed placement note, seen from the
+// handler.
+type OwedPlacements interface {
+	// TakeOwedPlacementNote answers the meta-wrapped note asking the
+	// workspace's agent to file itself into a subsection, false when none is
+	// owed, and RESTORE, which owes it again for a prompt the queue refused.
+	TakeOwedPlacementNote(ctx context.Context, ws ids.WorkspaceID) (note string, owed bool, restore func(), err error)
+}
+
+// OwedSummaries is the workspace summaries' keeper, seen from the handler.
+type OwedSummaries interface {
+	// OwedNote answers the meta-wrapped note asking the workspace's agent for
+	// a summary, and false while one stands.
+	OwedNote(ctx context.Context, ws ids.WorkspaceID) (string, bool, error)
+}
+
+// New builds the handler.
+func New(deps Deps) (Handler, error) {
+	return newHandler(deps)
+}

@@ -1,4 +1,4 @@
-<!-- used by: daemon/internal/chat (a chat question's sidebar abbreviation); placeholders: {{question}} -->
+<!-- used by: src/daemon/internal/chat (a chat question's sidebar abbreviation); placeholders: {{question}} -->
 Abbreviate the chat question below for a narrow sidebar row.
 
 Answer with the ABBREVIATION AND NOTHING ELSE. No sentence around it, no

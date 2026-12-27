@@ -1,4 +1,4 @@
-<!-- used by: daemon/internal/workspace (titling the links a response named, linktitles.go); placeholders: {{response}}, {{links}} -->
+<!-- used by: src/daemon/internal/workspace (titling the links a response named, linktitles.go); placeholders: {{response}}, {{links}} -->
 Title the links of a workspace's link menu.
 
 A coding agent's response, below, named web links. Each link becomes a row

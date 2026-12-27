@@ -95,14 +95,14 @@ shape in turn.
 
 ## Store and helper (consuming code)
 
-- The persistence model is wsm `merge_landings` (`daemon/internal/wsm/mergelandings.go`),
+- The persistence model is wsm `merge_landings` (`src/daemon/internal/wsm/mergelandings.go`),
   keyed by (queue key, head); the protocol model is the two entry messages.
   The mapping's one owner is `server.mergeLandingsOf`.
 - Recording began is `merge_landings_recording.began_at`, stamped by the DDL
   that creates the table, so a migrated store and a fresh one each know their
   own start.
 - Every landing site calls `merge.orchestrator.recordLanding`
-  (`daemon/internal/merge/landings.go`): the queue's landing
+  (`src/daemon/internal/merge/landings.go`): the queue's landing
   (`run.recordQueueLanding`, from `concludedTerminal`), the mediator's
   (`remediationLand`), and the script's report (`RecordDirectLanding`).
   `TestEveryLandingPathWritesItsRecord` drives one landing per

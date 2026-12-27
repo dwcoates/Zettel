@@ -80,7 +80,7 @@ test_finish_exits_one_when_any_case_failed() {
 
 test_the_merge_gate_names_a_failure_from_its_line() {
   child 'fail "the gate reads me"'
-  # The gate's scriptFailLine (daemon/internal/merge/failingtests.go).
+  # The gate's scriptFailLine (src/daemon/internal/merge/failingtests.go).
   if grep -qE '^\s*FAIL(:\s+|\s+-\s+)the gate reads me\s*$' <<<"$ERR"; then
     pass "a fail line matches the merge gate's script failure pattern"
   else

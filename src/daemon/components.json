@@ -1,0 +1,652 @@
+{
+  "about": "The daemon's packages by component, the packages only the named ones may import, the packages that may not reach others however far down, and the contract packages components meet through. src/daemon/AGENTS.md, \"The daemon's components and their boundaries\", says how to change it.",
+  "components": {
+    "main": {
+      "about": "The daemon's command, which composes the rest.",
+      "packages": [
+        "cmd/zettel",
+        "cmd/zettel-wsm-probe",
+        "internal/turnpath",
+        "internal/turnpath/turnpathtest"
+      ]
+    },
+    "server": {
+      "about": "The Connect surface.",
+      "packages": [
+        "internal/health",
+        "internal/imageorigin",
+        "internal/latestwrite",
+        "internal/opentabs",
+        "internal/pageheld",
+        "internal/pagesupersede",
+        "internal/popuprelay",
+        "internal/prompthandler",
+        "internal/refusalarm",
+        "internal/registryfollow",
+        "internal/server",
+        "internal/server/servertest",
+        "internal/stallbeat",
+        "internal/streamslot"
+      ]
+    },
+    "verbs": {
+      "about": "What a user or an agent asks of a workspace.",
+      "packages": [
+        "internal/agentverbs",
+        "internal/branchcommits",
+        "internal/briefprompt",
+        "internal/briefprompt/briefprompttest",
+        "internal/children",
+        "internal/classifierupdate",
+        "internal/codespans",
+        "internal/configmonitor",
+        "internal/creategate",
+        "internal/foldsweep",
+        "internal/gather",
+        "internal/intakegate",
+        "internal/namingdigest",
+        "internal/noticeloop",
+        "internal/owedworktrees",
+        "internal/prioritywire",
+        "internal/readyworktrees",
+        "internal/replyquote",
+        "internal/retarget",
+        "internal/revision",
+        "internal/signin",
+        "internal/skillrefs",
+        "internal/subagentmaker",
+        "internal/unconfigured",
+        "internal/unconfigured/unconfiguredtest",
+        "internal/workspace",
+        "internal/workspaceapi",
+        "internal/workspacefind",
+        "internal/workspacenotice",
+        "internal/workspacesubs",
+        "internal/wsedges",
+        "internal/wssummary",
+        "shared/landedbranch",
+        "shared/slugrule",
+        "shared/untoldnotice"
+      ]
+    },
+    "views": {
+      "about": "What the feed, footer, sidebar and topbar draw.",
+      "packages": [
+        "internal/apiresponses",
+        "internal/commandcatalog",
+        "internal/commandcatalog/catalogtest",
+        "internal/composermentions",
+        "internal/composerselections",
+        "internal/deployprogress",
+        "internal/feedmarker",
+        "internal/feedorder",
+        "internal/figures",
+        "internal/freshinput",
+        "internal/gnsurl",
+        "internal/hotreload",
+        "internal/latestmodel",
+        "internal/linediff",
+        "internal/mdinline",
+        "internal/memorypopup",
+        "internal/mergetab",
+        "internal/paint",
+        "internal/prose",
+        "internal/pullrefs",
+        "internal/pyedit",
+        "internal/resolve/feed",
+        "internal/resolve/footer",
+        "internal/resolve/holds",
+        "internal/resolve/ladder",
+        "internal/resolve/nameprefix",
+        "internal/resolve/sidebar",
+        "internal/resolve/topbar",
+        "internal/resolve/turnfault",
+        "internal/resolve/viewbind",
+        "internal/revealpace",
+        "internal/rostermirror",
+        "internal/rostermirror/rostermirrortest",
+        "internal/scenariogolden",
+        "internal/sidebarapi",
+        "internal/slackrefs",
+        "internal/tokenusage",
+        "internal/viewapi",
+        "internal/viewquiet",
+        "internal/vocab",
+        "shared/mdfence"
+      ]
+    },
+    "queue": {
+      "about": "The delivery of prompts, and the held ones.",
+      "packages": [
+        "internal/classifier",
+        "internal/contextcut",
+        "internal/heldingress",
+        "internal/heldretry",
+        "internal/holdfold",
+        "internal/promptapi",
+        "internal/promptorigin",
+        "internal/promptqueue",
+        "internal/promptroute",
+        "internal/sessioncommand",
+        "internal/startslots",
+        "internal/turnlatch",
+        "shared/prompts"
+      ]
+    },
+    "session": {
+      "about": "One workspace's vendor session: its shim, its watch, its cache and its account.",
+      "packages": [
+        "internal/account",
+        "internal/bringup",
+        "internal/cachelapse",
+        "internal/claudesettings",
+        "internal/detachedkindtest",
+        "internal/effortlevel",
+        "internal/failureclass",
+        "internal/lifecycle",
+        "internal/lifecycle/ordinary",
+        "internal/lifecycle/remote",
+        "internal/ratelimittest",
+        "internal/sessionapi",
+        "internal/sessionwatcher",
+        "internal/sessionwatcher/watchtest",
+        "internal/sessionwhy",
+        "internal/shimclient",
+        "internal/shimidentity",
+        "internal/shimlife",
+        "internal/shimsocket",
+        "internal/startingshim",
+        "internal/storereader",
+        "internal/zettelsession",
+        "shared/headless",
+        "shared/sessionlock",
+        "shared/shimapi",
+        "shared/standdown",
+        "shared/transportcut",
+        "shared/vendorcall"
+      ]
+    },
+    "merge": {
+      "about": "The merge queue and its test gate.",
+      "packages": [
+        "internal/handovercheck",
+        "internal/lifecycleconfig",
+        "internal/mainsync",
+        "internal/merge",
+        "internal/mergeapi",
+        "internal/mergefacts",
+        "internal/mergelogs",
+        "internal/mergenotice",
+        "internal/mergerecord",
+        "internal/queuesummary",
+        "internal/repodivergence",
+        "internal/testcases",
+        "internal/testsclient"
+      ]
+    },
+    "deploy": {
+      "about": "Deploys, handovers, bounces, drains and boot.",
+      "packages": [
+        "internal/boot",
+        "internal/bounce",
+        "internal/buildid",
+        "internal/checkout",
+        "internal/deploy",
+        "internal/deployapi",
+        "internal/deployedversion",
+        "internal/drain",
+        "internal/editorinstance",
+        "internal/handover",
+        "internal/holderensure",
+        "internal/landingreports",
+        "internal/lastdaemon",
+        "internal/lastdaemon/internal/proof",
+        "internal/lastdaemon/lastdaemontest",
+        "internal/reqmanifest",
+        "internal/rollout",
+        "shared/daemonaddr"
+      ]
+    },
+    "state": {
+      "about": "The state database: its connection, layout and tables.",
+      "packages": [
+        "internal/state",
+        "internal/state/accountstate",
+        "internal/state/deploystate",
+        "internal/state/displaystate",
+        "internal/state/faultstate",
+        "internal/state/filestate",
+        "internal/state/linkstate",
+        "internal/state/mergestate",
+        "internal/state/noticestate",
+        "internal/state/onscreenstate",
+        "internal/state/promptstate",
+        "internal/state/rowvalues",
+        "internal/state/sessionstate",
+        "internal/state/viewstate",
+        "internal/state/visibilitystate",
+        "internal/state/workspacestate",
+        "internal/statespace",
+        "internal/wsm",
+        "internal/wsm/wsmtest",
+        "shared/sqlrows"
+      ]
+    },
+    "metrics": {
+      "about": "The daemon's own measurements.",
+      "packages": [
+        "internal/goroutinedump",
+        "internal/hoststall",
+        "internal/lockwatch",
+        "internal/logsites",
+        "internal/metricsapi",
+        "internal/metricsquery",
+        "internal/pprofsurface",
+        "internal/proflabel",
+        "internal/runtimemetrics",
+        "internal/vendorspend",
+        "shared/powerlabels",
+        "shared/powerlabels/powerlabelstest",
+        "shared/restarttiming",
+        "shared/restarttiming/restarttimingtest"
+      ]
+    },
+    "host": {
+      "about": "The machine: banners, browsers, sound and settings.",
+      "packages": [
+        "internal/audiooutput",
+        "internal/chat",
+        "internal/desktopnotify",
+        "internal/emacsapp",
+        "internal/externalbrowser",
+        "internal/ghrefs",
+        "internal/gnsauth",
+        "internal/hostapi",
+        "internal/learnclient",
+        "internal/slackchannels",
+        "internal/userenv",
+        "shared/features",
+        "shared/usersetup"
+      ]
+    },
+    "adapters": {
+      "about": "The daemon's side of each auxiliary service.",
+      "packages": [
+        "internal/chessboardrpc",
+        "internal/loginroute",
+        "internal/loginrpc",
+        "internal/newsdigestfront",
+        "internal/resourcesclient",
+        "internal/watcherapi",
+        "internal/watcherpass",
+        "internal/watcherrpc",
+        "internal/wifirpc",
+        "internal/wifitranslate"
+      ]
+    },
+    "network": {
+      "about": "Whether the machine is online.",
+      "packages": [
+        "internal/netstate",
+        "internal/networkapi",
+        "shared/hotspotpace",
+        "shared/netwatch"
+      ]
+    },
+    "foundation": {
+      "about": "Leaves every component may import. Imports no component.",
+      "packages": [
+        "internal/ctxend",
+        "internal/feedid",
+        "internal/goldenfile",
+        "internal/hangup",
+        "internal/latebound",
+        "internal/notimpl",
+        "internal/promptstage",
+        "internal/ratewindow",
+        "internal/recency",
+        "internal/semver",
+        "internal/textline",
+        "shared/atomicfile",
+        "shared/backoff",
+        "shared/changesignal",
+        "shared/childproc",
+        "shared/dirpath",
+        "shared/diskspace",
+        "shared/dlog",
+        "shared/durationknob",
+        "shared/envc",
+        "shared/gitclient",
+        "shared/gitlayout",
+        "shared/h2cclient",
+        "shared/h2cclient/h2cclienttest",
+        "shared/h2cclient/h2ctest",
+        "shared/h2cserver",
+        "shared/heldlistenertest",
+        "shared/hostshortage",
+        "shared/ids",
+        "shared/inflight",
+        "shared/keyedmutex",
+        "shared/outputtext",
+        "shared/pathfollow",
+        "shared/proccpu",
+        "shared/procgroup",
+        "shared/protoarm",
+        "shared/publish",
+        "shared/recordlock",
+        "shared/recordlock/locktest",
+        "shared/runecap",
+        "shared/scriptrunner",
+        "shared/servicemain",
+        "shared/shellword",
+        "shared/shorthash",
+        "shared/slacklink",
+        "shared/stateroot",
+        "shared/tempdirs",
+        "shared/tempdirs/tempdirstest",
+        "shared/watchkeys",
+        "shared/worktreedir"
+      ]
+    },
+    "service-watcher": {
+      "about": "An auxiliary service's own packages.",
+      "packages": [
+        "shared/gnsclient"
+      ]
+    },
+    "service-wifi": {
+      "about": "An auxiliary service's own packages.",
+      "packages": [
+        "shared/wifiapi"
+      ]
+    },
+    "service-resources": {
+      "about": "An auxiliary service's own packages.",
+      "packages": [
+        "shared/procmetrics",
+        "shared/sweepguard"
+      ]
+    }
+  },
+  "closed": {
+    "internal/boot": [
+      "cmd/zettel"
+    ],
+    "internal/bringup": [
+      "cmd/zettel",
+      "internal/boot",
+      "internal/cachelapse",
+      "internal/drain",
+      "internal/rollout"
+    ],
+    "internal/deploy": [
+      "cmd/zettel",
+      "integration/harness"
+    ],
+    "internal/drain": [
+      "cmd/zettel"
+    ],
+    "internal/handover": [
+      "cmd/zettel"
+    ],
+    "internal/heldingress": [
+      "cmd/zettel"
+    ],
+    "internal/merge": [
+      "cmd/zettel"
+    ],
+    "internal/prompthandler": [
+      "cmd/zettel"
+    ],
+    "internal/promptqueue": [
+      "cmd/zettel",
+      "internal/turnpath",
+      "internal/turnpath/turnpathtest"
+    ],
+    "internal/resolve/feed": [
+      "cmd/zettel",
+      "internal/turnpath",
+      "internal/turnpath/turnpathtest"
+    ],
+    "internal/resolve/footer": [
+      "cmd/zettel",
+      "internal/turnpath",
+      "internal/turnpath/turnpathtest"
+    ],
+    "internal/resolve/sidebar": [
+      "cmd/zettel",
+      "internal/turnpath",
+      "internal/turnpath/turnpathtest"
+    ],
+    "internal/resolve/topbar": [
+      "internal/turnpath",
+      "internal/turnpath/turnpathtest"
+    ],
+    "internal/rollout": [
+      "cmd/zettel",
+      "integration",
+      "integration/harness",
+      "internal/turnpath",
+      "internal/turnpath/turnpathtest"
+    ],
+    "internal/server": [
+      "cmd/zettel"
+    ],
+    "internal/sessionwatcher": [
+      "cmd/zettel",
+      "internal/turnpath",
+      "internal/turnpath/turnpathtest"
+    ],
+    "internal/shimclient": [
+      "cmd/zettel",
+      "integration",
+      "internal/turnpath",
+      "internal/turnpath/turnpathtest"
+    ],
+    "internal/turnpath/turnpathtest": [],
+    "internal/workspace": [
+      "cmd/zettel",
+      "integration/harness"
+    ],
+    "internal/wsm": [
+      "cmd/zettel",
+      "cmd/zettel-wsm-probe",
+      "integration",
+      "integration/harness",
+      "internal/turnpath",
+      "internal/turnpath/turnpathtest",
+      "internal/wsm/wsmtest",
+      "servicefixture/wsm"
+    ],
+    "internal/wsm/wsmtest": [
+      "cmd/zettel",
+      "internal/turnpath/turnpathtest",
+      "servicefixture/wsmtest"
+    ]
+  },
+  "closedButForTests": {
+    "internal/resolve/feed": [
+      "internal/promptqueue",
+      "internal/scenariogolden"
+    ],
+    "internal/resolve/footer": [
+      "internal/resolve/sidebar"
+    ],
+    "internal/resolve/topbar": [
+      "internal/resolve/footer"
+    ],
+    "internal/sessionwatcher": [
+      "internal/scenariogolden"
+    ],
+    "internal/turnpath/turnpathtest": [
+      "internal/turnpath"
+    ],
+    "internal/wsm": [
+      "internal/boot",
+      "internal/drain",
+      "internal/gather",
+      "internal/logsites",
+      "internal/merge",
+      "internal/promptqueue",
+      "internal/rollout",
+      "internal/workspace"
+    ],
+    "internal/wsm/wsmtest": [
+      "internal/boot",
+      "internal/drain",
+      "internal/gather",
+      "internal/logsites",
+      "internal/merge",
+      "internal/promptqueue",
+      "internal/rollout",
+      "internal/workspace"
+    ]
+  },
+  "apart": [
+    {
+      "packages": [
+        "internal/merge"
+      ],
+      "from": [
+        "internal/resolve/",
+        "internal/promptqueue",
+        "internal/sessionwatcher",
+        "internal/drain"
+      ]
+    },
+    {
+      "packages": [
+        "internal/deploy",
+        "internal/rollout"
+      ],
+      "from": [
+        "internal/resolve/",
+        "internal/promptqueue",
+        "internal/sessionwatcher",
+        "internal/drain"
+      ],
+      "except": [
+        "internal/resolve/ladder"
+      ]
+    },
+    {
+      "packages": [
+        "internal/server"
+      ],
+      "from": [
+        "internal/merge",
+        "internal/workspace",
+        "internal/resolve/",
+        "internal/promptqueue",
+        "internal/prompthandler",
+        "internal/sessionwatcher",
+        "internal/rollout",
+        "internal/deploy",
+        "internal/drain",
+        "internal/shimclient",
+        "internal/runtimemetrics",
+        "internal/desktopnotify",
+        "internal/watcherpass",
+        "internal/revision",
+        "internal/bringup",
+        "internal/netstate",
+        "internal/wsm"
+      ],
+      "except": [
+        "internal/resolve/viewbind"
+      ]
+    },
+    {
+      "packages": [
+        "internal/state/workspacestate"
+      ],
+      "from": [
+        "internal/state/mergestate",
+        "internal/state/promptstate",
+        "internal/state/sessionstate",
+        "internal/state/visibilitystate"
+      ]
+    },
+    {
+      "packages": [
+        "internal/promptapi",
+        "internal/health",
+        "internal/state/displaystate",
+        "internal/state/faultstate"
+      ],
+      "from": [
+        "internal/state/workspacestate"
+      ]
+    },
+    {
+      "packages": [
+        "internal/viewapi"
+      ],
+      "from": [
+        "internal/sessionapi"
+      ]
+    },
+    {
+      "packages": [
+        "internal/lifecycleconfig",
+        "internal/workspaceapi",
+        "internal/briefprompt",
+        "internal/resolve/feed"
+      ],
+      "from": [
+        "internal/mergeapi"
+      ]
+    },
+    {
+      "packages": [
+        "internal/state/sessionstate",
+        "internal/state/mergestate"
+      ],
+      "from": [
+        "internal/state/promptstate"
+      ]
+    }
+  ],
+  "contracts": [
+    "internal/bounce",
+    "internal/deployapi",
+    "internal/failureclass",
+    "internal/heldretry",
+    "internal/hostapi",
+    "internal/landingbound",
+    "internal/mergeapi",
+    "internal/mergefacts",
+    "internal/mergerecord",
+    "internal/metricsapi",
+    "internal/networkapi",
+    "internal/promptapi",
+    "internal/refusalarm",
+    "shared/restarttiming",
+    "shared/restarttiming/restarttimingtest",
+    "internal/sessionapi",
+    "internal/sessioncommand",
+    "shared/shimapi",
+    "internal/sidebarapi",
+    "shared/slugrule",
+    "internal/state",
+    "internal/state/accountstate",
+    "internal/state/deploystate",
+    "internal/state/displaystate",
+    "internal/state/faultstate",
+    "internal/state/filestate",
+    "internal/state/linkstate",
+    "internal/state/mergestate",
+    "internal/state/noticestate",
+    "internal/state/onscreenstate",
+    "internal/state/promptstate",
+    "internal/state/rowvalues",
+    "internal/state/sessionstate",
+    "internal/state/viewstate",
+    "internal/state/visibilitystate",
+    "internal/state/workspacestate",
+    "internal/viewapi",
+    "internal/watcherapi",
+    "shared/wifiapi",
+    "internal/workspaceapi"
+  ]
+}

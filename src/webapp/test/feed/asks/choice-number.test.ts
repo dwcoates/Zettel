@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import { create } from "@bufbuild/protobuf";
-import { FeedPermissionSchema } from "../../../../../proto/gen/ts/frontend/v1/feed_pb";
+import { FeedPermissionSchema } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 import { choiceNumeral, drawChoiceNumeral } from "../../../src/feed/asks/choice-number.js";
 import { drawFeedPermission } from "../../../src/feed/asks/permission.js";
 import { drawFeedQuestionOption } from "../../../src/feed/asks/question.js";
-import { FeedQuestionOptionSchema } from "../../../../../proto/gen/ts/frontend/v1/feed_pb";
+import { FeedQuestionOptionSchema } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 import { askHarness } from "./harness.js";
 
 describe("a choice's numeral", () => {

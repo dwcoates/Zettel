@@ -20,7 +20,7 @@ import type {
   FeedUserPromptDaemonSender,
   FeedUserPromptBlock,
   FeedUserPromptBody,
-} from "../../../../../proto/gen/ts/frontend/v1/feed_pb";
+} from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 import type { SlotMark } from "../../bubble/body.js";
 import { questionControl } from "../response-question.js";
 import { drawPromptAddressHeader } from "./agent-prompt.js";

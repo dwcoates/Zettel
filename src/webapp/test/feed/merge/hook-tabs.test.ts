@@ -4,7 +4,7 @@ import { create } from "@bufbuild/protobuf";
 import {
   FeedMergeHookScriptExitSchema,
   FeedMergeTabHookScriptSchema,
-} from "../../../../../proto/gen/ts/frontend/v1/feed_pb";
+} from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 import { MalformedView } from "../../../src/rpc/malformed.js";
 import {
   drawFeedMergeHookScriptExit,

@@ -78,7 +78,7 @@ type Layer struct {
 // RunnerModules are the module directories the runner is built from. A run that
 // plans again keeps the runner it is, so it goes on only while their files are
 // those it was built from.
-var RunnerModules = []string{"tools/test/runner/", "src/logging/go/", "proto/gen/go/", "proto/helpers/go/"}
+var RunnerModules = []string{"tools/test/runner/", "src/logging/go/", "src/proto/gen/go/", "src/proto/helpers/go/"}
 
 // maxNamedPaths bounds how many changed paths a line names.
 const maxNamedPaths = 10

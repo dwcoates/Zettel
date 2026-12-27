@@ -113,11 +113,11 @@ the daemon's own selection.
 ### 2. Implementation consequences (2026-10-01)
 
 - **Daemon:**
-  - `selectableMarkdown` (`daemon/internal/resolve/feed/selection.go`) is the
+  - `selectableMarkdown` (`src/daemon/internal/resolve/feed/selection.go`) is the
     one rule for which rows are selectable and what each says.
     - Stamping rows and reading them (`SelectableText`) both go through it.
     - `SelectableText` also says whether the row is a prompt.
-  - `setSelection` (`daemon/internal/server/select_feed_row.go`) is the one
+  - `setSelection` (`src/daemon/internal/server/select_feed_row.go`) is the one
     way a selection changes. It stores and publishes under `selectionMu`.
     - The topic carries the selected row's text, which the host push hands
       to Emacs.
