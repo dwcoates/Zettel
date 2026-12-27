@@ -374,6 +374,75 @@ func TestTheLauncherInstallPlacesItsStampsBesideTheInstalledApp(t *testing.T) {
 	}
 }
 
+// A launcher the deploy finds up to date is not installed again, and its stamps
+// still move: the readiness report reads the ones beside the installed app.
+func TestAnUpToDateLauncherHasItsStampsRefreshedAndItsAppLeftAsItStands(t *testing.T) {
+	// Arrange
+	h := newLauncherHarness(t, hashOf(t, "launcher-2"))
+	executable := filepath.Join(h.live.LauncherApp(), LauncherExecutable)
+	writeFile(t, executable, "launcher-2")
+	// A file of the installed bundle no build holds, which a reinstall loses.
+	marker := filepath.Join(h.live.LauncherApp(), "Contents", "installed-marker")
+	writeFile(t, marker, "standing")
+	before, err := os.Stat(executable)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tree := filepath.Join(h.live.Applications, ".Zettel.app.source-tree")
+	sha := filepath.Join(h.live.Applications, ".Zettel.app.built-sha")
+	writeFile(t, tree, "tree-launcher-1")
+	writeFile(t, sha, "sha-launcher-1")
+
+	// Act
+	result, err := h.d.Deploy(context.Background(), false)
+
+	// Assert
+	if err != nil {
+		t.Fatalf("Deploy: %v", err)
+	}
+	if got := outcome(t, result, ComponentLauncher).Kind; got != UpToDate {
+		t.Fatalf("launcher = %s, want %s", got, UpToDate)
+	}
+	if got := readFile(t, tree); got != "tree-launcher-2" {
+		t.Fatalf("source-tree stamp = %q, want the fresh build's", got)
+	}
+	if got := readFile(t, sha); got != "sha-launcher-2" {
+		t.Fatalf("built-sha stamp = %q, want the fresh build's", got)
+	}
+	after, err := os.Stat(executable)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !os.SameFile(before, after) || !after.ModTime().Equal(before.ModTime()) {
+		t.Fatalf("the installed app was written again, want it left as it stands")
+	}
+	if _, err := os.Stat(marker); err != nil {
+		t.Fatalf("the installed bundle's marker: %v, want the bundle untouched", err)
+	}
+	if got := h.services.Calls(); len(got) != 0 {
+		t.Fatalf("restarts = %v, want none", got)
+	}
+}
+
+func TestAnUpToDateLauncherWhoseStampsCannotBeWrittenFailsTheDeploy(t *testing.T) {
+	// Arrange: a directory with something in it stands where a stamp belongs.
+	h := newLauncherHarness(t, hashOf(t, "launcher-2"))
+	writeFile(t, filepath.Join(h.live.LauncherApp(), LauncherExecutable), "launcher-2")
+	writeFile(t, filepath.Join(h.live.Applications, ".Zettel.app.source-tree", "in-the-way"), "x")
+
+	// Act
+	_, err := h.d.Deploy(context.Background(), false)
+
+	// Assert
+	var failed *InstallFailed
+	if !errors.As(err, &failed) || failed.Component != ComponentLauncher {
+		t.Fatalf("Deploy = %v, want the launcher's install failure", err)
+	}
+	if _, ok := dlog.FindRecord(h.log.Records(), dlog.RecordQuery{Level: "error", Operation: opInstall}); !ok {
+		t.Fatalf("records = %+v, want the failed stamp write at ERROR", h.log.Records())
+	}
+}
+
 // The running daemon, built from the previous revision, hashes and installs
 // the launcher at this staged path after the next revision's
 // build-frontend.sh --out stages it there. A rename can never deploy: the
