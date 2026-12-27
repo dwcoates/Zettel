@@ -234,7 +234,7 @@ export const TestSelectionSchema: GenMessage<TestSelection> = /*@__PURE__*/
  */
 export type TestSelectionSuite = Message<"testrun.v1.TestSelectionSuite"> & {
   /**
-   * REQUIRED. The suite's roster name (testrun/roster), e.g. "daemon".
+   * REQUIRED. The suite's roster name (tools/test/runner/roster), e.g. "daemon".
    *
    * @generated from field: string name = 1;
    */
