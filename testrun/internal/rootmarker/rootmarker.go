@@ -6,7 +6,7 @@ package rootmarker
 
 // File, relative to the repository's root, is a file only a Zettel checkout
 // holds.
-const File = "proto/vocab/home.json"
+const File = ".zettel/layout.json"
 
 // FinderPackage is the import path of the package that looks for File above
 // a test's directory. A test binary that links it reads File.

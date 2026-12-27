@@ -1,0 +1,198 @@
+{
+  "_comment": [
+    "THE cross-runtime contract of .zettel/layout.json, the checkout's layout",
+    "file. Go (src/shared/layout), TypeScript (agent-shim/claude/shim/src/",
+    "layout.ts), shell (bin/lib-layout.sh) and elisp (lisp/checkout-layout.el)",
+    "each hold one resolver, assert it against these cases, and resolve every",
+    "entry below from the checkout's own file.",
+    "",
+    "A path is relative to the repository root and written in its one clean",
+    "form: no leading or trailing slash, no . or .. or empty step.",
+    "",
+    "installed_cases are about installed_file, the record of where installed",
+    "artifacts are, which overrides the layout's artifact paths when present."
+  ],
+  "file": ".zettel/layout.json",
+  "installed_file": ".zettel/installed.json",
+  "entries": {
+    "sources": [
+      "bounce_script",
+      "build_script",
+      "byte_compile_script",
+      "commit_hook",
+      "contract_check_script",
+      "doom",
+      "elisp",
+      "emacs_init",
+      "images",
+      "land_direct_script",
+      "logs_script",
+      "metaprompt",
+      "metaprompt_lead",
+      "metaprompt_merge_queue",
+      "metaprompt_queue_bypass",
+      "prompts",
+      "push_release_script",
+      "readiness_script",
+      "requirements_manifest",
+      "requirements_script",
+      "shim_doctor_script",
+      "tldr_grammar",
+      "vocab",
+      "wifi_helper_build"
+    ],
+    "artifacts": [
+      "daemon",
+      "shim",
+      "webapp"
+    ]
+  },
+  "cases": [
+    {
+      "name": "an entry is read from its group",
+      "layout": "{\"sources\": {\"vocab\": \"v\"}, \"artifacts\": {\"daemon\": \"d/zettel\"}}",
+      "group": "sources",
+      "entry": "vocab",
+      "path": "v"
+    },
+    {
+      "name": "an artifact is read from its group",
+      "layout": "{\"sources\": {\"vocab\": \"v\"}, \"artifacts\": {\"daemon\": \"d/zettel\"}}",
+      "group": "artifacts",
+      "entry": "daemon",
+      "path": "d/zettel"
+    },
+    {
+      "name": "an entry this version does not know is tolerated",
+      "layout": "{\"sources\": {\"vocab\": \"v\", \"later\": \"x/y\"}, \"artifacts\": {\"daemon\": \"d/zettel\"}, \"later_group\": {}}",
+      "group": "sources",
+      "entry": "vocab",
+      "path": "v"
+    },
+    {
+      "name": "a file that is not JSON is refused",
+      "layout": "{",
+      "group": "sources",
+      "entry": "vocab",
+      "refused": true
+    },
+    {
+      "name": "a file that is not an object is refused",
+      "layout": "[]",
+      "group": "sources",
+      "entry": "vocab",
+      "refused": true
+    },
+    {
+      "name": "a missing group is refused",
+      "layout": "{\"artifacts\": {}}",
+      "group": "sources",
+      "entry": "vocab",
+      "refused": true
+    },
+    {
+      "name": "a missing entry is refused",
+      "layout": "{\"sources\": {\"vocab\": \"v\"}, \"artifacts\": {\"daemon\": \"d/zettel\"}}",
+      "group": "sources",
+      "entry": "prompts",
+      "refused": true
+    },
+    {
+      "name": "an entry of another group is refused",
+      "layout": "{\"sources\": {\"vocab\": \"v\"}, \"artifacts\": {\"daemon\": \"d/zettel\"}}",
+      "group": "artifacts",
+      "entry": "vocab",
+      "refused": true
+    },
+    {
+      "name": "an entry that is not a string is refused",
+      "layout": "{\"sources\": {\"vocab\": 1}, \"artifacts\": {\"daemon\": \"d/zettel\"}}",
+      "group": "sources",
+      "entry": "vocab",
+      "refused": true
+    },
+    {
+      "name": "an empty path is refused",
+      "layout": "{\"sources\": {\"vocab\": \"\"}, \"artifacts\": {\"daemon\": \"d/zettel\"}}",
+      "group": "sources",
+      "entry": "vocab",
+      "refused": true
+    },
+    {
+      "name": "an absolute path is refused",
+      "layout": "{\"sources\": {\"vocab\": \"/v\"}, \"artifacts\": {\"daemon\": \"d/zettel\"}}",
+      "group": "sources",
+      "entry": "vocab",
+      "refused": true
+    },
+    {
+      "name": "the root itself is refused",
+      "layout": "{\"sources\": {\"vocab\": \".\"}, \"artifacts\": {\"daemon\": \"d/zettel\"}}",
+      "group": "sources",
+      "entry": "vocab",
+      "refused": true
+    },
+    {
+      "name": "a path out of the checkout is refused",
+      "layout": "{\"sources\": {\"vocab\": \"../v\"}, \"artifacts\": {\"daemon\": \"d/zettel\"}}",
+      "group": "sources",
+      "entry": "vocab",
+      "refused": true
+    },
+    {
+      "name": "a parent step inside a path is refused",
+      "layout": "{\"sources\": {\"vocab\": \"a/../v\"}, \"artifacts\": {\"daemon\": \"d/zettel\"}}",
+      "group": "sources",
+      "entry": "vocab",
+      "refused": true
+    },
+    {
+      "name": "a current directory step is refused",
+      "layout": "{\"sources\": {\"vocab\": \"./v\"}, \"artifacts\": {\"daemon\": \"d/zettel\"}}",
+      "group": "sources",
+      "entry": "vocab",
+      "refused": true
+    },
+    {
+      "name": "an empty step is refused",
+      "layout": "{\"sources\": {\"vocab\": \"a//v\"}, \"artifacts\": {\"daemon\": \"d/zettel\"}}",
+      "group": "sources",
+      "entry": "vocab",
+      "refused": true
+    },
+    {
+      "name": "a trailing slash is refused",
+      "layout": "{\"sources\": {\"vocab\": \"v/\"}, \"artifacts\": {\"daemon\": \"d/zettel\"}}",
+      "group": "sources",
+      "entry": "vocab",
+      "refused": true
+    }
+  ],
+  "installed_cases": [
+    {
+      "name": "no record means the artifacts are where the layout names them",
+      "record": null,
+      "daemon": "d/zettel"
+    },
+    {
+      "name": "a record says where the installed artifacts are",
+      "record": "{\"daemon\": \"old/zettel\", \"shim\": \"old/main.js\", \"webapp\": \"old/dist\"}",
+      "daemon": "old/zettel"
+    },
+    {
+      "name": "a record that is not JSON is refused",
+      "record": "{",
+      "refused": true
+    },
+    {
+      "name": "a record missing the artifact is refused",
+      "record": "{}",
+      "refused": true
+    },
+    {
+      "name": "a record naming an absolute path is refused",
+      "record": "{\"daemon\": \"/d\"}",
+      "refused": true
+    }
+  ]
+}

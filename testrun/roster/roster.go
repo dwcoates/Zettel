@@ -1188,6 +1188,8 @@ var sharedUnitInputs = map[string][]string{
 	"prompts": {"prompts/"},
 	// The vocabulary, read as data.
 	"dlog": {"proto/vocab/"},
+	// The layout resolver's contract, and this checkout's own layout file.
+	"layout": {"proto/vocab/layout.json", ".zettel/layout.json"},
 	// gitclient pins the markers the merge queue's hook spells.
 	"gitclient": {".githooks/reference-transaction"},
 }

@@ -25,3 +25,8 @@ skills/**/.last-update.json
 *.transcript.md
 docs/session-instructions/
 *-session-prompts.txt
+
+# Where this checkout's installed artifacts are (.zettel/layout.json's record,
+# written by a build and a deploy), and its atomic-write temporary.
+/.zettel/installed.json
+/.zettel/.installed.json.*
