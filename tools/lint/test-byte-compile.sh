@@ -68,7 +68,7 @@ BREAKS=";;; breaks.el --- breaks compiled -*- lexical-binding: t; -*-
 fixture() {
   local module
   module="$(mktemp -d "$TMP/module.XXXXXX")"
-  mkdir -p "$module/tools/lint" "$module/lisp"
+  mkdir -p "$module/tools/lint" "$module/src/emacs/lisp"
   cp "$THIS_DIR/byte-compile.sh" "$module/tools/lint/"
   local pair
   for pair in "$@"; do

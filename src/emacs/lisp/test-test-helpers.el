@@ -175,7 +175,7 @@ root."
   ;; Arrange / Act
   (let ((err (should-error (zettel-workspace-test--require-background-priority nil t))))
     ;; Assert
-    (should (string-match-p "bin/background\\.sh" (error-message-string err)))))
+    (should (string-match-p "tools/test/background\\.sh" (error-message-string err)))))
 
 (ert-deftest zettel-workspace-test-helpers-background-gate-admits-marked-batch-run ()
   "A batch run carrying the marker tools/test/background.sh exports is admitted."
