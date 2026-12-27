@@ -6,7 +6,7 @@ carries out is `docs/investigations/2026-11-26-daemon-refactor-plan.md`,
 section 5.1; the procedure is `/zettel-extract-service`; the contracts
 are `AGENTS.md` ("Frontends connect only to the daemon; auxiliary services
 sit behind it"), `proto/AGENTS.md` ("An auxiliary service's protos are its
-own, and import no core package") and `services/AGENTS.md` ("An auxiliary
+own, and import no core package") and `src/services/AGENTS.md` ("An auxiliary
 service is isolated from the daemon").
 
 ## 1. Inventory (2026-11-27)

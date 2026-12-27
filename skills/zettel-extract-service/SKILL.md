@@ -33,7 +33,7 @@ Each is stated in an AGENTS.md. This skill names them and points there.
 
 - Frontends (Emacs, the webapp, the launcher) connect only to the daemon, never to a service: `AGENTS.md`, section "Frontends connect only to the daemon; auxiliary services sit behind it".
 - Each service has its own isolated proto package, which holds both directions, and never imports a core package: `proto/AGENTS.md`, section "An auxiliary service's protos are its own, and import no core package".
-- A service's Go dependency closure, its database access, its calls into the daemon, its socket and its recovery: `services/AGENTS.md`, section "An auxiliary service is isolated from the daemon".
+- A service's Go dependency closure, its database access, its calls into the daemon, its socket and its recovery: `src/services/AGENTS.md`, section "An auxiliary service is isolated from the daemon".
 - Passthrough: for a feature a service owns, the daemon holds no business logic. It exposes the public API in the core protos, translates each message one to one into the service's own respelled messages, and forwards it. The mirrored messages are intentional and are never consolidation candidates for the DRY rule.
 
 ## The procedure
@@ -43,7 +43,7 @@ Each is stated in an AGENTS.md. This skill names them and points there.
 3. Land the protos through `/create-or-update-protobufs`, in the service's own package.
 4. Move the code into `src/services/<service>/`, a Go module of its own, with its packages under its `internal/`. What it shares with the daemon or another service goes in `src/shared/`. Remove every core proto import from the moved code, rewriting it against the service's own messages. The daemon keeps only the passthrough and its translation.
 5. Wire the service the way the persistent-wifi service is wired:
-   - its entry under `services/`
+   - its flag contract in `src/services/AGENTS.md`
    - its install requirement in `requirements.json` (through `/zettel-install`'s rule that the manifests change with what a machine needs)
    - its own deploy stamp in `bin/lib-deploy-stamp.sh`
    - its build in `bin/build-frontend.sh`

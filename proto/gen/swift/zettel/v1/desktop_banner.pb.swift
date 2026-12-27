@@ -9,7 +9,7 @@
 //   https://github.com/apple/swift-protobuf/
 
 // desktop_banner.proto — the desktop banner the daemon hands the launcher
-// (Zettel.app, launcher/) to post, what the platform did with it, and the
+// (Zettel.app, src/launcher/) to post, what the platform did with it, and the
 // token its click echoes back. DESKTOP BANNERS section. Shared by
 // launcher.v1.PostBanner (the daemon hands the launcher a banner and reads
 // back its outcome) and ReportDesktopBannerClicked (the launcher reports a

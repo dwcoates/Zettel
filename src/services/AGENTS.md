@@ -1,10 +1,10 @@
-# services/
+# src/services/
 
 The services the platform's service manager keeps running: the shim-ecosystem
 services `com.zettel.shim-store` and `com.zettel.shim-claude-sidecar`,
 the knowledge-graph service `com.zettel.learn`, the test service
 `com.zettel.tests`, the Login service `com.zettel.login` (the vendor's login terminal per account root, with its socket holder), the news digest service `com.zettel.news-digest` (`src/services/news-digest/AGENTS.md`), the Resource Manager `com.zettel.resources`, the metrics store `com.zettel.victoriametrics`, and,
-on macOS alone, the launcher `app.zettel.launcher` (Zettel.app; `launcher/AGENTS.md`)
+on macOS alone, the launcher `app.zettel.launcher` (Zettel.app; `src/launcher/AGENTS.md`)
 with its socket holder `app.zettel.sockethold.launcher`. launchd runs them on macOS and the user's own systemd
 manager (`systemctl --user`) on Linux; on both they start at login and are
 restarted when they die. The launcher is the one service with no Linux unit:
@@ -14,7 +14,7 @@ it is a macOS app, and Linux's banners are `notify-send`'s.
 
 Each service is ONE `service` entry in its system's `requirements.json`
 (`agent-shim/shim-store/`, `agent-shim/claude/shim-sidecar/`, `src/services/learn/`,
-`testservice/`, `metrics/`, `launcher/`): its label, its program (built here,
+`testservice/`, `metrics/`, `src/launcher/`): its label, its program (built here,
 or an installed command), its arguments, environment and log files. A built
 program runs from the cache's `bin/` unless its build installs it elsewhere,
 which the entry's `program` names: the launcher runs from
@@ -222,7 +222,7 @@ passed; every other flag keeps its default.
   `--log` (`$ZETTEL_HOME/log/launcher.log`) and `--holder` (the
   holder's control socket, `$ZETTEL_HOME/sock/launcher-holder.sock`,
   from which it takes the listening socket `launcher.sock`); the contract is
-  `launcher/Sources/ZettelLauncher/Options.swift`. The state root
+  `src/launcher/Sources/ZettelLauncher/Options.swift`. The state root
   (`daemon.addr`) keeps the daemon's own default. A macOS deploy installs and
   restarts it (`daemon/internal/deploy`, `Restarter.RestartLauncher`), and the install and every deploy retire the
   old `com.zettel.notifier` launch agent (the entry's `retires` list).

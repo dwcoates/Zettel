@@ -14,8 +14,8 @@
     "webapp/requirements.json",
     "e2e/requirements.json",
     "lisp/requirements.json",
-    "metrics/requirements.json",
-    "launcher/requirements.json"
+    "src/metrics/requirements.json",
+    "src/launcher/requirements.json"
   ],
   "requirements": [
     {

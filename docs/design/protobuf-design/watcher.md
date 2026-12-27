@@ -9,7 +9,7 @@ service posts on GitHub and Slack itself, keeps its subscription tables in its
 own SQLite file, and reaches workspaces only through a host service the daemon
 serves to it. The owner directed that the protobufs be designed autonomously
 (2026-11-27), under `/zettel-extract-service` and the three contracts it
-names (`AGENTS.md`, `proto/AGENTS.md`, `services/AGENTS.md`).
+names (`AGENTS.md`, `proto/AGENTS.md`, `src/services/AGENTS.md`).
 
 ## Context (step 1, autonomous assumptions)
 

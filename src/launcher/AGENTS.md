@@ -1,4 +1,4 @@
-# launcher/ — Zettel.app, Zettel's face to macOS
+# src/launcher/ — Zettel.app, Zettel's face to macOS
 
 Zettel.app is the launcher: the app that connects Zettel to macOS. Opened by
 hand (Finder, Spotlight, the Dock) it opens Emacs, and Emacs's own startup
@@ -7,8 +7,8 @@ brings up the backend exactly as opening Emacs does. Resident under launchd
 reports each banner click, and closes each Slack and Zettel notification after its time on
 screen (below). It is a background app (`LSUIElement`: no window,
 no Dock icon), bundle ID `app.zettel`, run by launchd as `app.zettel.launcher`
-(the `service-launcher` entry of `launcher/requirements.json`, rendered by
-`bin/requirements.sh`; `services/AGENTS.md`) and installed at
+(the `service-launcher` entry of `src/launcher/requirements.json`, rendered by
+`bin/requirements.sh`; `src/services/AGENTS.md`) and installed at
 `~/Applications/Zettel.app`, where Spotlight and Finder find it. Linux has no
 launcher: there the daemon's banner program (`notify-send`) posts.
 
@@ -199,7 +199,7 @@ rename), registers it with LaunchServices, and restarts the service. The deploy
 stages it through `bin/build-frontend.sh launcher` (`--out`, no install) and
 installs it itself (`daemon/AGENTS.md`, Deploy). `bin/requirements.sh` installs
 the launchd agent and its socket holder and asks for the notification permission
-and Accessibility (`launcher/requirements.json`: `service-launcher`,
+and Accessibility (`src/launcher/requirements.json`: `service-launcher`,
 `socket-holder-launcher`, `launcher-notification-permission`,
 `launcher-accessibility-permission`).
 
@@ -233,7 +233,7 @@ function. `LogSiteTests` pins the rendering, the key (the contract's
 
 ## Testing
 
-`launcher/test.sh` (`swift build --build-tests`, then `swift test`) under
+`src/launcher/test.sh` (`swift build --build-tests`, then `swift test`) under
 background priority; the roster's `launcher` suite runs it. The server is
 tested against fakes of the daemon and the notification center; a test awaits
 the event its act raises (`Signals`), never a sleep or a poll.

@@ -890,7 +890,7 @@ so it steers no later return to Emacs.
 - **Agent notifications** (a permission ask, a question, an agent push) raise
   the workspace's banner from `workspace.verbs.Notify`, beside the attention
   marker it already set.
-- **On macOS the launcher posts every banner** (`launcher/`, `launcher/AGENTS.md`;
+- **On macOS the launcher posts every banner** (`src/launcher/`, `src/launcher/AGENTS.md`;
   `desktopnotify.Launcher`, `internal/desktopnotify/launcher.go`). Zettel.app, run
   resident by launchd as `app.zettel.launcher`, is the SERVER: it accepts on
   `$ZETTEL_HOME/sock/launcher.sock` (flag `-launcher-socket`, env

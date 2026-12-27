@@ -1,13 +1,13 @@
 # The Watcher service (`src/services/watcher`)
 
-The daemon reaches this service over its socket and never links its code. Paths are from the repository root. What every auxiliary service keeps is `services/AGENTS.md`, and what the daemon and the services share is `src/shared/`.
+The daemon reaches this service over its socket and never links its code. Paths are from the repository root. What every auxiliary service keeps is `src/services/AGENTS.md`, and what the daemon and the services share is `src/shared/`.
 
 ## The Watcher is its own service (`src/services/watcher`, `daemon/internal/watcherpass`, `daemon/internal/watcherrpc`)
 
 - THE DAEMON WATCHES NO OUTSIDE SYSTEM. Pull requests, GitHub merge queues and
   workflow runs (`src/services/watcher/internal/prwatch`) and Slack threads with the reaction
   initiator (`src/services/watcher/internal/slackwatch`) run in the Watcher service,
-  `com.zettel.watcher` (`services/AGENTS.md`), a Go module of its own
+  `com.zettel.watcher` (`src/services/AGENTS.md`), a Go module of its own
   that this binary does not link. `docs/design/protobuf-design/watcher.md` is the
   record.
 - THE DAEMON IS THE PASSTHROUGH. Each agent API verb the Watcher owns is

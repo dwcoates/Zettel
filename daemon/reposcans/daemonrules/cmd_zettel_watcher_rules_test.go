@@ -17,7 +17,7 @@ var watcherProtos = map[string]bool{
 
 // TestTheWatcherServiceLinksNoProtoButItsOwn fails on any proto package in the
 // Watcher's closure but the Watcher's: a core proto change must never make the
-// service rebuild (services/AGENTS.md, "An auxiliary service is isolated from
+// service rebuild (src/services/AGENTS.md, "An auxiliary service is isolated from
 // the daemon").
 func TestTheWatcherServiceLinksNoProtoButItsOwn(t *testing.T) {
 	// Arrange

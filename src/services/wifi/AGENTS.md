@@ -1,13 +1,13 @@
 # The persistent-wifi service (`src/services/wifi`)
 
-The daemon reaches this service over its socket and never links its code. Paths are from the repository root. What every auxiliary service keeps is `services/AGENTS.md`, and what the daemon and the services share is `src/shared/`.
+The daemon reaches this service over its socket and never links its code. Paths are from the repository root. What every auxiliary service keeps is `src/services/AGENTS.md`, and what the daemon and the services share is `src/shared/`.
 
 ## Persistent wifi is its own service (`src/services/wifi`, `src/services/wifi/internal/persistentwifi`, `src/services/wifi/internal/wifirpc`, `daemon/internal/wifirpc`)
 
 - THE DAEMON DOES NOT RUN PERSISTENT WIFI. The lid and power-source watchers, the
   `pmset` settings, the display sleep, the application freeze
   (`src/services/wifi/internal/appfreeze`, with its thaw guard) and the Wi-Fi failover run in the
-  persistent-wifi service, `com.zettel.persistent-wifi` (`services/AGENTS.md`),
+  persistent-wifi service, `com.zettel.persistent-wifi` (`src/services/AGENTS.md`),
   a Go module of its own, so a daemon restart or deploy never stops the
   failover and a fault in the Wi-Fi code never takes the daemon down.
   `docs/design/protobuf-design/persistent-wifi.md`, section 15, is the record.

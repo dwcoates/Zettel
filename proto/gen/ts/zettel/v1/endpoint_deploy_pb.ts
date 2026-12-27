@@ -778,7 +778,7 @@ export enum DeployComponent {
   TESTS = 8,
 
   /**
-   * The launcher, Zettel.app (launcher/), which posts every macOS desktop
+   * The launcher, Zettel.app (src/launcher/), which posts every macOS desktop
    * banner: installed at ~/Applications/Zettel.app and run by launchd as
    * app.zettel.launcher.
    *

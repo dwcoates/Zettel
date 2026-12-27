@@ -247,7 +247,7 @@ type Suite struct {
 	// build at a time may hold. EACH IS THE SUITE'S ALONE: Check refuses two
 	// suites declaring one directory, or one inside the other, since the
 	// scheduler runs any two suites at once. A build of protoc-gen-swift and
-	// the launcher suite once shared launcher/.build, and SwiftPM failed the
+	// the launcher suite once shared src/launcher/.build, and SwiftPM failed the
 	// second with "database is locked" (2026-11-24).
 	Builds []string
 }
@@ -469,7 +469,7 @@ func LookupProgram(name string) (Program, bool) {
 // package looks for: it takes the "@loader_path" of a library's own search path
 // for a file of that name in the directory swift build works in, and fails where
 // it is refused.
-const swiftLinkerLookup = "launcher/loader_path"
+const swiftLinkerLookup = "src/launcher/loader_path"
 
 // Suites is the roster. Order is report order only; the scheduler decides run
 // order.
@@ -492,9 +492,9 @@ var Suites = []Suite{
 	{Name: "store-reset-harness", Kind: Script, Path: "bin/test-store-reset.sh", Harness: true, Reuse: scripts(moduleScripts)},
 	{Name: "home-lib-harness", Kind: Script, Path: "bin/test-lib-home.sh", Harness: true, Reuse: scripts(moduleScripts, "proto/vocab/home.json")},
 	{Name: "zettel-emacs-harness", Kind: Script, Path: "bin/test-zettel-emacs.sh", Harness: true,
-		Reuse: scripts(moduleScripts, "bin/zettel-emacs", "bin/zettel-emacs-refresh", "launcher/EmacsStarter/",
+		Reuse: scripts(moduleScripts, "bin/zettel-emacs", "bin/zettel-emacs-refresh", "src/launcher/EmacsStarter/",
 			"emacs/", "lisp/home.el", "lisp/log-site.el", "lisp/warning-route.el", "lisp/user-config.el", "lisp/keys.el")},
-	{Name: "requirements-harness", Kind: SplitScript, Path: "bin/test-requirements.sh", Harness: true, MinUnits: 4, Reuse: scripts(moduleScripts, "launcher/EmacsStarter/starter.c", "proto/vocab/staged-build.json")},
+	{Name: "requirements-harness", Kind: SplitScript, Path: "bin/test-requirements.sh", Harness: true, MinUnits: 4, Reuse: scripts(moduleScripts, "src/launcher/EmacsStarter/starter.c", "proto/vocab/staged-build.json")},
 	// The module's own manifests, read through the runner requirements-harness
 	// tests on fixtures. A requirements.json added where no manifest includes
 	// it is found by repo-scans' checkoutscans.
@@ -505,7 +505,7 @@ var Suites = []Suite{
 	{Name: "deploy-stamp-lib-harness", Kind: Script, Path: "bin/test-lib-deploy-stamp.sh", Harness: true, NpmDeps: "agent-shim/claude/shim", Reuse: scripts(fakeGitScripts)},
 	{Name: "poll-lib-harness", Kind: Script, Path: "bin/test-lib-poll.sh", Harness: true, Reuse: scripts(moduleScripts)},
 	{Name: "stat-lib-harness", Kind: Script, Path: "bin/test-lib-stat.sh", Harness: true, Reuse: scripts(moduleScripts)},
-	{Name: "build-launcher-harness", Kind: Script, Path: "bin/test-build-launcher.sh", Harness: true, Reuse: scripts(moduleScripts, "requirements.json", "launcher/Bundle/", "proto/vocab/staged-build.json")},
+	{Name: "build-launcher-harness", Kind: Script, Path: "bin/test-build-launcher.sh", Harness: true, Reuse: scripts(moduleScripts, "requirements.json", "src/launcher/Bundle/", "proto/vocab/staged-build.json")},
 	{Name: "bounded-lib-harness", Kind: Script, Path: "bin/test-lib-bounded.sh", Harness: true, Reuse: scripts(moduleScripts)},
 	{Name: "swift-store-harness", Kind: Script, Path: "bin/test-swift-store.sh", Harness: true, Reuse: scripts(moduleScripts)},
 	{Name: "signing-lib-harness", Kind: Script, Path: "bin/test-lib-signing.sh", Harness: true, Reuse: scripts(moduleScripts, "requirements.json", "wifi-helper/", "src/services/wifi/helper/")},
@@ -525,16 +525,16 @@ var Suites = []Suite{
 	{Name: "profile-zettel-harness", Kind: Script, Path: "bin/test-profile-zettel.sh", Harness: true, Reuse: scripts(moduleScripts, "proto/vocab/")},
 	{Name: "metrics-skill-harness", Kind: Script, Path: "skills/zettel-metrics/test-run.sh", Reuse: scripts(moduleScripts, "skills/zettel-metrics/", "proto/vocab/latencies.json")},
 	{Name: "gns-auth-renew-skill-harness", Kind: Script, Path: "skills/gns-auth-renew/test-run.sh", Reuse: scripts(moduleScripts, "skills/gns-auth-renew/")},
-	// The launcher, Zettel.app (launcher/, Swift): its XCTest cases through
+	// The launcher, Zettel.app (src/launcher/, Swift): its XCTest cases through
 	// SwiftPM. From outside its package it reads its generated bindings and
 	// the two contracts its cases hold it to. The prose and the installer's
-	// files in launcher/ are none of its inputs.
-	{Name: "launcher", Kind: Script, Path: "launcher/test.sh", XCTest: true,
-		Reuse: &Reuse{Inputs: []string{"launcher/Package.swift", "launcher/Package.resolved",
-			"launcher/Sources/", "launcher/Tests/", "launcher/Bundle/Info.plist", "proto/gen/swift/",
+	// files in src/launcher/ are none of its inputs.
+	{Name: "launcher", Kind: Script, Path: "src/launcher/test.sh", XCTest: true,
+		Reuse: &Reuse{Inputs: []string{"src/launcher/Package.swift", "src/launcher/Package.resolved",
+			"src/launcher/Sources/", "src/launcher/Tests/", "src/launcher/Bundle/Info.plist", "proto/gen/swift/",
 			"proto/vocab/log-timestamp.json", "proto/vocab/home.json"},
-			Generated: []string{"launcher/.build/"}, Lookups: []string{swiftLinkerLookup}},
-		Builds: []string{"launcher/.build/"}},
+			Generated: []string{"src/launcher/.build/"}, Lookups: []string{swiftLinkerLookup}},
+		Builds: []string{"src/launcher/.build/"}},
 	{Name: "personal-values-harness", Kind: Script, Path: "bin/test-check-personal-values.sh", Harness: true,
 		// The check run over the module's own files is repo-scans' checkoutscans.
 		Reuse: &Reuse{Scripts: moduleScripts, Imports: []string{"bin/check-personal-values.mjs"}}},
@@ -737,7 +737,7 @@ var Suites = []Suite{
 				"src/services/resources/internal/storagesweep/growth.go",
 				"src/services/resources/internal/worktreereap/reaper.go", "skills/zettel-runtime/SKILL.md", "skills/zettel-workspaces/",
 				"proto/src/zettel/v1/endpoint_prune_storage.proto", "proto/src/zettel/v1/endpoint_reap_worktrees.proto",
-				"metrics/store.json", "metrics/requirements.json", "metrics/scrape.yml",
+				"src/metrics/store.json", "src/metrics/requirements.json", "src/metrics/scrape.yml",
 			},
 			// Emacs's decoders, held to the schema the package links, and the
 			// file its helpers find the repository's root by.
@@ -746,7 +746,7 @@ var Suites = []Suite{
 			// loads, the local modules `go list` resolves for the
 			// service-isolation rule, and the test runner's reader of the
 			// Emacs app, which one rule holds to the shared parse.
-			"daemonrules":         {"testrun/internal/reuse/", "daemon/", "src/", "prompts/", "proto/gen/go/", "proto/helpers/go/", "agent-shim/logging/go/", "tree-sitter-tldr/"},
+			"daemonrules":         {"testrun/internal/reuse/", "daemon/", "src/services/", "src/shared/", "prompts/", "proto/gen/go/", "proto/helpers/go/", "agent-shim/logging/go/", "tree-sitter-tldr/"},
 			"internal/sourcescan": {"daemon/"},
 			// The scans of every file of the checkout that were each a shell
 			// harness's, one of them asking which values are this machine's
@@ -870,7 +870,7 @@ var Suites = []Suite{
 		// declared; of bin/ it reads the priority helper and the store's three.
 		Reuse: &Reuse{Inputs: []string{
 			"bin/background.sh", "bin/swift-store.sh", "bin/lib-home.sh", "bin/lib-bounded.sh", "proto/scripts/", "proto/Makefile", "proto/package.json", "proto/package-lock.json", "proto/src/", "proto/gen/",
-			"launcher/Package.swift", "launcher/Package.resolved", "launcher/Sources/", "launcher/Tests/",
+			"src/launcher/Package.swift", "src/launcher/Package.resolved", "src/launcher/Sources/", "src/launcher/Tests/",
 		}, Generated: []string{"proto/node_modules/"}, BindingBytes: []string{""},
 			// npm ci takes one of the first two for the lockfile, and reads
 			// .npmrc for its settings. The last is the linker's, when the
@@ -944,7 +944,7 @@ var Suites = []Suite{
 			// package proves each.
 			"scans": {"e2e/", "testdata/scenario-goldens/", "agent-shim/claude/shim/src/fake/",
 				"agent-shim/claude/shim/AGENTS.md", "webapp/test/webapp-layer/",
-				"daemon/cmd/zettel/", "daemon/integration/", "daemon/internal/", "src/",
+				"daemon/cmd/zettel/", "daemon/integration/", "daemon/internal/", "src/services/", "src/shared/",
 				"agent-shim/claude/shim-sidecar/internal/", "agent-shim/claude/shim/test/",
 				"e2e/SCENARIO-MATRIX.md"},
 		}, Markdown: map[string][]string{"stack": {"prompts/"}}}},
@@ -980,7 +980,7 @@ var ShellcheckRoots = []string{
 var GoTrees = []string{
 	"daemon/", "agent-shim/claude/shim-sidecar/", "agent-shim/logging/", "agent-shim/shim-lock/", "agent-shim/shim-store/",
 	"agent-shim/sockethold/", "agent-shim/vendor-holder/", "e2e/", "lisp/testsupport/", "proto/", "testrun/",
-	"testservice/", "tree-sitter-tldr/", "bin/", "src/",
+	"testservice/", "tree-sitter-tldr/", "bin/", "src/services/", "src/shared/",
 }
 
 // harness is a script suite's declaration: its one unit, the whole suite,
@@ -1004,7 +1004,7 @@ var manifestInputs = []string{
 	"agent-shim/shim-lock/requirements.json", "agent-shim/vendor-holder/requirements.json",
 	"agent-shim/shim-store/requirements.json", "agent-shim/claude/shim-sidecar/requirements.json",
 	"src/services/learn/requirements.json", "testservice/requirements.json", "webapp/requirements.json", "e2e/requirements.json",
-	"lisp/requirements.json", "metrics/requirements.json", "launcher/requirements.json",
+	"lisp/requirements.json", "src/metrics/requirements.json", "src/launcher/requirements.json",
 	"docs/user/USER-GUIDE.md", ".githooks/", "skills/", "skills/zettel-install/SKILL.md", "emacs/packages.json", "doom/app/zettel/packages.el",
 }
 
@@ -1016,7 +1016,7 @@ var fakeGitScripts = []string{"bin/", "scripts/", ".githooks/", ".claude/"}
 
 // loggingDensityInputs are the trees the logging-density report scans: every
 // system's logging calls.
-var loggingDensityInputs = []string{"daemon/", "src/", "agent-shim/claude/shim-sidecar/", "agent-shim/shim-store/", "agent-shim/logging/go/",
+var loggingDensityInputs = []string{"daemon/", "src/services/", "src/shared/", "agent-shim/claude/shim-sidecar/", "agent-shim/shim-store/", "agent-shim/logging/go/",
 	"agent-shim/claude/shim/src/", "webapp/src/", "lisp/"}
 
 // The reasons shared by several suites that are never reused.
@@ -1309,11 +1309,11 @@ var metapromptFiles = []string{"metaprompt.md", "metaprompt-merge-queue.md", "me
 // unplaced until someone decides who tests it.
 var AlwaysRunRegions = append([]string{
 	// The module's scripts and what their harnesses read.
-	"bin/", "scripts/", "skills/", "hooks/", "services/", "images/", "testdata/",
+	"bin/", "scripts/", "skills/", "hooks/", "images/", "testdata/",
 	// The metrics store's manifest and scrape config, which the requirements
 	// harness reads and installs, as it renders every service's definition
-	// (services/ documents them).
-	"metrics/",
+	// (src/services/AGENTS.md documents them).
+	"src/metrics/",
 	// The proto suite (proto/scripts/test-validate.sh) reads the
 	// contract's sources; the keyed suites read what they import of
 	// proto/gen through their build graph, and proto/vocab as declared data.

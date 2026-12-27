@@ -23,8 +23,8 @@ var approvedEntries = map[string][]string{
 	"": {
 		".claude", ".gitattributes", ".githooks", ".github", ".gitignore", ".zettel",
 		"AGENTS.md", "CLAUDE.md", "LICENSE", "README.md", "go.work", "go.work.sum", "requirements.json",
-		"agent-shim", "bin", "daemon", "docs", "doom", "e2e", "emacs", "hooks", "images", "launcher",
-		"lisp", "metrics", "prompts", "proto", "scripts", "services", "skills", "src", "testdata", "testrun",
+		"agent-shim", "bin", "daemon", "docs", "doom", "e2e", "emacs", "hooks", "images",
+		"lisp", "prompts", "proto", "scripts", "skills", "src", "testdata", "testrun",
 		"testservice", "tree-sitter-tldr", "webapp", "wifi-helper",
 		// Loose files a later move takes elsewhere.
 		"config.el", "doctor.el", "packages.el", "test_time.csv",
@@ -33,6 +33,10 @@ var approvedEntries = map[string][]string{
 	"docs": {
 		"archive", "decisions", "design", "developer", "investigations", "operations", "optimization", "plans",
 		"todo.md", "user",
+	},
+	"src": {"launcher", "metrics", "services", "shared"},
+	"src/services": {
+		".gitignore", "AGENTS.md", "chessboard", "learn", "login", "news-digest", "resources", "watcher", "wifi",
 	},
 }
 
@@ -84,7 +88,7 @@ func holdsAFile(dir string) (bool, error) {
 	return held, err
 }
 
-func TestTheRootAndDocsHoldOnlyApprovedEntries(t *testing.T) {
+func TestTheListedDirectoriesHoldOnlyApprovedEntries(t *testing.T) {
 	// Arrange.
 	root := sourcescan.RepoRoot(t)
 

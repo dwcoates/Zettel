@@ -87,7 +87,7 @@ test_the_real_manifests_load_on_linux_with_every_service() {
 
 # A service is one entry rendered for either service manager, so none may be
 # left to one platform. The one exception is the launcher: Zettel.app is a
-# macOS app, and Linux's banners are notify-send's (services/AGENTS.md).
+# macOS app, and Linux's banners are notify-send's (src/services/AGENTS.md).
 test_every_real_service_runs_on_macos_and_linux() {
   local bad
   bad="$(manifest_files \
@@ -188,9 +188,9 @@ test_the_modules_own_packages_honor_the_shape_and_the_adapter_pins_the_same() {
 test_the_launcher_is_signed_before_it_asks_for_its_permissions() {
   local order
   order="$(jq -r '.requirements[] | select(.id == "local-signing") | .id' "$MODULE/requirements.json")"
-  order="$order $(jq -r '.requirements[] | select(.id == "service-launcher" or .id == "launcher-accessibility-permission") | .id' "$MODULE/launcher/requirements.json" | paste -sd' ' -)"
+  order="$order $(jq -r '.requirements[] | select(.id == "service-launcher" or .id == "launcher-accessibility-permission") | .id' "$MODULE/src/launcher/requirements.json" | paste -sd' ' -)"
   if [ "$order" = "local-signing service-launcher launcher-accessibility-permission" ] \
-    && jq -e '.includes | index("launcher/requirements.json")' "$MODULE/requirements.json" >/dev/null; then
+    && jq -e '.includes | index("src/launcher/requirements.json")' "$MODULE/requirements.json" >/dev/null; then
     pass "the local signing identity is made before the launcher is built, and the launcher before it asks for Accessibility"
   else fail "launcher order" "$order"; fi
 }

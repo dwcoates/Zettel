@@ -33,7 +33,7 @@ const shutdownGrace = 2 * time.Second
 
 // StoreFile is the file under the metrics root that names the metrics
 // store's import endpoint and the scrape job its series belong to. The
-// installer writes it beside scrape.yml (metrics/store.json).
+// installer writes it beside scrape.yml (src/metrics/store.json).
 const StoreFile = storeimport.File
 
 // Config opens a metrics surface.

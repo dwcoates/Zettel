@@ -1,6 +1,6 @@
 # The news digest service (`src/services/news-digest`)
 
-The daemon reaches this service over its socket and never links its code. Paths are from the repository root. What every auxiliary service keeps is `services/AGENTS.md`, and what the daemon and the services share is `src/shared/`.
+The daemon reaches this service over its socket and never links its code. Paths are from the repository root. What every auxiliary service keeps is `src/services/AGENTS.md`, and what the daemon and the services share is `src/shared/`.
 
 ## The news digest is its own service (`src/services/news-digest`, `src/services/news-digest/internal/newsdigest`, `src/services/news-digest/internal/newsdigestrpc`, `src/services/news-digest/internal/newsdigeststore`, `daemon/internal/newsdigestfront`)
 
@@ -14,7 +14,7 @@ over the feed in every webview until one of them dismisses it. Contract:
 
 - THE DAEMON DOES NOT MAKE THE DIGEST. The fetch, the condensing, the cadence
   and the standing digest run in the news digest service,
-  `com.zettel.news-digest` (`services/AGENTS.md`), a Go module of its own
+  `com.zettel.news-digest` (`src/services/AGENTS.md`), a Go module of its own
   that imports no core proto (its closure holds `newsdigest.v1` alone, proved by
   `go list -deps ./cmd/zettel-newsdigest | grep proto/`), so a daemon
   restart or deploy never interrupts a run or loses the cadence.

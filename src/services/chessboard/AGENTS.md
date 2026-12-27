@@ -1,6 +1,6 @@
 # The chess board service (`src/services/chessboard`)
 
-The daemon reaches this service over its socket and never links its code. Paths are from the repository root. What every auxiliary service keeps is `services/AGENTS.md`, and what the daemon and the services share is `src/shared/`.
+The daemon reaches this service over its socket and never links its code. Paths are from the repository root. What every auxiliary service keeps is `src/services/AGENTS.md`, and what the daemon and the services share is `src/shared/`.
 
 ## The chess boards are their own service (`src/services/chessboard`, `src/services/chessboard/internal/chessboard`, `daemon/internal/chessboardrpc`)
 
@@ -8,7 +8,7 @@ The daemon reaches this service over its socket and never links its code. Paths 
   checkout, building the widget and `cee-webapp` from it, starting `cee-webapp`
   through `gns cee debug webapp`, and asking it for a board's widget data and a
   square's answer run in the chess board service, `com.zettel.chessboard`
-  (`services/AGENTS.md`), a Go module of its own, so a daemon restart or
+  (`src/services/AGENTS.md`), a Go module of its own, so a daemon restart or
   deploy never rebuilds the widget or stops `cee-webapp`, and a fault in the
   board code never takes the daemon down. `docs/design/protobuf-design/chessboard.md`
   is the record.

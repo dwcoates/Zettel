@@ -30,7 +30,7 @@ const LauncherProgram = "Zettel.app"
 const EnvLauncherSocket = "ZETTEL_LAUNCHER_SOCKET"
 
 // LauncherSocketFile names, among Zettel's sockets, the one the launcher's socket holder keeps
-// (app.zettel.sockethold.launcher, launcher/requirements.json).
+// (app.zettel.sockethold.launcher, src/launcher/requirements.json).
 const LauncherSocketFile = "launcher.sock"
 
 // LauncherPostBound bounds one post: the dial, the request, and the

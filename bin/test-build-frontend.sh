@@ -277,11 +277,11 @@ make_tree() {
     echo "module protohelpers" > "$root/proto/helpers/go/go.mod"
 
     # The launcher's package, as SwiftPM lists it (the swift stub).
-    mkdir -p "$root/launcher/Sources/Zettel" "$root/launcher/Bundle"
-    echo 'print("z")' > "$root/launcher/Sources/Zettel/main.swift"
-    echo '// package' > "$root/launcher/Package.swift"
-    echo '{}' > "$root/launcher/Package.resolved"
-    echo '<plist/>' > "$root/launcher/Bundle/Info.plist"
+    mkdir -p "$root/src/launcher/Sources/Zettel" "$root/src/launcher/Bundle"
+    echo 'print("z")' > "$root/src/launcher/Sources/Zettel/main.swift"
+    echo '// package' > "$root/src/launcher/Package.swift"
+    echo '{}' > "$root/src/launcher/Package.resolved"
+    echo '<plist/>' > "$root/src/launcher/Bundle/Info.plist"
 
     # Sources the old mtime-scanned set never looked at, and which the twelve
     # merges of 2026-09-09 landed in: the shim's tests, and the shared logging
@@ -2236,7 +2236,7 @@ t_out_go_builds_link_without_dwarf() {
 committed_launcher_case() {
     local root="$1"
     launcher_case "$root"
-    mkdir -p "$root/launcher"; echo "// swift package" > "$root/launcher/Package.swift"
+    mkdir -p "$root/src/launcher"; echo "// swift package" > "$root/src/launcher/Package.swift"
     mkdir -p "$root/proto/gen/swift"; echo "// bindings" > "$root/proto/gen/swift/bindings.swift"
     git -C "$root" add -A && git -C "$root" commit -qm launcher
 }

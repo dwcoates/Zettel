@@ -6,7 +6,7 @@ import ZettelProto
 
 /// The repository's Zettel root, from this file's place in it.
 let zettelRoot = URL(fileURLWithPath: #filePath)
-    .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
 
 final class LogTests: XCTestCase {
     /// The cross-language contract (proto/vocab/log-timestamp.json) holds

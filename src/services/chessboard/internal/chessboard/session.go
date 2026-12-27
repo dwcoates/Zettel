@@ -11,7 +11,7 @@
 // state into the feed; this package knows nothing of the feed.
 //
 // It is the service's closure: it imports no core proto package
-// (services/AGENTS.md, "An auxiliary service is isolated from the daemon").
+// (src/services/AGENTS.md, "An auxiliary service is isolated from the daemon").
 //
 // Design record: docs/design/protobuf-design/chessboard.md.
 package chessboard

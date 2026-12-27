@@ -3,7 +3,7 @@
 // scrapes.
 //
 // The store's address and its scrape job are named by File under the metrics
-// root (the installer copies metrics/store.json there). A pushed sample is
+// root (the installer copies src/metrics/store.json there). A pushed sample is
 // labeled with that job, so it lands on the series the store's scrapes write,
 // plus whatever labels the caller names.
 //

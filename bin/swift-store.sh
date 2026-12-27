@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # swift-store.sh — the host's one compiled copy of protoc-gen-swift, built from
-# the swift-protobuf the launcher's package pins (launcher/Package.swift,
+# the swift-protobuf the launcher's package pins (src/launcher/Package.swift,
 # Package.resolved). Compiling it is most of what generating the bindings costs
 # a new worktree (37 CPU-seconds, measured 2026-12-23 in the merge gates).
 #
@@ -45,7 +45,7 @@ set -euo pipefail
 
 SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/$(basename "${BASH_SOURCE[0]}")"
 BIN="$(dirname "$SELF")"
-LAUNCHER="${ZETTEL_SWIFT_STORE_PACKAGE:-$(dirname "$BIN")/launcher}"
+LAUNCHER="${ZETTEL_SWIFT_STORE_PACKAGE:-$(dirname "$BIN")/src/launcher}"
 # shellcheck source=lib-bounded.sh
 . "$BIN/lib-bounded.sh"
 
