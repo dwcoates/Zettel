@@ -9,8 +9,13 @@
 
 ;;; Code:
 
+;; The one relative path of this start: the resolver, which every other path is
+;; asked of.  This file and it move in one commit, read only as Emacs starts.
+(load (expand-file-name "../lisp/checkout-layout.el" (file-name-directory (file-truename load-file-name)))
+      nil 'nomessage 'nosuffix)
+
 (defvar zettel-init-checkout
-  (file-name-directory (directory-file-name (file-name-directory (file-truename load-file-name))))
+  (zettel-checkout-find (file-name-directory (file-truename load-file-name)))
   "The checkout of Zettel this Emacs runs, as a directory name.")
 
 (declare-function zettel-home "home" (&optional path))
@@ -21,8 +26,8 @@
 ;; NO WARNING IS EVER SHOWN.  From here on each is held until the logger is up,
 ;; and written to the central sink's files when it never is (warning-route.el).
 ;; Loaded by path, so nothing raised before the load path is set is missed.
-(dolist (file '("lisp/home.el" "lisp/log-site.el" "lisp/warning-route.el"))
-  (load (expand-file-name file zettel-init-checkout) nil 'nomessage 'nosuffix))
+(dolist (file '("home.el" "log-site.el" "warning-route.el"))
+  (load (expand-file-name file (zettel-checkout-source "elisp" zettel-init-checkout)) nil 'nomessage 'nosuffix))
 (unless noninteractive
   (zettel-warnings-install)
   (zettel-warnings-hold)
@@ -32,7 +37,7 @@
 
 ;; LAST ON THE LOAD PATH.  Zettel names its sources plainly (`magit.el',
 ;; `emoji.el'), so ahead of the packages it would answer their `require'.
-(add-to-list 'load-path (expand-file-name "lisp" zettel-init-checkout) t)
+(add-to-list 'load-path (zettel-checkout-source "elisp" zettel-init-checkout) t)
 
 (setq user-emacs-directory (file-name-as-directory (zettel-home "emacs")))
 (make-directory user-emacs-directory t)

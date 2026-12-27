@@ -118,10 +118,15 @@ An index that is there and cannot be read signals."
   (when zettel-prepared--index
     (concat (zettel-prepared-directory) (plist-get zettel-prepared--index :directory) "/" name)))
 
-(defun zettel-prepared-load (source)
-  "Load SOURCE, a file of the checkout, compiled when it was prepared.
-Emacs is left to know it as SOURCE, where its definitions are found."
-  (let ((source (expand-file-name source zettel-init-checkout))
+(defun zettel-prepared-source (area name)
+  "Return the path of NAME beneath the checkout's source AREA.
+AREA is an entry of the layout, asked for now (checkout-layout.el)."
+  (expand-file-name name (zettel-checkout-source area zettel-init-checkout)))
+
+(defun zettel-prepared-load (area name)
+  "Load NAME of the checkout's source AREA, compiled when it was prepared.
+Emacs is left to know it as that source, where its definitions are found."
+  (let* ((source (zettel-prepared-source area name))
         (prepared (zettel-prepared-file (concat (file-name-base source) ".elc"))))
     (load (or prepared source) nil 'nomessage 'nosuffix)
     (when prepared
@@ -192,7 +197,7 @@ Nothing is read from the prepared directory after this, so a later one may
 replace it.  A batch run has no pause, and says at once what it would report."
   (cond
    ((not noninteractive)
-    (zettel-prepared-load "emacs/zettel-after-start.el")
+    (zettel-prepared-load "emacs_init" "zettel-after-start.el")
     (add-hook 'emacs-startup-hook #'zettel-prepared--started))
    (zettel-prepared--problem
     (message "zettel: what was prepared for this start could not be read: %s" zettel-prepared--problem))))

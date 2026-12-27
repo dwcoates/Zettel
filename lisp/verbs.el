@@ -51,6 +51,7 @@
 
 ;; Every log call is a log-site macro (log-site.el), needed where this
 ;; file is expanded; loader.el loads it first.
+(require 'checkout-layout)
 (require 'log-site)
 
 (require 'cl-lib)
@@ -171,7 +172,6 @@
 (declare-function zettel-workspace-roster-thread-workspace-name "zettel-workspace-roster" (row))
 (declare-function zettel-workspace-host-request-switch "zettel-workspace-host" (target trigger &optional name narrow-keys))
 (defvar zettel-workspace-roster-view)
-(defvar zettel-workspace-metaprompt-file)
 
 
 ;;;; ---- Logging ----------------------------------------------------------
@@ -3731,7 +3731,7 @@ current workspace\='s finds it here."
   "Return the `RepositoryRef' of the repository zettel\='s source lives in.
 The repository is found by its main worktree: the parent of the git
 common-dir of the module root (the directory holding
-`zettel-workspace-metaprompt-file'), so a module loaded from a linked worktree
+`zettel-checkout-root'), so a module loaded from a linked worktree
 still names its main checkout.  It is matched against the roster\='s
 repository spaces by canonical directory.  Every creation FIXED to
 zettel\='s own repository finds it here.
@@ -3740,7 +3740,7 @@ Refuses when the module root is not in a git repository, or when that
 repository is not on the roster -- a creation fixed to it has nowhere
 else to go, and registering the repository (`SPC TAB p') is the
 user\='s act."
-  (let* ((module-root (file-name-directory zettel-workspace-metaprompt-file))
+  (let* ((module-root (zettel-checkout-root))
          (main (zettel-workspace--main-worktree-for-dir module-root)))
     (unless main
       (zettel-workspace--error zettel-workspace-verbs--create-log-scope

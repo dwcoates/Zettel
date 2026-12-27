@@ -30,6 +30,7 @@
 
 ;; Every log call is a log-site macro (log-site.el), needed where this
 ;; file is expanded; loader.el loads it first.
+(require 'checkout-layout)
 (require 'log-site)
 (require 'home)
 
@@ -85,7 +86,7 @@ It is put on `treesit-extra-load-path', never the user's own grammar dir.")
 
 (defun zettel-workspace-prompt-entries--grammar-dir ()
   "The grammar's generated `src' directory in this checkout."
-  (expand-file-name "tree-sitter-tldr/tldr_prompt/src" zettel-workspace--frontend-root))
+  (zettel-checkout-source "tldr_grammar" zettel-workspace--frontend-root))
 
 (defun zettel-workspace-prompt-entries--library ()
   "The path of the built grammar library."

@@ -43,7 +43,9 @@
 (defmacro zettel-workspace-test-ec--with-root (var &rest body)
   "Bind VAR to a fresh temp module root for BODY, deleted afterwards."
   (declare (indent 1))
-  `(zettel-workspace-test--with-temp-dir ,var "zettel-workspace-ec-root" ,@body))
+  `(zettel-workspace-test--with-temp-dir ,var "zettel-workspace-ec-root"
+     (zettel-workspace-test--write-layout ,var)
+     ,@body))
 
 ;;;; ---- Harness for the cache ----
 
@@ -56,11 +58,12 @@
 
 (defun zettel-workspace-test-ec--write-tree (root files)
   "Write FILES, ((NAME . CONTENT) ...), as ROOT's modules, with their loader.
-ROOT also gets a home.el and an elisp-cache.el, which every compile reads."
+ROOT also gets the three files every compile reads."
   (zettel-workspace-test--write-bytes
    (expand-file-name "lisp/loader.el" root)
    (mapconcat (lambda (file) (format "(zettel-workspace--load-module \"%s\")\n" (car file))) files ""))
-  (dolist (file (append files '(("home" . ";; home\n") ("elisp-cache" . ";; the compiler\n"))))
+  (dolist (file (append files '(("home" . ";; home\n") ("checkout-layout" . ";; the layout\n")
+                                ("elisp-cache" . ";; the compiler\n"))))
     (zettel-workspace-test--write-bytes (expand-file-name (format "lisp/%s.el" (car file)) root) (cdr file))))
 
 (defvar zettel-workspace-test-ec--spawned nil
@@ -200,40 +203,18 @@ A fake worker ends as the orchestrator next waits, unless it hangs."
     (should (equal (zettel-workspace--elisp-config-modules (expand-file-name "lisp/loader.el" root))
                    '("core")))))
 
-(ert-deftest zettel-workspace-test-ec-loader-file-is-the-lisp-loader-when-there-is-one ()
-  "The module list is read from lisp/loader.el, else from the root's config.el."
-  (pcase-dolist (`(,name ,files ,want)
-                 '(("the loader beside a config.el" ("config.el" "lisp/loader.el") "lisp/loader.el")
-                   ("a checkout from before the move" ("config.el") "config.el")))
-    (ert-info (name)
-      (zettel-workspace-test-ec--with-root root
-        ;; Arrange
-        (dolist (file files)
-          (zettel-workspace-test--write-bytes (expand-file-name file root) ";;; a loader\n"))
-        ;; Act / Assert
-        (should (equal (zettel-workspace--elisp-loader-file root) (expand-file-name want root)))))))
-
-(ert-deftest zettel-workspace-test-ec-file-sha256-hashes-the-bytes ()
-  "A source's digest is the SHA-256 of its bytes on disk, non-ASCII included."
+(ert-deftest zettel-workspace-test-ec-loader-file-is-the-layouts-loader ()
+  "The module list is read from loader.el where the layout names the Lisp."
   (zettel-workspace-test-ec--with-root root
     ;; Arrange
-    (let ((file (expand-file-name "lisp/glyphs.el" root))
-          (content ";; ⟢ — tree glyphs ├── └──\n"))
-      (zettel-workspace-test--write-bytes file content)
-      ;; Act / Assert
-      (should (equal (zettel-workspace--elisp-file-sha256 file)
-                     (secure-hash 'sha256 (encode-coding-string content 'utf-8)))))))
-
-(ert-deftest zettel-workspace-test-ec-file-sha256-of-an-absent-file-is-nil ()
-  "An absent source has no digest."
-  (zettel-workspace-test-ec--with-root root
-    ;; Arrange / Act / Assert
-    (should (null (zettel-workspace--elisp-file-sha256 (expand-file-name "lisp/ghost.el" root))))))
+    (zettel-workspace-test--write-layout root '(("elisp" . "src/elisp")))
+    ;; Act / Assert
+    (should (equal (zettel-workspace--elisp-loader-file root) (concat root "src/elisp/loader.el")))))
 
 (ert-deftest zettel-workspace-test-ec-module-file-is-the-el-source ()
-  "A module's source is `lisp/NAME.el' under the root, never a `.elc'."
-  ;; Arrange / Act / Assert
-  (should (equal (zettel-workspace--elisp-module-file "/root/" "core") "/root/lisp/core.el")))
+  "A module's source is NAME.el in the layout's Lisp directory, never a `.elc'."
+  (zettel-workspace-test-ec--with-root root
+    (should (equal (zettel-workspace--elisp-module-file root "core") (concat root "lisp/core.el")))))
 
 ;;;; ---- What a compile depends on ----
 
@@ -749,10 +730,11 @@ Told of no macro, the compiler takes the call for a function's."
 
 (ert-deftest zettel-workspace-test-ec-command-runs-the-checkouts-own-compiler ()
   "The child is this Emacs, loading ROOT's own files."
-  (should (equal (zettel-elisp-cache-command "/r/" 3)
-                 (list (expand-file-name invocation-name invocation-directory) "-Q" "--batch"
-                       "-l" "/r/lisp/home.el" "-l" "/r/lisp/elisp-cache.el"
-                       "-f" "zettel-elisp-cache-batch" "/r/" "3"))))
+  (zettel-workspace-test-ec--with-root root
+    (should (equal (zettel-elisp-cache-command root 3)
+                   (list (expand-file-name invocation-name invocation-directory) "-Q" "--batch"
+                         "-l" (concat root "lisp/home.el") "-l" (concat root "lisp/elisp-cache.el")
+                         "-f" "zettel-elisp-cache-batch" root "3")))))
 
 (ert-deftest zettel-workspace-test-ec-batch-prints-an-answer-the-editor-reads ()
   "The child prints what each compile said, then the answer on the last line."

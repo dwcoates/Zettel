@@ -1599,13 +1599,16 @@ fails, so the sources are what loads."
     (setenv "ZETTEL_HOME" root)
     (unwind-protect
         (progn
+          (zettel-workspace-test--write-layout root)
           (zettel-workspace-test--write-bytes
            (expand-file-name "lisp/loader.el" root)
            "(zettel-workspace--load-module \"core\")\n(zettel-workspace--load-module \"status\")\n")
           (zettel-workspace-test--write-bytes (expand-file-name "lisp/core.el" root) ";; core\n")
           (zettel-workspace-test--write-bytes (expand-file-name "lisp/status.el" root) ";; status\n")
           (zettel-workspace-test--write-bytes (expand-file-name "lisp/elisp-cache.el" root) ";; the compiler\n")
-          (let ((zettel-workspace--frontend-root root))
+          (let ((zettel-workspace--frontend-root root)
+                ;; An Emacs loaded from this root, so the reload moves nothing.
+                (zettel-workspace--elisp-lisp-dir (expand-file-name "lisp/" root)))
             (zettel-workspace-itest--with-fake-daemon daemon
               (zettel-workspace-itest-link--with-link daemon
                 (cl-letf (((symbol-function 'zettel-workspace--elisp-reload-load-file)

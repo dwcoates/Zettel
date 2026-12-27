@@ -400,33 +400,6 @@ The window still obeys the vocabulary's bound; a test that moves time binds
   (advice-add 'zettel-workspace--defer-to-main-thread :override
               (lambda (thunk) (funcall thunk))))
 
-;; Point the built-webapp directory at a throwaway temp dir carrying a
-;; `.build-id' stamp, for the ENTIRE batch session.
-;;
-;; `zettel-workspace--frontend-build-id' reads that stamp out of `webapp/dist'
-;; and SIGNALS when it is absent, which is right in production (a URL
-;; without the artifact's identity is the stale-cache bug) and fatal here:
-;; every webview URL a test builds then depends on whether whoever ran the
-;; suite happened to have built the webapp, so the frontend URL tests pass
-;; in a developer's worktree and fail in a fresh checkout, a temporary
-;; merge-rebase worktree, and CI alike.
-;;
-;; The redirect is of the DIRECTORY, not of `zettel-workspace--frontend-build-id'
-;; itself: the production function still runs and still reads a real stamp
-;; off disk, so its owner's suite keeps exercising the missing-stamp and
-;; well-formed-stamp paths by rebinding this same variable.  Overriding the
-;; function would have taken the reader out of the suite.
-;;
-;; Batch-gated like the state-dir redirect above: in a live session this
-;; would address the webview at a temp directory the daemon serves nothing
-;; from.
-(when (and noninteractive (boundp 'zettel-workspace--frontend-webapp-dir))
-  (let ((test-webapp-dir (zettel-workspace-test--private-dir "zettel-test-webapp")))
-    (make-directory test-webapp-dir t)
-    (with-temp-file (expand-file-name ".build-id" test-webapp-dir)
-      (insert "test-build-id\n"))
-    (setq zettel-workspace--frontend-webapp-dir test-webapp-dir)))
-
 ;; Composers are born unspellchecked in tests.  Every composer a test
 ;; creates through production (a roster push, an opened tab) would otherwise
 ;; reach the guarded PATH lookup for hunspell and start flyspell.  The spell
@@ -1351,6 +1324,18 @@ BODY exits.  THE ONE temporary-directory fixture every suite uses
   `(let ((,var (file-name-as-directory (make-temp-file ,prefix t))))
      (unwind-protect (progn ,@body)
        (delete-directory ,var t))))
+
+(defun zettel-workspace-test--write-layout (root &optional sources)
+  "Make ROOT a checkout: write it the layout file this checkout carries.
+SOURCES is an alist of (NAME . PATH) entries of the sources to name elsewhere.
+Every fixture checkout is made through this."
+  (let ((file (expand-file-name zettel-checkout-layout-file root))
+        (layout (zettel-checkout--object
+                 (expand-file-name zettel-checkout-layout-file zettel-workspace-test--module-root))))
+    (pcase-dolist (`(,name . ,path) sources)
+      (puthash name path (gethash "sources" layout)))
+    (make-directory (file-name-directory file) t)
+    (write-region (json-serialize layout) nil file nil 'quiet)))
 
 (defun zettel-workspace-test--cancel-all-timers ()
   "Cancel every registered timer and empty both timer registries."

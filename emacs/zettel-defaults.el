@@ -52,7 +52,7 @@
 (declare-function zettel-keys-leader "keys" (table))
 (declare-function zettel-keys-leader-map "keys" ())
 (declare-function zettel-prepared-install-compiled "zettel-prepared" ())
-(declare-function zettel-prepared-load "zettel-prepared" (source))
+(declare-function zettel-prepared-load "zettel-prepared" (area name))
 (declare-function zettel-prepared-load-ahead "zettel-prepared" (part))
 (declare-function zettel-prepared-theme-path "zettel-prepared" ())
 (declare-function zettel-user-config-file "user-config" (name))
@@ -176,7 +176,7 @@
 
 ;; Emacs's own commands beside Zettel's, which are bound later and win.
 (unless (featurep 'keys)
-  (zettel-prepared-load "lisp/keys.el"))
+  (zettel-prepared-load "elisp" "keys.el"))
 (zettel-keys-leader
  '((":" "M-x" execute-extended-command)
    ("b" "buffer")

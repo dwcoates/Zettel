@@ -230,9 +230,10 @@ test_refresh_takes_no_argument() {
 init_case() {
   new_case
   local dir="$HOME_DIR/emacs/packages"
-  mkdir -p "$CHECKOUT/lisp" "$HOME_DIR/config"
+  mkdir -p "$CHECKOUT/lisp" "$CHECKOUT/.zettel" "$HOME_DIR/config"
+  cp "$THIS_DIR"/../.zettel/layout.json "$CHECKOUT/.zettel/"
   cp "$THIS_DIR"/../emacs/*.el "$CHECKOUT/emacs/"
-  cp "$THIS_DIR"/../lisp/{home,log-site,warning-route,user-config,keys}.el "$CHECKOUT/lisp/"
+  cp "$THIS_DIR"/../lisp/{checkout-layout,home,log-site,warning-route,user-config,keys}.el "$CHECKOUT/lisp/"
   # shellcheck disable=SC2016 # Lisp's own quotes
   echo '(message "AT zettel, leader %s %s" zettel-keys-leader-key zettel-keys-leader-state-key) (provide (quote zettel))' >"$CHECKOUT/lisp/zettel.el"
   echo '{"packages": [{"name": "stand-in"}]}' >"$CHECKOUT/emacs/packages.json"

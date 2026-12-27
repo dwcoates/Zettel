@@ -4,6 +4,7 @@
 
 (require 'ert)
 (require 'test-helpers (expand-file-name "test-helpers.el" (file-name-directory (or load-file-name buffer-file-name))))
+(load (expand-file-name "../emacs/zettel-prepared.el" (file-name-directory (or load-file-name buffer-file-name))) nil t)
 (load (expand-file-name "../emacs/zettel-after-start.el" (file-name-directory (or load-file-name buffer-file-name))) nil t)
 
 (defvar comp-deferred-pending-h)
@@ -212,35 +213,41 @@ prepare again and none say so."
 
 (ert-deftest zettel-test-after-start-prepare-starts-the-child-below-the-editor ()
   "The child is this Emacs in batch, at a low priority, with the site's Lisp."
-  (let ((process-environment (cons "ZETTEL_HOME=/h" process-environment))
-        (zettel-init-checkout "/c/")
-        (default-directory "/gone/")
-        (native-comp-enable-subr-trampolines nil)
-        started in)
-    (cl-letf (((symbol-function 'make-process) (lambda (&rest args) (setq started args in default-directory))))
-      (zettel-after-start--prepare))
-    (should (equal in "/c/"))
-    (kill-buffer (plist-get started :buffer))
-    (should (equal (plist-get started :command)
-                   (list "nice" "-n" "10" (expand-file-name invocation-name invocation-directory)
-                         "--init-directory" "/h/emacs" "--batch" "--load" "/c/emacs/early-init.el"
-                         "--load" "/c/emacs/zettel-prepare.el" "--eval" "(zettel-prepare-command)")))
-    (should (plist-get started :noquery))
-    (should (eq (plist-get started :sentinel) #'zettel-after-start--prepared))))
+  (zettel-workspace-test--with-temp-dir checkout "zettel-after-start"
+    (zettel-workspace-test--write-layout checkout)
+    (let ((process-environment (cons "ZETTEL_HOME=/h" process-environment))
+          (zettel-init-checkout checkout)
+          (default-directory "/gone/")
+          (native-comp-enable-subr-trampolines nil)
+          started in)
+      (cl-letf (((symbol-function 'make-process) (lambda (&rest args) (setq started args in default-directory))))
+        (zettel-after-start--prepare))
+      (should (equal in checkout))
+      (kill-buffer (plist-get started :buffer))
+      (should (equal (plist-get started :command)
+                     (list "nice" "-n" "10" (expand-file-name invocation-name invocation-directory)
+                           "--init-directory" "/h/emacs" "--batch"
+                           "--load" (concat checkout "emacs/early-init.el")
+                           "--load" (concat checkout "emacs/zettel-prepare.el")
+                           "--eval" "(zettel-prepare-command)")))
+      (should (plist-get started :noquery))
+      (should (eq (plist-get started :sentinel) #'zettel-after-start--prepared)))))
 
 (ert-deftest zettel-test-after-start-prepare-reports-a-child-that-cannot-start ()
   "A child that could not be started is reported, and leaves no buffer."
-  (let ((zettel-init-checkout "/c/") (native-comp-enable-subr-trampolines nil) reported buffer)
-    (zettel-test-after-start--reporting reported
-      (cl-letf (((symbol-function 'make-process)
-                 (lambda (&rest args)
-                   (setq buffer (plist-get args :buffer))
-                   (signal 'file-missing '("Searching for program" "No such file or directory" "nice")))))
-        (zettel-after-start--prepare)))
-    (should-not (buffer-live-p buffer))
-    (let ((message (concat "the next start could not be prepared, so it will be slow: "
-                           "Searching for program: No such file or directory, nice")))
-      (should (equal reported `((nil . ,(concat "after-start: " message))))))))
+  (zettel-workspace-test--with-temp-dir checkout "zettel-after-start"
+    (zettel-workspace-test--write-layout checkout)
+    (let ((zettel-init-checkout checkout) (native-comp-enable-subr-trampolines nil) reported buffer)
+      (zettel-test-after-start--reporting reported
+        (cl-letf (((symbol-function 'make-process)
+                   (lambda (&rest args)
+                     (setq buffer (plist-get args :buffer))
+                     (signal 'file-missing '("Searching for program" "No such file or directory" "nice")))))
+          (zettel-after-start--prepare)))
+      (should-not (buffer-live-p buffer))
+      (let ((message (concat "the next start could not be prepared, so it will be slow: "
+                             "Searching for program: No such file or directory, nice")))
+        (should (equal reported `((nil . ,(concat "after-start: " message)))))))))
 
 ;;;; ---- What a start left -----------------------------------------------
 

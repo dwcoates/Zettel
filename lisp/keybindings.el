@@ -13,6 +13,7 @@
 
 ;; Every log call is a log-site macro (log-site.el), needed where this
 ;; file is expanded; loader.el loads it first.
+(require 'checkout-layout)
 (require 'log-site)
 
 (defvar zettel-workspace-chesscom-features)
@@ -77,15 +78,16 @@ interactive picker."
 
 (defun zettel-workspace--reload-config-file ()
   "Return the loader.el path to reload for the current workspace.
-Prefers `<project-dir>/lisp/loader.el' when it exists, so reloading inside a
-worktree of Zettel picks up THAT worktree's checkout rather than the one
-Zettel was loaded from.  Any other workspace reloads the latter."
+Prefers the project's own loader.el when it is a checkout of Zettel, so a
+reload inside a worktree of Zettel picks up THAT worktree rather than the
+checkout Zettel was loaded from.  Any other workspace reloads the latter."
   (let* ((ws (zettel-workspace--ws-current-name))
          (proj (and ws (zettel-workspace--ws-get ws :project-dir)))
-         (candidate (and proj (expand-file-name "lisp/loader.el" proj))))
+         (candidate (and proj (zettel-checkout-holds proj)
+                         (zettel-workspace--elisp-loader-file proj))))
     (if (and candidate (file-exists-p candidate))
         candidate
-      zettel-workspace--config-file)))
+      (zettel-workspace--elisp-loader-file zettel-workspace--checkout-root))))
 
 (defun zettel-workspace-reload-config ()
   "Reload Zettel for the current workspace."

@@ -494,7 +494,7 @@ var Suites = []Suite{
 	{Name: "layout-lib-harness", Kind: Script, Path: "bin/test-lib-layout.sh", Harness: true, Reuse: scripts(moduleScripts, "proto/vocab/layout.json", ".zettel/layout.json")},
 	{Name: "zettel-emacs-harness", Kind: Script, Path: "bin/test-zettel-emacs.sh", Harness: true,
 		Reuse: scripts(moduleScripts, "bin/zettel-emacs", "bin/zettel-emacs-refresh", "launcher/EmacsStarter/",
-			"emacs/", ".zettel/layout.json", "lisp/home.el", "lisp/log-site.el", "lisp/warning-route.el", "lisp/user-config.el", "lisp/keys.el")},
+			"emacs/", ".zettel/layout.json", "lisp/checkout-layout.el", "lisp/home.el", "lisp/log-site.el", "lisp/warning-route.el", "lisp/user-config.el", "lisp/keys.el")},
 	{Name: "requirements-harness", Kind: SplitScript, Path: "bin/test-requirements.sh", Harness: true, MinUnits: 4, Reuse: scripts(moduleScripts, "launcher/EmacsStarter/starter.c", "proto/vocab/staged-build.json", ".zettel/layout.json")},
 	// The module's own manifests, read through the runner requirements-harness
 	// tests on fixtures. A requirements.json added where no manifest includes
@@ -1725,7 +1725,7 @@ func namesWhere(keep func(Suite) bool) []string {
 // ertInputs are what every ERT file reads beyond its suite's directory: the
 // data the Emacs layer reads as the shared helpers load it. What one file
 // reads is that file's own (Reuse.Units).
-var ertInputs = []string{"proto/vocab/", "images/", "metaprompt.md"}
+var ertInputs = []string{"proto/vocab/", "images/", "metaprompt.md", ".zettel/layout.json"}
 
 // RuleSuites is the names of the rule suites (Suite.Rules), in roster
 // order: what a merge's gate runs first, before the rest of its suites.

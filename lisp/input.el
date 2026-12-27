@@ -70,6 +70,7 @@
 
 ;; Every log call is a log-site macro (log-site.el), needed where this
 ;; file is expanded; loader.el loads it first.
+(require 'checkout-layout)
 (require 'log-site)
 
 (require 'cl-lib)
@@ -188,19 +189,16 @@
 ;; re-read: `zettel-workspace-send-with-metaprompt' and
 ;; `zettel-workspace--fire-metaprompt-read'.  Neither fires on its own.
 
-(defvar zettel-workspace-metaprompt-file
-  (expand-file-name "../metaprompt.md"
-                    (file-name-directory (or load-file-name buffer-file-name)))
-  "Absolute path to the canonical metaprompt source file in this repository.
-The .md data file lives as plain text at the module root, one level above
-this file's own `lisp/' directory, edited and version-controlled
-alongside the code, and is read at session spawn by the shim.  It is
-ALSO the path the on-demand read-directive names.  Captured at file-load
-time because `load-file-name' is only bound during load.")
+(defun zettel-workspace-metaprompt-file ()
+  "Return the path of the canonical metaprompt source file in this repository.
+The .md data file is edited and version-controlled alongside the code, and is
+read at session spawn by the shim.  It is ALSO the path the on-demand
+read-directive names.  It is where the checkout's layout names it now."
+  (zettel-checkout-source "metaprompt"))
 
 (defcustom zettel-workspace-command-prefix
   (with-temp-buffer
-    (insert-file-contents zettel-workspace-metaprompt-file)
+    (insert-file-contents (zettel-workspace-metaprompt-file))
     (buffer-string))
   "Canonical metaprompt content, loaded from `zettel-workspace-metaprompt-file'.
 Nil disables the on-demand re-read entirely."
@@ -223,7 +221,7 @@ Nil disables the on-demand re-read entirely."
 %s is replaced with their path.")
 
 (defvar zettel-workspace--command-prefix
-  (format zettel-workspace-command-prefix-template zettel-workspace-metaprompt-file)
+  (format zettel-workspace-command-prefix-template (zettel-workspace-metaprompt-file))
   "The read-directive for the canonical metaprompt path.
 Pre-formatted once so the common case costs no formatting.")
 

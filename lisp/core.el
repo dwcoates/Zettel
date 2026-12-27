@@ -15,6 +15,7 @@
 ;; Every log call in this file is a log-site macro (log-site.el), so the
 ;; macros must exist when this file is expanded: loader.el loads log-site.el
 ;; before this file, and a standalone compile requires it here.
+(require 'checkout-layout)
 (require 'log-site)
 (require 'deferred-quit)
 (require 'home)
@@ -422,18 +423,18 @@ no-op while it is set:
 ;; A value two runtimes must agree on lives in one JSON file under
 ;; proto/vocab/, and the elisp side reads it at load rather than spelling it.
 
-(defconst zettel-workspace--vocab-dir
-  ;; `proto/' sits at the module root; this file lives in `lisp/'.
-  (expand-file-name "../proto/vocab/" (file-name-directory (or load-file-name buffer-file-name)))
-  "The directory of the shared cross-language vocabulary files.")
+(defvar zettel-workspace--vocab-dir nil
+  "A directory to read the vocabulary from, or nil for the checkout's own.
+The checkout's is asked of its layout at each read (checkout-layout.el).")
 
 (defun zettel-workspace-vocab-read (file &rest keys)
-  "The value at KEYS in the shared vocabulary FILE under proto/vocab/.
+  "The value at KEYS in the shared vocabulary FILE of the checkout.
 FILE is the file\='s name, e.g. \"image-thumbnail.json\"; each of KEYS names one
 object member deeper.  The files are checked in, so a missing member is a
 broken contract and signals."
   (let ((value (with-temp-buffer
-                 (insert-file-contents (expand-file-name file zettel-workspace--vocab-dir))
+                 (insert-file-contents (expand-file-name file (or zettel-workspace--vocab-dir
+                                                           (zettel-checkout-source "vocab"))))
                  (json-parse-buffer)))
         (path nil))
     (dolist (key keys value)

@@ -21,6 +21,7 @@
   '(
 (zettel-workspace--load-module "log-site")
 (zettel-workspace--load-module "home")
+(zettel-workspace--load-module "checkout-layout")
 (zettel-workspace--load-module "elisp-cache")
 (zettel-workspace--load-module "deferred-quit")
 (zettel-workspace--load-module "log-repeats")

@@ -42,19 +42,20 @@
 (declare-function zettel-prepared-emacs "zettel-prepared" ())
 (declare-function zettel-prepared-file "zettel-prepared" (name))
 (declare-function zettel-prepared-hash "zettel-prepared" (files))
-(declare-function zettel-prepared-load "zettel-prepared" (source))
+(declare-function zettel-prepared-load "zettel-prepared" (area name))
 (defvar zettel-prepared--index)
 (defvar zettel-prepared-recorder)
 
-(load (expand-file-name "emacs/zettel-prepared.el" zettel-init-checkout) nil 'nomessage 'nosuffix)
-(load (expand-file-name "emacs/zettel-packages.el" zettel-init-checkout) nil 'nomessage 'nosuffix)
-(load (expand-file-name "emacs/zettel-env.el" zettel-init-checkout) nil 'nomessage 'nosuffix)
+(load (expand-file-name "zettel-prepared.el" (zettel-checkout-source "emacs_init" zettel-init-checkout)) nil 'nomessage 'nosuffix)
+(load (expand-file-name "zettel-packages.el" (zettel-checkout-source "emacs_init" zettel-init-checkout)) nil 'nomessage 'nosuffix)
+(load (expand-file-name "zettel-env.el" (zettel-checkout-source "emacs_init" zettel-init-checkout)) nil 'nomessage 'nosuffix)
 (require 'user-config)
 
 (defconst zettel-prepare-sources
-  '("lisp/log-site.el" "lisp/user-config.el" "lisp/keys.el" "emacs/zettel-env.el"
-    "emacs/zettel-packages.el" "emacs/zettel-defaults.el" "emacs/zettel-after-start.el")
-  "The files of the checkout a start loads with `zettel-prepared-load'.")
+  '(("elisp" . "log-site.el") ("elisp" . "user-config.el") ("elisp" . "keys.el")
+    ("emacs_init" . "zettel-env.el") ("emacs_init" . "zettel-packages.el")
+    ("emacs_init" . "zettel-defaults.el") ("emacs_init" . "zettel-after-start.el"))
+  "The (AREA . NAME) of each file a start loads with `zettel-prepared-load'.")
 
 (defconst zettel-prepare-theme "doom-tomorrow-night"
   "The theme zettel-defaults.el loads.")
@@ -64,27 +65,24 @@
         "doom-themes/doom-themes.el" "doom-themes/doom-themes-base.el")
   "The theme, then what its macro expands with, in the packages' directory.")
 
-(defun zettel-prepare--checkout-file (name)
-  "Return the path of NAME, a file of the checkout."
-  (expand-file-name name zettel-init-checkout))
-
 (defun zettel-prepare--packages ()
   "Return the directory the packages are installed in."
   (zettel-home "emacs/packages"))
 
 (defun zettel-prepare--installed ()
   "Return Zettel's own packages, as `zettel-packages-installed' does."
-  (zettel-packages-installed (zettel-prepare--checkout-file "emacs/packages.json")
+  (zettel-packages-installed (zettel-prepared-source "emacs_init" "packages.json")
                              (zettel-prepare--packages)))
 
 (defun zettel-prepare--inputs ()
   "Return every file that what is prepared here follows from.
 The person's own packages are among them, though they load as they always do:
 a library of theirs may stand before one of Emacs's own on the load path."
-  (append (directory-files (zettel-prepare--checkout-file "emacs") t "\\`[^.].*\\.\\(?:el\\|json\\)\\'")
-          (mapcar #'zettel-prepare--checkout-file
-                  (seq-filter (lambda (source) (string-prefix-p "lisp/" source)) zettel-prepare-sources))
-          (zettel-packages-state-files (zettel-prepare--checkout-file "emacs/packages.json")
+  (append (list (expand-file-name zettel-checkout-layout-file zettel-init-checkout))
+          (directory-files (zettel-checkout-source "emacs_init" zettel-init-checkout) t "\\`[^.].*\\.\\(?:el\\|json\\)\\'")
+          (mapcar (lambda (source) (zettel-prepared-source (car source) (cdr source)))
+                  (seq-filter (lambda (source) (equal (car source) "elisp")) zettel-prepare-sources))
+          (zettel-packages-state-files (zettel-prepared-source "emacs_init" "packages.json")
                                        (zettel-prepare--packages))
           (mapcar (lambda (name) (expand-file-name name (zettel-prepare--packages)))
                   zettel-prepare-theme-sources)
@@ -239,8 +237,8 @@ makes, of which Emacs would make one file each."
   "Return the command that runs a batch Emacs on this file with ARGUMENTS."
   (append (list (expand-file-name invocation-name invocation-directory)
                 "--init-directory" (zettel-home "emacs") "--batch"
-                "--load" (zettel-prepare--checkout-file "emacs/early-init.el")
-                "--load" (zettel-prepare--checkout-file "emacs/zettel-prepare.el"))
+                "--load" (zettel-prepared-source "emacs_init" "early-init.el")
+                "--load" (zettel-prepared-source "emacs_init" "zettel-prepare.el"))
           arguments))
 
 (defconst zettel-prepare--record-mark "\nzettel-prepare-record: "
@@ -285,8 +283,8 @@ Print what `zettel-prepare--record' returns."
           zettel-prepared-recorder (lambda (reached) (setq part reached) (push (list reached) ahead)))
     ;; An editor's start is not over at this point, and magit's autoloads ask.
     (setq after-init-time nil)
-    (zettel-prepared-load "lisp/log-site.el")
-    (zettel-packages-activate (zettel-prepare--checkout-file "emacs/packages.json")
+    (zettel-prepared-load "elisp" "log-site.el")
+    (zettel-packages-activate (zettel-prepared-source "emacs_init" "packages.json")
                               (zettel-prepare--packages) (zettel-prepared-file "autoloads.elc"))
     ;; An editor goes on without one that does not load, and reports it itself.
     (condition-case err
@@ -310,7 +308,7 @@ Print what `zettel-prepare--record' returns."
                                  (prog1 (funcall compile form) (setq compiling nil))))
     (defalias 'comp-subr-trampoline-install
       (lambda (primitive) (unless (memq primitive primitives) (push primitive primitives))))
-    (zettel-prepared-load "emacs/zettel-defaults.el")
+    (zettel-prepared-load "emacs_init" "zettel-defaults.el")
     (princ zettel-prepare--record-mark)
     (prin1 (list :ahead (mapcar (lambda (entry) (cons (car entry) (nreverse (cdr entry)))) (nreverse ahead))
                  :primitives (nreverse primitives) :dispatches (nreverse dispatches)))))
@@ -358,10 +356,10 @@ It is written in DIR, so two Emacs that prepare at once never share a file."
          (done nil))
     (unwind-protect
         (progn
-          (zettel-packages-activate (zettel-prepare--checkout-file "emacs/packages.json")
+          (zettel-packages-activate (zettel-prepared-source "emacs_init" "packages.json")
                                     (zettel-prepare--packages))
           (dolist (source zettel-prepare-sources)
-            (zettel-prepare--compile (zettel-prepare--checkout-file source) dir))
+            (zettel-prepare--compile (zettel-prepared-source (car source) (cdr source)) dir))
           (zettel-prepare--autoloads (zettel-prepare--installed) dir)
           (zettel-prepare--theme dir)
           (zettel-prepare--dispatchers nil dir) ; none known yet, for the start below

@@ -19,12 +19,16 @@
 (defmacro zettel-workspace-test-eb--with-root (var &rest body)
   "Bind VAR to a fresh temp module root for BODY, deleted afterwards."
   (declare (indent 1))
-  `(zettel-workspace-test--with-temp-dir ,var "zettel-workspace-eb-root" ,@body))
+  `(zettel-workspace-test--with-temp-dir ,var "zettel-workspace-eb-root"
+     (zettel-workspace-test--write-layout ,var)
+     ;; An Emacs loaded from this root, so a reload of it moves nothing.
+     (let ((zettel-workspace--elisp-lisp-dir (concat ,var "lisp/")))
+       ,@body)))
 
 (defun zettel-workspace-test-eb--write-root (root modules &optional absent)
   "Write a module root at ROOT: loader.el naming MODULES, and their sources.
 Every module in ABSENT is named by loader.el but gets no file.  The root
-also gets the two files every compile of it needs."
+also gets the three files every compile of it needs."
   (zettel-workspace-test--write-bytes
    (expand-file-name "lisp/loader.el" root)
    (concat ";;; loader.el\n"
@@ -35,7 +39,7 @@ also gets the two files every compile of it needs."
       (zettel-workspace-test--write-bytes
        (expand-file-name (format "lisp/%s.el" m) root)
        (format ";;; %s.el\n" m))))
-  (dolist (m '("home" "elisp-cache"))
+  (dolist (m '("home" "checkout-layout" "elisp-cache"))
     (zettel-workspace-test--write-bytes
      (expand-file-name (format "lisp/%s.el" m) root) (format ";;; %s.el\n" m))))
 
@@ -2105,6 +2109,58 @@ The module that failed is not dropped: the clean reload loads it."
           (should (memq 'zettel-workspace-test-eb--orphan undefined))))
     (fmakunbound 'zettel-workspace-test-eb--orphan)
     (fmakunbound 'zettel-workspace-test-eb--autoloaded)))
+
+;;;; ---- A Lisp directory that moved -------------------------------------
+
+(defmacro zettel-test-elisp-build--with-moved-lisp (&rest body)
+  "Run BODY with `checkout', whose layout moved its Lisp from `old' to `new'.
+zettel.el and core.el stand in `new'; `old' is gone."
+  `(zettel-workspace-test--with-temp-dir checkout "zettel-moved"
+     (zettel-workspace-test--write-layout checkout '(("elisp" . "new")))
+     (make-directory (concat checkout "new") t)
+     (dolist (name '("new/zettel.el" "new/core.el"))
+       (write-region "" nil (concat checkout name) nil 'quiet))
+     (let ((old (concat checkout "old/"))
+           (new (concat checkout "new/"))
+           (zettel-workspace--elisp-lisp-dir (concat checkout "old/"))
+           (load-path load-path)
+           (load-history load-history))
+       (ignore old new)
+       ,@body)))
+
+(ert-deftest zettel-test-elisp-build-a-moved-lisp-dir-takes-its-load-path-place ()
+  "The new directory stands where the old one stood, with or without a slash."
+  (zettel-test-elisp-build--with-moved-lisp
+    (setq load-path (list "/before" (directory-file-name old) "/after"))
+    (zettel-workspace--elisp-path-lisp-dir checkout)
+    (should (equal load-path (list "/before" new "/after")))))
+
+(ert-deftest zettel-test-elisp-build-a-moved-lisp-dir-moves-the-load-history ()
+  "An entry loaded again or gone is dropped, one only moved is renamed."
+  (zettel-test-elisp-build--with-moved-lisp
+    (setq load-history
+          (list (list (concat new "core.el") '(defun . zettel-test-moved-new))
+                (list (concat old "core.el") '(defun . zettel-test-moved-old))
+                (list (concat old "zettel.el") '(defun . zettel-test-moved-kept))
+                (list (concat old "gone.el") '(defun . zettel-test-moved-gone))
+                (list "/elsewhere/other.el")))
+    (zettel-workspace--elisp-follow-lisp-dir checkout)
+    (should (equal load-history
+                   (list (list (concat new "core.el") '(defun . zettel-test-moved-new))
+                         (list (concat new "zettel.el") '(defun . zettel-test-moved-kept))
+                         (list "/elsewhere/other.el"))))
+    (should (zettel-workspace--elisp-same-dir-p zettel-workspace--elisp-lisp-dir new))))
+
+(ert-deftest zettel-test-elisp-build-an-unmoved-lisp-dir-changes-nothing ()
+  "Neither the load path nor the history is touched."
+  (zettel-test-elisp-build--with-moved-lisp
+    (setq zettel-workspace--elisp-lisp-dir new
+          load-path (list new)
+          load-history (list (list (concat new "gone.el"))))
+    (zettel-workspace--elisp-path-lisp-dir checkout)
+    (zettel-workspace--elisp-follow-lisp-dir checkout)
+    (should (equal load-path (list new)))
+    (should (equal load-history (list (list (concat new "gone.el")))))))
 
 (provide 'test-elisp-build)
 
