@@ -30,3 +30,8 @@ docs/session-instructions/
 # written by a build and a deploy), and its atomic-write temporary.
 /.zettel/installed.json
 /.zettel/.installed.json.*
+
+# What a build left at the launcher's place before src/launcher/: git leaves an
+# ignored directory behind when it moves the tracked files out, and unignored it
+# reads as uncommitted work.
+/launcher/.build/
