@@ -407,7 +407,7 @@ func (x *FooterStrip) GetDeploy() *FooterStatusActivityUpdate {
 // human; an abandoned conversation is the record of what a SUCCESSFUL fresh
 // bring-up left behind. Saying `zettel_fault` of any of them would be false,
 // and it is not only a wording question: `zettel_fault` CLOSES THE COMPOSER
-// (webapp/src/main.ts), so escalating them would lock the user out of a
+// (src/webapp/src/main.ts), so escalating them would lock the user out of a
 // session that is serving perfectly.
 //
 // `final_answer_unresolved` joins them for the same reason and one more. It is
