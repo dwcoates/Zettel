@@ -18,15 +18,15 @@ import (
 const stagedBuildFile = "../../../proto/vocab/staged-build.json"
 
 type stagedBuild struct {
-	Comment            []string         `json:"_comment"`
-	Artifacts          []stagedArtifact `json:"artifacts"`
-	StampKinds         []string         `json:"stamp_kinds"`
-	OutcomeLine        string           `json:"outcome_line"`
-	Unstaged           []string         `json:"unstaged_targets"`
-	WebappEntry        string           `json:"webapp_entry"`
-	LauncherExecutable string           `json:"launcher_executable"`
-	WifiHelperCommand  string           `json:"wifi_helper_command"`
-	WifiHelperSourceHash string   `json:"wifi_helper_source_hash"`
+	Comment              []string         `json:"_comment"`
+	Artifacts            []stagedArtifact `json:"artifacts"`
+	StampKinds           []string         `json:"stamp_kinds"`
+	OutcomeLine          string           `json:"outcome_line"`
+	Unstaged             []string         `json:"unstaged_targets"`
+	WebappEntry          string           `json:"webapp_entry"`
+	LauncherExecutable   string           `json:"launcher_executable"`
+	WifiHelperCommand    string           `json:"wifi_helper_command"`
+	WifiHelperSourceHash string           `json:"wifi_helper_source_hash"`
 }
 
 type stagedArtifact struct {

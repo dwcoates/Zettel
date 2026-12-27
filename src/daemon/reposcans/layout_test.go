@@ -43,7 +43,7 @@ var approvedEntries = map[string][]string{
 		"archive", "decisions", "design", "developer", "investigations", "operations", "optimization", "plans",
 		"todo.md", "user",
 	},
-	"src": {"daemon", "emacs", "launcher", "logging", "metrics", "proto", "services", "shared", "shim", "sidecar", "sockethold", "store", "tree-sitter-tldr", "webapp"},
+	"src":       {"daemon", "emacs", "launcher", "logging", "metrics", "proto", "services", "shared", "shim", "sidecar", "sockethold", "store", "tree-sitter-tldr", "webapp"},
 	"src/emacs": {"doom", "init", "lisp", "prepare-commit-msg-emoji.sh"},
 	"src/services": {
 		".gitignore", "AGENTS.md", "chessboard", "learn", "login", "news-digest", "resources", "watcher", "wifi",
