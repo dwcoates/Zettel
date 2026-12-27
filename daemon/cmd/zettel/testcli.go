@@ -6,6 +6,7 @@ import (
 	"io"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/encoding/protojson"
@@ -14,6 +15,7 @@ import (
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/testcases"
+	"zettel/daemon/internal/testsclient"
 )
 
 // testcli.go — `zettel test`: every test run on the host goes through
@@ -225,30 +227,81 @@ func testRun(c *cliCall, args []string) int {
 	if *cpuLoad > 0 {
 		req.CpuLoad = &zettelv1.RunTestsCpuLoad{Loops: uint32(*cpuLoad)}
 	}
-	return streamTestRun(c, req)
+	return streamTestRun(c, *stateDir, req)
 }
 
 // streamTestRun calls RunTests and prints every frame as it arrives. Every
 // run must pass for the command to: a failed run anywhere in a repeat fails
 // it.
-func streamTestRun(c *cliCall, req *zettelv1.RunTestsRequest) int {
-	stream, err := openDaemonStream(c.ctx, c.client.RunTests, req)
-	if errors.Is(err, errDryRun) {
-		return exitSuccess
+//
+// A RUN A HANDOVER STOPPED IS SENT AGAIN. A daemon that stops a run, or stops
+// relaying one, before its end answers transferring_away, and the command sends
+// the whole request again to whatever daemon the advertised address reaches
+// now, on a new connection. It gives up once it has been handed back for
+// testsclient.UnwatchedBound with no run reporting anything.
+func streamTestRun(c *cliCall, stateDir string, req *zettelv1.RunTestsRequest) int {
+	tally := &testRunTally{}
+	var deadline time.Time
+	for {
+		code, handed := streamTestRunOnce(c, req, tally)
+		if handed == nil {
+			return code
+		}
+		refusal := sayRunRefused(req.GetWorkspace().GetId(), handed.refusal)
+		switch now := c.deps.now(); {
+		case handed.ran || deadline.IsZero():
+			deadline = now.Add(testsclient.UnwatchedBound)
+		case !now.Before(deadline):
+			c.failed("no daemon took the run within %s: %s", testsclient.UnwatchedBound, refusal)
+			return exitFailure
+		}
+		c.noted("the daemon handed over before the run ended; sending the run again")
+		if err := c.deps.pause(c.ctx, movedAskPause); err != nil {
+			c.failed("stopped before the run was sent again: %v", err)
+			return exitFailure
+		}
+		if !c.dial(stateDir) {
+			return exitFailure
+		}
 	}
-	if err != nil {
-		c.failed("the daemon failed the call: %v", err)
-		return exitFailure
-	}
-	defer stream.Close() //nolint:errcheck // the stream has ended either way
-	code, failed := exitFailure, false
-	var aborted *testrunv1.TestRunAborted
+}
+
+// testRunTally is what a command keeps of its runs across every send.
+type testRunTally struct {
+	failed bool
 	// runFailures are the failures of a run itself rather than of its units
 	// (its placement check, its script failing after its units passed),
 	// each said on stderr so a run that failed with every unit passing says why.
-	var runFailures []string
+	runFailures []string
+}
+
+// handedBackRun is one send a handover answered transferring_away: the refusal,
+// and whether the run had reported anything first.
+type handedBackRun struct {
+	refusal *zettelv1.RunTestsError
+	ran     bool
+}
+
+// streamTestRunOnce is one send of the request. It answers the command's exit,
+// or a non-nil handedBackRun when the run is to be sent again.
+func streamTestRunOnce(c *cliCall, req *zettelv1.RunTestsRequest, tally *testRunTally) (int, *handedBackRun) {
+	stream, err := openDaemonStream(c.ctx, c.client.RunTests, req)
+	if errors.Is(err, errDryRun) {
+		return exitSuccess, nil
+	}
+	if err != nil {
+		c.failed("the daemon failed the call: %v", err)
+		return exitFailure, nil
+	}
+	defer stream.Close() //nolint:errcheck // the stream has ended either way
+	code, ran := exitFailure, false
+	var aborted *testrunv1.TestRunAborted
 	for stream.Receive() {
 		frame := stream.Msg()
+		if frame.GetError().GetTransferringAway() != nil {
+			return exitFailure, &handedBackRun{refusal: frame.GetError(), ran: ran}
+		}
+		ran = ran || frame.GetEvent() != nil
 		// A test's own end repeats in its unit's unit_ended, which is what
 		// this command prints of it.
 		if frame.GetEvent().GetTestEnded() != nil {
@@ -257,7 +310,7 @@ func streamTestRun(c *cliCall, req *zettelv1.RunTestsRequest) int {
 		text, err := protojson.Marshal(frame)
 		if err != nil {
 			c.failed("render a frame: %v", err)
-			return exitFailure
+			return exitFailure, nil
 		}
 		fmt.Fprintln(c.out, string(text))
 		if dir := frame.GetEvent().GetEnded().GetProfileDir(); dir != "" {
@@ -282,19 +335,19 @@ func streamTestRun(c *cliCall, req *zettelv1.RunTestsRequest) int {
 		case frame.GetEvent().GetEnded().GetPassed() != nil, frame.GetEvent().GetEnded().GetPlanned() != nil:
 			code = exitSuccess
 		case frame.GetEvent().GetEnded().GetFailed() != nil:
-			code, failed = exitTestsFailed, true
-			runFailures = append(runFailures, frame.GetEvent().GetEnded().GetFailed().GetRunFailures()...)
+			code, tally.failed = exitTestsFailed, true
+			tally.runFailures = append(tally.runFailures, frame.GetEvent().GetEnded().GetFailed().GetRunFailures()...)
 		}
 	}
-	if failed && code == exitSuccess {
+	if tally.failed && code == exitSuccess {
 		// A later run passed; an earlier one failed, and that is the answer.
 		code = exitTestsFailed
 	}
 	if err := stream.Err(); err != nil && !errors.Is(err, io.EOF) {
 		c.failed("the run's stream broke: %v", err)
-		return exitFailure
+		return exitFailure, nil
 	}
-	for _, f := range runFailures {
+	for _, f := range tally.runFailures {
 		c.failed("the run failed: %s", f)
 	}
 	switch {
@@ -303,7 +356,7 @@ func streamTestRun(c *cliCall, req *zettelv1.RunTestsRequest) int {
 	case code == exitFailure:
 		c.failed("the run did not report how it ended")
 	}
-	return code
+	return code, nil
 }
 
 // buildSelections turns the flags into a TestRunRequest, every path made

@@ -414,7 +414,13 @@ func forwardRepeatable[Req, Resp any](ctx context.Context, s *server, rpc, targe
 // planned ending where its response has one (plannedEnding): ended by its
 // cancelled context instead, it reached Emacs as a stream lost to an error
 // (tests-output-on-demand, 2026-12-24T03:47).
+//
+// A TEST RUN IS NO STANDING STREAM: its caller does not re-open it when it
+// ends, so it is relayed by forwardRunTests, which hands it back instead.
 func forwardStream[Req, Resp any](ctx context.Context, s *server, rpc, target string, req *connect.Request[Req], stream *connect.ServerStream[Resp]) error {
+	if runs, ok := any(stream).(*connect.ServerStream[zettelv1.RunTestsResponse]); ok {
+		return s.forwardRunTests(ctx, target, any(req).(*connect.Request[zettelv1.RunTestsRequest]), runs)
+	}
 	relayCtx, release := ctxend.WithLife(ctx, s.life)
 	defer release()
 	relay := func() error {
@@ -493,6 +499,12 @@ func (s *server) pipeCarried(ctx context.Context, rpc, target, procedure string,
 	in, err := s.carrier(target, procedure, kind).CallServerStream(ctx, req)
 	if promptroute.TargetGone(err) {
 		return gone(err)
+	}
+	if err != nil && ctx.Err() != nil {
+		// Ended on this side, by this daemon or the caller: no refusal of the
+		// target's.
+		s.log.Info("daemon.server.forward", "a forwarded stream was ended here before the daemon it was sent to answered", dlog.Context{"rpc": rpc, "target": target, "cause": err.Error()})
+		return relayedError(err)
 	}
 	if err != nil {
 		s.log.Info("daemon.server.forward", "the daemon a stream was forwarded to refused it", dlog.Context{"rpc": rpc, "target": target, "cause": err.Error()})
