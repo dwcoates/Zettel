@@ -269,28 +269,54 @@ func TestForgettingABatchsLastMergeReleasesItsMediator(t *testing.T) {
 	}
 }
 
-func TestADeployEndingAfterARestartRestatesTheStoredHead(t *testing.T) {
-	// Arrange: a landed head a predecessor drew while its deploy ran.
-	h := newHarness(t)
-	landing(h, 1)
-	admitted(t, h)
-	drawn := lastRecord(t, h.footer, theWorkspace)
-	h.o.heads.mu.Lock()
-	clear(h.o.heads.last)
-	h.o.heads.mu.Unlock()
-	later, ok := proto.Clone(drawn).(*frontendv1.MergeRecord)
-	if !ok {
-		t.Fatal("clone")
+// TestARecordReachesAHeadAnEarlierDaemonDrew covers the restate of a head this
+// daemon never drew: the head carries the later record, a live one pinned and a
+// settled one placed, so the new daemon's own live redraw is never refused
+// (daemon.feed.pin_refused, 2026-12-27: a merge in line across a deploy).
+func TestARecordReachesAHeadAnEarlierDaemonDrew(t *testing.T) {
+	tests := []struct {
+		name       string
+		result     any
+		wantPinned bool
+	}{
+		{name: "a merge still in line stays pinned", result: liveHead{}, wantPinned: true},
+		{name: "a resolved merge stays placed", result: failedHead(), wantPinned: false},
 	}
-	later.Revision++
-	before := len(h.feed.headsOf(theWorkspace))
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: a head a predecessor drew, and this daemon did not.
+			h := newHarness(t)
+			h.emacsRepo()
+			enqueue(t, h)
+			ledger, ok := h.o.leaseOf(theWorkspace)
+			if !ok {
+				t.Fatal("the queued merge has no ledger identity")
+			}
+			h.o.publishHead(theWorkspace, ledger, branchLineOf("feature", "master"), 1, tt.result, headRun)
+			later, ok := proto.Clone(lastRecord(t, h.footer, theWorkspace)).(*frontendv1.MergeRecord)
+			if !ok {
+				t.Fatal("clone")
+			}
+			later.Revision++
+			h.o.heads.mu.Lock()
+			clear(h.o.heads.last)
+			h.o.heads.mu.Unlock()
+			before := len(h.feed.headPublications())
 
-	// Act.
-	h.o.restateStoredHead(context.Background(), theWorkspace, later)
+			// Act.
+			h.o.restateRecord(context.Background(), theWorkspace, later)
 
-	// Assert.
-	heads := h.feed.headsOf(theWorkspace)
-	if len(heads) != before+1 || heads[len(heads)-1].GetHead().GetRecord().GetRevision() != later.GetRevision() {
-		t.Fatalf("%d heads after %d, want one more carrying revision %d", len(heads), before, later.GetRevision())
+			// Assert.
+			heads := h.feed.headPublications()[before:]
+			if len(heads) != 1 {
+				t.Fatalf("%d heads restated, want one", len(heads))
+			}
+			if got := heads[0].Row.GetActivity().GetMerge().GetHead().GetRecord().GetRevision(); got != later.GetRevision() {
+				t.Errorf("restated record revision = %d, want %d", got, later.GetRevision())
+			}
+			if heads[0].Pinned != tt.wantPinned {
+				t.Errorf("restated pinned = %v, want %v", heads[0].Pinned, tt.wantPinned)
+			}
+		})
 	}
 }
