@@ -1467,6 +1467,23 @@ acceptance is told here, once a stream stands to own it."
       (should (equal (alist-get 'focus (car (zettel-workspace-itest--call-bodies daemon "ReportEditorFocus")))
                      '((unfocused)))))))
 
+(defvar zettel-workspace--focus-serial)
+(declare-function zettel-workspace-serial-create "core" (&rest slots))
+(declare-function zettel-workspace-serial-send "core" (serial report send))
+
+(ert-deftest zettel-workspace-itest-link-up-reports-focus-past-a-report-an-earlier-scenario-left ()
+  "A focus report an earlier scenario left in flight holds none of this one's.
+A teardown reaps the call with its sentinel dropped, so it never ends."
+  ;; Arrange: the process-wide serializer holds a report that never ends.
+  (let ((zettel-workspace--focus-serial (zettel-workspace-serial-create)))
+    (zettel-workspace-serial-send zettel-workspace--focus-serial #'ignore #'ignore)
+    (zettel-workspace-itest--with-fake-daemon daemon
+      (zettel-workspace-itest-link--with-real-hooks daemon
+        ;; Act.
+        (zettel-workspace-itest--await-call daemon "ReportEditorFocus")
+        ;; Assert.
+        (should (zettel-workspace-itest--call-bodies daemon "ReportEditorFocus"))))))
+
 (declare-function zettel-workspace--focus-report "notifications")
 
 (ert-deftest zettel-workspace-itest-link-an-unfocused-report-reaches-the-daemon-as-unfocused ()

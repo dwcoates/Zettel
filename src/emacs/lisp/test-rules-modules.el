@@ -719,6 +719,25 @@ the page read."
         (should (save-excursion (search-forward "(zettel-workspace-serial-send" nil t)))
         (should-not (re-search-forward "in-flight nil$" nil t))))))
 
+(ert-deftest zettel-workspace-test-core-every-process-wide-serializer-is-scratch-in-a-scenario ()
+  "Every process-wide serializer is bound afresh by the integration harness.
+A scenario's teardown drops the call it left in flight, so a serializer it
+shared with the next scenario would owe that one's reports forever."
+  (let* ((dir (file-name-directory (symbol-file 'zettel-workspace-serial-send 'defun)))
+         (harness (with-temp-buffer
+                    (insert-file-contents (expand-file-name "test-integration-helpers.el" dir))
+                    (buffer-string)))
+         (serializers nil))
+    (dolist (file (directory-files dir t "\\`[^.].*\\.el\\'"))
+      (unless (string-prefix-p "test-" (file-name-nondirectory file))
+        (with-temp-buffer
+          (insert-file-contents file)
+          (while (re-search-forward "^(defvar \\([^ \n]+\\)[ \n]+(zettel-workspace-serial-create)" nil t)
+            (push (match-string 1) serializers)))))
+    (should (member "zettel-workspace--focus-serial" serializers))
+    (dolist (name serializers)
+      (should (string-search (format "(%s (zettel-workspace-serial-create))" name) harness)))))
+
 (ert-deftest zettel-workspace-test-core-ivy-tuned-reads-share-the-helper ()
   "Every read that tunes an ivy alist goes through the one helper.
 A hand-rolled `let' of an ivy alist around a read would drift from it."
