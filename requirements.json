@@ -897,6 +897,17 @@
       }
     },
     {
+      "id": "owning-repository-hook-lib",
+      "kind": "git_hook",
+      "why": "tells the pre-commit and pre-push hooks which repository they check; both source it from their own directory",
+      "profile": "dev",
+      "hook": "lib-owning-repository.sh",
+      "source": ".githooks/lib-owning-repository.sh",
+      "markers": [
+        "ZETTEL_MANAGED_HOOK: zettel-owning-repository"
+      ]
+    },
+    {
       "id": "pre-commit-hook",
       "kind": "git_hook",
       "why": "the external-boundary lint gate every commit passes",

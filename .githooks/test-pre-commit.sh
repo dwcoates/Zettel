@@ -282,6 +282,107 @@ test_foreign_repo_skips_shared_hook() {
   rm -rf "$owner" "$foreign"
 }
 
+# mkcheckout — a fixture repository whose commits run its own checkout's
+# .githooks, as core.hooksPath has them, with one commit to cut worktrees from.
+mkcheckout() {
+  local repo
+  repo="$(mkrepo)"
+  install_checked_in_hook "$repo" pre-commit .githooks
+  (cd "$repo" && git add -A && git commit -qm one) >/dev/null
+  printf '%s\n' "$repo"
+}
+
+# mklinked REPO — a worktree of REPO on a branch of its own, as every workspace
+# has: a sibling directory, never REPO's own top.
+mklinked() {
+  git -C "$1" worktree add -b feature "$1.linked" >/dev/null
+  printf '%s\n' "$1.linked"
+}
+
+# The one call more a hook in a checkout's .githooks makes: whose they are.
+checkout_calls() {
+  local owner
+  owner="$(cd "$1" && pwd -P)"
+  printf '%s\n' "${GATED_CALLS/git rev-parse --git-common-dir/git rev-parse --git-common-dir
+git -C $owner rev-parse --git-common-dir}"
+}
+
+test_checkout_hooks_gate_their_own_checkout() {
+  local repo
+  repo="$(mkcheckout)"
+  stage_module_file "$repo" "daemon/internal/dummy.go"
+  run_hook "$repo" "$repo/.githooks/pre-commit"
+  GATED_CALLS="$(checkout_calls "$repo")" assert_gated "a commit in the checkout holding the hooks runs the gate"
+  rm -rf "$repo"
+}
+
+test_linked_worktree_under_the_checkouts_hooks_is_gated() {
+  local repo linked
+  repo="$(mkcheckout)"
+  linked="$(mklinked "$repo")"
+  mkdir -p "$linked/daemon/internal"
+  printf 'test content\n' >"$linked/daemon/internal/dummy.go"
+  run_hook "$linked" "$repo/.githooks/pre-commit"
+  GATED_CALLS="$(checkout_calls "$repo")" assert_gated "a commit in a linked worktree runs the checkout's gate"
+  rm -rf "$repo" "$linked"
+}
+
+test_linked_worktree_under_an_installed_hook_is_gated() {
+  local repo linked
+  repo="$(mkcheckout)"
+  linked="$(mklinked "$repo")"
+  mkdir -p "$linked/daemon/internal"
+  printf 'test content\n' >"$linked/daemon/internal/dummy.go"
+  run_hook "$linked" "$repo/.fakegit/hooks/pre-commit"
+  assert_gated "a commit in a linked worktree runs the gate of a hook copied to the hooks directory"
+  rm -rf "$repo" "$linked"
+}
+
+test_linked_worktree_identity_mismatch_is_refused() {
+  local repo linked
+  repo="$(mkcheckout)"
+  linked="$(mklinked "$repo")"
+  RUN_ENV=(GIT_AUTHOR_NAME="Claude")
+  run_hook "$linked" "$repo/.githooks/pre-commit"
+  RUN_ENV=()
+  assert_refused "a linked worktree's commit under another identity is refused" \
+    'the commit'"'"'s author would be "Claude <pat@example.com>"'
+  rm -rf "$repo" "$linked"
+}
+
+test_foreign_repo_skips_the_checkouts_hooks() {
+  local owner foreign
+  owner="$(mkcheckout)"
+  # Nested in the owner's checkout, where a fixture repository would be.
+  foreign="$owner/nested"
+  mkdir -p "$foreign"
+  git -C "$foreign" init
+  printf 'foreign fixture\n' >"$foreign/dummy.ts"
+  git -C "$foreign" add dummy.ts
+  run_hook "$foreign" "$owner/.githooks/pre-commit"
+  if [ "$RUN_RC" -eq 0 ] && [ ! -f "$LINT_LOG" ] && ! grep_in "$GIT_CALLS" -qE "^git (config|var|diff)"; then
+    pass "a foreign repository inheriting the checkout's hooks is not checked"
+  else
+    fail "a foreign repository inheriting the checkout's hooks is not checked" "exit=$RUN_RC" "$GIT_CALLS" "$RUN_OUT"
+  fi
+  rm -rf "$owner"
+}
+
+test_hooks_whose_repository_cannot_be_named_refuse() {
+  # A .githooks directory in no repository: a skip would pass for a check.
+  local repo stray="$TMP/stray"
+  repo="$(mkrepo)"
+  install_checked_in_hook "$stray" pre-commit .githooks
+  run_hook "$repo" "$stray/.githooks/pre-commit"
+  if [ "$RUN_RC" -ne 0 ] && [ ! -f "$LINT_LOG" ] &&
+    grep_in "$RUN_OUT" -qF "[pre-commit] REFUSED: could not find the repository holding $(cd "$stray" && pwd -P)/.githooks"; then
+    pass "hooks held by no repository refuse the commit, naming their directory"
+  else
+    fail "hooks held by no repository refuse the commit, naming their directory" "exit=$RUN_RC" "$RUN_OUT"
+  fi
+  rm -rf "$repo" "$stray"
+}
+
 test_lint_failure_blocks_commit() {
   local repo
   repo="$(mkrepo)"
@@ -481,6 +582,12 @@ test_hook_change_runs_the_lint
 test_shell_harness_change_runs_the_lint
 test_unrelated_docs_skip_the_gate
 test_foreign_repo_skips_shared_hook
+test_checkout_hooks_gate_their_own_checkout
+test_linked_worktree_under_the_checkouts_hooks_is_gated
+test_linked_worktree_under_an_installed_hook_is_gated
+test_linked_worktree_identity_mismatch_is_refused
+test_foreign_repo_skips_the_checkouts_hooks
+test_hooks_whose_repository_cannot_be_named_refuse
 test_lint_failure_blocks_commit
 test_missing_lint_blocks_commit
 test_a_failing_suite_no_longer_blocks_commit

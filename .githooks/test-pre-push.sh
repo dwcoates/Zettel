@@ -273,14 +273,29 @@ test_the_users_own_push_goes() {
 test_a_linked_worktree_under_the_checkouts_hooks_is_checked() {
   tagged_release
   local linked="$REPO.linked"
-  mkdir -p "$REPO/.githooks"
-  cp "$THIS_DIR/pre-push" "$REPO/.githooks/pre-push"
+  install_checked_in_hook "$REPO" pre-push .githooks
   git -C "$REPO" worktree add -b feature "$linked" >/dev/null
   set +e
   RUN_OUT="$(cd "$linked" && printf '%s\n' "$(master_line "$SECOND")" | "${AGENT[@]}" "$REPO/.githooks/pre-push" origin url 2>&1)"
   RUN_RC=$?
   set -e
   expect_agent_refused "an agent's push from a linked worktree is checked"
+}
+
+test_a_foreign_repository_under_the_checkouts_hooks_is_not_checked() {
+  mkrepo
+  local owner="$REPO"
+  install_checked_in_hook "$owner" pre-push .githooks
+  mkrepo
+  set +e
+  RUN_OUT="$(cd "$REPO" && printf '%s\n' "$(master_line "$SECOND")" | "${AGENT[@]}" "$owner/.githooks/pre-push" origin url 2>&1)"
+  RUN_RC=$?
+  set -e
+  if [ -z "$RUN_OUT" ]; then
+    expect_goes "a push from a foreign repository inheriting the checkout's hooks is not checked"
+  else
+    fail "a push from a foreign repository inheriting the checkout's hooks is not checked" "exit=$RUN_RC" "$RUN_OUT"
+  fi
 }
 
 echo "test-pre-push.sh"

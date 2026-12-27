@@ -51,15 +51,6 @@ agent_session() {
   [ -n "${ZETTEL_WORKSPACE_DIR:-}${ZETTEL_OWNED:-}" ]
 }
 
-# common_git_dir DIR prints the absolute common git directory of the repository
-# holding DIR, whatever repository git bound this hook's environment to.
-common_git_dir() {
-  local common
-  common="$(env -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR git -C "$1" rev-parse --git-common-dir)"
-  [[ "$common" == /* ]] || common="$1/$common"
-  (cd "$common" && pwd -P)
-}
-
 # version_label SHA prints the one version label on SHA. It fails, naming why,
 # when SHA carries none or more than one.
 version_label() {
@@ -81,22 +72,11 @@ version_label() {
 
 [[ "${BASH_SOURCE[0]}" == "$0" ]] || return 0
 
-# An absolute core.hooksPath can be inherited by nested fixture repositories.
-# Scope the hook to the repository that owns it, EVERY WORKTREE OF IT: an
-# agent session works in a linked worktree, whose top is never the hooks
-# directory's checkout, so only the shared git directory says whose push it is.
-REPO_ROOT="$(git rev-parse --show-toplevel)"
-HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
-COMMON_DIR="$(git rev-parse --git-common-dir)"
-if [[ "$COMMON_DIR" != /* ]]; then
-  COMMON_DIR="$REPO_ROOT/$COMMON_DIR"
-fi
-COMMON_DIR="$(cd "$COMMON_DIR" && pwd -P)"
-if [ "$(basename "$HOOK_DIR")" = ".githooks" ]; then
-  [ "$COMMON_DIR" = "$(common_git_dir "$(cd "$HOOK_DIR/.." && pwd -P)")" ] || exit 0
-elif [ "$(basename "$HOOK_DIR")" = "hooks" ]; then
-  [ "$COMMON_DIR" = "$(cd "$HOOK_DIR/.." && pwd -P)" ] || exit 0
-fi
+# Another repository that inherits this hook is not checked; every worktree of
+# this one is.
+# shellcheck source=/dev/null
+. "$(dirname "${BASH_SOURCE[0]}")/lib-owning-repository.sh"
+exit_unless_owning_repository "${BASH_SOURCE[0]}"
 
 remote="${1:-}"
 master_sha=""

@@ -32,26 +32,11 @@ set -euo pipefail
 
 REPO_ROOT="$(git rev-parse --show-toplevel)"
 
-# An absolute core.hooksPath can be inherited by nested fixture repositories.
-# Scope an installed common-dir hook to the repository that owns it, while
-# also supporting the documented checkout-local `.githooks` configuration.
-HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
-COMMON_DIR="$(git rev-parse --git-common-dir)"
-if [[ "$COMMON_DIR" != /* ]]; then
-  COMMON_DIR="$REPO_ROOT/$COMMON_DIR"
-fi
-COMMON_DIR="$(cd "$COMMON_DIR" && pwd -P)"
-if [ "$(basename "$HOOK_DIR")" = ".githooks" ]; then
-  MANAGED_REPO_ROOT="$(cd "$HOOK_DIR/.." && pwd -P)"
-  if [ "$REPO_ROOT" != "$MANAGED_REPO_ROOT" ]; then
-    exit 0
-  fi
-elif [ "$(basename "$HOOK_DIR")" = "hooks" ]; then
-  MANAGED_COMMON_DIR="$(cd "$HOOK_DIR/.." && pwd -P)"
-  if [ "$COMMON_DIR" != "$MANAGED_COMMON_DIR" ]; then
-    exit 0
-  fi
-fi
+# Another repository that inherits this hook is not checked; every worktree of
+# this one is.
+# shellcheck source=/dev/null
+. "$(dirname "${BASH_SOURCE[0]}")/lib-owning-repository.sh"
+exit_unless_owning_repository "${BASH_SOURCE[0]}"
 
 GIT_DIR_PATH="$(git rev-parse --git-dir)"
 
@@ -147,7 +132,7 @@ fi
 # Gate every authored runtime and its local verification infrastructure.
 STAGED_FILES="$(git diff --cached --name-only)"
 if ! printf '%s\n' "$STAGED_FILES" | grep -qE \
-  '^(.*\.(el|go|ts|tsx|proto)|(.*/)?(go\.(mod|sum)|package(-lock)?\.json|tsconfig[^/]*\.json|Makefile)|bin/(test-[^/]+|report-logging-density)\.sh|\.githooks/(pre-commit|test-pre-commit\.sh))$'; then
+  '^(.*\.(el|go|ts|tsx|proto)|(.*/)?(go\.(mod|sum)|package(-lock)?\.json|tsconfig[^/]*\.json|Makefile)|bin/(test-[^/]+|report-logging-density)\.sh|\.githooks/(pre-commit|lib-owning-repository\.sh|test-pre-commit\.sh))$'; then
   exit 0
 fi
 
