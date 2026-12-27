@@ -55,7 +55,7 @@
 #
 # THE MARKER. Before it runs the command, this exports
 # ZETTEL_BACKGROUND_PRIORITY=<mechanism>. The runners that cannot be
-# wrapped from outside -- `emacs -batch` loading lisp/test-helpers.el, a vitest
+# wrapped from outside -- `emacs -batch` loading src/emacs/lisp/test-helpers.el, a vitest
 # config, the Go integration harness -- refuse to start without it, so a raw
 # `go test`/`npx vitest`/`emacs -batch` fails loudly instead of running at
 # normal priority. Only this script sets it.

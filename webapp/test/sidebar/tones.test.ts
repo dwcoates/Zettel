@@ -79,7 +79,7 @@ describe("the status mark", () => {
   // ONE PICTURE PER NAME FOR BOTH SURFACES: every glyph the rail draws as a
   // picture is the file the Emacs tab bar draws, byte for byte.
   it.each(Object.entries(GLYPH_IMAGES).filter(([, image]) => image !== ""))(
-    "draws the %s glyph from the shared images/glyphs file",
+    "draws the %s glyph from the shared assets/glyphs file",
     (name, image) => {
       expect(image).toBe(readGlyphPicture(name));
     },

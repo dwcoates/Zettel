@@ -362,7 +362,7 @@ func TestEveryProgramsModuleIsInTheRostersOneListing(t *testing.T) {
 	modules := listedModules(roster.Suites)[""]
 
 	// Assert
-	want := []string{"tools/test/runner", "lisp/testsupport/fakedaemon"}
+	want := []string{"tools/test/runner", "src/emacs/lisp/testsupport/fakedaemon"}
 	for _, p := range roster.Programs {
 		want = append(want, p.Module)
 	}

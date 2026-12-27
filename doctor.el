@@ -7,6 +7,6 @@
 
 ;;; Code:
 
-(load (expand-file-name "doom/app/zettel/doctor.el" (file-name-directory load-file-name)) nil 'nomessage 'nosuffix)
+(load (expand-file-name "src/emacs/doom/app/zettel/doctor.el" (file-name-directory load-file-name)) nil 'nomessage 'nosuffix)
 
 ;;; doctor.el ends here

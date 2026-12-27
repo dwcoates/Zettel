@@ -44,9 +44,9 @@ replace zettel/logging => ../../src/logging/go
 
 replace zettel/testrun => ../../tools/test/runner
 
-replace zettel/tldr => ../../tree-sitter-tldr/tldr/src
+replace zettel/tldr => ../../src/tree-sitter-tldr/tldr/src
 
-replace zettel/tldrprompt => ../../tree-sitter-tldr/tldr_prompt/src
+replace zettel/tldrprompt => ../../src/tree-sitter-tldr/tldr_prompt/src
 
 replace zettel/shared => ../../src/shared
 

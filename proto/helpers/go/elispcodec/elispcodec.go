@@ -1,5 +1,5 @@
 // Package elispcodec holds the check that Emacs's hand-written wire codec
-// (lisp/wire-*.el) names the same fields the .proto files declare.
+// (src/emacs/lisp/wire-*.el) names the same fields the .proto files declare.
 //
 // THE ELISP CODEC IS WRITTEN BY HAND and refuses every unknown field, so a
 // field the proto gains and the codec does not is a push Emacs refuses

@@ -33,10 +33,10 @@ REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ROOTS=(
     bin/
     scripts/
-    hooks/
+    src/emacs/
     proto/scripts/
     skills/
-    tree-sitter-tldr/
+    src/tree-sitter-tldr/
     wifi-helper/
     src/services/wifi/helper/
     agent-shim/claude/shim/test/integration-support/

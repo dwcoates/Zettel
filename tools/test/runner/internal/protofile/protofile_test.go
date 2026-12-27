@@ -34,7 +34,7 @@ func ertAll(file string) *testrunv1.TestSelection {
 
 func TestReadDecodesAKnownRequest(t *testing.T) {
 	// Arrange
-	want := &testrunv1.TestRunRequest{Selections: []*testrunv1.TestSelection{ertAll("lisp/test-x.el")}, Coverage: true}
+	want := &testrunv1.TestRunRequest{Selections: []*testrunv1.TestSelection{ertAll("src/emacs/lisp/test-x.el")}, Coverage: true}
 	data, err := proto.Marshal(want)
 	if err != nil {
 		t.Fatal(err)
@@ -51,7 +51,7 @@ func TestReadDecodesAKnownRequest(t *testing.T) {
 }
 
 func TestReadRefusesUnknownFields(t *testing.T) {
-	sel, err := proto.Marshal(ertAll("lisp/test-x.el"))
+	sel, err := proto.Marshal(ertAll("src/emacs/lisp/test-x.el"))
 	if err != nil {
 		t.Fatal(err)
 	}

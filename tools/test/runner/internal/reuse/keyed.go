@@ -214,8 +214,8 @@ func (r *recorder) record(outcomes []outcomeRecord) ([]bool, error) {
 // WHAT GIT IGNORES IS RE-READ AFTER THE RUN. An ignored path a unit made
 // while it ran is no input either, and the list read before the run cannot
 // name it: on 2026-11-14 the tree-sitter-tldr suite's npm install made
-// tree-sitter-tldr/node_modules/ while the testrun unit that reads
-// tree-sitter-tldr/ ran, and that unit's pass was refused as "its inputs
+// src/tree-sitter-tldr/node_modules/ while the testrun unit that reads
+// src/tree-sitter-tldr/ ran, and that unit's pass was refused as "its inputs
 // changed while it ran", at ERROR.
 func (r *recorder) readNow(name string) error {
 	if r.d.ListIgnored == nil {

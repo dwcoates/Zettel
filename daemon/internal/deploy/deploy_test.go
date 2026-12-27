@@ -2890,7 +2890,7 @@ func moveLayout(t *testing.T, h *harness) {
 	t.Helper()
 	moved := layouttest.Moved()
 	// The harness's elisp is read where it stands.
-	moved.Sources["elisp"] = "lisp"
+	moved.Sources["elisp"] = layouttest.Standard().Sources["elisp"]
 	layouttest.WriteEntries(t, h.live.ModuleRoot, moved)
 }
 

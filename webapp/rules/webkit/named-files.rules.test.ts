@@ -104,7 +104,7 @@ describe("the files a webkit test reads", () => {
     ["a URL that does not say it is relative", 'new URL("x.svg", import.meta.url)'],
     ["a URL with a comment before its name", 'new URL(/* the glyph */ "./x.svg", import.meta.url)'],
     ["a followed file's directory", 'path.dirname(fileURLToPath(new URL("./a.ts", import.meta.url)))'],
-    ["a reader given a bare path", 'readFileSync("../images/glyphs/x.svg", "utf8")'],
+    ["a reader given a bare path", 'readFileSync("../assets/glyphs/x.svg", "utf8")'],
     ["a tag added by path", 'page.addStyleTag({ path: "src/styles.css" })'],
     ["a helper imported as the test runs", 'await import("./helper.js")'],
     ["a helper mocked", 'vi.mock("./helper.js")'],
@@ -116,7 +116,7 @@ describe("the files a webkit test reads", () => {
 
   it.each([
     ["a literal new URL", 'readFile(new URL("../x.svg", import.meta.url), "utf8")'],
-    ["a literal new URL naming a directory", 'fileURLToPath(new URL("../../images/glyphs/", import.meta.url))'],
+    ["a literal new URL naming a directory", 'fileURLToPath(new URL("../../assets/glyphs/", import.meta.url))'],
     ["a glob of the bundler's", 'import.meta.glob("./*.css")'],
   ])("may come from %s", (_name, code) => {
     // Act + Assert

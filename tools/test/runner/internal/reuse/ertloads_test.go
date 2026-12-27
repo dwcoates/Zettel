@@ -85,10 +85,10 @@ func TestERTFileLoadsReadsAFileNameHoweverItsDirectoryIsSpelled(t *testing.T) {
 		want       []string
 	}{
 		{"a bare name", `(load "data.el")`, []string{"m/lisp/data.el", "m/lisp/test-a.el"}},
-		{"a name under the suite's directory", `(load (expand-file-name "lisp/data.el" root))`, []string{"m/lisp/data.el", "m/lisp/test-a.el"}},
+		{"a name under the suite's directory", `(load (expand-file-name "src/emacs/lisp/data.el" root))`, []string{"m/lisp/data.el", "m/lisp/test-a.el"}},
 		{"a name through the parent directory", `(load (expand-file-name "../lisp/data.el" dir))`, []string{"m/lisp/data.el", "m/lisp/test-a.el"}},
 		{"a name the suite's directory does not hold", `(load "../emacs/other.el")`, []string{"m/lisp/test-a.el"}},
-		{"a sentence that ends in a path", `(message "see lisp/data.el")`, []string{"m/lisp/test-a.el"}},
+		{"a sentence that ends in a path", `(message "see src/emacs/lisp/data.el")`, []string{"m/lisp/test-a.el"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

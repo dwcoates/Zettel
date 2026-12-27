@@ -177,11 +177,11 @@ test_the_module_installs_every_tool_before_what_is_built_with_it() {
 test_the_modules_own_packages_honor_the_shape_and_the_adapter_pins_the_same() {
   local bad name commit
   # shellcheck source=/dev/null
-  bad="$(REQUIREMENTS_SH_LIB=1 source "$RUNNER"; package_problems "$MODULE/emacs/packages.json" '{"packages": []}')"
+  bad="$(REQUIREMENTS_SH_LIB=1 source "$RUNNER"; package_problems "$MODULE/src/emacs/init/packages.json" '{"packages": []}')"
   while read -r name commit; do
-    [ "$(jq -r --arg n "$name" '.packages[] | select(.name == $n) | .commit' "$MODULE/emacs/packages.json")" = "$commit" ] || bad="$bad [the adapter pins $name to '$commit']"
-  done < <(sed -n 's/^ *(package! \([^ ]*\)\(.*:pin "\([0-9a-f]*\)"\)\{0,1\}.*/\1 \3/p' "$MODULE/doom/app/zettel/packages.el")
-  grep -q 'package!' "$MODULE/doom/app/zettel/packages.el" || bad="$bad [the adapter declares nothing]"
+    [ "$(jq -r --arg n "$name" '.packages[] | select(.name == $n) | .commit' "$MODULE/src/emacs/init/packages.json")" = "$commit" ] || bad="$bad [the adapter pins $name to '$commit']"
+  done < <(sed -n 's/^ *(package! \([^ ]*\)\(.*:pin "\([0-9a-f]*\)"\)\{0,1\}.*/\1 \3/p' "$MODULE/src/emacs/doom/app/zettel/packages.el")
+  grep -q 'package!' "$MODULE/src/emacs/doom/app/zettel/packages.el" || bad="$bad [the adapter declares nothing]"
   if [ -z "$bad" ]; then pass "every package Zettel names is pinned in the shape, and the Doom adapter pins the same commits"; else fail "the module's packages" "$bad"; fi
 }
 

@@ -17,7 +17,7 @@ import (
 // THE ATTACHED IMAGE IS DRAWN, AND ITS BYTES ARE SERVED BY THE DAEMON.
 //
 // The composer attaches an image as an `ImageBlock{path}` beside the words
-// (`lisp/clipboard-image.el`), and the webapp draws it as an `<img>` whose
+// (`src/emacs/lisp/clipboard-image.el`), and the webapp draws it as an `<img>` whose
 // `src` the DAEMON resolved (`webapp/src/feed/rows/blocks.ts`). Nothing in
 // between could do it: the webview has no filesystem and the editor is not an
 // origin. These tests are that whole hop end to end against a real daemon --

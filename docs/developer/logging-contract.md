@@ -232,7 +232,7 @@ NO EMACS WARNING IS SHOWN TO A USER. Every warning is one log record and
 nothing else: no window, no `*Warnings*` buffer, no echo area line, no mode
 line sign. The production checks read it by its site as they do any record.
 
-- `lisp/warning-route.el` overrides `display-warning`, where `warn`, `lwarn`,
+- `src/emacs/lisp/warning-route.el` overrides `display-warning`, where `warn`, `lwarn`,
   delayed warnings, the compilers and every package end. A warning Emacs
   suppresses or would not have displayed is recorded too.
 - The record's level is `warn` for `:warning`, `error` for `:error` and
@@ -241,7 +241,7 @@ line sign. The production checks read it by its site as they do any record.
 - Each warning type is a site of its own: the function part of the site's key
   is `<function>[<kind>]`, where the kind is the type's first two symbols. A
   part that could be variable text is `other`, so sites stay bounded.
-- Zettel Emacs installs the override in `emacs/early-init.el` and holds what
+- Zettel Emacs installs the override in `src/emacs/init/early-init.el` and holds what
   is raised until Zettel has loaded or failed to
   (`zettel-warnings-release`). Without the logger, held warnings go to the
   central sink's own files, the one JSONL writer beside the logger.
@@ -253,7 +253,7 @@ line sign. The production checks read it by its site as they do any record.
 - A batch run installs nothing and prints its warnings.
 
 Zettel's own code calls no warning function
-(`lisp/test-rules-logging.el`).
+(`src/emacs/lisp/test-rules-logging.el`).
 
 ## Retention
 
@@ -667,7 +667,7 @@ that one parking, and two parkings are two records.
 `src/logging/go/repeats` folds for every Go writer: the store, the
 sidecar, the daemon (the records it writes for the webapp and the sidecar
 included, each under its own page's or process's identity) and every runtime on
-`recordlog`. `lisp/log-repeats.el` folds for Emacs, whose calls declare a field
+`recordlog`. `src/emacs/lisp/log-repeats.el` folds for Emacs, whose calls declare a field
 as measuring only by its value: `:ms (zettel-workspace-log-measuring MS)`. The
 shim and the webapp do not fold yet.
 `proto/vocab/log-repeats.json` is the contract each writer asserts itself

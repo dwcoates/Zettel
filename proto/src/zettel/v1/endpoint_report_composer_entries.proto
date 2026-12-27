@@ -3,7 +3,7 @@
 // on. FEED section.
 //
 // Emacs is the only sender. It reads its composer with the prompt grammar
-// (tree-sitter-tldr/tldr_prompt), as the daemon reads a sent prompt, and
+// (src/tree-sitter-tldr/tldr_prompt), as the daemon reads a sent prompt, and
 // reports what it reads each time it changes: the labels of every entry, in
 // order, and the entry line point is on, if any. The report REPLACES the one
 // before it, whole: the daemon holds the composer's entries as the last report

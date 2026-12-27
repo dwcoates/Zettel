@@ -292,7 +292,7 @@ func (v *verbs) settleRegistered(ctx context.Context, global dlog.Logger, normal
 	// including a row a previous CLOSE marked closed. Handing that row back
 	// untouched is how announcing a directory produced a workspace with NO
 	// TAB: `closed = true` is the roster's whole tab-membership rule
-	// (lisp/roster.el's `zettel-workspace-roster-desired-tabs'), so the editor drew
+	// (src/emacs/lisp/roster.el's `zettel-workspace-roster-desired-tabs'), so the editor drew
 	// nothing, the minted ref's landing waited on a tab that was never coming,
 	// and the workspace could not even be resolved by name to close it again.
 	//

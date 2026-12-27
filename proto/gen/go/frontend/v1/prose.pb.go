@@ -269,7 +269,7 @@ func (*ProseBlock_Entries) isProseBlock_Block() {}
 //
 // AN ENTRY is one column-0 line opening on a label (a dotted label, or any
 // label followed by a separator `-`, `–`, `—` or `:`): the grammar's heading
-// (tree-sitter-tldr/tldr_prompt). It is that ONE LINE: a line after it is the
+// (src/tree-sitter-tldr/tldr_prompt). It is that ONE LINE: a line after it is the
 // prompt's own prose, and ends the run. A line opening on a label and a marker
 // (`1 🔧 text`) is a pasted tree's root, never an entry. Blank lines between
 // two entries do not end the run.

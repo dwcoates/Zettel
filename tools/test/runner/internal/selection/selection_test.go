@@ -101,10 +101,10 @@ func TestResolveFindsTheSuiteThatOwnsEachTarget(t *testing.T) {
 		{name: "a webapp rule test file", sel: vitestNamed("webapp/rules/feed/a.rules.test.ts", "a rule"), want: "webapp-rules"},
 		{name: "a webapp webkit test file", sel: vitestNamed("webapp/test/webkit/a.webkit.test.ts", "a case"), want: "webapp-webkit"},
 		{name: "a webapp test file beside the rules", sel: vitestNamed("webapp/test/rules.test.ts", "a test"), want: "webapp"},
-		{name: "an ERT file", sel: ertAll("lisp/test-status.el"), want: "ert"},
-		{name: "a rule test file", sel: ertAll("lisp/test-rules-scan.el"), want: "ert-rules"},
+		{name: "an ERT file", sel: ertAll("src/emacs/lisp/test-status.el"), want: "ert"},
+		{name: "a rule test file", sel: ertAll("src/emacs/lisp/test-rules-scan.el"), want: "ert-rules"},
 		{name: "a rule test file by its bare name", sel: ertAll("test-rules-scan.el"), want: "ert-rules"},
-		{name: "the shared helpers", sel: ertAll("lisp/test-helpers.el"), want: "ert"},
+		{name: "the shared helpers", sel: ertAll("src/emacs/lisp/test-helpers.el"), want: "ert"},
 		{name: "a whole harness", sel: harness("bin/test-test-all.sh"), want: "orchestrator-harness"},
 		{name: "a whole suite", sel: suiteSel("webapp"), want: "webapp"},
 	}
@@ -407,16 +407,16 @@ func TestNarrowRunsNamedSourcesOfTheByteCompiler(t *testing.T) {
 	split := func(group string, items ...string) suites.Split {
 		return suites.Split{Group: group, Items: items, Chunk: func(string, []string) run.Spec { return run.Spec{} }}
 	}
-	u := suites.Units{Splits: []suites.Split{split("byte-compile/lisp", "lisp/a.el", "lisp/b.el"), split("byte-compile/pooled", "emacs/init.el")}}
+	u := suites.Units{Splits: []suites.Split{split("byte-compile/lisp", "src/emacs/lisp/a.el", "src/emacs/lisp/b.el"), split("byte-compile/pooled", "src/emacs/init/init.el")}}
 	tests := []struct {
 		name    string
 		names   []string
 		want    map[string][]string
 		wantErr string
 	}{
-		{name: "sources of two batches", names: []string{"emacs/init.el", "lisp/b.el"}, want: map[string][]string{"byte-compile/lisp": {"lisp/b.el"}, "byte-compile/pooled": {"emacs/init.el"}}},
-		{name: "every source", want: map[string][]string{"byte-compile/lisp": {"lisp/a.el", "lisp/b.el"}, "byte-compile/pooled": {"emacs/init.el"}}},
-		{name: "a name that is no source beside one that is", names: []string{"lisp/a.el", "lisp/gone.el"}, wantErr: "has no group lisp/gone.el (its --list names lisp/a.el, lisp/b.el, emacs/init.el)"},
+		{name: "sources of two batches", names: []string{"src/emacs/init/init.el", "src/emacs/lisp/b.el"}, want: map[string][]string{"byte-compile/lisp": {"src/emacs/lisp/b.el"}, "byte-compile/pooled": {"src/emacs/init/init.el"}}},
+		{name: "every source", want: map[string][]string{"byte-compile/lisp": {"src/emacs/lisp/a.el", "src/emacs/lisp/b.el"}, "byte-compile/pooled": {"src/emacs/init/init.el"}}},
+		{name: "a name that is no source beside one that is", names: []string{"src/emacs/lisp/a.el", "src/emacs/lisp/gone.el"}, wantErr: "has no group src/emacs/lisp/gone.el (its --list names src/emacs/lisp/a.el, src/emacs/lisp/b.el, src/emacs/init/init.el)"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -556,13 +556,13 @@ func TestNarrowRunsANamedERTFileUnderItsOwnGroup(t *testing.T) {
 		want string
 		argv []string
 	}{
-		{name: "a path inside the worktree", sels: []*testrunv1.TestSelection{ertNamed("lisp/test-wire-verbs.el", "case-a")},
+		{name: "a path inside the worktree", sels: []*testrunv1.TestSelection{ertNamed("src/emacs/lisp/test-wire-verbs.el", "case-a")},
 			want: "ert/test-wire-verbs.el", argv: []string{"emacs", "test-wire-verbs.el", "case-a"}},
 		{name: "a bare file name", sels: []*testrunv1.TestSelection{ertNamed("test-wire-verbs.el", "case-a")},
 			want: "ert/test-wire-verbs.el", argv: []string{"emacs", "test-wire-verbs.el", "case-a"}},
-		{name: "a path and a bare name of one file fold their names", sels: []*testrunv1.TestSelection{ertNamed("lisp/test-wire-verbs.el", "case-a"), ertNamed("test-wire-verbs.el", "case-b")},
+		{name: "a path and a bare name of one file fold their names", sels: []*testrunv1.TestSelection{ertNamed("src/emacs/lisp/test-wire-verbs.el", "case-a"), ertNamed("test-wire-verbs.el", "case-b")},
 			want: "ert/test-wire-verbs.el", argv: []string{"emacs", "test-wire-verbs.el", "case-a", "case-b"}},
-		{name: "a whole file beside a named one runs the whole file", sels: []*testrunv1.TestSelection{ertNamed("test-wire-verbs.el", "case-a"), ertAll("lisp/test-wire-verbs.el")},
+		{name: "a whole file beside a named one runs the whole file", sels: []*testrunv1.TestSelection{ertNamed("test-wire-verbs.el", "case-a"), ertAll("src/emacs/lisp/test-wire-verbs.el")},
 			want: "ert/test-wire-verbs.el", argv: []string{"emacs", "test-wire-verbs.el"}},
 	}
 	for _, tc := range cases {
@@ -596,7 +596,7 @@ func TestResolveRefusesAnERTFileItsSuiteDoesNotRun(t *testing.T) {
 		sel  *testrunv1.TestSelection
 		want string
 	}{
-		{name: "a file below the suite's directory", sel: ertAll("lisp/testsupport/test-x.el"), want: "its suite does not run it"},
+		{name: "a file below the suite's directory", sel: ertAll("src/emacs/lisp/testsupport/test-x.el"), want: "its suite does not run it"},
 		{name: "a bare name the suite does not load", sel: ertAll("test-nope.el"), want: "its suite does not run it"},
 	}
 	for _, tc := range cases {
@@ -625,7 +625,7 @@ func TestDescribe(t *testing.T) {
 		want string
 	}{
 		{name: "a named ERT file", req: request(ertNamed("test-x.el", "a-test", "b-test")), want: "ERT file test-x.el=a-test,b-test"},
-		{name: "a whole ERT file", req: request(ertAll("lisp/test-x.el")), want: "ERT file " + "lisp/test-x.el"},
+		{name: "a whole ERT file", req: request(ertAll("src/emacs/lisp/test-x.el")), want: "ERT file " + "src/emacs/lisp/test-x.el"},
 		{name: "Go tests and a subtest path", req: request(goNamed("daemon/internal/merge", whole("TestA"), sub("TestB", []string{"case", "inner"}))), want: "Go package daemon/internal/merge=TestA,TestB/case/inner"},
 		{name: "a named vitest file", req: request(vitestNamed("webapp/src/a.test.ts", "one")), want: "vitest file webapp/src/a.test.ts=one"},
 		{name: "harness groups", req: request(harness("bin/t.sh", "g1")), want: "harness bin/t.sh=g1"},

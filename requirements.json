@@ -13,7 +13,7 @@
     "tools/test/service/requirements.json",
     "webapp/requirements.json",
     "tests/e2e/requirements.json",
-    "lisp/requirements.json",
+    "src/emacs/lisp/requirements.json",
     "src/metrics/requirements.json",
     "src/launcher/requirements.json"
   ],
@@ -323,7 +323,7 @@
         "darwin",
         "linux"
       ],
-      "manifest": "emacs/packages.json"
+      "manifest": "src/emacs/init/packages.json"
     },
     {
       "id": "curl",

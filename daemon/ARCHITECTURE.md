@@ -947,7 +947,7 @@ generated arms when the landing merges (one place each):
   stay refusals. A proven copy (read-only reference): branch
   overhaul/elisp-integration, worktree
   ~/.config/doom-overhaul/elisp-agents/integration, file
-  lisp/testsupport/fakedaemon/accept.go (+ test).
+  src/emacs/lisp/testsupport/fakedaemon/accept.go (+ test).
   Verify in the integration suite: a Watch* open on a workspace with no
   published view returns headers before any frame.
 - Live-work items restored from `SessionStarted.live_work` have NO
@@ -958,7 +958,7 @@ generated arms when the landing merges (one place each):
 
 ## Cross-system literals the daemon consumes (pinned)
 
-- METAPROMPT SENTINELS (Emacs `zettel-workspace--meta-wrap`, lisp/core.el): an
+- METAPROMPT SENTINELS (Emacs `zettel-workspace--meta-wrap`, src/emacs/lisp/core.el): an
   injected span is `<!--zettel:meta-->` + text + `<!--/zettel:meta-->`.
   `prompts.StripSentinels` removes every such span (and the whitespace it
   leaves) from the DRAWN prompt text only; the record keeps the full text.

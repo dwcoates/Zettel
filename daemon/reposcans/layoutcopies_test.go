@@ -30,17 +30,11 @@ var layoutCopies = map[string]struct {
 	why     string
 }{
 	"daemon/internal/deploy/builder.go": {[]string{"daemon", "shim", "webapp"}, "the staged paths under build-frontend.sh's --out, an interface the layout does not move"},
-	"daemon/cmd/zettel/graph.go":        {[]string{"emacs_init"}, "the emacs executable in the Emacs app, not the init directory"},
-	"lisp/spell.el":                     {[]string{"requirements_manifest"}, "the Emacs layer's own manifest, beside its modules"},
-	"emacs/init.el":                     {[]string{"emacs_init"}, "emacs/packages in Zettel's home"},
-	"emacs/zettel-prepare.el":           {[]string{"emacs_init"}, "emacs/packages in Zettel's home"},
-	"emacs/zettel-prepared.el":          {[]string{"emacs_init"}, "emacs/prepared in Zettel's home"},
-	"emacs/early-init.el":               {[]string{"elisp"}, "the one load of the resolver itself, read only as Emacs starts"},
+	"daemon/internal/server/assets.go":  {[]string{"images"}, "the page bundle's own assets/ directory, not the checkout's images"},
+	"src/emacs/lisp/spell.el":           {[]string{"requirements_manifest"}, "the Emacs layer's own manifest, beside its modules"},
 	"config.el":                         {[]string{"doom"}, "a Doom configuration's entry, read only as Emacs starts"},
 	"doctor.el":                         {[]string{"doom"}, "doom doctor's entry, run from the checkout as it stands"},
 	"packages.el":                       {[]string{"doom"}, "doom sync's entry, run from the checkout as it stands"},
-	"doom/app/zettel/adapter.el":        {[]string{"elisp"}, "what Doom loads at its start to find the Lisp, so a move needs a restart"},
-	"doom/app/zettel/doctor.el":         {[]string{"elisp"}, "doom doctor's own load of the Lisp, run from the checkout as it stands"},
 }
 
 // layoutScripts are the shell entries that run while a landing changes the
@@ -59,7 +53,7 @@ func layoutScanned(rel string) bool {
 	if slices.Contains(layoutScripts, rel) {
 		return true
 	}
-	for _, outside := range []string{"proto/gen/", "tools/test/", "tests/e2e/", "daemon/integration/", "daemon/reposcans/", "docs/", "lisp/testsupport/"} {
+	for _, outside := range []string{"proto/gen/", "tools/test/", "tests/e2e/", "daemon/integration/", "daemon/reposcans/", "docs/", "src/emacs/lisp/testsupport/"} {
 		if strings.HasPrefix(rel, outside) {
 			return false
 		}

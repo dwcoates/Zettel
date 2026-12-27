@@ -1320,7 +1320,7 @@ func TestARefusedHandoverStreamNamesItsDaemon(t *testing.T) {
 }
 
 // TestARefusedHandoverStreamNamesItsDaemonInTheEndFrame pins the wire shape
-// Emacs reads (lisp/connect.el): a refused stream is a 200 whose end-stream
+// Emacs reads (src/emacs/lisp/connect.el): a refused stream is a 200 whose end-stream
 // frame carries the error and, in its `metadata` object, the address.
 func TestARefusedHandoverStreamNamesItsDaemonInTheEndFrame(t *testing.T) {
 	// Arrange.

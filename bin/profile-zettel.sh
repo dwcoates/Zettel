@@ -444,7 +444,7 @@ cmd_switch_bench() {
     local ready
     ready="$(eval_emacs '(fboundp (quote zettel-workspace-profiling-switch-tour-state))' 2>&1)" ||
         die "switch-bench: Emacs is unreachable: $ready"
-    [ "$ready" = "t" ] || die "switch-bench: this Emacs has no switch tour (zettel-workspace-profiling-switch-tour-state); load lisp/profiling.el"
+    [ "$ready" = "t" ] || die "switch-bench: this Emacs has no switch tour (zettel-workspace-profiling-switch-tour-state); load src/emacs/lisp/profiling.el"
     local before after id dir ok=1
     cmd_start --log-level debug
     # READ AFTER THE START, whose sweep removed every marker of a process that

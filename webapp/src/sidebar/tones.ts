@@ -17,8 +17,8 @@
  * glyph -- the merge glyph's three bars, the three gates' exclamation mark,
  * question mark and snowflake, the exchange arrows of an active merge, and a
  * working one-shot's target -- is a
- * picture, images/glyphs/<name>.svg, the SAME file the Emacs tab bar draws
- * before the workspace name (lisp/status.el, "The glyph's image"). Each
+ * picture, assets/glyphs/<name>.svg, the SAME file the Emacs tab bar draws
+ * before the workspace name (src/emacs/lisp/status.el, "The glyph's image"). Each
  * picture is cropped to fill its file's full height, so drawn at the dot's
  * height it is exactly as tall as the dot.
  */
@@ -33,12 +33,12 @@ import {
   protoArmName,
 } from "../vocab.js";
 import { MalformedView } from "../rpc/malformed.js";
-import mergePicture from "../../../images/glyphs/merge.svg?raw";
-import exchangePicture from "../../../images/glyphs/exchange.svg?raw";
-import exclaimPicture from "../../../images/glyphs/exclaim.svg?raw";
-import askPicture from "../../../images/glyphs/ask.svg?raw";
-import snowflakePicture from "../../../images/glyphs/snowflake.svg?raw";
-import targetPicture from "../../../images/glyphs/target.svg?raw";
+import mergePicture from "../../../assets/glyphs/merge.svg?raw";
+import exchangePicture from "../../../assets/glyphs/exchange.svg?raw";
+import exclaimPicture from "../../../assets/glyphs/exclaim.svg?raw";
+import askPicture from "../../../assets/glyphs/ask.svg?raw";
+import snowflakePicture from "../../../assets/glyphs/snowflake.svg?raw";
+import targetPicture from "../../../assets/glyphs/target.svg?raw";
 import { oneofArms } from "../rpc/oneof.js";
 import { RosterRowSchema, type RosterRow } from "../../../proto/gen/ts/frontend/v1/sidebar_pb";
 
@@ -85,7 +85,7 @@ export const ROSTER_ARM_CLASS: Readonly<Record<RosterStatusCase, string>> = Obje
 
 /**
  * The picture each shared glyph NAME is drawn with: the SVG markup of
- * images/glyphs/<name>.svg, which the Emacs tab bar draws too.
+ * assets/glyphs/<name>.svg, which the Emacs tab bar draws too.
  *
  * The names are the vocabulary file's (`merge_glyphs`, `gate_glyphs`); the file
  * ships names rather than pictures, and this surface and the tab bar map each

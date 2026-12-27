@@ -21,7 +21,7 @@ import (
 // would read "accepted but quiet" as "not accepted".
 //
 // acceptWriter is the mechanism, copied from the proven implementation the
-// architecture cites (lisp/testsupport/fakedaemon/accept.go at e1164ed58): the
+// architecture cites (src/emacs/lisp/testsupport/fakedaemon/accept.go at e1164ed58): the
 // mux wraps every response in one, each stream handler calls `accept` once its
 // subscription is registered, and connect-go's own later WriteHeader is
 // swallowed so the runtime never logs a superfluous call.

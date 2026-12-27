@@ -4,10 +4,10 @@
 #
 # Implements the static half of AGENTS.md "No External Processes or
 # External State in Tests".  The runtime half (per-test guards) lives
-# in `lisp/test-helpers.el'.
+# in `src/emacs/lisp/test-helpers.el'.
 #
 # Rule:
-#   Production code (lisp/*.el plus the three root
+#   Production code (src/emacs/lisp/*.el plus the three root
 #   files Doom resolves by name, excluding test-*.el
 #   and the wrapper-defining `core.el') may invoke external binaries
 #   ONLY through a function listed in
@@ -49,10 +49,10 @@ set -euo pipefail
 
 REPO_ROOT="$(git rev-parse --show-toplevel)"
 MODULE_DIR="$REPO_ROOT"
-# The elisp sources and suites live in lisp/; the module root holds only the
+# The elisp sources and suites live in src/emacs/lisp/; the module root holds only the
 # bridges to the Doom adapter (config.el, packages.el, doctor.el).  Both directories carry production code, so
 # both are scanned.
-LISP_DIR="$MODULE_DIR/lisp"
+LISP_DIR="$MODULE_DIR/src/emacs/lisp"
 
 # core.el holds the canonical wrapper family (`zettel-workspace--git-string',
 # etc.) — every external invocation in that file IS a wrapper definition,

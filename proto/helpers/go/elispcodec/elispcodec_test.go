@@ -25,7 +25,7 @@ import (
 )
 
 // lispDir is the module's elisp, from this package's directory.
-const lispDir = "../../../../lisp"
+const lispDir = "../../../../src/emacs/lisp"
 
 // narrowings are the declared fields the codec leaves out on purpose, by
 // message, each with the proto's reason Emacs never receives it.

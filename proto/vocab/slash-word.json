@@ -1,7 +1,7 @@
 {
   "_comment": [
     "THE cross-language slash word. A slash word is what the Emacs composer",
-    "marks while it is typed (lisp/command-completion.el) and what the webapp",
+    "marks while it is typed (src/emacs/lisp/command-completion.el) and what the webapp",
     "marks in a drawn user prompt (webapp/src/feed/rows/known-commands.ts),",
     "when its name is a known command. The two are one rule in two languages:",
     "the webapp reads this file as its rule's punctuation, and the elisp test",

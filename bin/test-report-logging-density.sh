@@ -37,7 +37,7 @@ make_tree() {
         "$tree/src/logging/go" \
         "$tree/agent-shim/claude/shim/src" \
         "$tree/webapp/src" \
-        "$tree/lisp"
+        "$tree/src/emacs/lisp"
     cp "$SCRIPT_SRC" "$bin/report-logging-density.sh"
     chmod +x "$bin/report-logging-density.sh"
 
@@ -94,10 +94,10 @@ make_tree() {
         '(zettel-workspace--warn-once ws "fingerprint" "decision")' \
         '(zettel-workspace--error ws "failed")' \
         '(zettel-workspace--fatal ws "failed loudly")' \
-        >"$tree/lisp/main.el"
+        >"$tree/src/emacs/lisp/main.el"
     printf '%s\n' \
         '(zettel-workspace--error ws "test")' \
-        >"$tree/lisp/test-main.el"
+        >"$tree/src/emacs/lisp/test-main.el"
 }
 
 field() {

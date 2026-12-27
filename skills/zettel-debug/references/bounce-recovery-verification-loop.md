@@ -62,7 +62,7 @@ cd webapp && npm test && npm run typecheck
 cd agent-shim/claude/shim && npm test
 
 # ERT, per touched module (see the root AGENTS.md for the module list)
-  /path/to/emacs -batch -Q -l ert -l lisp/test-<module>.el \
+  /path/to/emacs -batch -Q -l ert -l src/emacs/lisp/test-<module>.el \
   -f ert-run-tests-batch-and-exit
 ```
 
@@ -114,7 +114,7 @@ component the deploy has not yet put into service.
 The elisp reload is pushed to the Emacs that reported older elisp and is
 loaded there: a child Emacs compiles what changed (under 1s, 5s when
 everything must be compiled again, several times that on a loaded host), then
-the whole module set loads in `lisp/loader.el`'s order, with the heartbeat
+the whole module set loads in `src/emacs/lisp/loader.el`'s order, with the heartbeat
 assertion. The records are
 `elisp.elisp-build.compiled` and `elisp.elisp-build.reload-complete`. Verify a new symbol is actually bound
 (`"/Applications/Zettel Emacs.app/Contents/MacOS/bin/emacsclient" -e '(bound-and-true-p <new-var>)'`)
@@ -186,7 +186,7 @@ met; it is unmeasured.
    class.**
    - Probe: count CREATION records only — `failure-local: CREATED` lines whose
      `type` names a kind in the severed class (`daemonUnreachable` and
-     siblings; the class list lives in `lisp/failure.el`).
+     siblings; the class list lives in `src/emacs/lisp/failure.el`).
    - Counting every occurrence of the kind name double-counts: a card is
      mentioned again on render, on resolve, and in the webapp's own records.
      Count creations.
@@ -225,7 +225,7 @@ met; it is unmeasured.
 
 6. **Per-workspace recovery within the 3s SLO.**
    - The canonical record is `recovery-slo:` in each workspace's `emacs.log`,
-     one per workspace per outage, owned by `lisp/recovery-slo.el`. Do not
+     one per workspace per outage, owned by `src/emacs/lisp/recovery-slo.el`. Do not
      invent a second timing.
    - **`outcome=recovered` IS THE ONLY PASS.** The vocabulary is closed
      (`zettel-recovery-slo-outcomes`) and each value means one thing:

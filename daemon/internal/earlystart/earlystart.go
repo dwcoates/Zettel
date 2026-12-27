@@ -8,7 +8,7 @@
 //
 // IT DECIDES NOTHING EMACS DECIDES. Emacs records, at every link, the command
 // it spawns a daemon with, the variables it states itself, and the check that
-// says no build is owed (lisp/daemon.el
+// says no build is owed (src/emacs/lisp/daemon.el
 // `zettel-workspace-daemon-record-launch`). This package runs that record or
 // stands aside, and an Emacs whose early start stood aside starts its daemon
 // itself, as it always did.

@@ -455,7 +455,7 @@ func TestTheRecorderRecordsNothingForAnInputRemovedWhileItRan(t *testing.T) {
 
 // A path git ignores that a unit made while the run ran (an npm install's
 // node_modules inside an input tree) is no input, so the pass is recorded
-// (2026-11-14: tree-sitter-tldr/node_modules/ refused a testrun unit's pass).
+// (2026-11-14: src/tree-sitter-tldr/node_modules/ refused a testrun unit's pass).
 func TestTheRecorderRecordsPastAnIgnoredPathMadeWhileTheRunRan(t *testing.T) {
 	// Arrange
 	f := newFixture(t)

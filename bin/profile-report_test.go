@@ -656,7 +656,7 @@ func TestTwoToursOfOneLabelAreTwoTours(t *testing.T) {
 
 // TestEveryEmacsEdgeIsOneTheContractTellsApart holds the records the report
 // reads to the contract's list of them, which Emacs's own test
-// (lisp/test-log-repeats.el) drives each of.
+// (src/emacs/lisp/test-log-repeats.el) drives each of.
 func TestEveryEmacsEdgeIsOneTheContractTellsApart(t *testing.T) {
 	// Arrange
 	raw, err := os.ReadFile("../proto/vocab/log-repeats.json")

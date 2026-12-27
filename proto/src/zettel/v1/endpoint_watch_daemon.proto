@@ -53,8 +53,8 @@ message WatchDaemonEmacs {
   // SHA-256 of the concatenated lines `<module>\t<sha256>\n`, one per module
   // `config.el` loads through `zettel-workspace--load-module`, IN THAT LOAD ORDER,
   // where <module> is the name the loader is given (`core`, not
-  // `lisp/core.el`) and <sha256> is the lowercase hex SHA-256 of that
-  // module's `lisp/<module>.el` bytes. A module the loader names but whose
+  // `src/emacs/lisp/core.el`) and <sha256> is the lowercase hex SHA-256 of that
+  // module's `src/emacs/lisp/<module>.el` bytes. A module the loader names but whose
   // file is absent contributes no line. `proto/vocab/elisp-build.json` holds
   // both implementations to one answer.
   string elisp_build = 1;

@@ -8,7 +8,7 @@
 //
 //   - read.go reads the grammar's parse into typed lines and fences. It
 //     answers exactly what the webapp's line parser answered before the
-//     grammar replaced it (tree-sitter-tldr/tldr/test/golden), and is held to
+//     grammar replaced it (src/tree-sitter-tldr/tldr/test/golden), and is held to
 //     those answers by golden_test.go.
 //   - repair.go gives a label to a root the model wrote without one, so the
 //     grammar sees it as a root.

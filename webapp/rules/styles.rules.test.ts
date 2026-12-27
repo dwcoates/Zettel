@@ -4836,8 +4836,8 @@ describe("the tool card's command grey", () => {
   });
 
   // Emacs's input window is the host-native composer, so its
-  // `zettel-workspace-input-background' (lisp/input.el) wears the dark shared
-  // ground. Neither suite may read the other's file, so lisp/test-input.el
+  // `zettel-workspace-input-background' (src/emacs/lisp/input.el) wears the dark shared
+  // ground. Neither suite may read the other's file, so src/emacs/lisp/test-input.el
   // pins #1a1713 too.
   it("defines the dark theme's shared ground as Emacs's input background, #1a1713", () => {
     // Arrange
@@ -4856,8 +4856,8 @@ describe("the tool card's command grey", () => {
     expect(got).toEqual([0x1a, 0x17, 0x13]);
   });
 
-  // Every vterm wears the feed's ground (lisp/vterm-ground.el). Neither suite
-  // may read the other's file, so lisp/test-vterm-ground.el pins #14110e too.
+  // Every vterm wears the feed's ground (src/emacs/lisp/vterm-ground.el). Neither suite
+  // may read the other's file, so src/emacs/lisp/test-vterm-ground.el pins #14110e too.
   it("defines the dark theme's feed ground as Emacs's vterm background, #14110e", () => {
     // Arrange
     const block = darkThemeBlock();
@@ -4888,7 +4888,7 @@ describe("the tool card's command grey", () => {
 
   // The cold gate's card wears the composer's fill (owner request,
   // 2026-12-21), inline and docked alike. Emacs's composer lifts the shared
-  // ground (`zettel-workspace--input-fill-color'), and lisp/test-input.el pins the
+  // ground (`zettel-workspace--input-fill-color'), and src/emacs/lisp/test-input.el pins the
   // same hex.
   it("defines the dark theme's composer fill as Emacs's composer text area, #211e1a", () => {
     // Arrange / Act
@@ -4946,7 +4946,7 @@ describe("the tool card's command grey", () => {
     expect(aliases).toEqual([]);
   });
 
-  // The Settings page (lisp/settings.el) is grounded with the dark sidebar's
+  // The Settings page (src/emacs/lisp/settings.el) is grounded with the dark sidebar's
   // color, and the help bar's buttons are filled a little darker than the
   // sidebar's selected row. Neither suite may read the other's file, so the
   // lisp suites pin both colors too.
@@ -4978,9 +4978,9 @@ describe("the tool card's command grey", () => {
     expect(tint).toEqual([0x31, 0x30, 0x2f]);
   });
 
-  // The Settings page (lisp/settings.el, zettel-workspace-settings--colors) wears the
+  // The Settings page (src/emacs/lisp/settings.el, zettel-workspace-settings--colors) wears the
   // dark theme's ink, muted ink, card, border and selected-entry accent.
-  // Neither suite may read the other's file, so lisp/test-settings.el pins
+  // Neither suite may read the other's file, so src/emacs/lisp/test-settings.el pins
   // these colors too.
   it.each([
     ["--fg", [0xf1, 0xef, 0xe9]],

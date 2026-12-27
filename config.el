@@ -4,9 +4,9 @@
 
 ;; A Doom configuration that loads this directory's config.el itself, after its
 ;; modules, gets the Doom adapter this way.  One that lists `zettel' under
-;; `:app' loads the adapter from `doom/app/zettel/' and never reads this file.
+;; `:app' loads the adapter from `src/emacs/doom/app/zettel/' and never reads this file.
 
-;; It also carries lisp/loader.el's module list as data.  A daemon of version
+;; It also carries src/emacs/lisp/loader.el's module list as data.  A daemon of version
 ;; 0.681.5 or earlier names a checkout's elisp build from the lines of THIS file
 ;; that start with `(zettel-workspace--load-module', so without them an install
 ;; of such a version cannot deploy a newer checkout.  The list is quoted, so
@@ -14,7 +14,7 @@
 
 ;;; Code:
 
-(load (expand-file-name "doom/app/zettel/adapter.el" (file-name-directory load-file-name)) nil 'nomessage 'nosuffix)
+(load (expand-file-name "src/emacs/doom/app/zettel/adapter.el" (file-name-directory load-file-name)) nil 'nomessage 'nosuffix)
 (+zettel-load)
 
 (defconst zettel-released-module-list
@@ -119,6 +119,6 @@
 (zettel-workspace--load-module "doctor")
 (zettel-workspace--load-module "interaction-record")
 )
-  "The module forms of lisp/loader.el, for a daemon that reads them here.")
+  "The module forms of src/emacs/lisp/loader.el, for a daemon reading them here.")
 
 ;;; config.el ends here

@@ -4,7 +4,7 @@
  * the editor's terminal popup (the one `SPC o t` toggles), closing the popup
  * once the command exits. The click is routed by link.ts's
  * `installRunControlRouting` as `OpenInEditorRequest.terminal_command`, which
- * the daemon relays to Emacs verbatim (lisp/terminal.el runs it).
+ * the daemon relays to Emacs verbatim (src/emacs/lisp/terminal.el runs it).
  *
  * Only a block whose fence names a shell (`SHELL_LANGS`) carries one: the
  * metaprompt holds every agent to writing a shell command as one such block,

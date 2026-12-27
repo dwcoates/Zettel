@@ -3,7 +3,7 @@
  *
  * Emacs shows the sidebar in a window of its own at the frame's left edge,
  * running the frame's whole height beside the feed and the composer
- * (lisp/sidebar-view.el). On the NS port one web view shows in one window
+ * (src/emacs/lisp/sidebar-view.el). On the NS port one web view shows in one window
  * only, so the sidebar cannot be part of the host (host.ts), which shows in
  * the feed's window: it is the webapp's own bundle loaded at `?sidebar=1`
  * (main.ts), in a second web view, and the rail fills it.

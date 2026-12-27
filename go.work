@@ -20,7 +20,7 @@ use (
 	./src/shim/vendor-holder
 	./daemon
 	./daemon/reposcans
-	./lisp/testsupport/fakedaemon
+	./src/emacs/lisp/testsupport/fakedaemon
 	./proto/gen/go
 	./proto/helpers/go
 	./src/services/chessboard
@@ -35,6 +35,6 @@ use (
 	./tests/e2e/kit
 	./tools/test/runner
 	./tools/test/service
-	./tree-sitter-tldr/tldr/src
-	./tree-sitter-tldr/tldr_prompt/src
+	./src/tree-sitter-tldr/tldr/src
+	./src/tree-sitter-tldr/tldr_prompt/src
 )

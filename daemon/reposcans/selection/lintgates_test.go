@@ -80,18 +80,18 @@ func TestEveryShellScriptSelectsTheShellcheckSuite(t *testing.T) {
 func TestEveryByteCompiledSourceSelectsTheByteCompileSuite(t *testing.T) {
 	// Arrange.
 	root := sourcescan.RepoRoot(t)
-	sources, err := repofiles.Glob(filepath.Join(root, "lisp", "*.el"))
+	sources, err := repofiles.Glob(filepath.Join(root, "src", "emacs", "lisp", "*.el"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	paths := []string{"bin/byte-compile.sh"}
 	for _, src := range sources {
 		if !strings.HasPrefix(filepath.Base(src), "test-") {
-			paths = append(paths, "lisp/"+filepath.Base(src))
+			paths = append(paths, "src/emacs/lisp/"+filepath.Base(src))
 		}
 	}
 	if len(paths) == 1 {
-		t.Fatal("lisp/ holds no source; the glob read nothing")
+		t.Fatal("src/emacs/lisp/ holds no source; the glob read nothing")
 	}
 	if _, err := os.Stat(filepath.Join(root, "bin", "byte-compile.sh")); err != nil {
 		t.Fatalf("the byte-compile gate is gone: %v", err)

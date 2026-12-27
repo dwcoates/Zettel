@@ -851,7 +851,7 @@ var unloadedPhases = []phase{
 }
 
 // sparePhases are the phases of a switch to an unloaded page that took the
-// spare one (lisp/spare-page.el). The spare's document and scripts came long
+// spare one (src/emacs/lisp/spare-page.el). The spare's document and scripts came long
 // before the key, so what is left of the load begins where the page was given
 // its workspace, which Emacs does before it tells the webhost to show it.
 var sparePhases = append([]phase{
@@ -976,7 +976,7 @@ func printPhaseRows(w io.Writer, phases []phase, took [][]time.Duration, incompl
 	fmt.Fprintln(w)
 }
 
-// tour is what a switch tour (lisp/profiling.el) names itself by in the records
+// tour is what a switch tour (src/emacs/lisp/profiling.el) names itself by in the records
 // it writes: its label, which two tours may share, and the instant it started,
 // "" from an Emacs that did not write one.
 type tour struct{ label, started string }

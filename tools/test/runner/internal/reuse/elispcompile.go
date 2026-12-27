@@ -12,14 +12,14 @@ import (
 )
 
 // ELISP COMPILE. Each source is compiled in its own Emacs, and reads what its
-// compile loads: sources of lisp/ (elispCompileReads). Until
-// 2026-12-24 the suite was one unit over lisp/ and emacs/ whole, so a change to
+// compile loads: sources of src/emacs/lisp/ (elispCompileReads). Until
+// 2026-12-24 the suite was one unit over src/emacs/lisp/ and emacs/ whole, so a change to
 // any test file compiled all 96 sources, 0.2 CPU-seconds each, nearly all of it
 // Emacs starting.
 
 // elispLibraryDir is the source directory the compile searches for what a source
 // requires, after Emacs's own libraries (bin/byte-compile.sh).
-const elispLibraryDir = "lisp"
+const elispLibraryDir = "src/emacs/lisp"
 
 // dirLocals are the files whose settings Emacs applies to every file at or
 // below their directory.
@@ -45,7 +45,7 @@ var (
 )
 
 // elispCompileReads is every file of the checkout the compile of file
-// (repository-relative) reads, sorted: itself, each source of lisp/ it
+// (repository-relative) reads, sorted: itself, each source of src/emacs/lisp/ it
 // requires or loads, itself or through one that does, and the directory
 // settings that apply to it.
 //
@@ -55,8 +55,8 @@ var (
 // the load to fail, finds nothing, whatever else the run compiles.
 //
 // WHAT IS NOT THERE IS NOT KEYED ON, AND NEED NOT BE: a require of a library of
-// Emacs's own finds none in lisp/, and once lisp/ holds a file of that name
-// the scan names it, which is a new key. The compile searches lisp/ last, so
+// Emacs's own finds none in src/emacs/lisp/, and once src/emacs/lisp/ holds a file of that name
+// the scan names it, which is a new key. The compile searches src/emacs/lisp/ last, so
 // such a file never takes a library's place in a compile that this scan did not
 // see.
 func elispCompileReads(repo, file string) ([]string, error) {

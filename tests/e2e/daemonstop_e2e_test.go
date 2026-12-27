@@ -80,7 +80,7 @@ func testHostRequestedStopLeavesNoProcessBehind(t *testing.T) {
 		t.Fatalf("only %d process(es) name this world's state root before the stop (%v); the daemon and at least one shim were expected, so this test could pass without reclaiming anything", len(before), before)
 	}
 
-	// Act: exactly what Emacs sends (lisp/daemon.el's
+	// Act: exactly what Emacs sends (src/emacs/lisp/daemon.el's
 	// `zettel-workspace-frontend-daemon-stop`).
 	//
 	// ON ITS OWN BOUND, NOT ON WHAT THE RUN HAS LEFT. w.Ctx() is the WHOLE

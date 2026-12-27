@@ -19,7 +19,7 @@ def check_parens(path):
 
     for c in text:
         # Counted as it goes: recounting from the top at every character is
-        # quadratic, over 20s on a file the size of lisp/test-verbs.el.
+        # quadratic, over 20s on a file the size of src/emacs/lisp/test-verbs.el.
         if previous == '\n':
             line_no += 1
         previous = c

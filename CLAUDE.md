@@ -6,9 +6,11 @@ for working on it are in `AGENTS.md`, and each system's own directory has an
 
 ## Layout
 
-- `lisp/`: the Emacs frontend and its tests.
-- `emacs/`: the init directory Zettel Emacs starts with, and the packages it pins.
-- `doom/`: what loads Zettel in a Doom Emacs of the user's own.
+- `src/emacs/lisp/`: the Emacs frontend and its tests.
+- `src/emacs/init/`: the init directory Zettel Emacs starts with, and the packages it pins.
+- `src/emacs/doom/`: what loads Zettel in a Doom Emacs of the user's own.
+- `src/tree-sitter-tldr/`: the grammars of the TLDR tree.
+- `assets/`: the images Emacs and the webapp draw.
 - `daemon/`: the resident Go daemon and the `zettel` command.
 - `agent-shim/`: the shim that drives the Claude SDK.
 - `webapp/`: the browser interface.
@@ -46,5 +48,5 @@ root or directly in `docs/`, `src/` or `src/services/`.
 - Tests run through `zettel test run`, naming only the tests the change added or
   changed. The full suite is the merge queue's gate. The `zettel-tests` skill
   says how.
-- One test file per source module: tests for `lisp/status.el` go in
-  `lisp/test-status.el`.
+- One test file per source module: tests for `src/emacs/lisp/status.el` go in
+  `src/emacs/lisp/test-status.el`.

@@ -64,7 +64,7 @@ func readVector(t *testing.T) vector {
 }
 
 // writeModuleRoot lays a checkout out on disk: loader.el naming the modules
-// in order, and lisp/<module>.el for each module with content.
+// in order, and src/emacs/lisp/<module>.el for each module with content.
 func writeModuleRoot(t *testing.T, names []string, contents map[string]string) string {
 	t.Helper()
 	root := t.TempDir()
@@ -74,14 +74,14 @@ func writeModuleRoot(t *testing.T, names []string, contents map[string]string) s
 	for _, name := range names {
 		config.WriteString(`(zettel-workspace--load-module "` + name + `")` + "\n")
 	}
-	if err := os.MkdirAll(filepath.Join(root, "lisp"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(root, "src", "emacs", "lisp"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(root, "lisp", "loader.el"), []byte(config.String()), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(root, "src", "emacs", "lisp", "loader.el"), []byte(config.String()), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	for name, content := range contents {
-		if err := os.WriteFile(filepath.Join(root, "lisp", name+".el"), []byte(content), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(root, "src", "emacs", "lisp", name+".el"), []byte(content), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -152,10 +152,10 @@ func TestElispModules(t *testing.T) {
 			// Arrange
 			root := t.TempDir()
 			layouttest.Write(t, root)
-			if err := os.MkdirAll(filepath.Join(root, "lisp"), 0o755); err != nil {
+			if err := os.MkdirAll(filepath.Join(root, "src", "emacs", "lisp"), 0o755); err != nil {
 				t.Fatal(err)
 			}
-			if err := os.WriteFile(filepath.Join(root, "lisp", "loader.el"), []byte(tc.config), 0o644); err != nil {
+			if err := os.WriteFile(filepath.Join(root, "src", "emacs", "lisp", "loader.el"), []byte(tc.config), 0o644); err != nil {
 				t.Fatal(err)
 			}
 

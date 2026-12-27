@@ -3,7 +3,7 @@
 // incumbent's own roster draws (ladder.RowArms).
 //
 // WHY IT EXISTS. During a handover Emacs takes its whole roster stream from
-// the successor (lisp/roster.el, `zettel-workspace-roster-on-link-handover`), but
+// the successor (src/emacs/lisp/roster.el, `zettel-workspace-roster-on-link-handover`), but
 // the successor's row for a workspace it has not adopted comes from its own
 // footer state, which is frozen at what it read before the incumbent kept
 // serving the workspace. On 2026-11-13 a mid-work holdout

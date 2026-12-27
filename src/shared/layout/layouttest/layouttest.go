@@ -24,9 +24,9 @@ func Standard() Entries {
 		Sources: map[string]string{
 			"vocab": "proto/vocab", "prompts": "harness/prompts", "metaprompt": "harness/metaprompt/base.md",
 			"metaprompt_lead": "harness/metaprompt/lead.md", "metaprompt_merge_queue": "harness/metaprompt/merge-queue.md",
-			"metaprompt_queue_bypass": "harness/metaprompt/queue-bypass.md", "elisp": "lisp", "emacs_init": "emacs",
-			"doom": "doom", "images": "images", "tldr_grammar": "tree-sitter-tldr/tldr_prompt/src",
-			"commit_hook": "hooks/prepare-commit-msg-emoji.sh", "build_script": "bin/build-frontend.sh",
+			"metaprompt_queue_bypass": "harness/metaprompt/queue-bypass.md", "elisp": "src/emacs/lisp", "emacs_init": "src/emacs/init",
+			"doom": "src/emacs/doom", "images": "assets", "tldr_grammar": "src/tree-sitter-tldr/tldr_prompt/src",
+			"commit_hook": "src/emacs/prepare-commit-msg-emoji.sh", "build_script": "bin/build-frontend.sh",
 			"requirements_script": "bin/requirements.sh", "requirements_manifest": "requirements.json",
 			"wifi_helper_build": "src/services/wifi/helper/build.sh", "land_direct_script": "bin/land-direct.sh",
 			"logs_script": "bin/logs.sh", "push_release_script": "bin/push-release.sh",

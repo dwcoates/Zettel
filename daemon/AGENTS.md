@@ -3637,7 +3637,7 @@ own; `reposcans/daemonrules/internal_mergerecord_rules_test.go` holds it.
 Owner ruling, 2026-09-20. A workspace's session row records a terminal — its
 cause of death — and three surfaces compose off it; the roster RECEDES a row
 whose session reads `killed`, and Emacs gives a tab only to a row that is not
-receded (`lisp/roster.el`'s `zettel-workspace-roster-desired-tabs`). So a stale
+receded (`src/emacs/lisp/roster.el`'s `zettel-workspace-roster-desired-tabs`). So a stale
 terminal is not a cosmetic wrong: it is a workspace the user cannot reach.
 
 Nothing ever RETIRED one. The only write that cleared a terminal was a

@@ -62,7 +62,7 @@ unlisted entry to the root or directly to `docs/`, `src/` or `src/services/`.
 
 | Directory (as it is today) | Holds |
 |---|---|
-| `daemon/`, `agent-shim/`, `webapp/`, `lisp/`, `emacs/`, `doom/`, `src/launcher/`, `metrics/`, `proto/`, `tree-sitter-tldr/` | one system each, with its tests |
+| `daemon/`, `agent-shim/`, `webapp/`, `src/emacs/lisp/`, `src/emacs/init/`, `src/emacs/doom/`, `src/launcher/`, `metrics/`, `proto/`, `src/tree-sitter-tldr/` | one system each, with its tests |
 | `src/services/<name>/` | one auxiliary service behind the daemon each, a Go module of its own with its `AGENTS.md`: `chessboard`, `login`, `news-digest`, `resources`, `watcher`, `wifi` (its helper app in `wifi/helper/`), and `learn` |
 | `src/services/AGENTS.md` | what every auxiliary service and platform service keeps |
 | `src/launcher/`, `src/metrics/` | the macOS app and the metrics store, one system each, with its tests |
@@ -77,8 +77,9 @@ unlisted entry to the root or directly to `docs/`, `src/` or `src/services/`.
 | `harness/metaprompt/`, `harness/prompts/` | the metaprompts and the daemon's briefs |
 | `metaprompt.md`, `prompts` (at the root) | only the forwarding links to `harness/` for a version already running |
 | `skills/` | every skill, one copy, linked for each vendor |
-| `hooks/`, `.githooks/` | the hooks Zettel installs, and this repository's own |
-| `images/` | images |
+| `src/emacs/` | the three Emacs directories above, and the commit hook the Lisp installs (`prepare-commit-msg-emoji.sh`) |
+| `.githooks/` | this repository's own hooks |
+| `assets/` | images |
 | `docs/user/` | the user guide |
 | `docs/developer/` | how each system works today, the logging contract included |
 | `docs/design/` | design records: `protobuf-design/` and the `design-*.md` files |

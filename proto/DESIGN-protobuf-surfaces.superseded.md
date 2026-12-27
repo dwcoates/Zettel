@@ -1183,7 +1183,7 @@ Emacs xwidget WebKit view, which cannot speak gRPC — no trailers, no HTTP/2
 frame access from JS. Emacs is the OTHER first-class client, and elisp has no
 gRPC either. Connect is HTTP/1.1-compatible and its unary wire format is an
 ordinary POST with a protojson body, which is exactly what
-`lisp/frontend-uds.el` already builds by hand. The repo also already generates
+`src/emacs/lisp/frontend-uds.el` already builds by hand. The repo also already generates
 TS with `@bufbuild/protoc-gen-es`, and Connect-ES is the same toolchain family,
 so the implementation wave adds a plugin rather than a second codegen story.
 
@@ -1376,7 +1376,7 @@ replaced by generated method stubs. `command-dispatch.ts`'s pending-request map
 and `onAck` correlation stay, because the effect-on-the-stream correlation they
 exist for stays.
 
-**Emacs.** `lisp/frontend-uds.el` hand-builds the envelope
+**Emacs.** `src/emacs/lisp/frontend-uds.el` hand-builds the envelope
 (`:1412`), holds a runtime allowlist of sendable arms (`:336-401`, enforced at
 `:1402`), and hard-fails an ack with no `request_id` (`:2016`). Under Connect
 the allowlist becomes a URL path per method, and the UDS newline framing at

@@ -14,7 +14,7 @@ import (
 )
 
 // StdioLogName is the file under the state root's logs directory that Emacs's
-// detacher appends the daemon's stdout and stderr to (lisp/daemon.el,
+// detacher appends the daemon's stdout and stderr to (src/emacs/lisp/daemon.el,
 // `zettel-workspace-daemon--stdio-log-path').
 const StdioLogName = "daemon.stdio.log"
 

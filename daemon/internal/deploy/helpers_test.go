@@ -824,8 +824,8 @@ func newHarness(t *testing.T, opts ...func(*Live)) *harness {
 	t.Helper()
 	root := t.TempDir()
 	layouttest.Write(t, root)
-	writeFile(t, filepath.Join(root, "lisp", "loader.el"), "(zettel-workspace--load-module \"core\")\n")
-	writeFile(t, filepath.Join(root, "lisp", "core.el"), "(provide 'core)\n")
+	writeFile(t, filepath.Join(root, "src", "emacs", "lisp", "loader.el"), "(zettel-workspace--load-module \"core\")\n")
+	writeFile(t, filepath.Join(root, "src", "emacs", "lisp", "core.el"), "(provide 'core)\n")
 	elisp, err := buildid.Elisp(root)
 	if err != nil {
 		t.Fatal(err)

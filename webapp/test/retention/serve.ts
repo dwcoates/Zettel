@@ -19,7 +19,7 @@
  * each workspace's root feed with the rows `retentionFeed` builds. The host is
  * `http://host.localhost:<port>/?host=1`, each page
  * `http://ws-<id>.localhost:<port>/?workspace=<id>&dir=/tmp/<id>`, the origins
- * Emacs uses (lisp/webhost.el, lisp/frontend.el).
+ * Emacs uses (src/emacs/lisp/webhost.el, src/emacs/lisp/frontend.el).
  */
 import { createReadStream, existsSync, statSync } from "node:fs";
 import { createServer, request as httpRequest, type IncomingMessage, type Server, type ServerResponse } from "node:http";

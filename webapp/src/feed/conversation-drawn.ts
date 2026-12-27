@@ -6,7 +6,7 @@
  * feed page exists). The page marks its root element with
  * `data-conversation-drawn` once the root feed's opening page is applied and
  * painted, and Emacs reads the mark through its webview read probe
- * (lisp/startup.el). The mark is set once per page and never cleared.
+ * (src/emacs/lisp/startup.el). The mark is set once per page and never cleared.
  *
  * PAINTED means two animation frames after the page was applied: the first
  * runs before the frame that shows the rows, the second after it. A page NOT

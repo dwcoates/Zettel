@@ -64,7 +64,7 @@
      #141414 dark, the 2026-10-27/28 "a touch above the feed" rulings) is
      retired, so the topbar can never drift from the sidebar. The
      dark value resolves to #1a1713, which Emacs's input window and
-     minibuffer (zettel-workspace-input-background, lisp/input.el) wear too. */
+     minibuffer (zettel-workspace-input-background, src/emacs/lisp/input.el) wear too. */
   --sidebar-ground: color-mix(in srgb, var(--sidebar-base) 88%, #000000);
   /* THE COMPOSER'S OWN FILL, which the cold gate's card paints. The light
      theme's composer is this page's own, on the shared ground; the dark
@@ -561,7 +561,7 @@
        lighter than the feed (owner requests, 2026-10-28). */
     --sidebar-base: #1d1a16;
     /* Emacs's composer text area: the shared ground (#1a1713) lifted 3%
-       toward white (`zettel-workspace--input-fill-color', lisp/input.el). Written
+       toward white (`zettel-workspace--input-fill-color', src/emacs/lisp/input.el). Written
        as the hex Emacs rounds to; a color-mix of --sidebar-ground paints one
        step off it. */
     --composer-fill: #211e1a;
@@ -1721,7 +1721,7 @@ html.sb-resizing, html.sb-resizing * { cursor: row-resize !important; }
   margin-right: calc(var(--name-prefix-space) - var(--row-gap));
 }
 /* The priority icon is the picture the Emacs tab bar draws too
-   (images/<arm>.png), drawn one em high at its own aspect. */
+   (assets/<arm>.png), drawn one em high at its own aspect. */
 .name-prefix .name-priority {
   display: block;
   height: 1em;
@@ -7161,7 +7161,7 @@ bubble-body.bubble-body { display: block; }
    breathing glyph shrinks about its own center. The box is the DOT'S width,
    not the picture's (owner request, 2026-10-08), and the picture is drawn at
    the dot's height (owner ruling, 2026-10-13). Every picture is
-   images/glyphs/<name>.svg, the file the Emacs tab bar draws too, cropped to
+   assets/glyphs/<name>.svg, the file the Emacs tab bar draws too, cropped to
    fill its full height, so at the box's height it is exactly as tall as the
    dot: the three bars of a merge, the gates' exclamation mark, question mark
    and snowflake, and a working one-shot's target. A picture wider than the

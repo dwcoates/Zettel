@@ -62,7 +62,7 @@ elisp from `test-profiling.el`; `bin/profile-zettel.sh` is the collector.
 `proto/vocab/log-repeats.json` does the same for counting repeated records
 (`go/repeats`, `../../docs/developer/logging-contract.md` "Repeated records"): the window, what
 must match, a count record's fields, and cases a writer replays. Go asserts from
-`go/repeats/repeats_test.go` and elisp from `lisp/test-log-repeats.el`; the
+`go/repeats/repeats_test.go` and elisp from `src/emacs/lisp/test-log-repeats.el`; the
 TypeScript writers do not fold yet and are held to it when they do. Only info
 records fold. A Go writer hands its records to a
 `repeats.Folder` and its file to `logging.BeforeRelease`, so a count is written

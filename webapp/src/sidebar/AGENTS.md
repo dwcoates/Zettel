@@ -168,7 +168,7 @@ both halves below read visibility first. Visible does not mean loaded.
   flips on time. The recent floor (`PageRecentFloor`, ten) then keeps the
   most recently loaded pages the rules let go, until ten pages are loaded;
   it never holds a page for a workspace not visible or at its cold gate.
-  Emacs follows it (`lisp/page-unload.el`); the cold gate's
+  Emacs follows it (`src/emacs/lisp/page-unload.el`); the cold gate's
   hold-back is the only page rule Emacs keeps.
 - The shim is NEVER parked while:
   - it is initializing: a session brought up for work (a prompt, a create, a

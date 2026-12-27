@@ -55,7 +55,7 @@ those moves itself. From an older install, do one of these:
   anything newer.
 - Or stop Zettel, pull, run `bash bin/zettel-install`, and start it again.
 
-After a move of `emacs/` or `doom/`, restart Emacs.
+After a move of `src/emacs/init/` or `src/emacs/doom/`, restart Emacs.
 
 ### Zettel Emacs
 
@@ -100,7 +100,7 @@ your machine.
   - `files`: wildcards naming its sources there. The default is `["*.el"]`, and
     test files are always left out.
   - `needs`: the packages it loads, which must be named here or in Zettel's own
-    list (`emacs/packages.json`).
+    list (`src/emacs/init/packages.json`).
   - `cmake_module`: the native module to build with cmake.
 
 - To remove a package, take it out of the file and run `zettel-emacs-refresh`.
@@ -116,12 +116,15 @@ your machine.
   directory in `init-directory` (such as `~/.config/emacs`). Zettel Emacs then
   starts on it, and `config.el`, `packages.json` and `custom.el` here are not
   read. Your configuration loads Zettel itself:
-  - In Doom, add the `doom` directory of Zettel's checkout to
+  - In Doom, add the `src/emacs/doom` directory of Zettel's checkout to
     `doom-module-load-path` and list `zettel` under `:app` in your `init.el`,
-    then run `doom sync`.
-  - In any other configuration, add the checkout's `lisp` directory to
+    then run `doom sync`. That directory was `doom` at the checkout's root: if
+    your configuration names the old path, change it to `src/emacs/doom`, run
+    `doom sync` and restart Emacs.
+  - In any other configuration, add the checkout's `src/emacs/lisp` directory
+    (it was `lisp`) to
     `load-path` and end with `(require 'zettel)`. It needs the packages
-    `emacs/packages.json` names.
+    `src/emacs/init/packages.json` names.
 - Uninstalling removes the packages and what Emacs saved, and leaves your
   `config` directory.
 

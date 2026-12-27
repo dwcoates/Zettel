@@ -9,7 +9,7 @@
 //     `assets/index-<hash>.js` as index.html names it. A webview reports the
 //     same value from its own entry tag.
 //   - Elisp is the module-set hash WatchDaemonEmacs.elisp_build states: the
-//     SHA-256 of `<module>\t<sha256 of lisp/<module>.el>\n` lines in lisp/loader.el's
+//     SHA-256 of `<module>\t<sha256 of src/emacs/lisp/<module>.el>\n` lines in src/emacs/lisp/loader.el's
 //     load order. proto/vocab/elisp-build.json holds Emacs and this package to
 //     one answer.
 //
@@ -65,11 +65,11 @@ func Webapp(dist string) (string, error) {
 	return string(match[1]), nil
 }
 
-// loadModule is lisp/loader.el's module form, anchored at the start of a line
+// loadModule is src/emacs/lisp/loader.el's module form, anchored at the start of a line
 // exactly as the loader's own top-level calls are written.
 var loadModule = regexp.MustCompile(`^\(zettel-workspace--load-module "([^"]+)"\)`)
 
-// ElispModules answers the module names lisp/loader.el loads, in load order.
+// ElispModules answers the module names src/emacs/lisp/loader.el loads, in load order.
 func ElispModules(moduleRoot string) ([]string, error) {
 	dir, err := elispDir(moduleRoot)
 	if err != nil {
@@ -126,8 +126,8 @@ func ElispOf(modules []Module) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// Elisp answers the checkout's elisp build: every module lisp/loader.el loads,
-// hashed from lisp/<module>.el, in load order. A module the loader names whose
+// Elisp answers the checkout's elisp build: every module src/emacs/lisp/loader.el loads,
+// hashed from src/emacs/lisp/<module>.el, in load order. A module the loader names whose
 // file is absent contributes nothing — exactly as it contributes nothing to
 // what Emacs loads.
 func Elisp(moduleRoot string) (string, error) {

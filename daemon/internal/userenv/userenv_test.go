@@ -105,7 +105,7 @@ func TestParseEnvFileReadsTheListPastDoomsHeader(t *testing.T) {
 	}
 }
 
-// The writer is emacs/zettel-env.el, whose own test pins the same text.
+// The writer is src/emacs/init/zettel-env.el, whose own test pins the same text.
 func TestParseEnvFileReadsWhatZettelWrites(t *testing.T) {
 	// Arrange
 	body := ";; The environment of your login shell, written by `zettel-emacs-refresh'.\n" +

@@ -4,7 +4,7 @@
  * Emacs calls the host (host.ts) and the sidebar page (sidebar-page.ts)
  * through a script, and every call answers a JSON string Emacs records: the
  * call, the workspace it names, its outcome, anything the call adds, and every
- * note the document made since its last answer (lisp/webhost.el
+ * note the document made since its last answer (src/emacs/lisp/webhost.el
  * `zettel-workspace--webhost-record-note' records each at its level). Built here
  * once, so the two documents answer in one shape, and drain the calls Emacs
  * queued before they started in one way (`runQueuedCalls`).

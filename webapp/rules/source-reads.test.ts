@@ -142,7 +142,7 @@ describe("sourceReads", () => {
     },
     {
       name: "a read of a glyph picture",
-      text: 'const GLYPHS = path.join(here, "../../images/glyphs");\nconst svg = readFileSync(path.join(GLYPHS, `${name}.svg`), "utf8");',
+      text: 'const GLYPHS = path.join(here, "../../assets/glyphs");\nconst svg = readFileSync(path.join(GLYPHS, `${name}.svg`), "utf8");',
     },
     {
       name: "a read of a file the test wrote into a temporary directory",
@@ -158,7 +158,7 @@ describe("sourceReads", () => {
     },
     {
       name: "a raw import of data",
-      text: 'import picture from "../images/glyphs/dot.svg?raw";',
+      text: 'import picture from "../assets/glyphs/dot.svg?raw";',
     },
     {
       name: "an import of a test helper",

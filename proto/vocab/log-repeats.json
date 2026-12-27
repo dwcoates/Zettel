@@ -4,7 +4,7 @@
     "\"Repeated records\"). A writer that folds counts a record that says what",
     "one written in full less than window_seconds ago said, instead of writing",
     "it again, and writes one count record when that window ends. Go",
-    "(src/logging/go/repeats) and Emacs (lisp/log-repeats.el) assert",
+    "(src/logging/go/repeats) and Emacs (src/emacs/lisp/log-repeats.el) assert",
     "themselves against this file; the TypeScript writers do not fold yet, and",
     "are held to it when they do.",
     "",

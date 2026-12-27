@@ -5,7 +5,7 @@
  * (main.ts), so the page arrives with the workspace page's shell markup; it
  * clears it and marks the root, which is what its stylesheet keys on.
  *
- * Emacs reaches it through `window.zettelHost` (lisp/webhost.el). A call
+ * Emacs reaches it through `window.zettelHost` (src/emacs/lisp/webhost.el). A call
  * Emacs makes before it has started is queued on
  * `window.__zettelHostPending` by the call's own script, and run here, in
  * order, the moment it starts: its code arrives by a dynamic import, so no

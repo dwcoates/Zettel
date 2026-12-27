@@ -371,7 +371,7 @@ func TestNoUnitIsWiderThanTheGovernorsFirstUnit(t *testing.T) {
 }
 
 func TestCheck(t *testing.T) {
-	elisp := &Sources{Dirs: []string{"lisp/"}, Language: Elisp}
+	elisp := &Sources{Dirs: []string{"src/emacs/lisp/"}, Language: Elisp}
 	tests := []struct {
 		name  string
 		suite Suite
@@ -760,7 +760,7 @@ func TestTheWifiHelperIsReadByTheShellcheckGateAndItsOwnHarness(t *testing.T) {
 }
 
 // TestTheERTSuitesFakeDaemonModuleIsASuite pins that the fake daemon the ert
-// suite builds from lisp/testsupport/fakedaemon has its Go tests run by a
+// suite builds from src/emacs/lisp/testsupport/fakedaemon has its Go tests run by a
 // suite of their own: the ert suite only builds the binary.
 func TestTheERTSuitesFakeDaemonModuleIsASuite(t *testing.T) {
 	// Arrange
@@ -1071,9 +1071,9 @@ func TestTheRepoScansReadSourcesAloneAndDeclareTheirTrees(t *testing.T) {
 	}{
 		{unit: ".", reads: []string{"./"}},
 		{unit: "goscans", reads: GoTrees},
-		{unit: "selection", reads: append([]string{"webapp/src/", "webapp/test/", "lisp/", "daemon/integration/"}, ShellcheckRoots...)},
-		{unit: "agreements", reads: []string{"lisp/core.el", "src/metrics/store.json", "skills/zettel-workspaces/"}},
-		{unit: "wiredecoders", reads: []string{"lisp/"}},
+		{unit: "selection", reads: append([]string{"webapp/src/", "webapp/test/", "src/emacs/lisp/", "daemon/integration/"}, ShellcheckRoots...)},
+		{unit: "agreements", reads: []string{"src/emacs/lisp/core.el", "src/metrics/store.json", "skills/zettel-workspaces/"}},
+		{unit: "wiredecoders", reads: []string{"src/emacs/lisp/"}},
 		{unit: "daemonrules", reads: []string{"daemon/"}},
 	}
 	for _, tt := range tests {
@@ -1107,7 +1107,7 @@ func TestNoBatchedERTFileMayReadItsWholeSuiteDirectory(t *testing.T) {
 		for file, inputs := range s.Reuse.Units {
 			// Act / Assert
 			if slices.Contains(inputs, s.Path) || slices.Contains(inputs, s.Path+"/") {
-				t.Errorf("%s: %s declares the directory %s; move its test that lists the directory to lisp/test-rules-suites.el", s.Name, file, s.Path)
+				t.Errorf("%s: %s declares the directory %s; move its test that lists the directory to src/emacs/lisp/test-rules-suites.el", s.Name, file, s.Path)
 			}
 		}
 	}

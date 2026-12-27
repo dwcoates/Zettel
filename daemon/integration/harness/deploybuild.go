@@ -319,7 +319,7 @@ var PinnedElispBuild string
 
 // writePinnedConfig lays the loader into a pinned checkout.
 func writePinnedConfig(dir string) error {
-	lisp := filepath.Join(dir, "lisp")
+	lisp := filepath.Join(dir, "src", "emacs", "lisp")
 	if err := os.MkdirAll(lisp, 0o755); err != nil {
 		return err
 	}

@@ -223,7 +223,7 @@ func TestReadFailingTestsRunsERTTestsByNameInTheirFile(t *testing.T) {
 	s := suiteOf(t, readFailing(t, out, testWorktree), "ert")
 
 	// Assert.
-	want := TestRunCommand + " -ert '/wt/lisp/test-core.el=zettel-workspace-a'"
+	want := TestRunCommand + " -ert '/wt/src/emacs/lisp/test-core.el=zettel-workspace-a'"
 	if got := s.groups[0].command(testWorktree); got != want {
 		t.Fatalf("command = %q, want %q", got, want)
 	}
@@ -1223,7 +1223,7 @@ func TestRenderRunsEveryFailingTestInOneCommand(t *testing.T) {
 
 	// Assert.
 	// In roster order: the ERT suite before the daemon's.
-	want := "\nrun all: " + TestRunCommand + " -ert '/wt/lisp/test-core.el=zettel-workspace-a' -go '/wt/daemon/internal/merge=TestA'\n"
+	want := "\nrun all: " + TestRunCommand + " -ert '/wt/src/emacs/lisp/test-core.el=zettel-workspace-a' -go '/wt/daemon/internal/merge=TestA'\n"
 	if !strings.Contains(text, want) {
 		t.Fatalf("text = %q, want the one command running every failing test: %q", text, want)
 	}
@@ -1505,7 +1505,7 @@ func TestAFailingRunsCasesAreEachTestItNamesAndEachUnitItCouldNot(t *testing.T) 
 			ran:  []*testrunv1.TestRunUnitEnded{vitestRan("webapp#00", "webapp", "test/feed.test.ts > feed > draws a row")},
 			want: []*testrunv1.TestSelection{testcases.VitestFile("webapp/test/feed.test.ts", "feed draws a row")}},
 		{name: "each failing ERT test", out: failedUnit("ert#00", "ert", "   FAILED  1/2  zettel-workspace-a (0.1 sec) at test-core.el:12"),
-			want: []*testrunv1.TestSelection{testcases.ErtFile("lisp/test-core.el", []string{"zettel-workspace-a"})}},
+			want: []*testrunv1.TestSelection{testcases.ErtFile("src/emacs/lisp/test-core.el", []string{"zettel-workspace-a"})}},
 		{name: "a failing harness, whole", out: failedUnit("background-harness", "background-harness", "FAIL - the pipe"),
 			want: []*testrunv1.TestSelection{testcases.Harness("bin/test-background.sh", nil)}},
 		{name: "an unnamed unit of a Go package in the tree, as its package", out: failedUnit("daemon:internal/merge:vet", "daemon", "vet: broken"),

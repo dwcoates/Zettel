@@ -1146,12 +1146,12 @@ func TestAnEnvelopeHoldsEveryUnitsDeclaredInputs(t *testing.T) {
 }
 
 func TestAnEnvelopeWhoseUnitsRunGoHoldsTheWorkspace(t *testing.T) {
-	ert := roster.Suite{Name: "ert", Kind: roster.ERT, Path: "lisp", Reuse: &roster.Reuse{}}
+	ert := roster.Suite{Name: "ert", Kind: roster.ERT, Path: "src/emacs/lisp", Reuse: &roster.Reuse{}}
 	for _, s := range []roster.Suite{lockSuite, e2eSuite, ert} {
 		t.Run(s.Name, func(t *testing.T) {
 			// Arrange
 			f := e2eFixture(t)
-			write(t, f.d.Repo, "lisp/testsupport/fakedaemon/go.mod", "module fakedaemon")
+			write(t, f.d.Repo, "src/emacs/lisp/testsupport/fakedaemon/go.mod", "module fakedaemon")
 			write(t, f.d.Repo, "tools/test/runner/ert/driver.el", ";;; driver")
 
 			// Act
