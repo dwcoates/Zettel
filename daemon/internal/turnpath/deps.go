@@ -153,12 +153,7 @@ type Deps struct {
 }
 
 // Clock is the one clock of the turn path (clock.System in production).
-type Clock interface {
-	clock.Clock
-	clock.Scheduler
-	// WithTimeout bounds a part's local call by this clock (footer.Clock).
-	WithTimeout(parent context.Context, d time.Duration) (context.Context, context.CancelFunc)
-}
+type Clock = clock.Source
 
 // RosterWrites is the roster's durable write sinks.
 type RosterWrites interface {
