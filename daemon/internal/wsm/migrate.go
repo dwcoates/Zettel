@@ -531,6 +531,9 @@ var migrations = []migration{
 	// IT IS ADDITIVE: stored merge heads lose fields the previous build reads
 	// as unset (retiredmergestages.go).
 	{To: 281, Name: "durable_rows_retired_merge_stages", Kind: MigrationAdditive, Rewrite: dropRetiredMergeStageRows},
+	// IT IS ADDITIVE: a nullable column the previous build never names
+	// (footerturn.go).
+	{To: 282, Name: "footer_turn", Kind: MigrationAdditive, DDL: footerTurnDDL},
 }
 
 // coldGateHoldsDDL is the layout-265 rewrite (owner ruling, 2026-12-22): a

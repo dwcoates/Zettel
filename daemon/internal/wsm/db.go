@@ -1294,6 +1294,11 @@ type DB interface {
 	FooterPanel(ctx context.Context, id WorkspaceID) (FooterPanel, error)
 	// SetFooterPanel records what a workspace's reader has open in the footer.
 	SetFooterPanel(ctx context.Context, id WorkspaceID, panel FooterPanel) error
+	// FooterTurnRecord answers the open turn's record the footer keeps for a
+	// workspace, empty when none was (footerturn.go).
+	FooterTurnRecord(ctx context.Context, id WorkspaceID) (string, error)
+	// SetFooterTurnRecord keeps a workspace's open turn's record.
+	SetFooterTurnRecord(ctx context.Context, id WorkspaceID, record string) error
 	// QueueBypass answers a workspace's standing toward its repository's
 	// queue bypass mode, and the conversation it is not running (queuebypass.go).
 	QueueBypass(ctx context.Context, id WorkspaceID) (QueueBypass, error)
