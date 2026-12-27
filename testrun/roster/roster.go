@@ -539,7 +539,7 @@ var Suites = []Suite{
 	{Name: "personal-values-harness", Kind: Script, Path: "bin/test-check-personal-values.sh", Harness: true,
 		// The check run over the module's own files is repo-scans' checkoutscans.
 		Reuse: &Reuse{Scripts: moduleScripts, Imports: []string{"bin/check-personal-values.mjs"}}},
-	{Name: "byte-compile-harness", Kind: Script, Path: "bin/test-byte-compile.sh", Harness: true, Reuse: scripts(moduleScripts, "bin/compiled-modules.el", "lisp/home.el", "lisp/elisp-cache.el")},
+	{Name: "byte-compile-harness", Kind: Script, Path: "bin/test-byte-compile.sh", Harness: true, Reuse: scripts(moduleScripts, "bin/compiled-modules.el", "lisp/home.el", "lisp/checkout-layout.el", "lisp/elisp-cache.el", ".zettel/layout.json")},
 	{Name: "shellcheck-harness", Kind: Script, Path: "bin/test-shellcheck.sh", Harness: true, Reuse: scripts(moduleScripts)},
 	{Name: "doctor-harness", Kind: Script, Path: "scripts/test-agent-shim-doctor.sh", Reuse: scripts([]string{"scripts/", "bin/"})},
 	{Name: "bounce-harness", Kind: Script, Path: "scripts/test-bounce-zettel-forcefully.sh", Reuse: scripts([]string{"scripts/", "bin/"}, ".zettel/layout.json")},
@@ -903,7 +903,7 @@ var Suites = []Suite{
 	// landing changes few of the 97 modules. Its width is for the run that finds
 	// little kept: two compile at once.
 	{Name: "compiled-modules", Kind: Script, Path: "bin/compiled-modules.sh", Rules: true, Slots: 2, Keeps: "test-elisp-cache",
-		Reuse: harness("bin/byte-compile.sh", "bin/compiled-modules.el", "lisp/", "proto/vocab/", "metaprompt.md")},
+		Reuse: harness("bin/byte-compile.sh", "bin/compiled-modules.el", "lisp/", "proto/vocab/", "metaprompt.md", ".zettel/layout.json")},
 	// shellcheck over every shell script of the module and of the
 	// repository's hooks, .claude scripts and bin/, each reused on itself and
 	// what it sources (reuse.shellReads). They lie in exactly the roots

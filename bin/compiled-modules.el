@@ -44,7 +44,9 @@
 (declare-function zettel-workspace--elisp-module-file "elisp-cache" (root module))
 
 (defconst zettel-compiled-modules--judges
-  (list load-file-name (expand-file-name "../lisp/home.el" (file-name-directory load-file-name)))
+  (cons load-file-name
+        (mapcar (lambda (name) (expand-file-name name (file-name-directory load-file-name)))
+                '("../lisp/home.el" "../lisp/checkout-layout.el")))
   "The files that decide what a clean compile is, beside elisp-cache.el.")
 
 (defun zettel-compiled-modules--environment (environment)
