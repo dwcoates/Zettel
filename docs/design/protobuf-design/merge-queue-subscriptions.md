@@ -82,7 +82,7 @@ selection round; each decision below records the reasoning a reviewer needs.
     it; `AuthorLabel` names it "Merge queue" for any other reader.
   - `src/daemon/internal/promptqueue/deliver.go` `mergeQueueOrigins` includes it,
     so a notice's turn raises no desktop banner (the queue raises only its two).
-  - `lisp/wire-common.el` lists it among the shim-only origins no client sends.
+  - `src/emacs/lisp/wire-common.el` lists it among the shim-only origins no client sends.
   - The agent's REPLY to a notice is drawn like any reply: only the daemon's
     own words are hidden. Accepted by the owner's framing (the notification is
     not drawn; the agent's work is the agent's).

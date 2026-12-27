@@ -1,7 +1,7 @@
 # Store + sidecar: existing-feature coverage against the overhaul docs
 
-Scope: every behavior-bearing feature found in `agent-shim/shim-store/` and
-`agent-shim/claude/shim-sidecar/`, checked against `docs/archive/overhaul/store.md` and
+Scope: every behavior-bearing feature found in `src/store/` and
+`src/sidecar/claude/`, checked against `docs/archive/overhaul/store.md` and
 `docs/archive/overhaul/sidecar.md`. A FINDING is a real existing feature with no
 accounting in either doc (no port, no ruled removal, no deliberate ignore).
 Implicit coverage counts as accounted. Paths are repo-relative to
@@ -12,7 +12,7 @@ Implicit coverage counts as accounted. Paths are repo-relative to
 1. **The store-link state machine — reads gated on an established link, with
    per-connection (not per-process) recovery, a never-losable redial ladder,
    and outage reporting — has no successor in the Connect world.**
-   - Evidence: `agent-shim/claude/shim-sidecar/link.go:37-113` (linkDown/linkUp,
+   - Evidence: `src/sidecar/claude/link.go:37-113` (linkDown/linkUp,
      `whenUp`, `requireLinkUp` hard assert), `link.go:119-203` (`dialDue`,
      single-flight `dial`, `establish` = connect → recover cursors → reset
      tracker → seed owners → only then `rescan`), `link.go:208-258`
@@ -72,7 +72,7 @@ Implicit coverage counts as accounted. Paths are repo-relative to
 
 5. **Watch-stream backpressure: bounded per-subscriber buffering with
    hard slow-consumer disconnect.**
-   - Evidence: `agent-shim/shim-store/internal/server/fanout.go:11-15`
+   - Evidence: `src/store/internal/server/fanout.go:11-15`
      (`defaultSubBuffer = 1024`), `fanout.go:136-164` (`publish` drops a
      subscriber whose buffer is full rather than blocking the publisher),
      `internal/server/server.go:492-500` (`subscriptionTerminalSlowConsumer`),

@@ -14,7 +14,7 @@ Design mode: autonomous (the change was handed over, not co-designed).
   more; the remediating card is one line.
 - Systems: the roster resolver (`src/daemon/internal/resolve/sidebar`, producer),
   the webapp sidebar's merge-queue view and the Emacs roster decoder
-  (`lisp/wire-roster.el`), both consumers.
+  (`src/emacs/lisp/wire-roster.el`), both consumers.
 - Non-additive changes: one field retired. The remediating reason's words stay
   in the webapp (`remediatingDetail`), the single place they are spelled; the
   wire carries only the reason's arm.

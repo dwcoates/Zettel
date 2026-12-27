@@ -69,7 +69,7 @@ ticked when its commit lands on the branch `main-white-foreground-selection`.
 
 ## Phase D: Emacs lisp
 
-- [ ] D1. `lisp/status.el`, `lisp/wire-roster.el` and `lisp/wire-verbs.el`:
+- [ ] D1. `src/emacs/lisp/status.el`, `src/emacs/lisp/wire-roster.el` and `src/emacs/lisp/wire-verbs.el`:
   the async-merging bracket mark and the async-merge verb
 
 ## Phase E: harness

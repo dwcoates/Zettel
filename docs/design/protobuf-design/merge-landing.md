@@ -221,7 +221,7 @@ branch into the target as a non-fast-forward merge.
   - The host stream: `merge_parked` is retired.
 - **Consequences, accepted:**
   - Emacs needs no change to open the log on the right: its one shared
-    popup (`lisp/popup.el`) already opens a right side window at half the
+    popup (`src/emacs/lisp/popup.el`) already opens a right side window at half the
     frame; only the request's target changes.
   - A merge of a branch that is no workspace no longer makes a landing
     workspace, so `zettel merge-queue -branch` and the merge-queue

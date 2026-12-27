@@ -165,7 +165,7 @@ substatus that stands for the whole turn. The owner wants the status called
 
 - Wait for another workspace/agent to notify that the e2e fixes are on local
   `master`. On that notification: `git rebase master`, then run EVERY suite
-  (`bin/test-all.sh`, including `e2e-emacs` — the owner started Docker).
+  (`tools/test/test-all.sh`, including `e2e-emacs` — the owner started Docker).
 - Remaining known failures before that: `TestBashDetachedStartAndComplete`,
   `TestBashDetachedNonzeroExit` (shim/sidecar both write the detached shell's
   terminal row; the shim's lacks the exit code; last writer wins). Owner

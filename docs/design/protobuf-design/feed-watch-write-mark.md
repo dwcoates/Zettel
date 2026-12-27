@@ -101,7 +101,7 @@ Every return to the pointer is recorded at INFO, naming what may be missed.
 
 ## What the shim does with it
 
-`agent-shim/claude/shim/AGENTS.md`, "A cut tail is resumed by its write mark".
+`src/shim/claude/AGENTS.md`, "A cut tail is resumed by its write mark".
 
 A frame that is NO WRITE (a streamed fragment, an open block's start said again)
 states the mark the watch has already come through: the reader takes any unmarked

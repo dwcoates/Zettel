@@ -43,7 +43,7 @@ THE TWO PRODUCERS, and the verification differs for each:
   subtype, a tool output type, a control response. The shapes were derived
   from its TYPE SURFACE (`sdk.d.ts`, `sdk-tools.d.ts`), which states what a
   field IS but not whether a producer in our configuration actually sets it.
-- THE SIDECAR (`agent-shim/claude/shim-sidecar`) — facts NO SDK route carries
+- THE SIDECAR (`src/sidecar/claude`) — facts NO SDK route carries
   at all, which the sidecar observes out of band by tailing files the agent
   binary writes. A backgrounded shell's output spool is the clearest case: the
   SDK has no output-retrieval route for a background task, so every byte of
@@ -140,7 +140,7 @@ failures.
 
 ### 5. The shim's fake SDK is hand-written, so it can only ever confirm our own reading
 
-**The assumption.** `agent-shim/claude/shim/src/fake-query.ts` — the shim's
+**The assumption.** `src/shim/claude/src/fake-query.ts` — the shim's
 stand-in for the SDK's `query()`, which yields a scripted sequence of
 `SDKMessage` objects so tests can drive the pipeline without spawning the
 agent binary — faithfully imitates what the real SDK emits.
@@ -289,7 +289,7 @@ reproduces on purpose.
 ### B. The shim must set `forwardSubagentText` (owed to the implementation wave)
 
 **What is required.** The shim's query options must enable subagent text
-forwarding. `agent-shim/claude/shim/src/main.ts:314` sets
+forwarding. `src/shim/claude/src/main.ts:314` sets
 `includePartialMessages: true` and does NOT set `forwardSubagentText`.
 
 **Why, and who depends on it.** The vendor's default forwards only a subagent's

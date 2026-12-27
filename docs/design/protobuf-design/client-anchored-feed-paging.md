@@ -67,7 +67,7 @@ hole. This change moves the walk's position to the reader.
   reserved, so `FeedPageHasMore` is an empty edge arm.
 - WHY: with the reader's row as the position, no walk identity has a use.
 - CONSEQUENCES: the webapp stops holding a walk per bubble
-  (`webapp/src/feed/feed-view.ts`), and asks with its oldest held row instead.
+  (`src/webapp/src/feed/feed-view.ts`), and asks with its oldest held row instead.
 
 ### 3. LoadFeedThrough starts from the reader's oldest held row (2026-10-15)
 
@@ -82,7 +82,7 @@ hole. This change moves the walk's position to the reader.
 
 ## Implementation consequences
 
-- Webapp: on losing the host's show (`webapp/src/presence.ts`,
+- Webapp: on losing the host's show (`src/webapp/src/presence.ts`,
   `Presence.shown()`), a feed frees rows per the rule above. Finding the newest
   daemon page's boundary takes a `GetFeedPage` `first` in the background, since
   pushed rows carry no page. Pages older pages loaded through `older_than`

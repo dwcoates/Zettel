@@ -6,7 +6,7 @@ design, 2026-11-27.
 
 ## Findings (evidence tier: code read)
 
-- The trees are wrapped in the WEBAPP only (`webapp/src/metaprompt-tree.ts`).
+- The trees are wrapped in the WEBAPP only (`src/webapp/src/metaprompt-tree.ts`).
   The daemon's former wrapper (`treefmt`) was deleted; the daemon's feed
   resolver parses trees (`src/daemon/internal/prose`) and never wraps. The
   tree-sitter-tldr grammar only parses.

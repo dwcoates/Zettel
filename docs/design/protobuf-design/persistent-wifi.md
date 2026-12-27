@@ -330,14 +330,14 @@ quiet state, not the switch.
   broadcasting until Instant Hotspot wakes it. The owner retired the dwell.
 - HOW THE NAMES ARE READ: macOS names Wi-Fi networks only to an app allowed
   Location Services, so the scan is Zettel's Wi-Fi helper app
-  (`wifi-helper/`, CoreWLAN), launched with `open` so the permission is the
+  (`src/services/wifi/helper/`, CoreWLAN), launched with `open` so the permission is the
   helper's own, answering in a file (`scan.go`). The installer builds it
   (`app_build`, rebuilt only when its sources change, so macOS keeps the
   permission) and asks for the permission once (`location_permission`).
 - Consequences:
   - locationd serves one instance of the helper's bundle at a time, so an
     instance becomes its client only from the client seat, an flock
-    (`wifi-helper/seats.swift`): an ask holds every seat while it waits on
+    (`src/services/wifi/helper/seats.swift`): an ask holds every seat while it waits on
     the owner, and a scan launched meanwhile answers `awaiting_owner` at
     once; a scan waits out at most one scan ahead of it, bounded at 9s. On
     2026-11-16 an ask left waiting held the bundle and every scan timed out
@@ -379,7 +379,7 @@ quiet state, not the switch.
 
 - WHAT: every hotspot join, the mode turning on and the failover alike, is
   the Wi-Fi helper's `hotspot` verb (`Host.JoinHotspot`;
-  `wifi-helper/hotspot.swift`, `wifi-helper/sharing.swift`): sharingd's
+  `src/services/wifi/helper/hotspot.swift`, `src/services/wifi/helper/sharing.swift`): sharingd's
   Instant Hotspot (`SFRemoteHotspotSession`, a private API) asks the phone
   over Bluetooth to start its hotspot and answers its network name and
   current password, and CoreWLAN joins that network with that password. The
@@ -464,7 +464,7 @@ quiet state, not the switch.
     closed leaves its guard to thaw the set, and its next boot adopts any
     that remains.
   - THE SERVICE'S SOURCE STAMP IS ITS OWN PACKAGE CLOSURE
-    (`bin/lib-deploy-stamp.sh`, `zettel-wifi`), so a daemon deploy that
+    (`tools/lib/lib-deploy-stamp.sh`, `zettel-wifi`), so a daemon deploy that
     changes nothing the service compiles from leaves it running.
   - THE PER-USER SETTINGS REACH THE SERVICE BY ITS DEFINITION, not by a
     shell profile: `ZETTEL_PERSISTENT_WIFI_HOTSPOT` and
@@ -628,7 +628,7 @@ quiet state, not the switch.
   - Every hotspot join names the network the daemon read the interface on
     when it chose the join (`--from`), and the helper associates only while
     the interface is still on it or on none
-    (`wifi-helper/hotspot.swift`'s `joinGuard`), checking right after the
+    (`src/services/wifi/helper/hotspot.swift`'s `joinGuard`), checking right after the
     phone's wake and right before its associate. A refusal is the stage
     `on_other_network`, never a failure.
   - Joined, the hotspot stays: Zettel never leaves it, and no scan runs

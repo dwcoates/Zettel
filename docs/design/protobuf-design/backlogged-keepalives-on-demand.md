@@ -13,7 +13,7 @@ countdown to it) moves later. Contracts are the owner's standing delegation
   - The owner called the lapse "the compaction gate"; the code calls it the
     cold gate. Same moment: the lapse is where the cold gate would ask.
 - A held shim restates its projected lapse on every anchor change
-  (`agent-shim/claude/shim/src/engine/keepalive.ts`, `KeepaliveCadence.arm`),
+  (`src/shim/claude/src/engine/keepalive.ts`, `KeepaliveCadence.arm`),
   and every main-thread API response re-anchors (`noteCacheRequest`), a
   keep-alive's included. So one keep-alive is enough to move the countdown:
   no new projection path is needed.

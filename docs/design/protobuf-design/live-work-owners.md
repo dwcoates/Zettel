@@ -33,7 +33,7 @@ lost (2026-10-22 13:29:11.976, `dashboard-game-review-metrics`, work
   as an idle session.
 - **Consequences.**
   - The store's live-work read selects `owner_agent` beside `work_id`
-    (`agent-shim/shim-store/internal/db/live.go`, `liveDetachedSQL`).
+    (`src/store/internal/db/live.go`, `liveDetachedSQL`).
   - The shim describes each run from its owner's book, one book per distinct
     owner, read back page by page as `readBookFor` already does; an in-process
     run's closing terminal is written into its owner's book.

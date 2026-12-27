@@ -3,7 +3,7 @@
 The feed's bottom moves while the feed updates. The clearest case is a live
 merge bubble: growing at the tail, it slides the feed's bottom under the
 footer, because the scroll owner refuses to chase a merge bubble's growth
-(`TailFollow.holdForExempt`, webapp/src/scroll.ts), and the next unrelated
+(`TailFollow.holdForExempt`, src/webapp/src/scroll.ts), and the next unrelated
 update snaps the view back. Held prompts already avoid this, because they
 draw in their own region at the scroll content's tail (`#hold-tray`), where
 their growth is ordinary content growth that a standing follow keeps in view.

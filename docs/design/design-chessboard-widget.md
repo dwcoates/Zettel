@@ -8,9 +8,9 @@ Status: research complete, no implementation. Comparison of three candidate appr
 
 ## 0. Architectural ground truth (reframes the whole question)
 
-- The Zettel "GUI" is not an Emacs-rendered transcript. It is a TypeScript SPA (`webapp/src/`) served by the Go daemon (`zettel`) and displayed inside a single `xwidget-webkit` buffer (`frontend.el`, `frontends.el:6-12`).
-- Response bubbles are DOM nodes built by `TextStream()` (`webapp/src/render.ts:315-340`) via `renderMarkdown()` (`webapp/src/markdown.ts:51-162`). Elisp renders no bubble content at all.
-- Consequence: "a board inside the Emacs response bubble" necessarily means "a board component in `webapp/src/`". There is no elisp/SVG-in-buffer rendering path to attach to, and conversely a DOM board adds **zero new xwidget surface** — it rides the one webview the GUI already is.
+- The Zettel "GUI" is not an Emacs-rendered transcript. It is a TypeScript SPA (`src/webapp/src/`) served by the Go daemon (`zettel`) and displayed inside a single `xwidget-webkit` buffer (`frontend.el`, `frontends.el:6-12`).
+- Response bubbles are DOM nodes built by `TextStream()` (`src/webapp/src/render.ts:315-340`) via `renderMarkdown()` (`src/webapp/src/markdown.ts:51-162`). Elisp renders no bubble content at all.
+- Consequence: "a board inside the Emacs response bubble" necessarily means "a board component in `src/webapp/src/`". There is no elisp/SVG-in-buffer rendering path to attach to, and conversely a DOM board adds **zero new xwidget surface** — it rides the one webview the GUI already is.
 
 ```
 Emacs (xwidget WS host)  ⇄  Go daemon (zettel)   [Layer 2: WebSocket]
@@ -36,7 +36,7 @@ TS shim → Agent SDK → Claude
 - Packaging: published to GitHub Packages (`npm.pkg.github.com`, `@chesscom` scope) — install requires a chess.com GitHub PAT with `read:packages` (`npm-setup.js`). Dist is compiled (Svelte→JS), mounts into a plain DOM element, so it would work inside the framework-free Zettel webapp.
 - Coupling: hard dep `@chesscom/web-ui@2.1.2`, peer `@chesscom/design-system>=0.14.0`, plus board/piece theme assets (CDN-oriented).
 - Licensing: `"license": "UNLICENSED"` — proprietary internal code.
-  - As an npm dep it never enters this repo (`webapp/.gitignore` excludes `node_modules/` and `dist/`), but `package.json` would reference it and **every build of the frontend would require chess.com-internal registry auth**.
+  - As an npm dep it never enters this repo (`src/webapp/.gitignore` excludes `node_modules/` and `dist/`), but `package.json` would reference it and **every build of the frontend would require chess.com-internal registry auth**.
   - Vendoring the source into the config outright is not acceptable if this config repo is (or ever becomes) public.
 
 ### `@chesscom/js-chess-engine` (JCE, repo `ChessCom/jsChessEngine`, v7.2.0)
@@ -70,8 +70,8 @@ TS shim → Agent SDK → Claude
 
 ## 4. Axis: from-scratch board (as a webapp component)
 
-- Rendering surface: inline SVG (or a plain DOM grid) emitted as an HTML string from a new `webapp/src/chessboard.ts`, exactly parallel to `metaprompt-tree.ts`. The webapp is framework-free TS + Vite, so no runtime is added. Piece glyphs: bundle an open piece set (e.g. the public-domain cburnett SVGs) or Unicode chess glyphs as a v0.
-- Trigger/attach point: intercept a ```` ```pgn ```` (and optionally ```` ```fen ````) fenced block in `flushFence()` (`webapp/src/markdown.ts:83-100`) — the exact seam the metaprompt-tree custom renderer already uses (`markdown.ts:88-90`, `render.ts:332-338`).
+- Rendering surface: inline SVG (or a plain DOM grid) emitted as an HTML string from a new `src/webapp/src/chessboard.ts`, exactly parallel to `metaprompt-tree.ts`. The webapp is framework-free TS + Vite, so no runtime is added. Piece glyphs: bundle an open piece set (e.g. the public-domain cburnett SVGs) or Unicode chess glyphs as a v0.
+- Trigger/attach point: intercept a ```` ```pgn ```` (and optionally ```` ```fen ````) fenced block in `flushFence()` (`src/webapp/src/markdown.ts:83-100`) — the exact seam the metaprompt-tree custom renderer already uses (`markdown.ts:88-90`, `render.ts:332-338`).
 - PGN parsing, variation tree, legality: in TypeScript inside the webapp (elisp never sees bubble content). Options, in descending preference:
   1. `chessops` + its PGN module (lichess, GPL-3): full RAV variation trees, legality, battle-tested; optionally with `chessground` (lichess's zero-dep interactive board, GPL-3) instead of hand-rolling drag/click.
   2. Vendored JCE (§2): functionally ideal, licensing/registry-encumbered.
@@ -81,7 +81,7 @@ TS shim → Agent SDK → Claude
   - Delegated `data-*` click handling in the `FeedRenderer` constructor (`render.ts:1008-1030`), as QueuedCard/QuestionPrompt buttons do today.
   - Board UI state (selected square, current node in the variation tree, orientation) lives in the renderer beside `questionSelections` (`render.ts:998`) so it survives the per-delta `innerHTML` rewrites (`render.ts:1202-1211`), re-hydrating the SVG from state on each render.
   - Forward/backward/variation stepping as on-board buttons (or optional Emacs keybindings via the `xwidget-webkit-execute-script` bridge later).
-- Scope of change: pure webapp — no daemon, shim, or protocol changes; ships through `bin/build-frontend.sh`'s webapp target.
+- Scope of change: pure webapp — no daemon, shim, or protocol changes; ships through `tools/build/build-frontend.sh`'s webapp target.
 
 ## 5. Comparison
 
@@ -98,7 +98,7 @@ TS shim → Agent SDK → Claude
 
 ## 6. Recommendation
 
-**Build the bespoke board as a webapp component (`webapp/src/chessboard.ts`), triggered by a ```` ```pgn ```` fence, with `chessops` (optionally + `chessground`) for logic/interaction — falling back to fully hand-rolled logic only if adding a GPL dep is unwanted.**
+**Build the bespoke board as a webapp component (`src/webapp/src/chessboard.ts`), triggered by a ```` ```pgn ```` fence, with `chessops` (optionally + `chessground`) for logic/interaction — falling back to fully hand-rolled logic only if adding a GPL dep is unwanted.**
 
 - It is the only option that satisfies all four requirements (arbitrary PGN, mainline+variation stepping, interactive move-playing, lives in the response bubble).
 - It is also the most reliable with respect to xwidget flakiness: the key research finding is that the bubble is already webview DOM, so the bespoke path adds no new xwidget objects while the interactivity rides the mouse-event path the GUI already exercises daily.
@@ -116,12 +116,12 @@ TS shim → Agent SDK → Claude
 
 **CEE is a STRICT requirement for this feature.** All chess semantics — PGN parsing, game tree, legality, move application — flow exclusively through the explanation engine compiled to WASM, driven by the TypeScript SDK (`@chesscom/cee-wrapper`, `explanation-engine/sdks/lang/typescript`, ISC). There is no hand-rolled or third-party chess-logic fallback of any kind: when the CEE capability is not configured, the widget does not activate and ```` ```pgn ````/```` ```fen ```` fences render as ordinary code blocks.
 
-Widget code is plain TS in `webapp/src/` (flat, matching the existing layout), each module with a `webapp/test/<module>.test.ts` vitest file, one commit per completed step. No daemon/shim/protocol changes.
+Widget code is plain TS in `src/webapp/src/` (flat, matching the existing layout), each module with a `src/webapp/test/<module>.test.ts` vitest file, one commit per completed step. No daemon/shim/protocol changes.
 
 ### Capability gate
 
 - One env var (working name `ZETTEL_CEE_DIR`) points at the explanation-engine checkout/build.
-- `bin/build-frontend.sh` reads it to (a) resolve `@chesscom/cee-wrapper` and the `@chesscom/proto_*` peer-deps from the local checkout (vite aliases / `file:` deps — never the internal registry, keeping registry auth out of the build), and (b) copy `explanation-engine.wasm` + the worker JS into the webapp's served assets.
+- `tools/build/build-frontend.sh` reads it to (a) resolve `@chesscom/cee-wrapper` and the `@chesscom/proto_*` peer-deps from the local checkout (vite aliases / `file:` deps — never the internal registry, keeping registry auth out of the build), and (b) copy `explanation-engine.wasm` + the worker JS into the webapp's served assets.
 - The widget module loads via dynamic import behind a build-time flag, so ungated builds contain no CEE code and behave exactly as today.
 - Elisp surfaces the gate as a defcustom mirroring the env var (precedent: `$CEEPYGNPATH` in `modules/app/chess/config.el`), used only for diagnostics (`doctor.el` check) — the webapp build is the real consumer.
 
@@ -144,8 +144,8 @@ Widget code is plain TS in `webapp/src/` (flat, matching the existing layout), e
 The shipped integration is the **marker channel**, not the ```` ```pgn ```` fence:
 
 - The `/show-chess-game` skill (home skills dir) writes the payload command-side to `<worktree>/.claude/emacs/cee-web-widget/chess-game-<hash>.{pgn,fen,session}` and the response carries only `---> zettel-chess-game-file: <path> <---`.
-- `renderMarkdown` (`webapp/src/markdown.ts`) suppresses marker lines via a line-start string match and emits a `chess-game` container (processing indicator until hydration); text flows around it in the same bubble; a trailing partial marker is withheld while streaming.
-- `webapp/src/chess-game.ts` hydrates containers: dynamic import of `/widget-assets/chess-widget.js`, payload fetch via `GET /sessions/{id}/chess-game?path=…` (daemon-validated to the session worktree's game dir), kind by extension, per-item serialized state across `innerHTML` rewrites, in-frame errors.
+- `renderMarkdown` (`src/webapp/src/markdown.ts`) suppresses marker lines via a line-start string match and emits a `chess-game` container (processing indicator until hydration); text flows around it in the same bubble; a trailing partial marker is withheld while streaming.
+- `src/webapp/src/chess-game.ts` hydrates containers: dynamic import of `/widget-assets/chess-widget.js`, payload fetch via `GET /sessions/{id}/chess-game?path=…` (daemon-validated to the session worktree's game dir), kind by extension, per-item serialized state across `innerHTML` rewrites, in-frame errors.
 - `zettel` serves the widget dist **in place** via `-widget-assets` (env `ZETTEL_WIDGET_ASSETS`; elisp `zettel-frontend-widget-assets-dir`) — nothing is copied into this repo.
 - `.session` payloads mirror a live engine daemon session (backend URL line 1, session id line 2).
 
@@ -171,7 +171,7 @@ The shipped integration is the **marker channel**, not the ```` ```pgn ```` fenc
 ### Phase 4 — integration & polish
 
 7. `styles.css` — board sizing inside `.bubble-body` (fixed max width, responsive), theme-consistent colors.
-8. End-to-end verify: `npm test` + `npm run typecheck` in `webapp/` (both gated and ungated builds), `bin/build-frontend.sh` with `ZETTEL_CEE_DIR` set, hot-reload the live Emacs xwidget session, and exercise a real ```` ```pgn ```` bubble (variations + user moves) before final commit.
+8. End-to-end verify: `npm test` + `npm run typecheck` in `src/webapp/` (both gated and ungated builds), `tools/build/build-frontend.sh` with `ZETTEL_CEE_DIR` set, hot-reload the live Emacs xwidget session, and exercise a real ```` ```pgn ```` bubble (variations + user moves) before final commit.
 
 ### Explicitly out of scope for v1
 

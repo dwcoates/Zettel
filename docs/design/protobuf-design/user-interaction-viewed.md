@@ -58,7 +58,7 @@ roster row's markers.
   limit, and one source of truth for recency.
 - CONSEQUENCES: Emacs's whole dwell machinery (status.el) and its visit
   history (workspace.el) go; the page gains a reporter on the feed scroll
-  owner's user-input edge (`webapp/src/scroll.ts` `onInput`), which already
+  owner's user-input edge (`src/webapp/src/scroll.ts` `onInput`), which already
   separates the reader's own input from programmatic scrolls.
 - The request names the kind of interaction for the record only; every kind
   has the same effect. A `oneof` of empty arms is kept so the record names

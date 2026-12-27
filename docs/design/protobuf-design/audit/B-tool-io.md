@@ -1,7 +1,7 @@
 # Partition B — per-tool INPUT / OUTPUT field audit
 
 Sources (tier: declared types):
-- `T` = `agent-shim/claude/shim/node_modules/@anthropic-ai/claude-agent-sdk/sdk-tools.d.ts` (3807 lines; line refs below are `T:NNN`)
+- `T` = `src/shim/claude/node_modules/@anthropic-ai/claude-agent-sdk/sdk-tools.d.ts` (3807 lines; line refs below are `T:NNN`)
 - `S` = `.../claude-agent-sdk/sdk.d.ts` — structured output delivery is `SDKUserMessage.tool_use_result?: unknown` (S:4591) and `SDKUserMessageReplay.tool_use_result` (S:4637): "the tool's full Output object ... keyed by the matching tool_use block's name". There is NO per-tool typed `structured` field on `SDKAssistantMessage`; delivery is on the USER-role message carrying the `tool_result` block. Per-call progress is `SDKTaskProgressMessage` (S:4478: `task_id, tool_use_id?, description, subagent_type?, usage{total_tokens,tool_uses,duration_ms}, last_tool_name?, summary?`).
 - `P` = `src/proto/src/conversation/v1/agent_activity.proto`, `question.proto`, `detached_work.proto`, `workflow.proto`
 - `D` = `docs/design/protobuf-design/figma-to-idl-redesign.md` (line refs `D:NNNN`)

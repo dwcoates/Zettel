@@ -35,7 +35,7 @@ after the daemon says that workspace's shim is connected.
 - Boot's UNDETERMINED workspaces (lock or socket probe could not tell) produce no link facts on their own, so they would stay `pending` forever and block every later row. The boot therefore marks each one's link dead on the views, which draws `start_failed` (blue) and resolves `unavailable`.
 
 - Consequences, accepted:
-  - The elisp decoder (`lisp/wire-roster.el`) is strict about unknown keys, so the daemon and Emacs must be deployed together; an old Emacs rejects every roster push from a new daemon.
+  - The elisp decoder (`src/emacs/lisp/wire-roster.el`) is strict about unknown keys, so the daemon and Emacs must be deployed together; an old Emacs rejects every roster push from a new daemon.
   - The rule is uniform, not startup-only: a workspace created at runtime gets its tab once its shim connects, a moment later than before.
   - A closed row also carries the field, and the editor ignores it there because a closed row gets no tab.
 

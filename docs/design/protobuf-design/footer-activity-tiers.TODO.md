@@ -87,7 +87,7 @@ not "stop".
 4. **Green everywhere, exit codes checked**: daemon `make test`,
    `make integration`; shim typecheck/lint/`npm test`/`test:integration`
    (ZETTEL_FORBID_VENDOR_CALLS=1); sidecar and store
-   `go test -race ./...` via `bin/background.sh`; webapp
+   `go test -race ./...` via `tools/test/background.sh`; webapp
    typecheck/lint/test/test:integration/test:webkit; proto `make validate`;
    the touched e2e scenarios (see RESUME for the command) plus any e2e the
    held-queue / liveness changes touch.
@@ -97,10 +97,10 @@ not "stop".
 6. **Land through the merge queue** (`/zettel-merge-queue`,
    `.claude/skills/zettel-merge-queue/SKILL.md`), NOT cherry-pick (owner,
    2026-09-30). On park/fail/refusal report and stop.
-7. **Bounce all systems**: `bin/build-frontend.sh` + restart zettel;
+7. **Bounce all systems**: `tools/build/build-frontend.sh` + restart zettel;
    build shim-store and shim-claude-sidecar into `$ZETTEL_HOME/bin` +
-   `launchctl kickstart`; verify `bin/readiness-report.sh` and
-   `scripts/agent-shim-doctor.sh`; hot-load `lisp/panels.el` into the main
+   `launchctl kickstart`; verify `tools/diagnose/readiness-report.sh` and
+   `tools/diagnose/agent-shim-doctor.sh`; hot-load `src/emacs/lisp/panels.el` into the main
    Emacs (never test-*.el).
 
 ## Leftovers for the final report (out of scope)

@@ -1,7 +1,7 @@
 # Vetting register: prompt rollback
 
 Investigations owed once the contract is implemented. Each rests on the
-Claude Agent SDK 0.3.280 (`agent-shim/claude/shim/node_modules/@anthropic-ai/claude-agent-sdk/sdk.d.ts`),
+Claude Agent SDK 0.3.280 (`src/shim/claude/node_modules/@anthropic-ai/claude-agent-sdk/sdk.d.ts`),
 whose type surface states what an option is, not that it behaves so in our
 configuration.
 
@@ -32,7 +32,7 @@ configuration.
    - Verify: read a fresh and a compacted vendor JSONL.
    - Status: OPEN.
 5. **The vendor's `resumeDropsTurn` guard accepts exactly what the shim's
-   `guardAttributes` (`agent-shim/claude/shim/src/engine/rollback.ts`) says it
+   `guardAttributes` (`src/shim/claude/src/engine/rollback.ts`) says it
    accepts.**
    - Affected: whether the shim arms the guard (`shim.v1.RollBackSession`) and
      whether a `restore_files` rollback is refused up front as `unseen_prompt`.

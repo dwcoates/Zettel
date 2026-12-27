@@ -55,4 +55,4 @@ is gone. The user follows the revert from the workspace's own feed.
   - Answering the gate on the user's behalf: a prompt never answers the gate
     (owner ruling, REALTEST-JUDGEMENT-CALLS call 11).
 - **Consequences.** The elisp vocabulary lists the value among the origins no
-  client sends (`lisp/wire-common.el`).
+  client sends (`src/emacs/lisp/wire-common.el`).

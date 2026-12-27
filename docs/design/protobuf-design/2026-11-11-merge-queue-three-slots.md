@@ -38,7 +38,7 @@ Default sequence applied: the endpoint inventory is unchanged; walked
 - WHY: no racing exists to switch; the owner asked that no dormant flag stay.
 - CONSEQUENCES: the `merge-queue enable-racing|disable-racing` verbs, the
   daemon's admin arms (`src/daemon/internal/server/admin.go`), the elisp encoders
-  and decoders in `lisp/wire-verbs.el`, and the store's
+  and decoders in `src/emacs/lisp/wire-verbs.el`, and the store's
   `merge_racing_disabled` table (dropped by layout 123) all go.
 
 ### MergeQueueStatus names each slot
@@ -89,8 +89,8 @@ Default sequence applied: the endpoint inventory is unchanged; walked
 ```
 
 - CONSEQUENCES: `src/daemon/internal/merge/rosterqueue.go` fills the four fields
-  from the store's stamped slots; `webapp/src/sidebar/merge-queue-view.ts`
-  draws them; `lisp/wire-roster.el` decodes them.
+  from the store's stamped slots; `src/webapp/src/sidebar/merge-queue-view.ts`
+  draws them; `src/emacs/lisp/wire-roster.el` decodes them.
 
 ### The waiting row loses racing and "front"
 

@@ -59,16 +59,16 @@ Each item is checked off as it lands, with its commit.
 - [x] D13 Retire `internal/commandfile` and the output-dir ingress.
 - [x] D14 Integration harness and e2e callers ported.
 
-## Editor (Emacs lisp, `lisp/`)
+## Editor (Emacs lisp, `src/emacs/lisp/`)
 
 - [x] E1 (90394009c2) Port CreateWorkspace / CloseWorkspace / MergeWorkspace callers
       (`verbs.el`, `wire-verbs.el`) to topology + context + requester, behavior
-      unchanged; fake daemon (`lisp/testsupport/fakedaemon`) follows.
+      unchanged; fake daemon (`src/emacs/lisp/testsupport/fakedaemon`) follows.
 - [x] E2 (e372e4ef38) Answer the `evaluate` host push with AnswerEditorEvaluation.
 - [x] E3 (dafcac3c6a) Remove `SPC o h` and the help workspace.
 - [x] E4 (12e42e0363) Stop writing command files (core.el output dir).
 
-## Webapp (`webapp/`)
+## Webapp (`src/webapp/`)
 
 - [x] W1 (e511f6830d) Port `sidebar/create.ts`, `sidebar/roster.ts`, `feed/bubble-more.ts`.
 

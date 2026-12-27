@@ -5,8 +5,8 @@ Status: **APPROVED DESIGN, IMPLEMENTATION PENDING.** This document supersedes
 It is the single design doc for the system; there is no other.
 
 Scope: this repository — the daemon (`src/daemon/`), the shim ecosystem
-(`agent-shim/`: `claude/shim/`, `claude/shim-sidecar/`, `shim-store/`), the
-protobuf protocol (`src/proto/`), the Emacs elisp, and the webapp (`webapp/`).
+(`src/shim/`: `claude/shim/`, `claude/shim-sidecar/`, `shim-store/`), the
+protobuf protocol (`src/proto/`), the Emacs elisp, and the webapp (`src/webapp/`).
 
 Grounding: all Claude JSON shapes referenced in §5 were enumerated in a
 clean-room investigation of `@anthropic-ai/claude-agent-sdk@0.1.77` typings,
@@ -594,7 +594,7 @@ no SDK/stream knowledge (shim's), no frontend anything.
 
 ## 8. claude-shim specification
 
-The existing shim at `agent-shim/claude/shim/` evolves in place (same
+The existing shim at `src/shim/claude/` evolves in place (same
 spawn/`--resume` model) with:
 
 1. **UDS server** replacing stdio: listens on `session-<id>.sock`; daemon
@@ -723,7 +723,7 @@ Grouping below is the subagent farm-out plan: one agent per GROUP (closely
 related files), not per file. Every new-code group adds unit tests that pass
 before the agent resolves. Test commands: Go groups run `go test ./...`
 within their module; webapp runs `npm test` + `npm run typecheck` from
-`webapp/`; elisp runs the ert suite per repo CLAUDE.md.
+`src/webapp/`; elisp runs the ert suite per repo CLAUDE.md.
 
 ### 14.0 The directory tree (MIRROR RULE)
 
@@ -737,7 +737,7 @@ Zettel/
 ├── bin/zettel-install                                          M ✓ (build + launchctl bootstrap both services)
 ├── docs/design/design-agent-shim-architecture.md                    A ✓
 ├── harness/metaprompt/base.md                                        M ✓ (no-fallbacks rule)
-├── bin/build-frontend.sh                                M ✓ (SHIM_DIR → agent-shim/claude/shim; S5: SHIM_ARTIFACT is the esbuild bundle at dist/main.js)
+├── tools/build/build-frontend.sh                                M ✓ (SHIM_DIR → src/shim/claude; S5: SHIM_ARTIFACT is the esbuild bundle at dist/main.js)
 ├── src/proto/                                                 ✓ (G1)
 │   ├── AGENTS.md                                        A ✓
 │   ├── Makefile                                         A ✓
@@ -748,7 +748,7 @@ Zettel/
 │       ├── data/v1/tools.proto                          A ✓
 │       ├── data/v1/journal.proto                        A ✓
 │       └── frontend/v1/frontend.proto                   A ✓
-├── agent-shim/
+├── src/shim/
 │   ├── AGENTS.md                                        A ✓
 │   ├── wire/                                              (shared Go framing, pre-built)
 │   │   ├── AGENTS.md                                    A ✓
@@ -861,7 +861,7 @@ Zettel/
 ├── test-merge-handlers.el                               M ✓
 ├── install.el                                           M ✓ (managed settings hooks deleted; D-phase: the whole settings.json hook-array writer went with the codex hook plane)
 ├── test-install.el                                      M ✓
-├── webapp/                                                (G11 + stitch S3)
+├── src/webapp/                                                (G11 + stitch S3)
 │   ├── index.html                                       M ✓ (degraded-state banner element)
 │   ├── src/frontend-proto.ts                            A ✓ (hand-typed protojson; no new dep)
 │   ├── src/state-adapter.ts                             A ✓
@@ -902,84 +902,84 @@ corpus.
 ### 14.1 NEW files (by farm-out group)
 
 **G1 `src/proto/` — schema (authored with this doc, not farmed):**
-- `proto/agentshim/core/v1/core.proto` — §5.2 inventory.
-- `proto/agentshim/data/v1/stream.proto` — §5.3 stream table.
-- `proto/agentshim/data/v1/transcript.proto` — §5.3 transcript table.
-- `proto/agentshim/data/v1/tools.proto` — §5.3 tools table.
-- `proto/agentshim/data/v1/journal.proto` — §5.3 journal table.
-- `proto/agentshim/frontend/v1/frontend.proto` — §5.4 inventory.
-- `src/proto/Makefile` — `protoc` codegen: Go (`src/daemon/`, `agent-shim/shim-store/`,
-  `agent-shim/claude/shim-sidecar/`), TS (`agent-shim/claude/shim/`, `webapp/`).
+- `src/proto/agentshim/core/v1/core.proto` — §5.2 inventory.
+- `src/proto/agentshim/data/v1/stream.proto` — §5.3 stream table.
+- `src/proto/agentshim/data/v1/transcript.proto` — §5.3 transcript table.
+- `src/proto/agentshim/data/v1/tools.proto` — §5.3 tools table.
+- `src/proto/agentshim/data/v1/journal.proto` — §5.3 journal table.
+- `src/proto/agentshim/frontend/v1/frontend.proto` — §5.4 inventory.
+- `src/proto/Makefile` — `protoc` codegen: Go (`src/daemon/`, `src/store/`,
+  `src/sidecar/claude/`), TS (`src/shim/claude/`, `src/webapp/`).
 
-**G2 `agent-shim/shim-store/` — the store service (Go module):**
-- `agent-shim/shim-store/main.go` — flags (socket path, db path), launchd entry,
+**G2 `src/store/` — the store service (Go module):**
+- `src/store/main.go` — flags (socket path, db path), launchd entry,
   signal handling, logging setup.
-- `agent-shim/shim-store/internal/db/db.go` — §6.2 schema, migrations via
+- `src/store/internal/db/db.go` — §6.2 schema, migrations via
   `schema_meta`, open/close, WAL config.
-- `agent-shim/shim-store/internal/db/ingest.go` — §6.3 transactional
+- `src/store/internal/db/ingest.go` — §6.3 transactional
   events+cursor append, seq assignment, dedup (`INSERT OR IGNORE`), ack
   accounting.
-- `agent-shim/shim-store/internal/db/query.go` — replay-from-seq reads, cursor
+- `src/store/internal/db/query.go` — replay-from-seq reads, cursor
   recovery reads, extracted-column queries.
-- `agent-shim/shim-store/internal/server/server.go` — UDS listener, connection
+- `src/store/internal/server/server.go` — UDS listener, connection
   lifecycle, `StoreWrite`/`Subscribe`/`CursorState`/`Heartbeat` dispatch.
-- `agent-shim/shim-store/internal/server/fanout.go` — §6.5 subscriber registry,
+- `src/store/internal/server/fanout.go` — §6.5 subscriber registry,
   live-tail broadcast, EPHEMERAL pass-through, slow-consumer disconnect.
-- `agent-shim/shim-store/internal/dedup/dedup.go` — §6.4 dedup-key derivation from
+- `src/store/internal/dedup/dedup.go` — §6.4 dedup-key derivation from
   `Event` payloads (type-URL switch; uuid/tool_use_id/journal/turn keys).
 - Tests: `db/ingest_test.go`, `db/query_test.go`, `server/fanout_test.go`,
   `dedup/dedup_test.go` (table-driven, AAA; in-memory SQLite; golden
   events from G13 fixtures).
 
-**G3 `agent-shim/claude/shim-sidecar/` — the file-plane reader (Go module):**
-- `agent-shim/claude/shim-sidecar/main.go` — flags (config roots, spool root, store socket),
+**G3 `src/sidecar/claude/` — the file-plane reader (Go module):**
+- `src/sidecar/claude/main.go` — flags (config roots, spool root, store socket),
   launchd entry, boot sweep trigger.
-- `agent-shim/claude/shim-sidecar/internal/discover/discover.go` — §7.1 globs + fsnotify +
+- `src/sidecar/claude/internal/discover/discover.go` — §7.1 globs + fsnotify +
   rescan; path→(session, file-type) classification (incl. `a*`/`b*`/`w*`
   task-id prefixes and the `<session>` path segment).
-- `agent-shim/claude/shim-sidecar/internal/tail/tailer.go` — §7.2 Layer-1 core: cursor loop,
+- `src/sidecar/claude/internal/tail/tailer.go` — §7.2 Layer-1 core: cursor loop,
   truncation/rotation detection, bounded reads, batch assembly.
-- `agent-shim/claude/shim-sidecar/internal/tail/codec.go` — `JSONLCodec` + `RawTextCodec`.
-- `agent-shim/claude/shim-sidecar/internal/handler/transcript.go` — `SessionTranscriptHandler`
+- `src/sidecar/claude/internal/tail/codec.go` — `JSONLCodec` + `RawTextCodec`.
+- `src/sidecar/claude/internal/handler/transcript.go` — `SessionTranscriptHandler`
   (+ the shared line/envelope parser used by agent.go).
-- `agent-shim/claude/shim-sidecar/internal/handler/agent.go` — `AgentTranscriptHandler`.
-- `agent-shim/claude/shim-sidecar/internal/handler/journal.go` — `WorkflowJournalHandler`.
-- `agent-shim/claude/shim-sidecar/internal/handler/shell.go` — `ShellOutputHandler`.
-- `agent-shim/claude/shim-sidecar/internal/convert/convert.go` — JSON→proto mapping with the
+- `src/sidecar/claude/internal/handler/agent.go` — `AgentTranscriptHandler`.
+- `src/sidecar/claude/internal/handler/journal.go` — `WorkflowJournalHandler`.
+- `src/sidecar/claude/internal/handler/shell.go` — `ShellOutputHandler`.
+- `src/sidecar/claude/internal/convert/convert.go` — JSON→proto mapping with the
   §5.1 validation contract (missing-expected hard error → `UnparsedEvent`;
   unknown-field capture into `extras` + once-per-name loud log).
-- `agent-shim/claude/shim-sidecar/internal/stale/stale.go` — §7.4 vanish grace, per-kind
+- `src/sidecar/claude/internal/stale/stale.go` — §7.4 vanish grace, per-kind
   silence timeouts, boot sweep, `LOST` transitions.
-- `agent-shim/claude/shim-sidecar/internal/storeclient/client.go` — UDS client:
+- `src/sidecar/claude/internal/storeclient/client.go` — UDS client:
   `StoreWrite` batches, cursor recovery, heartbeats.
 - Tests: one `_test.go` per file above; conversion tests are golden-file
   driven from G13.
 
-**G4 `agent-shim/claude/shim/` converter layer (TS, inside existing shim):**
-- `agent-shim/claude/shim/src/proto/convert.ts` — SDK message→`claude.v1` proto with §5.1
+**G4 `src/shim/claude/` converter layer (TS, inside existing shim):**
+- `src/shim/claude/src/proto/convert.ts` — SDK message→`claude.v1` proto with §5.1
   validation; the complete `SDKMessage` union switch incl. observed-only
   families.
-- `agent-shim/claude/shim/src/proto/extras.ts` — unknown-field capture + once-per-name
+- `src/shim/claude/src/proto/extras.ts` — unknown-field capture + once-per-name
   loud-log helper.
-- `agent-shim/claude/shim/src/proto/delta.ts` — `stream_event`/`tool_progress` →
+- `src/shim/claude/src/proto/delta.ts` — `stream_event`/`tool_progress` →
   `ContentDelta`/`MessageLatency`/`HeartbeatProgress` (EPHEMERAL) mapping.
-- Tests: `webapp`-style vitest in `agent-shim/claude/shim/test/` over G13 stream fixtures
+- Tests: `webapp`-style vitest in `src/shim/claude/test/` over G13 stream fixtures
   (every message type at least once; every union arm).
 
-**G5 `agent-shim/claude/shim/` transport layer (TS):**
-- `agent-shim/claude/shim/src/uds/framing.ts` — the `zettel/wire` twin
+**G5 `src/shim/claude/` transport layer (TS):**
+- `src/shim/claude/src/uds/framing.ts` — the `zettel/wire` twin
   (4-byte BE length prefix, 32MiB `MAX_FRAME`, clean-EOF only at a boundary,
   loud errors + decoder-poison on truncation/oversize, no resync) PLUS the
   message-multiplexing envelope: each frame payload is a serialized
   `google.protobuf.Any` (typeUrl `type.googleapis.com/agentshim.core.v1.<Msg>`)
   so several message types share one connection. This is the SAME convention
   the daemon-side shimclient (G7) uses; `MessageConn` binds a socket to it.
-- `agent-shim/claude/shim/src/uds/server.ts` — `session-<id>.sock` listener; daemon
+- `src/shim/claude/src/uds/server.ts` — `session-<id>.sock` listener; daemon
   connection lifecycle; disconnect-tolerant turn survival + reattach (a new
   connection re-handshakes; unsent events are dropped, not spilled — the store
   replays them on the next Subscribe); handshake (`ShimHello` first, then
   `DaemonHello`); heartbeats; Ack/Nack receipts.
-- `agent-shim/claude/shim/src/uds/store-client.ts` — store connection: `StoreWrite`
+- `src/shim/claude/src/uds/store-client.ts` — store connection: `StoreWrite`
   with `StoreWriteAck` accounting, `Subscribe{from_seq}` + continuous forward
   loop to an injected sink, honest sad path (drop + loud-log every event +
   `DegradedState` to an injected reporter; NO retry of a rejected batch);
@@ -991,7 +991,7 @@ corpus.
   both connections of every live shim at once, and a link back inside the
   budget lost nothing — no event dropped, and the subscription resumed at the
   last forwarded seq with the gap replayed — so it reports nothing at all.
-- `agent-shim/claude/shim/src/uds/control.ts` — `SubmitPrompt`/`Interrupt` dispatch onto an
+- `src/shim/claude/src/uds/control.ts` — `SubmitPrompt`/`Interrupt` dispatch onto an
   injected `SdkControlTarget` (does NOT import src/session.ts); `canUseTool`→
   `PermissionRequest` round-trip blocking on a pending-request map keyed by
   `request_id`.
@@ -1049,9 +1049,9 @@ corpus.
   fixture JSON strings, no processes per AGENTS.md test rules).
 
 **G11 webapp frontend adoption (TS):**
-- `webapp/src/frontend-proto.ts` — `frontend.v1` protojson frame types +
+- `src/webapp/src/frontend-proto.ts` — `frontend.v1` protojson frame types +
   decode/validation.
-- `webapp/src/state-adapter.ts` — `WorkspaceState`/`TaskCatalog`/
+- `src/webapp/src/state-adapter.ts` — `WorkspaceState`/`TaskCatalog`/
   `TypingDelta` → existing store/render inputs (feeding `smooth.ts`
   unchanged).
 - Tests: vitest over frame fixtures; adapter parity with catalogue
@@ -1065,7 +1065,7 @@ corpus.
   `launchd/com.zettel.shim-claude-sidecar.plist` — KeepAlive user agents.
 - `bin/zettel-install` additions — build + `launchctl bootstrap` both
   services; idempotent re-install.
-- `scripts/agent-shim-doctor.sh` — connectivity/liveness check across all
+- `tools/diagnose/agent-shim-doctor.sh` — connectivity/liveness check across all
   sockets (diagnostics, §12).
 
 **G13 golden corpus fixtures:**
@@ -1079,7 +1079,7 @@ corpus.
 
 | File | Change |
 |---|---|
-| `agent-shim/claude/shim/src/main.ts`, `agent-shim/claude/shim/src/session.ts` | stdio→UDS rewiring; converter/transport integration; stdin-EOF no longer ends input (reattach) |
+| `src/shim/claude/src/main.ts`, `src/shim/claude/src/session.ts` | stdio→UDS rewiring; converter/transport integration; stdin-EOF no longer ends input (reattach) |
 | `src/daemon/internal/server/server.go` | delete HTTP frontend surface + `async_live`; wire shimclient/frontend/ssm/merge modules |
 | `src/daemon/internal/session/*` | delete `tailer.go`; delete prose-regex spawn parsing from `asyncsource.go` (typed events replace it); session registry gains shim-socket reattach fields |
 | `src/daemon/internal/workspacecmd/*` | route results through SSM + frontend push instead of Emacs sentinels |
@@ -1089,7 +1089,7 @@ corpus.
 | `frontend-client.el` | delete HTTP poller; delegate to `frontend-uds.el` |
 | `merge-handlers.el` | delete producers; keep conflict-UX consumer reacting to pushed state |
 | `install.el` | delete managed settings hooks |
-| `webapp/src/{main,store,protocol,tasks,topbar}.ts` + `index.html` + `styles.css` | one-change cutover: `main.ts` onMessage decodes `frontend.v1` (`frontend-proto.ts`) → `state-adapter.ts` effects → `store.ingest`; `protocol.ts` drops the daemon→webapp frame vocab (keeps data types + commands); `store.ts` replaces `applyRaw`/reducers with `ingest(effects)`; session task roster comes from `TaskCatalog`; degraded banner added. `wslog.ts` unchanged (keeps only `ClientLogCmd`); `render.ts` unchanged (still consumes the store item/state model) |
+| `src/webapp/src/{main,store,protocol,tasks,topbar}.ts` + `index.html` + `styles.css` | one-change cutover: `main.ts` onMessage decodes `frontend.v1` (`frontend-proto.ts`) → `state-adapter.ts` effects → `store.ingest`; `protocol.ts` drops the daemon→webapp frame vocab (keeps data types + commands); `store.ts` replaces `applyRaw`/reducers with `ingest(effects)`; session task roster comes from `TaskCatalog`; degraded banner added. `wslog.ts` unchanged (keeps only `ClientLogCmd`); `render.ts` unchanged (still consumes the store item/state model) |
 | `bin/zettel-install` | G12 additions |
 | `AGENTS.md` | post-implementation: component docs, debugging pointers for the new logs |
 

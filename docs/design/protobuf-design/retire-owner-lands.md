@@ -42,8 +42,8 @@ because of it, file by file.
 - WHY: the refusal it carried no longer exists.
 - CONSEQUENCES: `merge.ArmOwnerLands` and its `checkAsker` case go; the CLI
   refusal text (`src/daemon/cmd/zettel/workspacerefusal.go`), the lisp
-  decoder (`lisp/wire-verbs.el`) and the webapp's sidebar refusal text
-  (`webapp/src/sidebar/verbs.ts`) drop the arm.
+  decoder (`src/emacs/lisp/wire-verbs.el`) and the webapp's sidebar refusal text
+  (`src/webapp/src/sidebar/verbs.ts`) drop the arm.
 
 ### 3. The owner notice retired
 

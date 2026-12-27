@@ -39,7 +39,7 @@ row's markers, and each list had its own click.
   events are stated by the server, so the row states it
   (`frontend.v1.RosterRowClick`). It is not the workspace's state: the arm
   names what the click does.
-  - Evidence (code): `webapp/src/sidebar/row.ts`, `BAND_RETURNS`, held the
+  - Evidence (code): `src/webapp/src/sidebar/row.ts`, `BAND_RETURNS`, held the
     three clicks keyed by the list.
 - A double click renames a workspace only where the click selects it in
   place (`RosterRowClick.select`): the two clicks of a double click each run
@@ -86,7 +86,7 @@ one concern, the roster row:
   `RosterRowClickReopenRevert`, present for a workspace whose merge landed.
 - Why: it is the only fact the drawer took from its list that is not drawing.
 - Consequences:
-  - The Emacs codec refuses unknown fields, so `lisp/wire-roster.el` decodes
+  - The Emacs codec refuses unknown fields, so `src/emacs/lisp/wire-roster.el` decodes
     the element, though Emacs does nothing with it.
   - A row that offers one way back runs it on the click; a row that offers
     two (`reopen` with `revert`) drops the choice list, as a merged row did.
@@ -106,7 +106,7 @@ one concern, the roster row:
 - What: field 2 is reserved. A backlogged row is flat, as a merged and a
   closed row are.
 - Why: the sweep found nothing sets it (see the assumptions).
-- Consequences: `src/proto/helpers/go/rosterwalk`, `lisp/wire-roster.el` and the
+- Consequences: `src/proto/helpers/go/rosterwalk`, `src/emacs/lisp/wire-roster.el` and the
   webapp's keyed backlog rows no longer walk a backlogged row's children.
   The Backlog's count comment loses "nested family rows included".
 - Sweep of the rest of the concern: `RosterMergedRow` and `RosterClosedRow`
@@ -120,10 +120,10 @@ one concern, the roster row:
 
 ## Replacement coverage
 
-- Webapp, unit (`webapp/test/sidebar/row.test.ts`): a row draws the same in
+- Webapp, unit (`src/webapp/test/sidebar/row.test.ts`): a row draws the same in
   every list; each click arm runs its gesture; `reopen` with `revert` offers
   the two choices; a double click renames only under `select`.
 - Daemon, unit (`src/daemon/internal/resolve/sidebar`): the click each kind of
   workspace's row states.
-- Elisp, unit (`lisp/test-wire-roster.el`): the click decodes, and an
+- Elisp, unit (`src/emacs/lisp/test-wire-roster.el`): the click decodes, and an
   unknown arm is refused.

@@ -301,7 +301,7 @@ origin) is the next repository to be described this way, and is deferred.
 - **What.** `repoconfig.v1.DeployConfig.queue_drained` is a list of
   `repoconfig.v1.DeployHookScript`, checked by the one script rule a stage's
   script hook is held to (`zettel.internal.deployconfig.checkScript()`).
-  Zettel's config names `bin/push-release.sh` there (see the last bullet), so a fully depleted queue pushes
+  Zettel's config names `tools/deploy/push-release.sh` there (see the last bullet), so a fully depleted queue pushes
   master to origin as a release.
   - Retired 2026-12-27 (owner ruling): Zettel's config names no script, and
     nothing pushes a release automatically (`AGENTS.md`, "A release is pushed

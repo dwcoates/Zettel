@@ -59,7 +59,7 @@ From `claude-agent-sdk` 0.3.280 `sdk.d.ts` (declared types):
   a terminal in a record can never decide it.
 - CONSEQUENCES:
   - The shim pushes the level from its folded `background_tasks_changed`
-    state (`agent-shim/claude/shim/src/engine/detached.ts`) whenever the
+    state (`src/shim/claude/src/engine/detached.ts`) whenever the
     membership changes. It pushes an EMPTY level the moment the vendor
     process ends or restarts, before anything the next process states.
   - The daemon's live set is EXACTLY the latest level, or

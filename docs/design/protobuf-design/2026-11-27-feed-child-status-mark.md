@@ -18,7 +18,7 @@ Designed autonomously (no co-design was asked for).
   under figma→idl.
 - Systems: the proto contract, the daemon (roster resolver and children
   tracker), the webapp (sidebar row, feed child bubble, stylesheet), and the
-  shared vocabulary with its Emacs reader (`lisp/status.el`).
+  shared vocabulary with its Emacs reader (`src/emacs/lisp/status.el`).
 - Non-additive changes: `FeedChild.border` and `FeedChildHead.glyph` are
   retired; `FeedChildTarget.text` changes meaning from a checkout path to a
   workspace name; the roster's arm sink becomes a mark sink.
@@ -44,9 +44,9 @@ existing feed stream.
   one source of truth.
 - WHY THESE FIELDS: the sidebar's mark is a function of exactly the row's
   status arm and its `one_shot`, `merge_turn` and `merge_paused` markers
-  (`webapp/src/sidebar/tones.ts`, `rosterRowMark`). Carrying those inputs,
+  (`src/webapp/src/sidebar/tones.ts`, `rosterRowMark`). Carrying those inputs,
   and not a resolved glyph and color, is what lets the webapp draw both
-  surfaces through one function (`webapp/src/status-mark.ts`,
+  surfaces through one function (`src/webapp/src/status-mark.ts`,
   `drawStatusMark`), which the owner asked for explicitly.
 - WHY A VOCABULARY NAME AND NOT A ONEOF: the arm set is `RosterRow.status`'s,
   forty-odd arms. Restating it as a oneof in `feed.proto` would be a second
@@ -86,7 +86,7 @@ existing feed stream.
 ### The `merging` arm draws the `exchange` glyph
 
 - WHAT: `render-colors.json#merge_glyphs.merging` is `exchange`, a new glyph
-  name drawn from `images/glyphs/exchange.svg` (the `⇄` arrows) in the
+  name drawn from `assets/glyphs/exchange.svg` (the `⇄` arrows) in the
   sidebar, and the character `⇄` in the Emacs table. The other merge arms keep
   the three-bar `merge` glyph. A merge turn (`merge_turn`) draws the
   `merging` arm's glyph, so it draws `exchange` too.

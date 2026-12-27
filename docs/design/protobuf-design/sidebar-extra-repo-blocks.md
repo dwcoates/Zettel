@@ -79,7 +79,7 @@ Mode: autonomous (pre-approved by the owner).
   removed: block rows and own-repository children share one indent rule, and
   the divider starts at that indent (owner clarification: indentation is
   depth alone).
-- A block is dragged by its divider (`webapp/src/sidebar/subsections.ts`
+- A block is dragged by its divider (`src/webapp/src/sidebar/subsections.ts`
   `repositoryBlockDrag`); a press on a block's row still lifts the family's
   top row, as every nested row does (owner request 2026-10-20). Rows inside a
   block are reordered by the tab-bar moves (`MoveWorkspace`, `SwapWorkspaces`),

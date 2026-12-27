@@ -66,13 +66,13 @@ merged workspaces, the merged ones static.
 - The webapp rail draws one pane per push (open repository sections, then
   backlog, then recently merged), one copy each, instead of three panes each
   carrying both bands. The grouping picker is gone; view state is folds only
-  (`webapp/src/sidebar/view.ts`, `ViewValue` is a boolean).
+  (`src/webapp/src/sidebar/view.ts`, `ViewValue` is a boolean).
 - The rail's task controls went with the task grouping: the task section's
   done check and menu, the new-task control, and the row menu's
-  assign-to-task entry (`webapp/src/sidebar/verbs.ts`), whose choices were
+  assign-to-task entry (`src/webapp/src/sidebar/verbs.ts`), whose choices were
   read off the task view.
 - The Emacs roster decoder refuses unknown fields, so it drops `task`,
-  `maturity` and `shown` in the same landing (`lisp/wire-roster.el`).
+  `maturity` and `shown` in the same landing (`src/emacs/lisp/wire-roster.el`).
 - The daemon stops reading and writing the grouping, the stage folds and
   `tasks.folded`; the columns stay until a later breaking migration
   (`src/daemon/internal/wsm/sidebarview.go`, `retiredGroupingColumn`).

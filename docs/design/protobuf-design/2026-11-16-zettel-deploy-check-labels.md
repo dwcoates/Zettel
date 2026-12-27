@@ -11,7 +11,7 @@ repository; only Zettel's repository opts into deploy checks today.
 - Autonomous design mode: the owner asked for the shape to be approved by
   the implementer.
 - Systems: the daemon (`merge` stages, `resolve/sidebar`), the webapp
-  sidebar, and the editor's roster decoder (`lisp/wire-roster.el`).
+  sidebar, and the editor's roster decoder (`src/emacs/lisp/wire-roster.el`).
 
 ## Landed changes
 

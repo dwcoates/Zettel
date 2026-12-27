@@ -15,7 +15,7 @@ Design mode: autonomous (the change was handed over, not co-designed).
 - Systems: the daemon's merge orchestrator (producer), its status endpoint
   (`zettel.v1` consumer of the orchestrator), the roster resolver and the
   webapp sidebar's merge-queue view (`frontend.v1`), and the Emacs roster
-  decoder (`lisp/wire-roster.el`).
+  decoder (`src/emacs/lisp/wire-roster.el`).
 - Non-additive changes: none on the wire. Both messages gain one field.
 
 ## Iteration sequence

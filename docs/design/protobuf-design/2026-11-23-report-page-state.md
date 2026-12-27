@@ -2,7 +2,7 @@
 
 The owner sees about 21 pages loaded for about 50 visible workspaces and wants
 the metrics alone to say why each page is loaded. Emacs decides every page load
-and unload (`lisp/page-unload.el`), so only Emacs can say it; visibility makes a
+and unload (`src/emacs/lisp/page-unload.el`), so only Emacs can say it; visibility makes a
 page eligible and no longer says whether it is held (owner rulings of
 2026-11-23). The daemon needs the fact for `zettel_pages_loaded`,
 `zettel_page_loads_total`, `zettel_page_unloads_total`, and the sidebar's
@@ -64,8 +64,8 @@ carried forward with `ReportPageUnloading`'s refusal arms), then the one shape.
 - IMPLEMENTATION: the daemon's handler is `server.ReportPageState`
   (`src/daemon/internal/server/streams.go`), the state table is
   `runtimemetrics` pages, forgotten in `server.holdParticipant` when the last
-  host stream ends. The elisp encoder is in `lisp/wire-host.el`, the sender in
-  `lisp/page-report.el`.
+  host stream ends. The elisp encoder is in `src/emacs/lisp/wire-host.el`, the sender in
+  `src/emacs/lisp/page-report.el`.
 
 Obviated-declaration sweep: nothing; the change only adds.
 
@@ -97,4 +97,4 @@ report's reason (`unreported` for a frame Emacs reports no load of).
 - IMPLEMENTATION: `pageheld.Table` (`HostAttached`, `HostGone`,
   `HostReported`, `Snapshot`, `Reported`); `server.observeHostFrames`
   (`src/daemon/internal/server/webprocess.go`); `server.holdWebhostPage` scopes the
-  frames; `webapp/src/host/load-census.ts` (`heldFrames`, `reportsFrames`).
+  frames; `src/webapp/src/host/load-census.ts` (`heldFrames`, `reportsFrames`).

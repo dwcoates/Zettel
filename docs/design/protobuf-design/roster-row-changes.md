@@ -24,8 +24,8 @@ is kept there). Design ran autonomously.
 - **Systems**: daemon (`internal/server/streams.go`, the page mux that carries
   the same body, `internal/rostermirror`), the Go readers
   (`src/proto/helpers/go/rosterwalk`, `src/daemon/integration/harness/watch.go`,
-  the sidecar's first-frame read), Emacs (`lisp/wire-roster.el`,
-  `lisp/roster.el`), the webapp (`src/sidebar/roster-streams.ts`).
+  the sidecar's first-frame read), Emacs (`src/emacs/lisp/wire-roster.el`,
+  `src/emacs/lisp/roster.el`), the webapp (`src/sidebar/roster-streams.ts`).
 - **Closed, merge queue and recently merged streams stay whole when carried.**
   Not measured as costs; closed rows change rarely. Their rows are not in
   `rows`.
@@ -110,8 +110,8 @@ Why a gap is unrepresentable or always recovered:
 `endpoint_watch_workspace_roster.proto`, `sidebar.proto` (`RosterPush`,
 `WorkspaceRoster`, the file header), `service.proto`'s `WatchWorkspaceRoster`
 comment, `sidebar-roster-streams.md` (reversal recorded, old text kept),
-`skills/zettel-profile/SKILL.md`, `webapp/src/sidebar/sidebar.ts`,
-`roster-streams.ts`, `lisp/roster.el`, `lisp/wire-roster.el`,
+`skills/zettel-profile/SKILL.md`, `src/webapp/src/sidebar/sidebar.ts`,
+`roster-streams.ts`, `src/emacs/lisp/roster.el`, `src/emacs/lisp/wire-roster.el`,
 `src/daemon/internal/server/streams.go`.
 
 ## Verification owed after deploy

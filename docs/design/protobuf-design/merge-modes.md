@@ -103,7 +103,7 @@ ASYNC merge. A sync merge exists only as a ONE-SHOT.
 - Consequences:
   - Every MergeWorkspace caller moves to the new request: the daemon's server
     validation and routing (src/daemon/internal/server/workspaces.go,
-    validate.go, requestlog_server.go), Emacs (lisp/wire-verbs.el), the
+    validate.go, requestlog_server.go), Emacs (src/emacs/lisp/wire-verbs.el), the
     merge-queue skill's run.sh, and their tests.
   - The async merge's worktree starts at the named branch's tip (before: the
     requester's own tip, or the target's tip for a pick). This is the one

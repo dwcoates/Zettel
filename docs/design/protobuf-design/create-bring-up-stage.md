@@ -30,7 +30,7 @@ prose, (2) the shape.
   the owner chose to convert it while adding the stage. Consequence accepted:
   both existing consumers change — the daemon's stage emitter
   (`src/daemon/internal/server/workspaces.go:237-239`) and Emacs's decoder
-  (`lisp/wire-host.el:1149-1150`, rendered by `lisp/mutation-progress.el:49-50`).
+  (`src/emacs/lisp/wire-host.el:1149-1150`, rendered by `src/emacs/lisp/mutation-progress.el:49-50`).
 
 ## Landed changes
 
@@ -46,8 +46,8 @@ prose, (2) the shape.
     old decoder during a deploy; the new name makes an old Emacs skip the
     stage (forward skew) until the deploy's `reload_elisp` lands.
   - The daemon emitter (`src/daemon/internal/server/workspaces.go:237-239`) and
-    the Emacs decoder (`lisp/wire-host.el:1149-1150`) must both switch to the
-    arm shape; Emacs's line table (`lisp/mutation-progress.el:49-50`) gains
+    the Emacs decoder (`src/emacs/lisp/wire-host.el:1149-1150`) must both switch to the
+    arm shape; Emacs's line table (`src/emacs/lisp/mutation-progress.el:49-50`) gains
     a `starting_session` line.
   - The daemon must report the new stage after the worktree step
     (`src/daemon/internal/workspace/create.go` steps 5–7), for every create that

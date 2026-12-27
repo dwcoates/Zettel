@@ -48,7 +48,7 @@ the skills on disk into the running process. Measured against a local server:
 are then current; and the next request keeps its tools, system prompt and every
 earlier message, naming only the new and changed skills at its end.
 
-- The shim answers a change with it (`agent-shim/claude/shim/src/engine/skill-reload.ts`),
+- The shim answers a change with it (`src/shim/claude/src/engine/skill-reload.ts`),
   so a change replaces no shim. It had replaced 123 in one day.
 - `skills_changed` keeps its shape and tag, and is now stated only when asking
   cannot help: a watch that broke, or a vendor that answered with an error or not

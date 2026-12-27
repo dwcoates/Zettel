@@ -16,8 +16,8 @@ Design mode: autonomous. Landing: one landing.
   redraw when nothing changed; a page that is not shown does nothing at all.
 - Systems: the daemon (`src/daemon/internal/resolve/feed` stamps revisions,
   `src/daemon/internal/server` answers a resumed open and ends page streams at the
-  yield, `src/daemon/internal/rollout` calls it), the webapp (`webapp/src/rpc`,
-  `webapp/src/lifecycle`, `webapp/src/feed`), the test fakes.
+  yield, `src/daemon/internal/rollout` calls it), the webapp (`src/webapp/src/rpc`,
+  `src/webapp/src/lifecycle`, `src/webapp/src/feed`), the test fakes.
 - Frontend: no drawn element changes. A row is drawn as before; only how many
   times it is drawn changes.
 - Non-additive: none in the contract (every field is new and optional). In

@@ -19,8 +19,8 @@ Design mode: autonomous.
   should be made repository-specific in the main deploy queues section."
 - Systems: the daemon's sidebar resolver
   (`src/daemon/internal/resolve/sidebar/sections.go`), the webapp's sidebar
-  (`webapp/src/sidebar/`), and the Emacs wire codec and roster walker
-  (`lisp/wire-roster.el`, `lisp/roster.el`), which decode the section
+  (`src/webapp/src/sidebar/`), and the Emacs wire codec and roster walker
+  (`src/emacs/lisp/wire-roster.el`, `src/emacs/lisp/roster.el`), which decode the section
   strictly and walk its merged rows for the workspace switcher.
 - Non-additive: the section's separate queue list, its "Recently Deployed"
   heading, and the merged group's repository-fold arm all retire.

@@ -11,7 +11,7 @@ Audit date: 2026-08-28. Read-only pass; nothing but this file was written.
    the six panel files.
 3. Cross-checked against `src/proto/src/zettel/v1/*.proto` (36 endpoint files
    + `service.proto`) to find proto-implied affordances with no verb, and
-   against `webapp/src/` for the mechanisms that exist today.
+   against `src/webapp/src/` for the mechanisms that exist today.
 4. `figma-to-idl-redesign.md` grepped and section-read at every point where
    the digest was silent and a treatment might still have been agreed
    (editor-popup raise, composer ownership, failure card, fold ownership,
@@ -44,7 +44,7 @@ Audit date: 2026-08-28. Read-only pass; nothing but this file was written.
   component and ONE shared Emacs subroutine, but no channel carries the
   click. The 30-rpc surface has no open-in-editor verb, the record states
   flatly that the daemon never calls Emacs and `ReportHostAction` never
-  exists, and today's only bridge (`webapp/src/host.ts`) is Emacs→webapp
+  exists, and today's only bridge (`src/webapp/src/host.ts`) is Emacs→webapp
   script evaluation exclusively. An implementer cannot make these three
   clicks do anything.
 - **Confidence**: high.

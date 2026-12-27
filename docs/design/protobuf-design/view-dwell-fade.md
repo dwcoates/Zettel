@@ -69,7 +69,7 @@ unviewed colour when the user leaves before the dwell completes.
 
 ## Consequences
 
-- The webapp crossfades the name's ink copies (`webapp/src/sidebar/view-dwell.ts`,
+- The webapp crossfades the name's ink copies (`src/webapp/src/sidebar/view-dwell.ts`,
   `styles.css` `name-view-dwell-*`). This is the breath's compositor technique,
   so the fade keeps moving while the page's main thread is busy.
 - A row carrying both `viewed` and `view_dwell` is a contract breach, and the

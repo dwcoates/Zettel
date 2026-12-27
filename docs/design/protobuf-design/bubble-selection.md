@@ -20,7 +20,7 @@ rebased onto that, so the feature is rebuilt here on `master`'s model.
 
 ### Every Zettel view of information opens through one shared opener
 
-Carried over unchanged, and already landed on `master` (`lisp/popup.el`).
+Carried over unchanged, and already landed on `master` (`src/emacs/lisp/popup.el`).
 Every vertical-split popup is one Doom popup: on the right, 40% of the frame
 width, and closed by `q`, which also kills its buffer. The response view opens
 through it.
@@ -131,7 +131,7 @@ the daemon's own selection.
   - Rollback still reads only the `prompt` arm.
 - **Webapp:**
   - Root-feed prompt and response rows are governed by the selection
-    (`webapp/src/feed/bubble-selection.ts`).
+    (`src/webapp/src/feed/bubble-selection.ts`).
   - A click selects or clears through the shared `selectFeedRow` sender.
   - `applySelection` handles the `bubble` arm, expands the selected box and
     collapses the others.

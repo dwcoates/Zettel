@@ -80,7 +80,7 @@ is un-stranded. The contract sides with the deferral on DEPTH.
 and a flat `repeated SessionContextCategory {label, tokens}`. But
 `frontend/v1/context_panel.proto` is a TREE: `ContextPanelSection {heading,
 rows}` with headings exampled as "Memory files" and "MCP tools", and
-`ContextPanelRow {label ("webapp/CLAUDE.md"), tokens, share_permille,
+`ContextPanelRow {label ("src/webapp/CLAUDE.md"), tokens, share_permille,
 depth}`. Per-item labels, nesting depth and window share are exactly
 USAGE-11's `memoryFiles[]` / `mcpTools[]` / `percentage` — the parked half.
 
@@ -186,11 +186,11 @@ addresses:
 DEFERRED ITEM: all of them, structurally.
 
 OVERHAUL TEXT IMPLICATED:
-- `prompts/TEAMLEAD.md` — "**NEVER look inside `docs/design/protobuf-design/`** —
+- `harness/prompts/TEAMLEAD.md` — "**NEVER look inside `docs/design/protobuf-design/`** —
   that is the design-process directory, the PROJECT LEAD's context
   exclusively … Your world is `docs/archive/overhaul/` plus the code and proto
   directories." All five teamleads receive this, and relay it downward.
-- `prompts/TEAMLEAD.md` — "THE PROTOBUF COMMENTS ARE RICH DOCUMENTATION …
+- `harness/prompts/TEAMLEAD.md` — "THE PROTOBUF COMMENTS ARE RICH DOCUMENTATION …
   More information is available there whenever you need it."
 
 THE CONTRADICTION: the frozen protos repeatedly discharge their explanation
@@ -216,7 +216,7 @@ deferred inventory.
 
 DEFERRED ITEM: all of them, structurally (companion to finding 5).
 
-OVERHAUL TEXT IMPLICATED — `prompts/PROJECTLEAD.md`:
+OVERHAUL TEXT IMPLICATED — `harness/prompts/PROJECTLEAD.md`:
 "`docs/design/protobuf-design/` EXISTS and is YOURS ALONE to access — but it is
 HISTORICAL: the design-era record, registers and digests. It is NOT
 necessarily a source of truth — where it conflicts with `docs/archive/overhaul` or

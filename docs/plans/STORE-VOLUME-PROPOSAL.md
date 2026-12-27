@@ -52,7 +52,7 @@ Analyze what the store keeps and stop keeping what is never served.
    shape, with the first example verbatim, the kind, first/last seen and a count
    — so the vendor's API stays discoverable at a cost bounded by the number of
    shapes rather than by traffic (owner ruling 2026-09-13; read it back with
-   `make -C agent-shim/shim-store shapes`).
+   `make -C src/store shapes`).
 2. `write_ledger` gets a retention rule: entries older than the newest
    transcript offset they could ever absorb again are prunable (design
    question: absorption correctness vs growth without bound).

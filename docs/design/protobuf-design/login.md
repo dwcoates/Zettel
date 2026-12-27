@@ -98,11 +98,11 @@ one lock, so no event falls between them.
 - Service entry and socket holder: `src/daemon/requirements.json`
   (`service-login`, `socket-holder-login`, `com.zettel.login`). `PATH` is
   passed through (`env_passthrough`) so `claude` is found.
-- Build: `bin/build-frontend.sh login`, the daemon module's command
+- Build: `tools/build/build-frontend.sh login`, the daemon module's command
   `./cmd/zettel-login`.
-- Deploy stamp: `zettel-login` in `bin/lib-deploy-stamp.sh`, its own
+- Deploy stamp: `zettel-login` in `tools/lib/lib-deploy-stamp.sh`, its own
   package closure.
-- Readiness: `zettel-login` in `bin/readiness-report.sh`.
+- Readiness: `zettel-login` in `tools/diagnose/readiness-report.sh`.
 - Deploy: a standalone service (`deploy.Login`, `deploy.ComponentLogin`,
   `DEPLOY_COMPONENT_LOGIN`, footer `login` arm), restarted when stale and
   installed from its requirements entry when missing.

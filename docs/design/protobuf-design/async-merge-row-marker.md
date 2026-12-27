@@ -34,6 +34,6 @@ status color with only the status dot purple, and the Emacs tab with only its
     longer special-cases the arm, since the real turn-end arm stands under
     the marker and reads as usual.
   - `src/daemon/internal/resolve/ladder/projection.go` drops the arm's claim.
-  - `lisp/roster.el` drops `:async-merging` from the settled statuses;
-    `lisp/workspace.el` drops its state icon. The tab bar draws no glyph for
+  - `src/emacs/lisp/roster.el` drops `:async-merging` from the settled statuses;
+    `src/emacs/lisp/workspace.el` drops its state icon. The tab bar draws no glyph for
     the marker.

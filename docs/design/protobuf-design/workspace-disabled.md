@@ -21,8 +21,8 @@ person, an agent or the daemon's own automation, and its feed says so.
     the turn finish would keep spending, which is what the owner rules out.
 - `SubmitPromptError` gains `workspace_disabled`.
   - Consequence: every exhaustive reader of the arms gains a case (the CLI's
-    sentences, the composer in `webapp/src/composer/composer.ts`, and
-    `lisp/wire-verbs.el` with `lisp/input.el`).
+    sentences, the composer in `src/webapp/src/composer/composer.ts`, and
+    `src/emacs/lisp/wire-verbs.el` with `src/emacs/lisp/input.el`).
 - `FeedRow` gains `workspace_disabled`, a row of resolver memory drawn from the
   workspace's record, so a daemon that boots draws it again.
 - `WorkspaceStatus` gains `disabled`, so an agent about to prompt a workspace

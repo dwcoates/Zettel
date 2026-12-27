@@ -1,7 +1,7 @@
 # A workspace's name wears its priority icon as a prefix
 
 The owner asked that `SPC j p` set a workspace's priority (it was `SPC j m p`),
-and that the priority icons (`images/p05.png` … `images/p3.png`) show as a
+and that the priority icons (`assets/p05.png` … `assets/p3.png`) show as a
 prefix of the workspace's name everywhere the name is drawn: the `SPC p p`
 switcher, the sidebar, and so on. The emoji-ack glyph (branch
 `emoji-ack-sidebar-prefix`) is also a prefix of the name; the two are not
@@ -27,8 +27,8 @@ Design mode: autonomous.
   branch's `frontend.v1.RosterRowNameGlyph` / `frontend.v1.TopbarWorkspaceNameGlyph`)
   makes every new mark a change to every surface.
 - WHY the arm and not a label or a URL: the pictures are module assets the
-  webapp bundles and Emacs loads by the same file names (`images/<arm>.png`),
-  as the status glyphs are (`images/glyphs/<name>.svg`).
+  webapp bundles and Emacs loads by the same file names (`assets/<arm>.png`),
+  as the status glyphs are (`assets/glyphs/<name>.svg`).
 
 ### `frontend.v1.RosterRow.priority` retired
 
@@ -50,7 +50,7 @@ field 2 of each name element. Merging master folded it into this shape:
 - Its drawings (the webapp's `name-glyph.ts`, the editor's
   `zettel-name-glyph-string`) are the emoji-ack branch of
   `src/name-prefix.ts` and of `zettel-workspace-name-prefix-string` in
-  `lisp/status.el`. Its sizing (1em in the webapp, the font-ratio scale of
+  `src/emacs/lisp/status.el`. Its sizing (1em in the webapp, the font-ratio scale of
   `zettel-workspace-name-glyph-height` in Emacs) is unchanged, and the Emacs tab
   bar now draws the glyph too.
 

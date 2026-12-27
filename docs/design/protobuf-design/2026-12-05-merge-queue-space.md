@@ -2,7 +2,7 @@
 
 The merge queue was drawn in a section of its own, out of credits naming
 workspaces (`frontend.v1.RosterMergeQueueSection` and the messages under it),
-by a drawer of its own (`webapp/src/sidebar/merge-queue-view.ts`). Stage 6
+by a drawer of its own (`src/webapp/src/sidebar/merge-queue-view.ts`). Stage 6
 (`docs/archive/PLAN-sidebar-spaces-and-leads.md`, rulings A3, A4, A5, A7 to A10, A12 to
 A16, A18, B5, B15, B22, B27, B29, B30) makes it a repository's space like any
 other: its lead is the merge queue lead, its members are the lead's children,
@@ -155,7 +155,7 @@ then the head's stages, then the old section's banner.
 - WHY: entry 4's one release has passed: this landing's incumbent is the
   first landing, whose page draws no Merge Queue section, sends neither
   request arm, and accepts a whole push without the stream
-  (`webapp/src/sidebar/roster-streams.ts`, landed with it for this purpose).
+  (`src/webapp/src/sidebar/roster-streams.ts`, landed with it for this purpose).
   Emacs never reads the stream and never meets a daemon of another build.
 - Consequences: the daemon's queue reader (`merge.rosterLine`) hands the head's
   stages to the roster as `RosterRowDetailMergeStage`, so the conversion

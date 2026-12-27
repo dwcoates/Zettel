@@ -1,6 +1,6 @@
 # Webapp feature-coverage audit — what `docs/archive/overhaul/webapp.md` does not account for
 
-Method: every module under `webapp/src/` was read for the USER-FACING feature it
+Method: every module under `src/webapp/src/` was read for the USER-FACING feature it
 carries, then checked against `docs/archive/overhaul/webapp.md` for accounting — a port,
 a named removal / dead-code entry, or a deliberate ignore. Implicit accounting
 counts (e.g. "no client-side derivation" covers `permission-preview.ts`; "type-out
@@ -13,8 +13,8 @@ A FINDING is a real, live feature with NO accounting either way.
 ## Findings (most significant first)
 
 1. **The Claude account LOGIN flow — a full-screen xterm.js TUI over a daemon pty.**
-   - Evidence: `webapp/src/login.ts` (whole module), `webapp/src/login-terminal.ts`,
-     `webapp/src/main.ts:103`, `main.ts:2466` (`requestLogin(httpBase, activeSessionId)`),
+   - Evidence: `src/webapp/src/login.ts` (whole module), `src/webapp/src/login-terminal.ts`,
+     `src/webapp/src/main.ts:103`, `main.ts:2466` (`requestLogin(httpBase, activeSessionId)`),
      `main.ts:2475` (`attachLoginTerminal(loginTermEl, wsBase, …)`), `main.ts:912`
      (`login-overlay`), `main.ts:2466` (`accountEl.disabled`).
    - Why unaccounted: the plan's topbar section covers only the DISPLAY —
@@ -28,9 +28,9 @@ A FINDING is a real, live feature with NO accounting either way.
    - Confidence: HIGH.
 
 2. **The chess-board widget rendered inline in a response bubble.**
-   - Evidence: `webapp/src/chess-game.ts:23` (`CHESS_GAME_MARKER`), `:72`
+   - Evidence: `src/webapp/src/chess-game.ts:23` (`CHESS_GAME_MARKER`), `:72`
      (`splitChessGameSegments`), `:112` (`ChessWidgetHandle` mount contract),
-     `webapp/src/render.ts:815` (`chessGameContainerHtml(seg.path)`),
+     `src/webapp/src/render.ts:815` (`chessGameContainerHtml(seg.path)`),
      `main.ts:688` (`configureChessGames`), `main.ts:696` (`installChessNavHook`),
      plus the search module explicitly skipping it (`search.ts:88`
      `SKIP_SELECTOR = ".chess-game, .chess-game-error"`).
@@ -44,7 +44,7 @@ A FINDING is a real, live feature with NO accounting either way.
    - Confidence: HIGH.
 
 3. **The host JS-eval hook surface — the only way Emacs drives the webview.**
-   - Evidence: `webapp/src/host.ts:22` (`zettelParkAtTail`), `:56`
+   - Evidence: `src/webapp/src/host.ts:22` (`zettelParkAtTail`), `:56`
      (`zettelCloseTopbarMenus`), `:79` (`zettelRecoverNow`), `:109`
      (`zettelAdjustTextScale`); `nav.ts:49` (`zettelNavigate`);
      `search.ts:67` (`zettelSearch`); `recovery-probe.ts:161`
@@ -59,7 +59,7 @@ A FINDING is a real, live feature with NO accounting either way.
    - Confidence: HIGH.
 
 4. **Incremental in-feed search (Emacs-style isearch), including fold/tab reveal.**
-   - Evidence: `webapp/src/search.ts` (857 lines) — `:67` host hook, `:70-85`
+   - Evidence: `src/webapp/src/search.ts` (857 lines) — `:67` host hook, `:70-85`
      match/current/reveal classes, `:91` `CLOSED_FOLD_SELECTOR` (search opens
      closed folds), `:94` `INACTIVE_TAB_SELECTOR` (searches inactive tab strips),
      `main.ts:746, 750`.
@@ -71,7 +71,7 @@ A FINDING is a real, live feature with NO accounting either way.
    - Confidence: HIGH.
 
 5. **Bubble navigation — cycling prompts / final responses / tool cards.**
-   - Evidence: `webapp/src/nav.ts:40` (`data-nav` tokens), `:58`
+   - Evidence: `src/webapp/src/nav.ts:40` (`data-nav` tokens), `:58`
      (`NAV_CLASSES = prompt|final|tool`), `:78` `navTokensForItem`, emitted per
      item by `render.ts:83`; `main.ts:1426` (host hook), `main.ts:2337`
      (composer chords).
@@ -83,7 +83,7 @@ A FINDING is a real, live feature with NO accounting either way.
    - Confidence: HIGH.
 
 6. **Copy-the-selection key chords (`C-c` / `y`) — the webview has no Cmd-C.**
-   - Evidence: `webapp/src/copy.ts:37` (`isCopyChord`), `:79`
+   - Evidence: `src/webapp/src/copy.ts:37` (`isCopyChord`), `:79`
      (`writeSelection`), `:101` (`installCopyKeys`), wired at `main.ts:704`; the
      module header states WKWebView provides no native copy path.
    - Why unaccounted: not mentioned. This is an environment limitation, not a
@@ -92,9 +92,9 @@ A FINDING is a real, live feature with NO accounting either way.
    - Confidence: HIGH.
 
 7. **Permission-mode selection (pending-mode picker + ungated-session banner).**
-   - Evidence: `webapp/src/pending-mode.ts:16` (`PendingPermissionMode` — a pick
+   - Evidence: `src/webapp/src/pending-mode.ts:16` (`PendingPermissionMode` — a pick
      is pending until a prompt carries it), `main.ts:559, 590, 1097, 2359`;
-     `webapp/src/ungated.ts:43` (`UNGATED_PERMISSION_MODES`), `:101`
+     `src/webapp/src/ungated.ts:43` (`UNGATED_PERMISSION_MODES`), `:101`
      (`ungatedBannerHtml`), `:124` (`unswitchableModeOptionHtml`), painted at
      `main.ts:1116` and `main.ts:1103`.
    - Why unaccounted: `zettel/v1` has no set-permission-mode rpc (only
@@ -107,7 +107,7 @@ A FINDING is a real, live feature with NO accounting either way.
      conceivably intended as a `TopbarWarning`, but no arm exists for it).
 
 8. **The topbar counter chips: subagent roster and task roster, with turn-aged retention.**
-   - Evidence: `webapp/src/counter-menu.ts` (shared facade), `agents.ts`
+   - Evidence: `src/webapp/src/counter-menu.ts` (shared facade), `agents.ts`
      (`agentsMenuHtml`, `SUBAGENT_TOOLS`), `tasks.ts` (`tasksMenuHtml`),
      `turn-clock.ts:55` (the retention clock), rendered at `topbar.ts:128, 130`
      and mirrored into the footer at `progress-footer.ts:28, 44`.
@@ -123,7 +123,7 @@ A FINDING is a real, live feature with NO accounting either way.
      but never ruled, and the retention semantics have no successor).
 
 9. **The client-side prompt queue that absorbs prompts across a BACKEND OUTAGE.**
-   - Evidence: `webapp/src/prompt-queue.ts` (whole module), `main.ts:626`
+   - Evidence: `src/webapp/src/prompt-queue.ts` (whole module), `main.ts:626`
      (construction), `main.ts:658` (`promptQueue.offer(...)` intercepts a submit),
      `main.ts:1922` (`promptQueue.drain(...)` on recovery).
    - Why unaccounted: the plan discusses the DAEMON-hold tray
@@ -136,7 +136,7 @@ A FINDING is a real, live feature with NO accounting either way.
      the plan never says so and the elisp plan does not claim it either).
 
 10. **Unsupported-slash-command detection, and the "engineer support for it" offer.**
-    - Evidence: `webapp/src/unsupported.ts:43` (`parseUnsupportedCommand`), `:61`
+    - Evidence: `src/webapp/src/unsupported.ts:43` (`parseUnsupportedCommand`), `:61`
       (`requestSupportWorkspace`), used at `render.ts:2168, 2600` and
       `main.ts:804` (`addSupport: (command) => requestSupportWorkspace(...)` —
       it SPAWNS A WORKSPACE to implement the missing command).
@@ -147,7 +147,7 @@ A FINDING is a real, live feature with NO accounting either way.
     - Confidence: MEDIUM-HIGH.
 
 11. **The gns-sockets bridge fold — swallowing Slack-bridge upkeep under the final response.**
-    - Evidence: `webapp/src/gns.ts:47` (`BRIDGE_SUBAGENT_TYPE = "sockets-listener"`),
+    - Evidence: `src/webapp/src/gns.ts:47` (`BRIDGE_SUBAGENT_TYPE = "sockets-listener"`),
       `:50` (`isBridgeSpawn`), `:122` (`gnsFolds`), consumed at `render.ts:94, 884`.
     - Why unaccounted: this is client-side derivation from a subagent TYPE STRING,
       which the "no client-side derivation" philosophy forbids and which the
@@ -158,7 +158,7 @@ A FINDING is a real, live feature with NO accounting either way.
     - Confidence: MEDIUM-HIGH.
 
 12. **Metaprompt TLDR-tree re-rendering (ASCII tree → non-shearing HTML).**
-    - Evidence: `webapp/src/metaprompt-tree.ts` (297 lines), used at
+    - Evidence: `src/webapp/src/metaprompt-tree.ts` (297 lines), used at
       `render.ts:80, 823, 827` (`findTreeRegion` / `looksLikeIntendedTree` /
       `renderTreeHtml` applied to final-response text).
     - Why unaccounted: like #11, a client-side content sniff over response prose.
@@ -168,9 +168,9 @@ A FINDING is a real, live feature with NO accounting either way.
     - Confidence: MEDIUM.
 
 13. **Capped sections: click-to-expand, edge-gated inner scroll, and tail-follow.**
-    - Evidence: `webapp/src/expand.ts` (click-to-expand for every N-line preview),
-      `webapp/src/scroll.ts` (edge-gated wheel + `TailFollow`),
-      `webapp/src/dom.ts` (the shared ancestor walk), installed at
+    - Evidence: `src/webapp/src/expand.ts` (click-to-expand for every N-line preview),
+      `src/webapp/src/scroll.ts` (edge-gated wheel + `TailFollow`),
+      `src/webapp/src/dom.ts` (the shared ancestor walk), installed at
       `main.ts:683, 699, 702`, and `installHostTailHook` at `main.ts:711`.
     - Why unaccounted: the plan's only use of "expand"/"collapse" is the sub-feed
       bubble lifecycle (`webapp.md:67, 277`), a different thing. The output-form
@@ -181,7 +181,7 @@ A FINDING is a real, live feature with NO accounting either way.
     - Confidence: MEDIUM.
 
 14. **The global scheduled-shutdown DRAIN banner (and the `draining` body class).**
-    - Evidence: `webapp/src/drain.ts:29` (`DRAINING_BODY_CLASS`), `:91`
+    - Evidence: `src/webapp/src/drain.ts:29` (`DRAINING_BODY_CLASS`), `:91`
       (`drainHeadline`), `:101` (`drainShimNote`), `:116` (`drainBannerHtml`),
       painted at `main.ts:1123-1124`.
     - Why unaccounted: partial implicit home only — `daemon_hold.proto:118-120`
@@ -194,8 +194,8 @@ A FINDING is a real, live feature with NO accounting either way.
     - Confidence: MEDIUM.
 
 15. **The standalone element catalogue page (`catalogue.html`).**
-    - Evidence: `webapp/catalogue.html`, `webapp/src/catalogue.ts` (761 lines),
-      `webapp/test/catalogue.test.ts`, `catalogue.ts:758` (its own document-title
+    - Evidence: `src/webapp/catalogue.html`, `src/webapp/src/catalogue.ts` (761 lines),
+      `src/webapp/test/catalogue.test.ts`, `catalogue.ts:758` (its own document-title
       gate).
     - Why unaccounted: a second built page that mocks every streaming element in
       the taxonomy. It is entirely built from the OLD item vocabulary, so the port
@@ -204,7 +204,7 @@ A FINDING is a real, live feature with NO accounting either way.
     - Confidence: MEDIUM (low user-facing weight, high certainty of no accounting).
 
 16. **Stripping the host's injected metaprompt spans out of the user's own prompt.**
-    - Evidence: `webapp/src/meta.ts:18-21` (`META_OPEN` / `META_CLOSE`
+    - Evidence: `src/webapp/src/meta.ts:18-21` (`META_OPEN` / `META_CLOSE`
       sentinels), `:30` (`stripMetaSpans`), consumed by `turn.ts:23`
       (`userTurnText`) and `turn-clock.ts:55`.
     - Why unaccounted: `conversation.v1.UserSaid` carries plain `TextBlock`s with

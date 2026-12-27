@@ -49,7 +49,7 @@ CONSEQUENCES:
   wire-identical but changes the generated accessors: Go `WatchPageRequest{
   Webhost: ...}` becomes `Document: &WatchPageRequest_Webhost{...}`, and the
   webapp's `webhost` field becomes `document: {case: "webhost", ...}`
-  (`webapp/src/host/document.ts`, `webapp/src/rpc/`).
+  (`src/webapp/src/host/document.ts`, `src/webapp/src/rpc/`).
 - `src/daemon/internal/pageheld` compares Emacs's report with the page documents
   whose streams stand, on the daemon's own minute tick, instead of the host
   census's `frames` and `trigger`.

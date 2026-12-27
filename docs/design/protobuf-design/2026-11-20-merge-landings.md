@@ -21,7 +21,7 @@ Design ran in autonomous mode.
   landing site calls, two RPCs, a status addition, two CLI verbs.
 - No frontend component: this is the agent API section of `zettel.v1`, so
   figma→idl does not govern it.
-- Systems: daemon (store, merge orchestrator, server, CLI), `bin/land-direct.sh`
+- Systems: daemon (store, merge orchestrator, server, CLI), `tools/deploy/land-direct.sh`
   (reports its landings), the merge-queue skill. The webapp regenerates TS
   bindings only.
 - Non-additive changes: none. `MergeQueueStatus` gains a field.

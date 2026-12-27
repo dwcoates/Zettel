@@ -25,7 +25,7 @@ Design mode: AUTONOMOUS.
   quiet state is over by the time anyone can.
 - Systems: proto (zettel.v1), daemon (persistentwifi, a new freezer
   package, the four resolvers, the composition root), Emacs
-  (`lisp/persistent-wifi.el` and the repaint timers), webapp (host, presence,
+  (`src/emacs/lisp/persistent-wifi.el` and the repaint timers), webapp (host, presence,
   the shared ticker), the fake daemon and the integration harness.
 - Non-additive changes: `PersistentWifiState.lid_dim` (field 9) and
   `PersistentWifiLidDim` are removed; the display step's `dimmed`,

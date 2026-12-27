@@ -47,7 +47,7 @@ Supersedes the pacing model of `streaming-reveal-window.md`.
   - Daemon: `src/daemon/internal/resolve/feed` (`revealpace.go`, `response.go`,
     `thinking.go`), `src/daemon/internal/revealpace`, `src/daemon/internal/wsm`
     (persistence).
-  - Webapp: `webapp/src/feed/cards/response.ts`, `webapp/src/smooth.ts`.
+  - Webapp: `src/webapp/src/feed/cards/response.ts`, `src/webapp/src/smooth.ts`.
 - **Non-additive changes.**
   - `frontend.v1.FeedResponseRevealWindow` (`expected_gap_ms`) is replaced.
   - The daemon's burst-gap measurement (`revealpace.Burst`,
@@ -164,7 +164,7 @@ Supersedes the pacing model of `streaming-reveal-window.md`.
 
 ## Webapp-side model (not contract, recorded for implementers)
 
-- **One speed rule** (`webapp/src/reveal-pace.ts`). With `bank` = rendered
+- **One speed rule** (`src/webapp/src/reveal-pace.ts`). With `bank` = rendered
   characters arrived but not shown and `limit` = `max × bank_limit`, the speed
   is `clamp(bank / 0.3 s, min, max)` while `bank ≤ limit`, and
   `max + (bank − limit) / 0.3 s` past it; zero for an empty bank. A steady

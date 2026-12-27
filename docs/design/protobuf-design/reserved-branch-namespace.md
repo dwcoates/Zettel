@@ -16,4 +16,4 @@ Design mode: autonomous.
   - Async merge names do not go through the naming rule. `daemon.internal.workspace.ClaimMergeName()` answers a reserved name as taken, which the queue refuses as `async_merge_name_taken`.
   - A reserved branch's worktree directory is dot-led (`.zettel-standing-deploy-intake`). A git ref component never starts with `.`, so no other branch's directory can match it.
   - Not covered: an operator `AGENT_WORKSPACE_PREFIX` of `zettel` would put minted names in the namespace. That prefix is the daemon host's own configuration, not a branch a person or an agent cuts.
-  - Consumers adapted: the elisp decoder (`lisp/wire-verbs.el`) and the refusal sentence (`lisp/verbs.el`). The webapp does not read this message.
+  - Consumers adapted: the elisp decoder (`src/emacs/lisp/wire-verbs.el`) and the refusal sentence (`src/emacs/lisp/verbs.el`). The webapp does not read this message.

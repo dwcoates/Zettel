@@ -13,7 +13,7 @@ Mode: autonomous (the owner handed the change over; nothing was co-designed).
 
 ## Assumptions
 
-- The web view host is reloaded only by Emacs (`lisp/webhost.el`), which can
+- The web view host is reloaded only by Emacs (`src/emacs/lisp/webhost.el`), which can
   count its loads; the webapp cannot tell a reload Emacs made from one WebKit
   made. Evidence tier: code (`zettel-workspace--webhost-navigate`,
   `zettel-workspace--webhost-take-back` are the only navigations of the host).
@@ -45,7 +45,7 @@ message.
   when the host is created, raised by `zettel-workspace--webhost-load`) and hands each
   document its generation in its URL (`zettel-workspace-webhost-document-url`,
   `reload=<n>`); the webapp reads it (`readReloadGeneration`,
-  `webapp/src/host/document.ts`) and states it (`startPageStreams`). A
+  `src/webapp/src/host/document.ts`) and states it (`startPageStreams`). A
   malformed parameter fails the document's start loudly.
 - Consumer: `src/daemon/internal/server/page.go` holds the whole stated message per
   stream (`holdWebhostPage`), `server.WebhostPages` answers clones in attach

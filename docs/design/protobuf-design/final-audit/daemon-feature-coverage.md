@@ -424,7 +424,7 @@ all. Paths are relative to `modules/app/zettel/`.
   because a click inside the xwidget would otherwise navigate the webview
   away; activate-then-hand-off ordering with three distinct errors.
 - EVIDENCE: `src/daemon/internal/externalbrowser/externalbrowser.go:1-25`,
-  `:36-48` (pinned `Profile 6`, must match `lisp/external-browser.el`),
+  `:36-48` (pinned `Profile 6`, must match `src/emacs/lisp/external-browser.el`),
   `:96-117`; route
   `src/daemon/internal/server/server.go:557-580`, `:547`, `:513`.
 - WHY UNACCOUNTED: the `zettel/v1` section map (daemon.md:744-763) has no

@@ -20,7 +20,7 @@ Designed autonomously (the owner pre-approved the proto changes).
   `src/daemon/internal/sessionwatcher/watcher.go` (`runSession` and `runAgent` are
   separate gRPC streams): there is no ordering between the two.
 - The shim decides whether to retry synchronously, from the terminal alone, in
-  `agent-shim/claude/shim/src/engine/vendor-error-retry.ts`
+  `src/shim/claude/src/engine/vendor-error-retry.ts`
   `VendorErrorRetry.turnEnded`, before anything else happens to the session.
 - The automatic retry's own prompt already draws no bubble: the shim writes its
   turn's prompt row as `PROMPT_ORIGIN_VENDOR_STARTED` with nothing said, which

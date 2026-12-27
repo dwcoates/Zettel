@@ -37,7 +37,7 @@ wait is never invisible. The owner delegated the contract decision.
     The daemon's INFO records (join, grant, give-back) carry the exact wait.
   - The webapp's tab strip reads the arm generically (`startedAtMs`), gains a
     glyph for it, counts it as running for auto-selection, and draws a one-line
-    account under the strip (`webapp/src/feed/merge/tab-row.ts` `drawSummary`).
+    account under the strip (`src/webapp/src/feed/merge/tab-row.ts` `drawSummary`).
   - `holder` is republished whenever the turn passes to a merge other than the
     waiting one; with the production window of two there is at most one waiter.
 

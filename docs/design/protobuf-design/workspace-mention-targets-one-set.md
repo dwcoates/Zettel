@@ -39,7 +39,7 @@ the canonical mention with its code markers stripped.
     across repositories that the viewer's repository does not settle. A
     composer annotation always names one repository.
   - `zettel-roster-open-workspaces`, `zettel-roster-open-workspace-names`
-    and `zettel-workspace-roster-row-repository-name` (`lisp/roster.el`) have no
+    and `zettel-workspace-roster-row-repository-name` (`src/emacs/lisp/roster.el`) have no
     reader left and were removed with their tests.
 
 ### `zettel.v1.WatchHostWorkspaceResponse.mention_targets` (field 22)

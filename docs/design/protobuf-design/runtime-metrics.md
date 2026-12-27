@@ -48,7 +48,7 @@ owner's delegation.
   finished duration from the runtime that saw the end makes a wrong pair
   unrepresentable. All runtimes share the host's wall clock, so a start
   instant carried from Emacs into the page is directly comparable.
-- Does not claim: that every latency in `bin/profile-report.go` is reported.
+- Does not claim: that every latency in `tools/diagnose/profile-report.go` is reported.
   A latency whose start cannot reach the runtime that sees its end through an
   existing channel is not reported until one does (see prompt echo below).
 
@@ -98,7 +98,7 @@ owner's delegation.
     `workspace`, and deletes a workspace's series when the workspace leaves
     its registry.
   - Emacs needs an encoder for the new rpc in its Connect JSON layer
-    (`lisp/rpc.el`), and the webapp a call beside `ClientLog`.
+    (`src/emacs/lisp/rpc.el`), and the webapp a call beside `ClientLog`.
 
 ### 2. `shim.v1.WatchSessionResponse.frame.measurements`
 
@@ -145,7 +145,7 @@ owner's delegation.
 - What: `ShimMeasurements.vendor_traffic` is `optional`; unset means the
   shim could not count the bytes, and the daemon then publishes no traffic
   series for that workspace instead of a zero.
-- Why: verified in `agent-shim/claude/shim/src/sdk/real-query.ts` (code
+- Why: verified in `src/shim/claude/src/sdk/real-query.ts` (code
   tier): the shim drives the agent SDK, which spawns its own bundled `claude`
   binary (`spawnClaudeCodeProcess`), and that child makes every vendor HTTP
   request. The shim's Node process never carries the traffic, so it has
@@ -187,7 +187,7 @@ owner's delegation.
   switch ends in the page, and the webhost's `show` is the channel that
   already carries the switch from Emacs to the page.
 - Correction kept visible: entry 1's consequences named an Emacs encoder
-  in `lisp/rpc.el`; none is needed until Emacs measures a latency itself
+  in `src/emacs/lisp/rpc.el`; none is needed until Emacs measures a latency itself
   (`docs/decisions/METRICS-JUDGEMENT-CALLS.md`, call 8).
 
 ### 7. The shim measures its own event loop and heap
@@ -283,7 +283,7 @@ owner's delegation.
 - Why the editor's latencies are their own list: `ReportedLatency` requires a workspace, and a stall of the editor's loop or a reload of its elisp belongs to no workspace. Their series carry an empty `workspace` label, and no workspace's close forgets them.
 - Why the reload's start rides the host's presence message: it is the channel that already hands a page the start of the switch that showed it (`switchStartedAtMs`), so the page that sees the end measures from a start handed through the channel that carried the interaction.
 - Consequences:
-  - Emacs gains one reporter for every measurement it sends (`lisp/latency-report.el`); `lisp/startup.el` hands its milestones to it instead of reporting them itself.
+  - Emacs gains one reporter for every measurement it sends (`src/emacs/lisp/latency-report.el`); `src/emacs/lisp/startup.el` hands its milestones to it instead of reporting them itself.
   - `ReportLatenciesRecorded.recorded` still counts `latencies` only.
 - Decided under the owner's delegation; additive.
 

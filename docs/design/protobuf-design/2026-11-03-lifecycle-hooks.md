@@ -118,7 +118,7 @@ refusals, (6) the announcing link relation, (7) the finish-hook prompt origin.
     request was created, with a hyperlink, and to store the post's permalink
     as an owned link announcing the PR
     (`workspace link here -url <permalink> -label ... -owned -announces <PR>`);
-  - post_deploy: the script `bin/hooks/slack-merged-reaction.sh` in the
+  - post_deploy: the script `tools/deploy/hooks/slack-merged-reaction.sh` in the
     daemon's Zettel checkout, which reads the workspace's links, and for
     every owned link announcing a pull request that GitHub reports merged,
     adds `:merged:` to that Slack message. It never searches the thread.

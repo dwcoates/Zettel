@@ -99,7 +99,7 @@ Where each step sits:
 ## So it cannot drift
 
 - Rule tests (`src/daemon/reposcans/daemonrules/internal_mergerecord_rules_test.go`,
-  `webapp/rules/merge-step-words.rules.test.ts`) fail a step worded outside
+  `src/webapp/rules/merge-step-words.rules.test.ts`) fail a step worded outside
   `internal/mergerecord` and a surface stating a merge's status outside the
   record.
 - Property tests over generated histories, restarts included

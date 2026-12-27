@@ -56,5 +56,5 @@ subsection's, or an ancestor's children fold) no longer unfolds the fold
   `Surfaced` or `Current`), and is hidden again the moment the user switches
   away, so no mark or refold is stored for a selection.
 - The webapp draws no other row of the fold: `.surfaced` in
-  `webapp/src/styles.css`, with the rows between the fold and a surfaced
+  `src/webapp/src/styles.css`, with the rows between the fold and a surfaced
   descendant keeping only their `.kids` box.

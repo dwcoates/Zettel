@@ -27,7 +27,7 @@ from a pass in this gate and see which earlier run vouches for it.
     `<suite>: reused a green run (inputs <key12>, passed <time> on <source>)`
     (`src/daemon/internal/merge/testgate.go`), and the source text is the part
     after `passed`.
-  - The webapp's Tests tab draws the arm (`webapp/src/feed/merge/tests-tab.ts`);
+  - The webapp's Tests tab draws the arm (`src/webapp/src/feed/merge/tests-tab.ts`);
     its `default: unreachableArm` would otherwise throw on the new arm, so the
     webapp draws it before the daemon emits it.
   - **The footer draws no edge for a reused suite** (owner ruling via the
