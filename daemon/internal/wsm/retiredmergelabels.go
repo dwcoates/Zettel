@@ -86,8 +86,9 @@ func retiredMergeLabelLine(v []byte) (*frontendv1.FeedMergeBranchLine, error) {
 // DecodeDurableFeedRow decodes one stored durable row as a reader draws it:
 // a merge head's retired label carried onto its branch line first
 // (CarryRetiredMergeHeadLabel), and a retired landing, or a card from before
-// it, as a merge bubble (CarryRetiredLandingCard, CarryRetiredLanding), so a row no layout step has reached yet is
-// read rather than refused. It answers the row and the bytes it decoded.
+// it, as a merge bubble (CarryRetiredLandingCard, CarryRetiredLanding), and a
+// merge head without its retired fold (dropRetiredMergeFold), so a row no layout
+// step has reached yet is read rather than refused. It answers the row and the bytes it decoded.
 func DecodeDurableFeedRow(stored []byte) (*frontendv1.FeedRow, []byte, error) {
 	raw, _, err := CarryRetiredMergeHeadLabel(stored)
 	if err != nil {
@@ -98,6 +99,10 @@ func DecodeDurableFeedRow(stored []byte) (*frontendv1.FeedRow, []byte, error) {
 		return nil, nil, err
 	}
 	raw, _, err = CarryRetiredLanding(raw)
+	if err != nil {
+		return nil, nil, err
+	}
+	raw, _, err = dropRetiredMergeFold(raw)
 	if err != nil {
 		return nil, nil, err
 	}

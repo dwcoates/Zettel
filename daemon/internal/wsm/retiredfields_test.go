@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"testing"
 
+	"google.golang.org/protobuf/encoding/protowire"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 
 	frontendv1 "zettel/proto/frontend/v1"
@@ -18,10 +20,24 @@ import (
 // reserves another fails until it says what became of the stored ones.
 
 // retiredField says what became of a retired field's stored values: the layout
-// whose step rewrites the rows that carry it, or why no stored row does.
+// whose step rewrites the rows that carry it, a stored row carrying it that
+// every reader reads as today's shape (DecodeDurableFeedRow), or why no stored
+// row carries it.
 type retiredField struct {
 	layout      int
+	readAsToday func() []byte
 	neverStored string
+}
+
+// answers counts the ways F is answered for.
+func (f retiredField) answers() int {
+	n := 0
+	for _, given := range []bool{f.layout != 0, f.readAsToday != nil, f.neverStored != ""} {
+		if given {
+			n++
+		}
+	}
+	return n
 }
 
 // retiredBeforeTheseAnswers are the fields retired before 2026-12-27, whose
@@ -87,6 +103,10 @@ var retiredFields = map[string]retiredField{
 	"frontend.v1.FeedColdGateContextTokens.2": {
 		neverStored: "a standing cold gate is published by the live gate and is never a durable row",
 	},
+	"frontend.v1.FeedMergeHead.4": {readAsToday: func() []byte { return mergeHeadRow(foldedHead()) }},
+	"frontend.v1.FeedTurnActivity.15": {readAsToday: func() []byte {
+		return storedLandingRow(marshalledOrPanic(&frontendv1.FeedLanding{}))
+	}},
 }
 
 // reservedUnder names every field number reserved in MSG or a message it
@@ -116,6 +136,41 @@ func reservedUnder(msg protoreflect.MessageDescriptor) map[string]bool {
 	return reserved
 }
 
+// checkReadAsToday fails unless stored row RAW carries retired FIELD and is read
+// with no field this build has no descriptor for, which the resolver refuses.
+func checkReadAsToday(t *testing.T, field string, raw []byte) {
+	t.Helper()
+	stored := &frontendv1.FeedRow{}
+	if err := proto.Unmarshal(raw, stored); err != nil {
+		t.Fatalf("%s: its stored row does not decode: %v", field, err)
+	}
+	carried := false
+	if _, err := walkMessages(stored.ProtoReflect(), func(m protoreflect.Message) (bool, error) {
+		for unknown := m.GetUnknown(); len(unknown) > 0; {
+			num, _, n := protowire.ConsumeField(unknown)
+			if n < 0 {
+				return false, protowire.ParseError(n)
+			}
+			carried = carried || fmt.Sprintf("%s.%d", m.Descriptor().FullName(), num) == field
+			unknown = unknown[n:]
+		}
+		return false, nil
+	}); err != nil {
+		t.Fatalf("%s: its stored row's fields do not read: %v", field, err)
+	}
+	if !carried {
+		t.Errorf("%s names a stored row that does not carry it", field)
+	}
+	row, _, err := DecodeDurableFeedRow(raw)
+	if err != nil {
+		t.Errorf("%s: its stored row is refused: %v", field, err)
+		return
+	}
+	if unknownAnywhere(t, row) {
+		t.Errorf("%s: its stored row is read with a retired field left: %v", field, row)
+	}
+}
+
 func TestEveryRetiredFeedFieldAnswersForItsStoredRows(t *testing.T) {
 	// Arrange
 	answered := map[string]bool{}
@@ -127,8 +182,11 @@ func TestEveryRetiredFeedFieldAnswersForItsStoredRows(t *testing.T) {
 			t.Errorf("%s is answered for twice", field)
 		}
 		answered[field] = true
-		if (became.layout == 0) == (became.neverStored == "") {
-			t.Errorf("%s answers %+v, want exactly one of the step that rewrites its rows and why none is stored", field, became)
+		if became.answers() != 1 {
+			t.Errorf("%s is answered for %d ways, want exactly one of the step that rewrites its rows, a stored row every reader carries, and why none is stored", field, became.answers())
+		}
+		if became.readAsToday != nil {
+			checkReadAsToday(t, field, became.readAsToday())
 		}
 		if became.layout != 0 && migrationTo(t, became.layout).Rewrite == nil {
 			t.Errorf("%s names layout %d, whose step rewrites no stored row", field, became.layout)
@@ -141,7 +199,7 @@ func TestEveryRetiredFeedFieldAnswersForItsStoredRows(t *testing.T) {
 	// Assert
 	for field := range reserved {
 		if !answered[field] {
-			t.Errorf("%s is retired and nothing says what became of the stored feed rows that carry it: add a layout step that rewrites them (retiredtokenheat.go is an example) and name it in retiredFields, or say there why no stored row carries it", field)
+			t.Errorf("%s is retired and nothing says what became of the stored feed rows that carry it: add a layout step that rewrites them (retiredtokenheat.go is an example) and name it in retiredFields, or carry it as every reader reads the row (DecodeDurableFeedRow) and give such a row there, or say there why no stored row carries it", field)
 		}
 	}
 	for field := range answered {
