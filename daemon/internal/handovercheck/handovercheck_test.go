@@ -20,6 +20,7 @@ import (
 
 	"zettel/logging/clock/clocktest"
 	"zettel/shared/childproc"
+	"zettel/shared/layout/layouttest"
 )
 
 // The test binary stands in for every program the check runs (git, go and
@@ -29,6 +30,13 @@ import (
 const (
 	helperEnv   = "HANDOVERCHECK_HELPER"
 	scenarioEnv = "HANDOVERCHECK_SCENARIO"
+	// tipModuleEnv and branchModuleEnv are where the helper expects each
+	// tree's daemon module.
+	tipModuleEnv    = "HANDOVERCHECK_TIP_MODULE"
+	branchModuleEnv = "HANDOVERCHECK_BRANCH_MODULE"
+	// tipLayoutEnv is what git answers for the tip's layout file; git fails
+	// to show it when the variable is empty.
+	tipLayoutEnv = "HANDOVERCHECK_TIP_LAYOUT"
 	// hanging is what a build that never ends says once it runs.
 	hanging = "the build hangs"
 )
@@ -54,26 +62,50 @@ func TestMain(m *testing.M) {
 func actOut(scenario string, args []string) int {
 	program, args := filepath.Base(args[0]), args[1:]
 	fail := func(step string) bool { return scenario == step }
+	tipModule, branchModule := os.Getenv(tipModuleEnv), os.Getenv(branchModuleEnv)
+	// up leads from the tip's module to the repository root.
+	up := strings.Repeat("../", strings.Count(tipModule, "/")+1)
 	switch program {
 	case "git":
 		switch args[0] {
 		case "cat-file":
+			if !strings.HasSuffix(args[2], ":"+tipModule+"/cmd/zettel-wsm-probe/main.go") {
+				fmt.Fprintf(os.Stderr, "the probe was looked for at %q\n", args[2])
+				return 128
+			}
 			if fail("no probe") {
 				return 128
 			}
 		case "show":
+			if strings.HasSuffix(args[1], ":.zettel/layout.json") {
+				body := os.Getenv(tipLayoutEnv)
+				if body == "" {
+					fmt.Fprintln(os.Stderr, "fatal: path '.zettel/layout.json' does not exist")
+					return 128
+				}
+				fmt.Print(body)
+				return 0
+			}
+			if !strings.HasSuffix(args[1], ":"+tipModule+"/go.mod") {
+				fmt.Fprintf(os.Stderr, "the go.mod was read at %q\n", args[1])
+				return 128
+			}
 			version := "go 1.24.0\n\n"
 			if fail("no go version") {
 				version = ""
 			}
-			fmt.Print("module zettel/daemon\n\n" + version + "replace zettel/proto => ../proto/gen/go\nreplace example.com/x => example.com/y v1.0.0\n")
+			fmt.Print("module zettel/daemon\n\n" + version + "replace zettel/proto => " + up + "proto/gen/go\nreplace example.com/x => example.com/y v1.0.0\n")
 		case "archive":
 			if fail("archive") {
 				fmt.Fprintln(os.Stderr, "fatal: not a tree")
 				return 128
 			}
 			tw := tar.NewWriter(os.Stdout)
-			name := "daemon/go.mod"
+			if !slices.Equal(args[slices.Index(args, "--")+1:], []string{tipModule, "proto/gen/go"}) {
+				fmt.Fprintf(os.Stderr, "the archive asked for %q\n", args)
+				return 128
+			}
+			name := tipModule + "/go.mod"
 			if fail("archive escapes") {
 				name = "../outside"
 			}
@@ -97,13 +129,17 @@ func actOut(scenario string, args []string) int {
 		tip := strings.Contains(dir, string(filepath.Separator)+"tip"+string(filepath.Separator))
 		// Both sides build in the workspace of the checkout they stand in.
 		work, _ := filepath.EvalSymlinks(filepath.Dir(os.Getenv("GOWORK")))
-		if os.Getenv("GOMAXPROCS") != "2" || os.Getenv("GODEBUG") != "goindex=0" || filepath.Join(work, "daemon") != dir {
+		module := branchModule
+		if tip {
+			module = tipModule
+		}
+		if os.Getenv("GOMAXPROCS") != "2" || os.Getenv("GODEBUG") != "goindex=0" || filepath.Join(work, module) != dir {
 			fmt.Fprintln(os.Stderr, "the build ran without its pinned environment")
 			return 1
 		}
 		if tip {
 			said, _ := os.ReadFile(os.Getenv("GOWORK"))
-			if string(said) != "go 1.24.0\nuse ./daemon\nuse ./proto/gen/go\n" {
+			if string(said) != "go 1.24.0\nuse ./"+tipModule+"\nuse ./proto/gen/go\n" {
 				fmt.Fprintf(os.Stderr, "the tip's workspace says %q\n", said)
 				return 1
 			}
@@ -178,24 +214,137 @@ func actOut(scenario string, args []string) int {
 }
 
 // helperCommander runs every program as the test binary acting it out in
-// SCENARIO.
+// SCENARIO, both trees' daemon module at daemon.
 func helperCommander(scenario string) Commander {
+	return treesCommander(scenario, "daemon", "daemon", layoutNaming("daemon/bin/zettel"))
+}
+
+// treesCommander is helperCommander for a tip whose module is at TIP and whose
+// layout file git answers as TIPLAYOUT, and a branch whose module is at BRANCH.
+func treesCommander(scenario, tip, branch, tipLayout string) Commander {
 	return func(ctx context.Context, dir, name string, args ...string) *exec.Cmd {
 		cmd := exec.CommandContext(ctx, os.Args[0], append([]string{name}, args...)...)
 		cmd.Dir = dir
-		cmd.Env = append(os.Environ(), helperEnv+"=1", scenarioEnv+"="+scenario)
+		cmd.Env = append(os.Environ(), helperEnv+"=1", scenarioEnv+"="+scenario,
+			tipModuleEnv+"="+tip, branchModuleEnv+"="+branch, tipLayoutEnv+"="+tipLayout)
 		return cmd
 	}
 }
 
+// layoutNaming is a layout file that puts the daemon's binary at BINARY.
+func layoutNaming(binary string) string {
+	return fmt.Sprintf(`{"artifacts":{"daemon":%q}}`, binary)
+}
+
 func request(t *testing.T) (Request, *bytes.Buffer) {
+	t.Helper()
+	return requestAt(t, "daemon")
+}
+
+// requestAt is a request for a branch whose daemon module is at MODULE.
+func requestAt(t *testing.T, module string) (Request, *bytes.Buffer) {
 	t.Helper()
 	log := &bytes.Buffer{}
 	repo := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(repo, "daemon"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(repo, filepath.FromSlash(module)), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	layouttest.WriteEntries(t, repo, layouttest.Entries{Artifacts: map[string]string{"daemon": module + "/bin/zettel"}})
 	return Request{Repo: repo, Tip: "0123456789abcdef", WorkDir: t.TempDir(), Log: log}, log
+}
+
+// TestEachTreeBuildsFromItsOwnLayoutsModule covers where the tip and the branch
+// keep the daemon module: each is looked up, archived and built where its own
+// layout says.
+func TestEachTreeBuildsFromItsOwnLayoutsModule(t *testing.T) {
+	tests := []struct {
+		name        string
+		tip, branch string
+	}{
+		{name: "both at daemon", tip: "daemon", branch: "daemon"},
+		{name: "the branch moved it", tip: "daemon", branch: "src/daemon"},
+		{name: "both moved", tip: "src/daemon", branch: "src/daemon"},
+		{name: "the branch moved it back", tip: "src/daemon", branch: "daemon"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			req, log := requestAt(t, tc.branch)
+			c := New(treesCommander("pass", tc.tip, tc.branch, layoutNaming(tc.tip+"/bin/zettel")), time.Minute)
+
+			// Act
+			v, err := c.Check(context.Background(), req)
+
+			// Assert
+			if err != nil || v != (Verdict{}) {
+				t.Fatalf("Check = %+v, %v; want a pass:\n%s", v, err, log)
+			}
+			want := fmt.Sprintf("the daemon module: %s in the tip 0123456789, %s in the branch\n", tc.tip, tc.branch)
+			if !strings.Contains(log.String(), want) {
+				t.Fatalf("the log lacks %q:\n%s", want, log)
+			}
+		})
+	}
+}
+
+// TestALayoutThatDoesNotSayWhereTheModuleIsFails covers each way either tree's
+// layout can fail to name the daemon module: an error naming the tree and the
+// value, with nothing built.
+func TestALayoutThatDoesNotSayWhereTheModuleIsFails(t *testing.T) {
+	bad := []struct {
+		name, layout, want string
+	}{
+		{name: "no layout", layout: "", want: ".zettel/layout.json"},
+		{name: "not JSON", layout: "{", want: "is not a JSON object"},
+		{name: "no artifacts", layout: `{}`, want: `holds no "artifacts" object`},
+		{name: "no daemon entry", layout: `{"artifacts":{}}`, want: `has no "daemon" entry`},
+		{name: "not a string", layout: `{"artifacts":{"daemon":7}}`, want: "is not a string"},
+		{name: "not clean", layout: layoutNaming("../daemon/bin/zettel"), want: `"../daemon/bin/zettel"`},
+		{name: "another binary", layout: layoutNaming("daemon/bin/other"), want: `"daemon/bin/other"`},
+		{name: "not in bin", layout: layoutNaming("daemon/out/zettel"), want: `"daemon/out/zettel"`},
+		{name: "no module", layout: layoutNaming("bin/zettel"), want: `"bin/zettel"`},
+		{name: "a bare name", layout: layoutNaming("zettel"), want: `"zettel"`},
+	}
+	for _, tree := range []string{"tip", "branch"} {
+		for _, tc := range bad {
+			t.Run(tree+"/"+tc.name, func(t *testing.T) {
+				// Arrange
+				req, log := request(t)
+				tipLayout, named := layoutNaming("daemon/bin/zettel"), ""
+				if tree == "tip" {
+					tipLayout, named = tc.layout, "the tip 0123456789"
+				} else {
+					named = req.Repo
+					file := filepath.Join(req.Repo, ".zettel", "layout.json")
+					var err error
+					if tc.layout == "" {
+						err = os.Remove(file)
+					} else {
+						err = os.WriteFile(file, []byte(tc.layout), 0o644)
+					}
+					if err != nil {
+						t.Fatal(err)
+					}
+				}
+
+				// Act
+				v, err := New(treesCommander("pass", "daemon", "daemon", tipLayout), time.Minute).Check(context.Background(), req)
+
+				// Assert
+				if err == nil || v != (Verdict{}) {
+					t.Fatalf("Check = %+v, %v; want an error and no verdict", v, err)
+				}
+				for _, want := range []string{named, tc.want} {
+					if !strings.Contains(err.Error(), want) {
+						t.Errorf("Check = %v, want it to name %q", err, want)
+					}
+				}
+				if strings.Contains(log.String(), "go build") {
+					t.Errorf("a probe was built:\n%s", log)
+				}
+			})
+		}
+	}
 }
 
 func TestCheckVerdicts(t *testing.T) {

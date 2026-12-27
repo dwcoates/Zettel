@@ -2,6 +2,8 @@ package layout
 
 import (
 	"encoding/json"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -199,5 +201,61 @@ func TestARecordIsNotWrittenWhereNoZettelDirectoryStands(t *testing.T) {
 	at := filepath.Join(root, "x")
 	if err := WriteInstalled(root, Places{Daemon: at, Shim: at, Webapp: at}); err == nil {
 		t.Fatal("want the write's failure")
+	}
+}
+
+func TestArtifactEntryIsTheLayoutsPathAsWritten(t *testing.T) {
+	tests := []struct {
+		name, body, want, wantErr string
+	}{
+		{name: "the entry", body: `{"artifacts":{"daemon":"src/daemon/bin/zettel"}}`, want: "src/daemon/bin/zettel"},
+		{name: "not JSON", body: `{`, wantErr: "is not a JSON object"},
+		{name: "no group", body: `{}`, wantErr: `holds no "artifacts" object`},
+		{name: "no entry", body: `{"artifacts":{}}`, wantErr: `has no "daemon" entry`},
+		{name: "not a string", body: `{"artifacts":{"daemon":7}}`, wantErr: "is not a string"},
+		{name: "not clean", body: `{"artifacts":{"daemon":"/abs"}}`, wantErr: "is not a clean path"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			root := t.TempDir()
+			file := filepath.Join(root, ".zettel", "layout.json")
+			if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(file, []byte(tc.body), 0o644); err != nil {
+				t.Fatal(err)
+			}
+
+			// Act
+			parsed, parseErr := ParseArtifactEntry([]byte(tc.body), file, Daemon)
+			read, readErr := ArtifactEntry(root, Daemon)
+
+			// Assert
+			for _, got := range []struct {
+				entry string
+				err   error
+			}{{parsed, parseErr}, {read, readErr}} {
+				if tc.wantErr == "" && (got.err != nil || got.entry != tc.want) {
+					t.Errorf("entry = %q, %v; want %q", got.entry, got.err, tc.want)
+				}
+				if tc.wantErr != "" && (got.err == nil || !strings.Contains(got.err.Error(), tc.wantErr) || !strings.Contains(got.err.Error(), file)) {
+					t.Errorf("entry = %q, %v; want an error naming %s and %q", got.entry, got.err, file, tc.wantErr)
+				}
+			}
+		})
+	}
+}
+
+func TestArtifactEntryOfACheckoutWithNoLayoutIsAnError(t *testing.T) {
+	// Arrange
+	root := t.TempDir()
+
+	// Act
+	got, err := ArtifactEntry(root, Daemon)
+
+	// Assert
+	if !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("ArtifactEntry = %q, %v; want the missing file", got, err)
 	}
 }
