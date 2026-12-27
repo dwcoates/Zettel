@@ -35,7 +35,7 @@ func ParseArgs(argv []string, stderr io.Writer) (Args, error) {
 	var a Args
 	var mutate, pins, configs, only string
 	fs.StringVar(&a.Out, "out", "", "directory the matrix.json and report.md are written under (required)")
-	fs.StringVar(&a.Package, "package", "", "the npm package directory, e.g. webapp (required)")
+	fs.StringVar(&a.Package, "package", "", "the npm package directory, e.g. src/webapp (required)")
 	fs.StringVar(&configs, "config", DefaultConfigFile, "comma-separated vitest configs of it whose tests are measured together, relative to -package")
 	fs.StringVar(&only, "tests", "", "comma-separated globs of the test files measured, relative to -package (default: every one of -config); no other is run, so a fault only another catches counts as caught by none")
 	fs.StringVar(&mutate, "mutate", "", "comma-separated globs of the sources that hold faults, relative to -package (required); a test is judged by these alone")

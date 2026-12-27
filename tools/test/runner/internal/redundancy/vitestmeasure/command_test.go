@@ -23,13 +23,13 @@ func TestParseArgs(t *testing.T) {
 	}
 
 	// Act
-	a, err := ParseArgs([]string{"-package", filepath.Join(root, "webapp"), "-config", "vitest.config.ts,vitest.integration.config.ts", "-tests", "test/a.test.ts, test/b/*.test.ts", "-mutate", "src/a.ts, src/b/**/*.ts", "-pin", "test/a.test.ts > one", "-out", "/o"}, &bytes.Buffer{})
+	a, err := ParseArgs([]string{"-package", filepath.Join(root, "src", "webapp"), "-config", "vitest.config.ts,vitest.integration.config.ts", "-tests", "test/a.test.ts, test/b/*.test.ts", "-mutate", "src/a.ts, src/b/**/*.ts", "-pin", "test/a.test.ts > one", "-out", "/o"}, &bytes.Buffer{})
 
 	// Assert
 	if err != nil {
 		t.Fatal(err)
 	}
-	if a.Root != root || a.Package != filepath.Join(root, "webapp") || a.Runs != 2 || a.Jobs != DefaultJobs() || a.Tests == nil || len(a.Suites) == 0 ||
+	if a.Root != root || a.Package != filepath.Join(root, "src", "webapp") || a.Runs != 2 || a.Jobs != DefaultJobs() || a.Tests == nil || len(a.Suites) == 0 ||
 		!reflect.DeepEqual(a.Configs, []string{"vitest.config.ts", "vitest.integration.config.ts"}) || !reflect.DeepEqual(a.Only, []string{"test/a.test.ts", "test/b/*.test.ts"}) ||
 		!reflect.DeepEqual(a.Mutate, []string{"src/a.ts", "src/b/**/*.ts"}) || !reflect.DeepEqual(a.Pins, []string{"test/a.test.ts > one"}) {
 		t.Errorf("args = %+v", a)
