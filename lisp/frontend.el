@@ -52,6 +52,7 @@
 ;; Cross-file forward declarations.  These sources load in the dependency
 ;; order loader.el establishes and resolve each other's calls at call time,
 ;; so the declarations below exist for the byte-compiler alone.
+(declare-function zettel-workspace--panels-cover-end "panels-cover" (ws))
 (declare-function zettel-workspace-input-hidden-p "window" (ws))
 (declare-function zettel-workspace-refill-keymap "core" (map fill))
 (declare-function zettel-workspace--sanitize-ws-name "core" (name))
@@ -1200,6 +1201,7 @@ the dashboard, a previous workspace's leftovers) stayed up beside the
 panels — the extra-windows-on-first-switch bug."
   (zettel-workspace--log ws "display-webview: begin buf={buf} panels-visible={panels_visible}"
                    :buf (buffer-name buf) :panels_visible (zettel-workspace--panels-visible-p))
+  (zettel-workspace--panels-cover-end ws)
   (when (zettel-workspace--panels-visible-p)
     (zettel-workspace--log ws "display-webview: hiding agent panels first")
     (zettel-workspace--hide-panels))

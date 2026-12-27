@@ -1280,6 +1280,10 @@ The top bar's phone chip, on the left after the account and just left of the wif
   - Closing the panels with `SPC o c`.
   - Opening a file that takes the whole frame.
   - Any other layout change that drops the webview window.
+- **Quitting what you opened over the panels brings them all back: the webview, the composer and the sidebar.**
+  - This holds for dired, magit, a file and any other buffer, whether you quit it with `q` or kill it.
+  - A buffer you opened from that one goes back to it first, such as a magit log opened from magit status.
+  - Panels you had closed yourself stay closed.
 - **The tab bar is one line, and when the tabs do not all fit it shows the ones whose turns moved most recently.**
   - A turn starting and a turn ending count the same: whichever happened later is the tab's time.
   - A workspace in a sync merge counts from when the turn that finished into the merge started, since the merge continues that turn.

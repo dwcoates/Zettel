@@ -110,6 +110,7 @@
 (zettel-workspace--load-module "terminal")
 (zettel-workspace--load-module "emoji")
 (zettel-workspace--load-module "prevent-select")
+(zettel-workspace--load-module "panels-cover")
 (zettel-workspace--load-module "close-panels-on-open")
 (zettel-workspace--load-module "find-file-workspace")
 (zettel-workspace--load-module "settings")
