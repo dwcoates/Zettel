@@ -116,7 +116,14 @@ func TestTheDeployInstallsEverythingTheVocabularyStages(t *testing.T) {
 	v.stageInto(t, staging)
 	liveOf := func(rel string) string {
 		name, inCacheBin := strings.CutPrefix(rel, "cache-bin/")
+		shimFile, inShim := strings.CutPrefix(rel, "agent-shim/claude/shim/dist/")
+		webappFile, inWebapp := strings.CutPrefix(rel, "webapp/dist/")
 		switch {
+		// The staged paths are fixed; the live ones are the checkout layout's.
+		case inShim:
+			return filepath.Join(h.live.ModuleRoot, "src/shim/claude/dist", shimFile)
+		case inWebapp:
+			return filepath.Join(h.live.ModuleRoot, "src/webapp/dist", webappFile)
 		case strings.HasPrefix(strings.TrimPrefix(name, "."), LauncherBundle):
 			return filepath.Join(h.live.Applications, name)
 		case inCacheBin:
