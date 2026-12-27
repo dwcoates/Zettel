@@ -1,7 +1,7 @@
 package wiredecoders
 
 // EVERY EMACS DECODER REFUSES A FIELD IT DOES NOT LIST
-// (zettel-workspace-wire--check-keys in lisp/wire-*.el), so a field the daemon
+// (zettel-workspace-wire--check-keys in src/emacs/lisp/wire-*.el), so a field the daemon
 // starts sending that Emacs's list lacks drops the whole message it rides. On
 // 2026-10-29 the roster gained `cold_gates`, Emacs refused every roster that
 // carried one, and switching workspaces broke until the decoder was taught it.

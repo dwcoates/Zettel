@@ -3,7 +3,7 @@
 // owner's editor.
 //
 // EVERY PAGE IS A WEB VIEW OF ITS OWN, as in Emacs (zettel-emacs
-// src/nsxwidget.m, lisp/webhost.el): made hidden by standing at (10000, 10000)
+// src/nsxwidget.m, src/emacs/lisp/webhost.el): made hidden by standing at (10000, 10000)
 // in the window's view hierarchy, told over `window.zettelPage` whether it is
 // shown, and shown by moving to the origin. A FIRST switch makes the view and
 // loads its page as shown; a REPEATED one tells the page it leaves and the
@@ -138,7 +138,7 @@ final class PageView: NSObject, WKScriptMessageHandler {
   func tellPresence() {
     var message: [String: Any] = ["channel": "zettel-workspace-host", "kind": "presence", "shown": shown]
     if shown, let started = switchStarted { message["switchStartedAtMs"] = started }
-    // As Emacs tells the few pages left last (lisp/webhost.el), which a tour's all are.
+    // As Emacs tells the few pages left last (src/emacs/lisp/webhost.el), which a tour's all are.
     if !shown { message["keepsLayers"] = true }
     switchStarted = nil
     web.evaluateJavaScript("window.zettelPage.post(\(json(message)))") { _, error in

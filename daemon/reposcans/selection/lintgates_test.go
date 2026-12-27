@@ -91,7 +91,7 @@ func TestEveryByteCompiledSourceSelectsTheByteCompileSuite(t *testing.T) {
 		}
 	}
 	if len(paths) == 1 {
-		t.Fatal("lisp/ holds no source; the glob read nothing")
+		t.Fatal("src/emacs/lisp/ holds no source; the glob read nothing")
 	}
 	if _, err := os.Stat(filepath.Join(root, "bin", "byte-compile.sh")); err != nil {
 		t.Fatalf("the byte-compile gate is gone: %v", err)

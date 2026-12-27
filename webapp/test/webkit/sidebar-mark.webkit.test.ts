@@ -2,7 +2,7 @@
  * THE RAIL'S STATUS MARKS SHARE ONE CENTER AND ONE SIZE, IN WEBKIT (owner
  * requests, 2026-10-08 and 2026-10-13).
  *
- * Every glyph (the pictures in images/glyphs/: the merge glyph's three bars,
+ * Every glyph (the pictures in assets/glyphs/: the merge glyph's three bars,
  * the gates' exclamation mark, question mark and snowflake, and a working
  * one-shot's target) must sit centered on the same vertical line as the
  * filled status dots, draw at the dot's size, and hold one column width with
