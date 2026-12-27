@@ -16,48 +16,48 @@ import (
 
 	"zettel/testrun/roster"
 
-	"zettel/daemon/internal/leadlanding"
 	"zettel/daemon/internal/testcases"
 	"zettel/shared/dlog"
 	"zettel/shared/ids"
 )
 
-// landingBubblesOf answers every landing bubble WS's feed was drawn, in order.
+// landingBubblesOf answers every head of a landing's bubble WS's feed was drawn,
+// in order.
 func landingBubblesOf(h *harness, ws ids.WorkspaceID) []synthesized {
 	h.feed.mu.Lock()
 	defer h.feed.mu.Unlock()
 	var out []synthesized
 	for _, r := range h.feed.rows {
-		if r.WS == ws && r.Row.GetActivity().GetLanding() != nil {
+		ledger, head := mergeHeadLedger(r.Row.GetId().GetValue())
+		if _, landing := landingStart(ws, ledger); head && landing && r.WS == ws {
 			out = append(out, r)
 		}
 	}
 	return out
 }
 
-// lastLanding answers the last landing bubble the lead's feed was drawn.
-func lastLanding(t *testing.T, h *harness) *frontendv1.FeedLanding {
+// lastLanding answers the last head of a landing's bubble the lead's feed was
+// drawn.
+func lastLanding(t *testing.T, h *harness) *frontendv1.FeedMerge {
 	t.Helper()
 	rows := landingBubblesOf(h, "ws-fixer")
 	if len(rows) == 0 {
 		t.Fatal("no landing bubble was drawn")
 	}
-	return rows[len(rows)-1].Row.GetActivity().GetLanding()
+	return rows[len(rows)-1].Row.GetActivity().GetMerge()
 }
 
-// fixGateCards answers the newest gate attempt of every landing bubble WS's
-// feed was drawn, in order, with their row ids.
-func fixGateCards(h *harness, ws ids.WorkspaceID) ([]*frontendv1.FeedFixGate, []string) {
-	var cards []*frontendv1.FeedFixGate
-	var rows []string
-	for _, r := range landingBubblesOf(h, ws) {
-		tabs := r.Row.GetActivity().GetLanding().GetTabs()
-		if card := tabs[len(tabs)-1].GetTesting(); card != nil {
-			cards = append(cards, card)
-			rows = append(rows, r.Row.GetId().GetValue())
+// gateRows answers every drawing of a gate attempt in WS's feed, in order.
+func gateRows(h *harness, ws ids.WorkspaceID) []synthesized {
+	h.feed.mu.Lock()
+	defer h.feed.mu.Unlock()
+	var out []synthesized
+	for _, r := range h.feed.rows {
+		if r.WS == ws && r.Row.GetMergeTab().GetTestsRun() != nil {
+			out = append(out, r)
 		}
 	}
-	return cards, rows
+	return out
 }
 
 const fixGateOutput = "[zettel-tests] daemon: starting\n[zettel-tests] daemon: passed in 2s\n"
@@ -86,15 +86,15 @@ func TestTheLeadsGateIsDrawnInItsFeedAsItRuns(t *testing.T) {
 			_ = h.o.FinishRemediation(context.Background(), "ws-fixer", aRemediationPatch)
 
 			// Assert: drawn live first, settled last, on one row of attempt 1.
-			cards, rows := fixGateCards(h, "ws-fixer")
-			if len(cards) < 2 || cards[0].GetLive() == nil || rows[0] != rows[len(rows)-1] {
-				t.Fatalf("cards %v on rows %v; want a live card, then its settling, on one row", cards, rows)
+			rows := gateRows(h, "ws-fixer")
+			if len(rows) < 2 || rows[0].Row.GetMergeTab().GetTestsRun().GetLive() == nil || rows[0].Row.GetId().GetValue() != rows[len(rows)-1].Row.GetId().GetValue() {
+				t.Fatalf("rows %v; want a live run, then its settling, on one row", rows)
 			}
-			last := cards[len(cards)-1]
-			if last.GetHead().GetLabel().GetText() != "testing" || last.GetHead().GetAttempt() != 1 || last.GetHead().GetMaxAttempts() != MaxFixAttempts {
-				t.Fatalf("head %v; want testing, attempt 1 of %d", last.GetHead(), MaxFixAttempts)
+			last := rows[len(rows)-1].Row.GetMergeTab()
+			if last.GetLabel().GetText() != "testing" || last.GetStepId() == "" {
+				t.Fatalf("run %v; want it called testing, the detail of a step", last)
 			}
-			settled := last.GetSettled()
+			settled := last.GetTestsRun().GetSettled()
 			if settled == nil || (tt.wantOutcome == "succeeded") != (settled.GetSucceeded() != nil) ||
 				!strings.HasPrefix(settled.GetFailed().GetSummary(), tt.wantSummary) {
 				t.Fatalf("settled %v; want %s with %q", settled, tt.wantOutcome, tt.wantSummary)
@@ -114,8 +114,8 @@ func TestTheLeadsGateCardDrawsTheRunsSuitesAndLinksItsLog(t *testing.T) {
 	}
 
 	// Assert
-	cards, _ := fixGateCards(h, "ws-fixer")
-	last := cards[len(cards)-1].GetOutput()
+	rows := gateRows(h, "ws-fixer")
+	last := rows[len(rows)-1].Row.GetMergeTab().GetTestsRun().GetOutput()
 	// The attempt runs the full suite, so its card lists every suite a full
 	// run runs: the one the scripted run passed, and every other still
 	// waiting, and never a coverage-only or named-only suite.
@@ -295,8 +295,8 @@ func TestEveryAttemptOfALandingIsATabOfOneBubble(t *testing.T) {
 	h := finishing(t)
 	h.runner.runs = []scriptedRun{{Output: "[zettel-tests] daemon: starting\n[zettel-tests] daemon: FAILED in 2s\n", Code: 1}, {Output: fixGateOutput, Code: 0}}
 	_ = h.o.FinishRemediation(context.Background(), "ws-fixer", aRemediationPatch)
-	if badge := lastLanding(t, h).GetHead().GetBadge().GetText(); badge != "fixing" {
-		t.Fatalf("badge %q after a failed gate, want fixing", badge)
+	if word := lastLanding(t, h).GetHead().GetRecord().GetWord().GetText(); word != "fixing tests" {
+		t.Fatalf("the landing reads %q after a failed gate, want fixing tests", word)
 	}
 	h.mu.Lock()
 	h.now = h.now.Add(time.Minute)
@@ -312,9 +312,10 @@ func TestEveryAttemptOfALandingIsATabOfOneBubble(t *testing.T) {
 			t.Fatal("the landing was drawn on two rows, want one")
 		}
 	}
-	tabs := lastLanding(t, h).GetTabs()
-	if len(tabs) != 2 || tabs[0].GetTesting().GetSettled().GetFailed() == nil || tabs[1].GetTesting().GetHead().GetAttempt() != 2 {
-		t.Fatalf("tabs %v, want the failed attempt and then the second", tabs)
+	gates := gateRows(h, "ws-fixer")
+	first, last := gates[0].Row.GetMergeTab(), gates[len(gates)-1].Row.GetMergeTab()
+	if gates[0].Row.GetId().GetValue() == gates[len(gates)-1].Row.GetId().GetValue() || last.GetLabel().GetText() != "testing 2" || first.GetStepId() == last.GetStepId() {
+		t.Fatalf("attempts %v and %v, want two rows of two steps", first, last)
 	}
 }
 
@@ -323,7 +324,7 @@ func TestALandingIsHandedToItsDeployBeforeTheRolloutIsTold(t *testing.T) {
 	h := finishing(t)
 	h.runner.runs = []scriptedRun{{Output: fixGateOutput, Code: 0}}
 	var taken int64
-	h.rollout.onLanded = func() { taken = h.landings.TakeLanded("ws-fixer") }
+	h.rollout.onLanded = func() { taken = h.o.TakeLanded("ws-fixer") }
 
 	// Act
 	err := h.o.FinishRemediation(context.Background(), "ws-fixer", aRemediationPatch)
@@ -335,35 +336,38 @@ func TestALandingIsHandedToItsDeployBeforeTheRolloutIsTold(t *testing.T) {
 	}
 }
 
-// landingWith begins ws-fixer's finish and draws GATE as its landing's attempt.
-func landingWith(t *testing.T, h *harness, outcome any) deploystate.RemediationFinish {
+// A gate attempt's states: running, passed, and failed.
+var (
+	gateRunning = tabState{startedMS: 1}
+	gatePassed  = tabState{startedMS: 1, settled: true, endedMS: 2}
+	gateFailed  = tabState{startedMS: 1, settled: true, endedMS: 2, failure: "2 suites failed"}
+)
+
+// landingWith begins ws-fixer's finish and draws its landing's first attempt at ST.
+func landingWith(t *testing.T, h *harness, st tabState) deploystate.RemediationFinish {
 	t.Helper()
 	f, err := h.db.BeginRemediationFinish(context.Background(), deploystate.RemediationFinish{Workspace: "ws-fixer", Repo: deployCheckKey(h), StartedAt: deployStarted})
 	if err != nil {
 		t.Fatal(err)
 	}
 	g := &fixGateRun{o: h.o, f: f, attempt: 1, tracker: newSuiteTracker(h.o.nowMS, nil), fields: dlog.Context{}}
-	card := &frontendv1.FeedFixGate{State: &frontendv1.FeedFixGate_Live{Live: &frontendv1.FeedMergeTabLive{StartedAtMs: 1}}}
-	if outcome != nil {
-		card = g.settled(outcome)
-	}
-	g.publish(card, false)
+	g.publish(st, false)
 	return f
 }
 
 func TestEndFinishSettlesTheLandingItRemoves(t *testing.T) {
 	// Arrange
 	h := finishing(t)
-	f := landingWith(t, h, &frontendv1.FeedMergeTabSettled_Succeeded{Succeeded: &frontendv1.FeedMergeTabSucceeded{}})
+	f := landingWith(t, h, gatePassed)
 
 	// Act
-	ended, err := h.o.endFinish(context.Background(), f, leadlanding.Deployed)
+	ended, err := h.o.endFinish(context.Background(), f, true)
 
 	// Assert
 	if err != nil || !ended || finishOf(t, h) != nil {
 		t.Fatalf("endFinish = (%v, %v), finish %+v; want it removed", ended, err, finishOf(t, h))
 	}
-	if l := lastLanding(t, h); l.GetSettled().GetSucceeded() == nil {
+	if l := lastLanding(t, h); l.GetSuccess() == nil {
 		t.Fatalf("landing %v, want it settled landed", l)
 	}
 }
@@ -383,7 +387,7 @@ func TestEndStoppedFinishSettlesTheLandingOnlyOfTheFinishItEnds(t *testing.T) {
 			// Arrange: a gate failed and sent the lead back to fix.
 			h := finishing(t)
 			ctx := context.Background()
-			landingWith(t, h, &frontendv1.FeedMergeTabSettled_Failed{Failed: &frontendv1.FeedMergeTabFailed{Summary: "2 suites failed"}})
+			landingWith(t, h, gateFailed)
 			if moved, _, err := h.db.SendRemediationBack(ctx, "ws-fixer", deploystate.RemediationGating, aSendBack, deployStarted); err != nil || !moved {
 				t.Fatalf("SendRemediationBack = (%v, %v)", moved, err)
 			}
@@ -399,7 +403,7 @@ func TestEndStoppedFinishSettlesTheLandingOnlyOfTheFinishItEnds(t *testing.T) {
 
 			// Assert
 			l := lastLanding(t, h)
-			if err != nil || (l.GetLive() != nil) != tt.live || (l.GetSettled().GetFailed() != nil) == tt.live {
+			if err != nil || (l.GetUpdate() != nil) != tt.live || (l.GetError() != nil) == tt.live {
 				t.Fatalf("endStoppedFinish = %v, landing %v; want it live %v, else settled failed", err, l, tt.live)
 			}
 		})
@@ -410,7 +414,7 @@ func TestADeployThatBeginsSettlesTheLandingOfAFinishThatStays(t *testing.T) {
 	// Arrange: a chain's finish deploying, its deploy covering it.
 	h := finishing(t)
 	ctx := context.Background()
-	landingWith(t, h, &frontendv1.FeedMergeTabSettled_Succeeded{Succeeded: &frontendv1.FeedMergeTabSucceeded{}})
+	landingWith(t, h, gatePassed)
 	if _, err := h.db.AdvanceRemediationFinish(ctx, "ws-fixer", deploystate.RemediationGating, deploystate.RemediationDeploying, deployStarted); err != nil {
 		t.Fatal(err)
 	}
@@ -420,40 +424,40 @@ func TestADeployThatBeginsSettlesTheLandingOfAFinishThatStays(t *testing.T) {
 	err := h.o.OweDeployChecks(ctx, deployStarted.Add(time.Minute))
 
 	// Assert
-	if err != nil || lastLanding(t, h).GetSettled().GetSucceeded() == nil {
+	if err != nil || lastLanding(t, h).GetSuccess() == nil {
 		t.Fatalf("OweDeployChecks = %v, landing %v; want it settled landed", err, lastLanding(t, h))
 	}
 }
 
 func TestEndStaleLandingsSettlesOnlyABubbleNoFinishIsUnderWayFor(t *testing.T) {
 	tests := []struct {
-		name    string
-		outcome any
-		after   func(t *testing.T, h *harness)
-		want    string
+		name  string
+		gate  tabState
+		after func(t *testing.T, h *harness)
+		want  string
 	}{
-		{name: "its finish is under way", outcome: &frontendv1.FeedMergeTabSettled_Succeeded{Succeeded: &frontendv1.FeedMergeTabSucceeded{}}, after: func(*testing.T, *harness) {}, want: "landing"},
-		{name: "its finish was ended after its gate passed", outcome: &frontendv1.FeedMergeTabSettled_Succeeded{Succeeded: &frontendv1.FeedMergeTabSucceeded{}}, after: forgetFinish, want: "landed"},
-		{name: "its finish was ended while its gate ran", after: forgetFinish, want: "failed"},
-		{name: "its finish was deployed", outcome: &frontendv1.FeedMergeTabSettled_Succeeded{Succeeded: &frontendv1.FeedMergeTabSucceeded{}}, after: func(t *testing.T, h *harness) {
+		{name: "its finish is under way", gate: gatePassed, after: func(*testing.T, *harness) {}, want: "committing"},
+		{name: "its finish was ended after its gate passed", gate: gatePassed, after: forgetFinish, want: "merged"},
+		{name: "its finish was ended while its gate ran", gate: gateRunning, after: forgetFinish, want: "merge failed"},
+		{name: "its finish was deployed", gate: gatePassed, after: func(t *testing.T, h *harness) {
 			if _, err := h.db.AdvanceRemediationFinish(context.Background(), "ws-fixer", deploystate.RemediationGating, deploystate.RemediationDeployed, deployStarted); err != nil {
 				t.Fatal(err)
 			}
-		}, want: "landed"},
+		}, want: "merged"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			h := finishing(t)
-			landingWith(t, h, tt.outcome)
+			landingWith(t, h, tt.gate)
 			tt.after(t, h)
 
 			// Act
 			err := h.o.endStaleLandings(context.Background(), nil)
 
 			// Assert
-			if got := lastLanding(t, h).GetHead().GetBadge().GetText(); err != nil || got != tt.want {
-				t.Fatalf("endStaleLandings = %v, badge %q; want %q", err, got, tt.want)
+			if got := lastLanding(t, h).GetHead().GetRecord().GetWord().GetText(); err != nil || got != tt.want {
+				t.Fatalf("endStaleLandings = %v, the landing reads %q; want %q", err, got, tt.want)
 			}
 		})
 	}
@@ -487,7 +491,7 @@ func TestEndStaleLandingsFailsLoudly(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			h := finishing(t)
-			landingWith(t, h, nil)
+			landingWith(t, h, gateRunning)
 			drawn := len(landingBubblesOf(h, "ws-fixer"))
 			tt.fail(h)
 
@@ -517,14 +521,14 @@ func TestABootAndAnAdoptionSettleALandingLeftLive(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			h := finishing(t)
-			landingWith(t, h, nil)
+			landingWith(t, h, gateRunning)
 			forgetFinish(t, h)
 
 			// Act
 			err := tt.act(h)
 
 			// Assert
-			if err != nil || lastLanding(t, h).GetSettled() == nil {
+			if err != nil || lastLanding(t, h).GetUpdate() != nil {
 				t.Fatalf("%s = %v, landing %v; want it settled", tt.name, err, lastLanding(t, h))
 			}
 		})

@@ -36,7 +36,7 @@ import { SessionCommand } from "../../../proto/gen/ts/conversation/v1/slash_comm
 import { PromptOrigin } from "../../../proto/gen/ts/conversation/v1/prompt_origin_pb";
 import {
   FeedIdSchema,
-  FeedLandingTabSchema,
+  FeedHotReloadSchema,
   FeedMergeQueueOfferSchema,
   FeedPageSchema,
   FeedOutcomeMarkerSchema,
@@ -594,71 +594,31 @@ export const subagentResultUnit = (
   },
 });
 
-/** One landing tab: its id and its phase. */
-type LandingTabInit = MessageInitShape<typeof FeedLandingTabSchema>;
-
-/** Attempt 1 of 3 of a landing's branch at its gate, one suite reported so far. */
-const testingTab = (state: "live" | "passed"): LandingTabInit => ({
-  id: { value: "testing-1" },
-  phase: {
-    case: "testing",
-    value: {
-      head: { label: { text: "testing" }, attempt: 1, maxAttempts: 3 },
-      state:
-        state === "live"
-          ? { case: "live", value: { startedAtMs: 1n } }
-          : { case: "settled", value: { startedAtMs: 1n, endedAtMs: 2n, outcome: { case: "succeeded", value: {} } } },
-      output: {
-        suites: [{ name: "go", state: { case: "running", value: { soFar: { case: "passing", value: {} } } }, output: [] }],
-      },
-    },
-  },
-});
-
 /**
  * A deploy's hot reload: the protobufs generated, the store already current and
  * the shim replacing one workspace's.
  */
-const reloadingTab = (): LandingTabInit => ({
-  id: { value: "reloading-1" },
-  phase: {
-    case: "reloading",
-    value: {
-      head: { label: { text: "reloading" } },
-      state: { case: "live", value: { startedAtMs: 1n } },
-      steps: [{ name: { text: "protobufs" }, state: { state: { case: "done", value: { words: { text: "generated" }, startedAtMs: 1n, endedAtMs: 2n } } } }],
-      services: [
-        {
-          name: { text: "store" },
-          state: { state: { case: "unchanged", value: { words: { text: "already running the fresh build" } } } },
-          about: { text: "Keeps every conversation's records." },
-          steps: [],
-          instances: [],
-        },
-        {
-          name: { text: "shim" },
-          state: { state: { case: "running", value: { words: { text: "replacing" }, startedAtMs: 1n } } },
-          summary: { text: "0 of 1 replaced" },
-          about: { text: "Hosts each workspace's Claude session." },
-          steps: [],
-          instances: [{ name: { text: "fix-footer" }, state: { state: { case: "running", value: { words: { text: "replacing" }, startedAtMs: 1n } } } }],
-        },
-      ],
+const hotReloadInit = (): MessageInitShape<typeof FeedHotReloadSchema> => ({
+  head: { label: { text: "reloading" } },
+  state: { case: "live", value: { startedAtMs: 1n } },
+  steps: [{ name: { text: "protobufs" }, state: { state: { case: "done", value: { words: { text: "generated" }, startedAtMs: 1n, endedAtMs: 2n } } } }],
+  services: [
+    {
+      name: { text: "store" },
+      state: { state: { case: "unchanged", value: { words: { text: "already running the fresh build" } } } },
+      about: { text: "Keeps every conversation's records." },
+      steps: [],
+      instances: [],
     },
-  },
-});
-
-/**
- * A merge queue lead's landing — `FeedTurnActivity.landing`: at its first gate
- * attempt, or past it with its deploy hot-reloading.
- */
-export const landingUnit = (at: "testing" | "reloading"): ActivityUnit => ({
-  case: "landing",
-  value: {
-    head: { label: { text: "landing" }, badge: { text: at } },
-    state: { case: "live", value: { startedAtMs: 1n } },
-    tabs: at === "testing" ? [testingTab("live")] : [testingTab("passed"), reloadingTab()],
-  },
+    {
+      name: { text: "shim" },
+      state: { state: { case: "running", value: { words: { text: "replacing" }, startedAtMs: 1n } } },
+      summary: { text: "0 of 1 replaced" },
+      about: { text: "Hosts each workspace's Claude session." },
+      steps: [],
+      instances: [{ name: { text: "fix-footer" }, state: { state: { case: "running", value: { words: { text: "replacing" }, startedAtMs: 1n } } } }],
+    },
+  ],
 });
 
 /** A chess board whose daemon-side state is STATE. */
@@ -1435,6 +1395,7 @@ export const MERGE_TAB_KINDS = [
   "committing",
   "updatingMain",
   "hookScript",
+  "hotReload",
 ] as const;
 export type MergeTabKind = (typeof MERGE_TAB_KINDS)[number];
 
@@ -1630,6 +1591,8 @@ const mergeTabKindValue = (
       return { case: "hookPrompt", value: { state: plainState(state) } };
     case "hookScript":
       return { case: "hookScript", value: { state: plainState(state), path: { text: "bin/deploy.sh" }, log: { path: "/state/merge-logs/0011aabb-deploy-1.log" }, tail: [] } };
+    case "hotReload":
+      return { case: "hotReload", value: { state: plainState(state), reload: hotReloadInit() } };
   }
 };
 

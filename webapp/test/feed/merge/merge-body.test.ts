@@ -11,7 +11,8 @@ import {
 import { harness, mergeRow, rowContext } from "../harness.js";
 import { createTicker } from "../../../src/clock.js";
 import { tick } from "../../../src/feed/ticking.js";
-import { FakeSubfeed, childRow, id, tabRow } from "./fixtures.js";
+import { ReadMergeCommitFilesResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_read_merge_commit_files_pb";
+import { FIXTURE_SHORT_SHA, FakeSubfeed, childRow, id, tabRow } from "./fixtures.js";
 import { headRow, ofStep, record, type RecordTabSpec } from "./record-fixtures.js";
 import { MalformedView } from "../../../src/rpc/malformed.js";
 import { InterruptResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_interrupt_pb";
@@ -250,8 +251,81 @@ describe("the view follows the current step until the reader picks another", () 
 
   it("repaints a button whose word changed", () => {
     const { host, pushHead } = mount(feed(), headRow(record(TWO_TABS)));
-    pushHead(headRow(record([TWO_TABS[0]!, { kind: "testing", steps: [TWO_TABS[1]!.steps[0]!, { id: "s2", kind: "fixing", label: "fixing again" }] }])));
+    pushHead(headRow(record([TWO_TABS[0], { kind: "testing", steps: [TWO_TABS[1].steps[0], { id: "s2", kind: "fixing", label: "fixing again" }] }])));
     expect(words(host, SUB)).toEqual(["running", "fixing again"]);
+  });
+});
+
+describe("a rebase's commits", () => {
+  /** A rebasing step of two commits, the second conflicted, over a daemon answering each one file. */
+  const rebase = () => {
+    const h = harness({
+      readMergeCommitFiles: (req) =>
+        create(ReadMergeCommitFilesResponseSchema, { result: { case: "success", value: { paths: [`${req.sha}.go`] } } }),
+    });
+    const view = feed(
+      tabRow("t-rebase", { kind: "rebasing", state: "live", payload: { progress: { replayed: 1, total: 2 } } }),
+      tabRow("c1", { kind: "rebaseCommit", state: "settled", label: "first", parent: "t-rebase" }),
+      tabRow("c2", { kind: "rebaseCommit", state: "live", label: "second", parent: "t-rebase" }),
+    );
+    const head = headRow(record([{ kind: "updating", steps: [{ id: "s1", kind: "rebasing", label: "rebasing" }] }]));
+    return { ...mount(view, head, h), view, head };
+  };
+  const listed = (host: HTMLElement) => [...host.querySelectorAll(".merge-commit-row .merge-tab-subject")].map((e) => e.textContent);
+
+  it("are listed under the rebase's own progress, reading no file", () => {
+    const { host, h } = rebase();
+    expect([listed(host), host.querySelector("[data-merge-progress]")?.textContent, h.calls.readMergeCommitFiles.length]).toEqual([
+      ["first", "second"],
+      "1/2",
+      0,
+    ]);
+  });
+
+  it("open one at a time into its files, in place of the list", async () => {
+    const { host } = rebase();
+    host.querySelector<HTMLElement>(".merge-commit-row")?.click();
+    await settle();
+    expect([listed(host), host.querySelector(".merge-path")?.textContent, host.querySelectorAll(".merge-commit-file").length]).toEqual([
+      [],
+      `< backrebasing / ${FIXTURE_SHORT_SHA} first`,
+      1,
+    ]);
+  });
+
+  it("are listed again from the path's back", () => {
+    const { host } = rebase();
+    host.querySelector<HTMLElement>(".merge-commit-row")?.click();
+    host.querySelector<HTMLElement>(".merge-path-back")?.click();
+    expect(listed(host)).toEqual(["first", "second"]);
+  });
+
+  it("stay open when the bubble is drawn again", () => {
+    const { host, h, view, head, dispose } = rebase();
+    host.querySelector<HTMLElement>(".merge-commit-row")?.click();
+    dispose();
+    expect(mount(view, head, h).host.querySelector(".merge-path")).not.toBeNull();
+  });
+});
+
+describe("a deploying step", () => {
+  it("draws its deploy's hot reload, a service opening under a path", () => {
+    const words = { words: { text: "replacing" }, startedAtMs: 1n };
+    const view = feed(
+      tabRow("t-reload", {
+        kind: "hotReload",
+        state: "live",
+        payload: {
+          reload: {
+            state: { case: "live", value: { startedAtMs: 1n } },
+            services: [{ name: { text: "shim" }, about: { text: "Hosts sessions." }, state: { state: { case: "running", value: words } } }],
+          },
+        },
+      }),
+    );
+    const { host } = mount(view, headRow(record([{ kind: "landing", steps: [{ id: "s1", kind: "deploying" }] }])));
+    host.querySelector<HTMLElement>('[data-service="shim"]')?.click();
+    expect(host.querySelector(".merge-path")?.textContent).toBe("< backdeploying / shim");
   });
 });
 
@@ -445,7 +519,7 @@ describe("a step's rows draw through the ordinary row path", () => {
     let host: HTMLElement | null = null;
     class Watching extends FakeSubfeed {
       override drawRow(row: FeedRow): HTMLElement {
-        seen.push(host?.querySelector(".merge-tab-panel")?.childElementCount ?? -1);
+        seen.push(host?.querySelector(".merge-step-details")?.childElementCount ?? -1);
         return super.drawRow(row);
       }
     }
@@ -530,7 +604,7 @@ describe("a fixing attempt names its attempt above its rows", () => {
   it("still draws the rows parented to it under the attempt", () => {
     const view = feed(...fixingRun({ kind: "testsRunFixing", state: "live" }, childRow("r1", "t-fix")));
     const { host } = mount(view);
-    expect(host.querySelector(".merge-fix-attempt ~ [data-nest] [data-feed-row]")?.getAttribute("data-feed-row")).toBe(
+    expect(host.querySelector(".merge-fix ~ [data-nest] [data-feed-row]")?.getAttribute("data-feed-row")).toBe(
       "r1",
     );
   });

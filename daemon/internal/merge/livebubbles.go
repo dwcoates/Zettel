@@ -71,8 +71,10 @@ func (o *orchestrator) seedLiveBubbles(ctx context.Context, scope []ids.Workspac
 // the store holds live in the feeds of SCOPE.
 func (o *orchestrator) storedLiveHeads(ctx context.Context, scope []ids.WorkspaceID) (map[ids.LeaseID]ids.WorkspaceID, error) {
 	rows, err := o.deps.DB.MatchDurableFeedRows(ctx, scope, func(_ ids.WorkspaceID, id string) bool {
-		_, head := mergeHeadLedger(id)
-		return head
+		// A LEAD'S LANDING OR A DEPLOY IS IN NO QUEUE: its bubble is ended by
+		// what draws it (leadbubble.go).
+		ledger, head := mergeHeadLedger(id)
+		return head && !leadBubble(ledger)
 	})
 	if err != nil {
 		return nil, err
@@ -302,8 +304,9 @@ func runningBadge(field protoreflect.FieldDescriptor) bool {
 func (o *orchestrator) restateStoredHead(ctx context.Context, ws ids.WorkspaceID, record *frontendv1.MergeRecord) {
 	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "record": record.GetMerge().GetId()}
 	rows, err := o.deps.DB.MatchDurableFeedRows(ctx, []ids.WorkspaceID{ws}, func(_ ids.WorkspaceID, id string) bool {
-		_, head := mergeHeadLedger(id)
-		return head
+		// A lead's landing is drawn whole at each change of its record.
+		ledger, head := mergeHeadLedger(id)
+		return head && !leadBubble(ledger)
 	})
 	if err != nil {
 		o.deps.Log.Global().Error(opRecord, "could not read the merge heads the store holds; a stored head keeps the record it was drawn with", dlog.WithCause(fields, err))

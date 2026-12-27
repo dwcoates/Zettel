@@ -14,8 +14,7 @@
  */
 import { createLogger } from "../../log.js";
 import type { Handle } from "../../failure/local.js";
-import { createControl } from "../../control.js";
-import { reservedLiveElapsedClock, reservedSettledElapsedClock } from "../../elapsed-clock.js";
+import { createControl, onOwnClick } from "../../control.js";
 import { placeChildren } from "../../dom.js";
 import { msOf, requireMessage } from "../../rpc/strict.js";
 import type { MergeRecord, MergeStep, MergeTab, MergeWorkspace } from "../../../../proto/gen/ts/frontend/v1/merge_record_pb";
@@ -23,10 +22,11 @@ import type { FeedMergeTab, FeedRow } from "../../../../proto/gen/ts/frontend/v1
 import { drawBreadcrumbTrail, type BubbleBodyRenderer, type RowContext, type SubfeedView } from "../renderers.js";
 import { replaceTicking, stopTicking } from "../ticking.js";
 import { following, follow, pickStep, pickTab, standingOf, stepWorkspace, viewRecord, type Pick } from "./record-tabs.js";
-import { drawTabDuration, drawTabStateGlyph, paintTabStateGlyph, readMergeTab, TAB_DURATION_CLASS, type MergeTab as RowTab, type TabStanding } from "./tab-strip.js";
+import { drawFeedMergeTabLabel, drawTabDuration, drawTabStateGlyph, paintTabStateGlyph, readMergeTab, TAB_DURATION_CLASS, type MergeTab as RowTab, type TabStanding } from "./tab-strip.js";
 import { mergeTabPanel, type TabPanel } from "./tab-panels.js";
 import { drawFeedMergeConflictFiles } from "./step-tabs.js";
 import { drawSummary } from "./tab-row.js";
+import { drillPath, openedIn } from "./drill-path.js";
 import { workspaceName } from "./workspace-name.js";
 
 const log = createLogger("webapp.feed.merge.merge-body");
@@ -40,6 +40,9 @@ export const NO_STEP_DETAIL = "Nothing more was recorded for this step.";
 
 /** The row kinds that only grouped other rows, which the record's tabs replace. */
 const GROUPING_KINDS: readonly string[] = ["tests", "resolvingConflicts", "fixingTests"];
+
+/** The row kinds a step may hold several of, each drawn under its own label. */
+const NAMED_KINDS: readonly string[] = ["conflictResolution", "hookPrompt", "hookScript"];
 
 /** A drawn row panel, kept while its row stays in the shown step. */
 interface DrawnPanel {
@@ -75,8 +78,10 @@ export const mergeBubbleBody: BubbleBodyRenderer = (mount, view, rc): Handle => 
 
   const pick: Pick = following();
   const buttons = new Map<string, DrawnButton>();
-  const panels = new Map<string, DrawnPanel>();
-  const unplacedPanels = new Map<string, DrawnPanel>();
+  const detail = detailArea(panel);
+  const loosePart = part("div", "merge-unplaced-rows");
+  const looseDetail = detailArea(loosePart);
+  const strayPart = part("div", "merge-stray-rows");
   let shownStep = "";
 
   const draw = (): void => {
@@ -85,15 +90,15 @@ export const mergeBubbleBody: BubbleBodyRenderer = (mount, view, rc): Handle => 
     const rows = tabRowsOf(view.rows());
     // A ROW NO TAB ROW HOLDS IS STILL WORK THAT HAPPENED: drawn apart and
     // reported, never dropped.
-    const stray = strayRows(view);
+    replaceTicking(strayPart, strayRows(view));
     if (record === undefined) {
       replaceTicking(notes, [note(UNRECORDED_TABS)]);
       replaceTicking(strip);
       replaceTicking(substrip);
       replaceTicking(followLine);
       substrip.hidden = true;
-      drawRows(panel, rows, panels);
-      replaceTicking(unplaced, stray);
+      detail.draw(rows, `unrecorded ${rc.row.id?.value ?? ""}`, "commits");
+      placeChildren(unplaced, [strayPart]);
       return;
     }
     replaceTicking(notes, historyNotes(record));
@@ -108,18 +113,17 @@ export const mergeBubbleBody: BubbleBodyRenderer = (mount, view, rc): Handle => 
     drawFollow(record, seen.pinned);
     if (shownStep !== seen.step.id) {
       shownStep = seen.step.id;
-      dropPanels(panels);
+      detail.drop();
     }
     drawStepPanel(seen.step, rows);
     const placed = new Set(record.tabs.flatMap((t) => t.steps.map((s) => s.id)));
     const loose = rows.filter((r) => !placed.has(r.tab.stepId));
     if (loose.length === 0) {
-      dropPanels(unplacedPanels);
-      replaceTicking(unplaced, stray);
+      looseDetail.drop();
+      placeChildren(unplaced, [strayPart]);
     } else {
-      const host = part("div", "merge-unplaced-rows");
-      drawRows(host, loose, unplacedPanels);
-      replaceTicking(unplaced, [note(UNPLACED_ROWS), host, ...stray]);
+      looseDetail.draw(loose, `unplaced ${rc.row.id?.value ?? ""}`, "commits");
+      placeChildren(unplaced, [note(UNPLACED_ROWS), loosePart, strayPart]);
     }
   };
 
@@ -240,7 +244,7 @@ export const mergeBubbleBody: BubbleBodyRenderer = (mount, view, rc): Handle => 
     const head = rc.bubbleRow;
     if (elsewhere !== undefined && head !== undefined && elsewhere.ref?.id !== head.own.id) {
       // ANOTHER MERGE'S CONFLICT: its agent's work shows in its own workspace.
-      dropPanels(panels);
+      detail.drop();
       const line = note("Its agent's work shows in that workspace: ");
       line.append(workspaceName(rc, elsewhere));
       const files = own
@@ -249,8 +253,61 @@ export const mergeBubbleBody: BubbleBodyRenderer = (mount, view, rc): Handle => 
       replaceTicking(panel, [line, ...files]);
       return;
     }
-    drawRows(panel, own, panels);
-    if (own.length === 0) replaceTicking(panel, [note(NO_STEP_DETAIL)]);
+    if (own.length === 0) {
+      detail.drop();
+      replaceTicking(panel, [note(NO_STEP_DETAIL)]);
+      return;
+    }
+    detail.draw(own, step.id, step.label?.text ?? "");
+  }
+
+  /** HOST as an area of tab rows' content, with the panels it keeps. */
+  function detailArea(host: HTMLElement) {
+    const kept = new Map<string, DrawnPanel>();
+    const details = part("div", "merge-step-details");
+    const list = part("div", "merge-step-list");
+    return {
+      /**
+       * Draw ROWS. A REBASE OPENS ITS COMMITS ONE AT A TIME: the opened one,
+       * remembered under KEY, stands in place of the list, under the path back to
+       * it, whose first part reads LABEL.
+       */
+      draw(rows: readonly RowTab[], key: string, label: string): void {
+        const commits = rows.filter((r) => r.kind === "rebaseCommit");
+        const opened = openedIn(rc.ctx);
+        const at = commits.find((r) => r.id === opened.get(key));
+        if (at === undefined) {
+          drawRows(details, rows.filter((r) => r.kind !== "rebaseCommit"), kept);
+          replaceTicking(list, commits.map((commit) => commitRow(commit, () => {
+            opened.set(key, commit.id);
+            draw();
+          })));
+          placeChildren(host, [details, list]);
+          return;
+        }
+        drawRows(details, [at], kept);
+        const toList = (): void => {
+          opened.delete(key);
+          draw();
+        };
+        replaceTicking(list, [drillPath([{ label, open: toList }, { label: commitWords(at), open: draw }])]);
+        placeChildren(host, [list, details]);
+      },
+      drop(): void {
+        dropPanels(kept);
+        stopTicking(list);
+      },
+    };
+  }
+
+  /** One commit of a rebase's list: its state, its words and its time. */
+  function commitRow(commit: RowTab, open: () => void): HTMLElement {
+    const el = createControl();
+    el.className = "merge-commit-row";
+    el.setAttribute("data-tab-state", commit.state);
+    el.append(drawTabStateGlyph(commit), drawFeedMergeTabLabel(commit.label), drawTabDuration(commit, rc.ctx.ticker));
+    onOwnClick(el, open);
+    return el;
   }
 
   /** Draw ROWS' panels into HOST, keeping each panel while its row stays. */
@@ -274,6 +331,8 @@ export const mergeBubbleBody: BubbleBodyRenderer = (mount, view, rc): Handle => 
       el.setAttribute("data-merge-tab-body", row.kind);
       const summary = part("div", "merge-tab-summary");
       drawSummary(summary, row);
+      // A STEP WITH SEVERAL OF THESE says which each is.
+      if (NAMED_KINDS.includes(row.kind)) el.append(drawFeedMergeTabLabel(row.label));
       el.append(summary, ...next.nodes);
       kept.set(row.id, { tab: row, panel: next, el, summary });
       // A panel newly drawn shows its newest page.
@@ -342,6 +401,12 @@ function historyNotes(record: MergeRecord): HTMLElement[] {
   if (record.historyMissing === undefined) return [];
   const from = new Date(msOf(record.historyMissing.recordedFromMs, "MergeRecord.history_missing.recorded_from_ms"));
   return [note(`This merge was recorded from ${from.toLocaleTimeString()}; earlier steps are missing.`)];
+}
+
+/** A commit row's words, as its path reads: its short hash and its subject. */
+function commitWords(commit: RowTab): string {
+  const words = commit.label.words;
+  return words.case === "commit" ? `${words.value.shortSha} ${words.value.subject}` : (words.value ?? "");
 }
 
 function kindOfTab(tab: MergeTab): string {

@@ -28,26 +28,31 @@ export const COMMIT_PRUNED = "The repository no longer holds this commit.";
 /** What a commit that changed nothing opens to. */
 export const COMMIT_EMPTY = "This commit changed no file.";
 
-/** A "files" control for commit SHA and, once opened, the files under it. */
-export function commitFiles(ctx: AppContext, sha: string): HTMLElement {
+/**
+ * A control reading LABEL for commit SHA and, once opened, the files under it.
+ * With no LABEL the commit is open already: its files alone, read at once.
+ */
+export function commitFiles(ctx: AppContext, sha: string, label?: string): HTMLElement {
   const el = document.createElement("div");
   el.className = "merge-commit-files";
   const toggle = createControl();
   toggle.className = "merge-commit-files-toggle";
-  toggle.textContent = "files";
+  toggle.textContent = label ?? "";
   const list = document.createElement("div");
   list.className = "merge-commit-files-list";
   list.hidden = true;
-  el.append(toggle, list);
+  if (label !== undefined) el.append(toggle);
+  el.append(list);
 
   let read = false;
-  onOwnClick(toggle, async () => {
+  const open = async (): Promise<void> => {
     list.hidden = !list.hidden;
     if (list.hidden || read) return;
     read = true;
     list.replaceChildren(line("Loading files…"));
     await guardMalformed(ctx, "feed.merge-commit-files", readInto());
-  });
+  };
+  onOwnClick(toggle, open);
 
   const readInto = async (): Promise<void> => {
     const response = await reportedUnary(
@@ -84,6 +89,7 @@ export function commitFiles(ctx: AppContext, sha: string): HTMLElement {
     list.replaceChildren();
   };
 
+  if (label === undefined) void open();
   return el;
 }
 

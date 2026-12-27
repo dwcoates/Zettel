@@ -130,15 +130,13 @@ func TestTheAgenticTabKindsAreTheAgenticArms(t *testing.T) {
 	// Arrange: every tab kind, built by its own builder.
 	built := map[string]*frontendv1.FeedMergeTab{
 		rowRebaseCommit:   {Kind: &frontendv1.FeedMergeTab_RebaseCommit{RebaseCommit: &frontendv1.FeedMergeTabRebaseCommit{}}},
-		TabConflicts:      (&parentView{}).conflictsTab(modeRunning),
 		rowTestsRun:       runTab(1, tabState{}, &frontendv1.FeedMergeTestsRunOutput{}),
-		TabFixes:          (&parentView{}).fixingTestsTab(modeRunning),
 		rowTestsRunFixing: fixingTab(1, tabState{}, 1),
 		TabQueue:          {Kind: &frontendv1.FeedMergeTab_Queue{Queue: &frontendv1.FeedMergeTabQueue{}}},
 		TabPreDeploy:      hookPromptTab(tabState{}),
 		TabDeploy:         hookPromptTab(tabState{}),
 		TabRebasing:       {Kind: &frontendv1.FeedMergeTab_Rebasing{Rebasing: &frontendv1.FeedMergeTabRebasing{}}},
-		TabTests:          {Kind: &frontendv1.FeedMergeTab_Tests{Tests: &frontendv1.FeedMergeTabTests{}}},
+		TabHotReload:      {Kind: &frontendv1.FeedMergeTab_HotReload{HotReload: &frontendv1.FeedMergeTabHotReload{}}},
 		TabCommitting:     {Kind: &frontendv1.FeedMergeTab_Committing{Committing: &frontendv1.FeedMergeTabCommitting{}}},
 		TabPostDeploy:     hookPromptTab(tabState{}),
 	}

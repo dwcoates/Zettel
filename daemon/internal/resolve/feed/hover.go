@@ -32,7 +32,6 @@ const (
 	hoverShell      = "Shell"
 	hoverSubagent   = "Subagent"
 	hoverMerge      = "Merge"
-	hoverLanding    = "Landing"
 	hoverTurnEnded  = "Turn ended"
 	hoverChild      = "Child"
 	hoverThinking   = "Thinking"
@@ -180,8 +179,6 @@ func activityHover(act *frontendv1.FeedTurnActivity) *frontendv1.FeedHoverStamp 
 		return subagentHover(act.GetSubagent())
 	case act.GetMerge() != nil:
 		return mergeHover(act.GetMerge())
-	case act.GetLanding() != nil:
-		return landingHover(act.GetLanding())
 	}
 	return nil
 }
@@ -221,15 +218,6 @@ func mergeHover(merge *frontendv1.FeedMerge) *frontendv1.FeedHoverStamp {
 		ended = failed.GetEndedAtMs()
 	}
 	return hoverStamp(hoverMerge, merge.GetHead().GetRuntime().GetStartedAtMs(), ended)
-}
-
-// landingHover answers a landing's stamp: its start, and its end once it
-// settled.
-func landingHover(landing *frontendv1.FeedLanding) *frontendv1.FeedHoverStamp {
-	if settled := landing.GetSettled(); settled != nil {
-		return hoverStamp(hoverLanding, settled.GetStartedAtMs(), settled.GetEndedAtMs())
-	}
-	return hoverStamp(hoverLanding, landing.GetLive().GetStartedAtMs(), 0)
 }
 
 // hoverStamp is the one composition of a stamp: LABEL, the span's start

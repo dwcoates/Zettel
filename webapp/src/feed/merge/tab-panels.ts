@@ -32,6 +32,9 @@ import { createFeedMergeQueueTable } from "./queue.js";
 import { createStoredOutput } from "./stored-output.js";
 import { createRunTests } from "./run-tests.js";
 import { commitFiles } from "./commit-files.js";
+import { openedIn } from "./drill-path.js";
+import { replaceTicking } from "../ticking.js";
+import { drawHotReloadPanel } from "../cards/hot-reload.js";
 import {
   drawFeedMergeTestsRunOutput,
   updateFeedMergeTestsRunOutput,
@@ -107,7 +110,7 @@ export function mergeTabPanel(tab: MergeTab, view: SubfeedView, rc: RowContext):
       return agenticPanel(tab, view, rc, (t) => drawFeedMergeConflictFiles(armOf(t, "conflictResolution").files));
     case "testsRunFixing":
       return agenticPanel(tab, view, rc, (t) =>
-        drawFeedMergeTabFixingAttempt(armOf(t, "testsRunFixing"), `${PATH}.tests_run_fixing`),
+        drawFeedMergeTabFixingAttempt(armOf(t, "testsRunFixing"), `${PATH}.tests_run_fixing`, rc.ctx),
       );
     case "rebaseCommit":
       return rowPanel(tab, () => commitRow(tab, rc));
@@ -120,11 +123,33 @@ export function mergeTabPanel(tab: MergeTab, view: SubfeedView, rc: RowContext):
       return { nodes: [], update: () => true };
     case "testsRun":
       return runPanel(tab, rc);
+    case "hotReload":
+      return reloadPanel(tab, rc);
     default:
       return unreachableArm(PATH, kind);
   }
 }
 
+
+/** A deploy's hot reload, drawn whole at each push on the service the reader opened. */
+function reloadPanel(tab: MergeTab, rc: RowContext): TabPanel {
+  const opened = { services: openedIn(rc.ctx), key: tab.id };
+  const draw = (t: MergeTab, previous: HTMLElement | null) =>
+    drawHotReloadPanel(requireMessage(armOf(t, "hotReload").reload, `${PATH}.hot_reload.reload`), rc, previous, opened);
+  const host = document.createElement("div");
+  host.className = "merge-reload";
+  host.append(draw(tab, null));
+  let shown = tab.row;
+  return {
+    nodes: [host],
+    update(next: MergeTab): boolean {
+      if (equals(FeedRowSchema, shown, next.row)) return true;
+      shown = next.row;
+      replaceTicking(host, [draw(next, host.firstElementChild as HTMLElement | null)]);
+      return true;
+    },
+  };
+}
 
 /** A replayed commit's narration, over the commit opened into its files. */
 function commitRow(tab: MergeTab, rc: RowContext): HTMLElement {

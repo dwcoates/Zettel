@@ -312,19 +312,7 @@ func TestEveryTabBuilderShipsTheBadgeItWasGiven(t *testing.T) {
 			v := rebaseView{Replay: 1, Commits: []commitView{{SHA: "a1b2c3d4e5", Subject: "x", Span: spanOf(s), Conflict: &conflictView{Span: spanOf(s)}}}}
 			return v.resolutionTab(0, modeRunning)
 		},
-		TabConflicts: func(s tabState) *frontendv1.FeedMergeTab {
-			v := parentView{Span: spanOf(s)}
-			return v.conflictsTab(modeRunning)
-		},
-		TabTests: func(s tabState) *frontendv1.FeedMergeTab {
-			v := parentView{Span: spanOf(s)}
-			return v.testsTab(modeRunning)
-		},
-		rowTestsRun: func(s tabState) *frontendv1.FeedMergeTab { return runTab(1, s, &frontendv1.FeedMergeTestsRunOutput{}) },
-		TabFixes: func(s tabState) *frontendv1.FeedMergeTab {
-			v := parentView{Span: spanOf(s)}
-			return v.fixingTestsTab(modeRunning)
-		},
+		rowTestsRun:       func(s tabState) *frontendv1.FeedMergeTab { return runTab(1, s, &frontendv1.FeedMergeTestsRunOutput{}) },
 		rowTestsRunFixing: func(s tabState) *frontendv1.FeedMergeTab { return fixingTab(1, s, 1) },
 		TabCommitting:     func(s tabState) *frontendv1.FeedMergeTab { return committingTab(s, "x") },
 		TabDeploy:         func(s tabState) *frontendv1.FeedMergeTab { return hookScriptTab(s, scriptView{path: "bin/deploy.sh"}) },

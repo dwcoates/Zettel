@@ -108,26 +108,20 @@ func (f *fakeFeed) tabStates(kind string) []string {
 		switch k := tab.GetKind().(type) {
 		case *frontendv1.FeedMergeTab_ConflictResolution:
 			state = k.ConflictResolution.GetState()
-		case *frontendv1.FeedMergeTab_ResolvingConflicts:
-			state = k.ResolvingConflicts.GetState()
-		case *frontendv1.FeedMergeTab_FixingTests:
-			state = k.FixingTests.GetState()
 		case *frontendv1.FeedMergeTab_TestsRunFixing:
 			state = k.TestsRunFixing.GetState()
 		case *frontendv1.FeedMergeTab_Rebasing:
 			state = k.Rebasing.GetState()
-		case *frontendv1.FeedMergeTab_Tests:
-			state = k.Tests.GetState()
+		case *frontendv1.FeedMergeTab_TestsRun:
+			state = k.TestsRun.GetState()
 		}
 		name := "settled"
 		switch state.(type) {
 		case *frontendv1.FeedMergeTabConflictResolution_Live, *frontendv1.FeedMergeTabTestsRunFixing_Live,
-			*frontendv1.FeedMergeTabResolvingConflicts_Live, *frontendv1.FeedMergeTabFixingTests_Live,
-			*frontendv1.FeedMergeTabRebasing_Live, *frontendv1.FeedMergeTabTests_Live:
+			*frontendv1.FeedMergeTabRebasing_Live, *frontendv1.FeedMergeTabTestsRun_Live:
 			name = "live"
 		case *frontendv1.FeedMergeTabConflictResolution_WaitingOnUser, *frontendv1.FeedMergeTabTestsRunFixing_WaitingOnUser,
-			*frontendv1.FeedMergeTabResolvingConflicts_WaitingOnUser, *frontendv1.FeedMergeTabFixingTests_WaitingOnUser,
-			*frontendv1.FeedMergeTabRebasing_WaitingOnUser, *frontendv1.FeedMergeTabTests_WaitingOnUser:
+			*frontendv1.FeedMergeTabRebasing_WaitingOnUser:
 			name = "waiting"
 		}
 		if len(out) > 0 && out[len(out)-1] == name {
@@ -162,14 +156,10 @@ func TestAConflictResolutionThatAsksIsDrawnWaitingOnTheUser(t *testing.T) {
 	// Act
 	admitted(t, h)
 
-	// Assert: the resolution's subtab, the resolving-conflicts tab it is
-	// drawn in, and the rebasing tab it serves all say the session waits on
-	// the user.
+	// Assert: the resolution and the rebase it serves both say the session waits
+	// on the user.
 	if got, want := h.feed.tabStates(rowConflictResolution), []string{"live", "waiting", "settled"}; !slices.Equal(got, want) {
 		t.Fatalf("conflict resolution states = %v, want %v", got, want)
-	}
-	if got, want := h.feed.tabStates(TabConflicts), []string{"live", "waiting", "settled"}; !slices.Equal(got, want) {
-		t.Fatalf("resolving-conflicts tab states = %v, want %v", got, want)
 	}
 	if got, want := h.feed.tabStates(TabRebasing), []string{"live", "waiting", "live", "settled"}; !slices.Equal(got, want) {
 		t.Fatalf("rebasing tab states = %v, want %v", got, want)
@@ -204,16 +194,9 @@ func TestAFixingAttemptThatAsksIsDrawnWaitingOnTheUser(t *testing.T) {
 	// Act
 	admitted(t, h)
 
-	// Assert: the fixing attempt's subtab, the fixing-tests tab it is drawn
-	// in, and the tests tab it serves all say the session waits on the user.
+	// Assert
 	if got, want := h.feed.tabStates(rowTestsRunFixing), []string{"live", "waiting", "settled"}; !slices.Equal(got, want) {
 		t.Fatalf("fixing states = %v, want %v", got, want)
-	}
-	if got, want := h.feed.tabStates(TabFixes), []string{"live", "waiting", "settled"}; !slices.Equal(got, want) {
-		t.Fatalf("fixing-tests tab states = %v, want %v", got, want)
-	}
-	if got, want := h.feed.tabStates(TabTests), []string{"live", "waiting", "live", "settled"}; !slices.Equal(got, want) {
-		t.Fatalf("tests tab states = %v, want %v", got, want)
 	}
 }
 
@@ -238,7 +221,7 @@ func TestAnAskChangeWithNoAgenticTabLiveDrawsNoTab(t *testing.T) {
 	h := newHarness(t)
 	landing(h, 1)
 	h.feed.onUpsert = func(row *frontendv1.FeedRow) {
-		if tab := row.GetMergeTab(); tab != nil && tabKindOf(tab) == TabTests {
+		if tab := row.GetMergeTab(); tab != nil && tabKindOf(tab) == rowTestsRun {
 			h.asks.OnPermission(theWorkspace, nil, permissionEdge("p-1", true))
 		}
 	}
@@ -250,7 +233,7 @@ func TestAnAskChangeWithNoAgenticTabLiveDrawsNoTab(t *testing.T) {
 	if got := h.feed.tabStates(rowConflictResolution); len(got) != 0 {
 		t.Fatalf("conflict resolution states = %v, want none drawn", got)
 	}
-	if got, want := h.feed.tabStates(TabTests), []string{"live", "settled"}; !slices.Equal(got, want) {
+	if got, want := h.feed.tabStates(rowTestsRun), []string{"live", "settled"}; !slices.Equal(got, want) {
 		t.Fatalf("tests tab states = %v, want it never drawn waiting", got)
 	}
 }

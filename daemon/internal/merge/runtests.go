@@ -18,6 +18,7 @@ import (
 	zettelv1 "zettel/proto/zettel/v1"
 	"zettel/shared/dlog"
 	"zettel/shared/ids"
+	"zettel/shared/transportcut"
 )
 
 const opRunTests = "daemon.merge.run_tests"
@@ -64,7 +65,7 @@ func readRunEventStream(path string) ([]*testrunv1.TestRunEvent, error) {
 	for {
 		ev := &testrunv1.TestRunEvent{}
 		err := protodelim.UnmarshalFrom(in, ev)
-		if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+		if errors.Is(err, io.EOF) || transportcut.EndedEarly(err) {
 			return out, nil
 		}
 		if err != nil {

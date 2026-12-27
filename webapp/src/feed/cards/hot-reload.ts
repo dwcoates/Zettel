@@ -1,13 +1,13 @@
 /**
  * hot-reload — A DEPLOY'S HOT RELOAD (frontend.v1.FeedHotReload; owner
- * request, 2026-11-20): the panel of its tab in the bubble of the merge queue
- * lead's landing (landing.ts). It is one of two views:
+ * request, 2026-11-20): the detail of a merge bubble's deploying step
+ * (merge/tab-panels.ts). It is one of two views:
  *
  *   - THE LIST: the deploy's shared steps (the protobufs), then one row per
  *     service, each its state's glyph, its name, its words and summary, and
  *     its clock. A service row is a button.
- *   - A SERVICE'S DETAIL, once the reader selects its row: a back control to
- *     the list, the service's own row, what reloading it means, its builds,
+ *   - A SERVICE'S DETAIL, once the reader selects its row: the path back to
+ *     the list (merge/drill-path.ts), the service's own row, what reloading it means, its builds,
  *     its steps, and its running copies (each workspace's shim, each web
  *     view), each a row of the same shape.
  *
@@ -22,13 +22,13 @@
  * summary, and "→" between two builds.
  */
 import { armButtonRole, onOwnClick } from "../../control.js";
-import { labelledControl } from "../../control.js";
 import { decorativeElement } from "../../dom.js";
 import { liveElapsedClock, settledElapsedClock } from "../../elapsed-clock.js";
 import { createLogger } from "../../log.js";
 import { msOf, requireCase, requireMessage, unreachableArm } from "../../rpc/strict.js";
 import { armName } from "../renderers.js";
 import type { RowContext } from "../renderers.js";
+import { drillPath } from "../merge/drill-path.js";
 import { replaceTicking } from "../ticking.js";
 import type {
   FeedHotReload,
@@ -55,11 +55,24 @@ const STATE_MARKS = {
   skipped: { glyph: "–", tone: "is-skipped" },
 } as const satisfies Record<string, { glyph: string; tone: string }>;
 
-/** A deploy's hot reload: the list or a service's detail, PREVIOUS being the panel that stood. */
-export function drawHotReloadPanel(msg: FeedHotReload, rc: RowContext, previous: HTMLElement | null): HTMLElement {
+/**
+ * A deploy's hot reload: the list or a service's detail, PREVIOUS being the
+ * panel that stood. OPENED keeps which service the reader opened, under KEY, for
+ * a panel drawn again with none standing.
+ */
+export function drawHotReloadPanel(
+  msg: FeedHotReload,
+  rc: RowContext,
+  previous: HTMLElement | null,
+  opened?: { readonly services: Map<string, string>; readonly key: string },
+): HTMLElement {
   const body = document.createElement("div");
   body.className = "hot-reload-body";
-  show(body, msg, rc, previous?.getAttribute(SELECTED_SERVICE_ATTRIBUTE) ?? null);
+  const stood = previous === null ? opened?.services.get(opened.key) : previous.getAttribute(SELECTED_SERVICE_ATTRIBUTE);
+  show(body, msg, rc, stood ?? null, (name) => {
+    if (name === null) opened?.services.delete(opened.key);
+    else opened?.services.set(opened.key, name);
+  });
   return body;
 }
 
@@ -75,7 +88,13 @@ function serviceName(svc: FeedHotReloadService, path: string): string {
  * Draw BODY as the detail of service NAME, or as the list when NAME is null
  * or names no service of MSG, and record the selection on it.
  */
-function show(body: HTMLElement, msg: FeedHotReload, rc: RowContext, name: string | null): void {
+function show(
+  body: HTMLElement,
+  msg: FeedHotReload,
+  rc: RowContext,
+  name: string | null,
+  picked: (name: string | null) => void,
+): void {
   const at = name === null ? -1 : msg.services.findIndex((svc, i) => serviceName(svc, `${PATH}.services[${i}]`) === name);
   if (name !== null && at < 0) {
     log.debug("the selected hot reload service is no longer listed; showing the list", {
@@ -85,7 +104,9 @@ function show(body: HTMLElement, msg: FeedHotReload, rc: RowContext, name: strin
   }
   const select: SelectService = (from, next) => {
     const shown = from.closest<HTMLElement>(".hot-reload-body");
-    if (shown !== null) show(shown, msg, rc, next);
+    if (shown === null) return;
+    picked(next);
+    show(shown, msg, rc, next, picked);
   };
   if (at < 0) {
     body.removeAttribute(SELECTED_SERVICE_ATTRIBUTE);
@@ -122,7 +143,7 @@ function drawList(msg: FeedHotReload, rc: RowContext, select: SelectService): HT
 }
 
 /**
- * A service's detail: the back control, its own row, what reloading it
+ * A service's detail: the path to it, its own row, what reloading it
  * means, its builds, its steps, then its running copies.
  */
 function drawDetail(
@@ -133,20 +154,17 @@ function drawDetail(
 ): HTMLElement {
   const el = document.createElement("div");
   el.className = "hot-reload-detail";
-  const back = labelledControl({
-    className: "hot-reload-back",
-    hook: ["data-hot-reload-back", ""],
-    label: "‹ back",
-    onClick: (control) => select(control, null),
-  });
-  back.addEventListener("click", (event) => event.stopPropagation());
-  const top = drawRow(serviceName(svc, path), svc.state, svc.summary?.text ?? null, rc, `${path}.state`);
+  const name = serviceName(svc, path);
+  const bar = drillPath([
+    { label: "deploying", open: () => select(el, null) },
+    { label: name, open: () => select(el, name) },
+  ]);
+  const top = drawRow(name, svc.state, svc.summary?.text ?? null, rc, `${path}.state`);
   top.classList.add("hot-reload-detail-head");
-  top.prepend(back);
   const about = document.createElement("div");
   about.className = "hot-reload-about";
   about.textContent = requireMessage(svc.about, `${path}.about`).text;
-  el.append(top, about);
+  el.append(bar, top, about);
   if (svc.builds !== undefined) el.append(drawBuilds(svc.builds, `${path}.builds`));
   const steps = document.createElement("div");
   steps.className = "hot-reload-steps list-rows";

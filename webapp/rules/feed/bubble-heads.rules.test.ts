@@ -84,7 +84,6 @@ describe("the merge head's look is drawn only in a frame", () => {
     const drawers = new Set([
       path.join("feed", "merge", "merge.ts"),
       path.join("feed", "child.ts"),
-      path.join("feed", "cards", "merge-frame.ts"),
     ]);
     const look = /["'`][^"'`]*\bmerge-head\b(?!-)/;
     const offenders = [...codeUnder(srcDir)]

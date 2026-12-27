@@ -7,9 +7,10 @@
  * the same four verbs the same way, and so a row fixture is built once from the
  * generated schemas rather than a dozen times by hand.
  */
-import type {
-  ReadMergeCommitFilesRequest,
-  ReadMergeCommitFilesResponse,
+import {
+  ReadMergeCommitFilesResponseSchema,
+  type ReadMergeCommitFilesRequest,
+  type ReadMergeCommitFilesResponse,
 } from "../../../proto/gen/ts/zettel/v1/endpoint_read_merge_commit_files_pb";
 import {
   ReadMergeTestsRunTestsResponseSchema,
@@ -332,8 +333,11 @@ export function harness(script: FeedScript = {}): Harness {
       },
       readMergeCommitFiles: (req) => {
         calls.readMergeCommitFiles.push(req);
-        if (script.readMergeCommitFiles === undefined) throw new Error("the harness was asked for a commit's files it was not scripted for");
-        return script.readMergeCommitFiles(req);
+        // A commit a case scripts no files for is one the repository pruned.
+        return (
+          script.readMergeCommitFiles?.(req) ??
+          create(ReadMergeCommitFilesResponseSchema, { result: { case: "error", value: { cause: { case: "unknownCommit", value: {} } } } })
+        );
       },
       readMergeTestsRunTests: (req) => {
         calls.readMergeTestsRunTests.push(req);
@@ -1036,7 +1040,6 @@ export function stubRenderers(overrides: Partial<RowRenderers> = {}): RowRendere
     simpleToolCall: stub("simpleToolCall"),
     hook: stub("hook"),
     skill: stub("skill"),
-    landing: stub("landing"),
     artifact: stub("artifact"),
     plan: stub("plan"),
     findings: stub("findings"),

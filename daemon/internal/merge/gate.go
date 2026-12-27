@@ -202,7 +202,6 @@ func (r *run) unselectedGate(ctx context.Context, g *gateRun, settle func() (gat
 		return gateVerdict{}, g.unrun(ctx, err)
 	}
 	r.setStep(ctx, mergefacts.StepTesting, nil)
-	r.openTesting(g.round)
 	r.retireTestRun(ctx, "the gate ended without a suite selection")
 	return settle()
 }
@@ -297,7 +296,6 @@ func (r *run) gate(ctx context.Context, g *gateRun) (verdict gateVerdict, err er
 	}
 	r.setStep(ctx, mergefacts.StepTesting, nil)
 	// THE RUN IS A SUBTAB OF THE ONE TESTS TAB, which stands live again for it.
-	r.openTesting(round)
 	// EVERY EDGE OF A GATE IS RECORDED AT INFO, timed: its start, the host's
 	// suite slot taken, the runner's end, the verdict, and a cut. A tests tab
 	// that ran long is explained from these, its interval included when it
@@ -522,7 +520,6 @@ func (r *run) gateNothing(ctx context.Context, round tabRound, paths []string, s
 	log := r.o.testLog(r.lease.ID, round.n)
 	r.setStep(ctx, mergefacts.StepTesting, nil)
 	// THE RUN IS A SUBTAB OF THE ONE TESTS TAB, which stands live again for it.
-	r.openTesting(round)
 	body := fmt.Sprintf("no suite selected: %s\nchanged paths (%d):\n", selection.Reason, len(paths))
 	for _, path := range paths {
 		body += "  " + path + "\n"

@@ -43,7 +43,6 @@ import (
 	"zettel/daemon/internal/handovercheck"
 	"zettel/daemon/internal/lastdaemon"
 	"zettel/daemon/internal/lastdaemon/lastdaemontest"
-	"zettel/daemon/internal/leadlanding"
 	"zettel/daemon/internal/lifecycleconfig"
 	"zettel/daemon/internal/logsites"
 	"zettel/daemon/internal/paint"
@@ -3056,6 +3055,8 @@ type fakeGit struct {
 	// onTip answers CommitsBetween(_, _, "HEAD"): what a standing rebase has
 	// replayed onto its tip.
 	onTip []gitclient.Commit
+	// onTipErr fails the read of onTip.
+	onTipErr error
 	// holds parks one named call until its release closes, announcing the
 	// call on entered: a git command still running when the daemon exits.
 	holds holdSet
@@ -3623,7 +3624,7 @@ func (g *fakeGit) CommitsBetween(_ context.Context, _, _, tip string) ([]gitclie
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if tip == "HEAD" {
-		return g.onTip, nil
+		return g.onTip, g.onTipErr
 	}
 	between := g.between
 	if between == nil {
@@ -4392,18 +4393,14 @@ func tabKindOf(tab *frontendv1.FeedMergeTab) string {
 		return TabCommitting
 	case *frontendv1.FeedMergeTab_RebaseCommit:
 		return rowRebaseCommit
-	case *frontendv1.FeedMergeTab_ResolvingConflicts:
-		return TabConflicts
 	case *frontendv1.FeedMergeTab_ConflictResolution:
 		return rowConflictResolution
-	case *frontendv1.FeedMergeTab_Tests:
-		return TabTests
 	case *frontendv1.FeedMergeTab_TestsRun:
 		return rowTestsRun
-	case *frontendv1.FeedMergeTab_FixingTests:
-		return TabFixes
 	case *frontendv1.FeedMergeTab_TestsRunFixing:
 		return rowTestsRunFixing
+	case *frontendv1.FeedMergeTab_HotReload:
+		return TabHotReload
 	}
 	return ""
 }
@@ -4749,13 +4746,11 @@ type harness struct {
 	// admitted owns the goroutines admitAsync admits merges on.
 	admitted *admissions
 	// events records every queue change the orchestrator reports.
-	events *fakeQueueEvents
-	judged *fakeJudgments
-	git    *fakeGit
-	queue  *fakeQueue
-	feed   *fakeFeed
-	// landings is the landing book the lead's gate attempts are drawn through.
-	landings *leadlanding.Book
+	events   *fakeQueueEvents
+	judged   *fakeJudgments
+	git      *fakeGit
+	queue    *fakeQueue
+	feed     *fakeFeed
 	footer   *fakeFooter
 	sidebar  *fakeSidebar
 	runner   *fakeRunner
@@ -5331,11 +5326,6 @@ func newHarness(t *testing.T) *harness {
 	h.queue = &fakeQueue{db: h.db, fixing: func(promptapi.Submission) { h.git.fixCommitted() }}
 	h.git = newFakeGit(h.next)
 	h.feed = &fakeFeed{seq: h.next, db: h.db}
-	landings, err := leadlanding.New(h.feed, h.clock, h.logs.Global())
-	if err != nil {
-		t.Fatalf("building the landing book: %v", err)
-	}
-	h.landings = landings
 	h.rollout = &fakeRollout{db: h.db, handBacks: h.handBacks}
 	h.checks = &fakeDeployChecks{db: h.db, repo: theRepository, rollout: h.rollout, key: func() mergestate.RepoKey { return scopedKey(h) }}
 	h.children = &fakeChildren{db: h.db}
@@ -5413,7 +5403,7 @@ func (h *harness) deps() Deps {
 		Meter:       h.meter,
 		QueueEvents: h.events,
 		Judgments:   h.judged,
-		DB:          h.db, Git: h.git, Queue: h.queue, Feed: h.feed, Landings: h.landings, Footer: h.footer,
+		DB:          h.db, Git: h.git, Queue: h.queue, Feed: h.feed, Footer: h.footer,
 		Sidebar: h.sidebar, Asks: h.asks, Banners: h.banners, PromptsDir: "prompts",
 		DeployConfig: harnessConfig{h: h},
 		Builtins:     lifecycleconfig.Builtins{CheckoutRoot: harnessCheckoutRoot},

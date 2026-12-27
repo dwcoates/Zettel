@@ -55,7 +55,6 @@ import (
 	"zettel/daemon/internal/imageorigin"
 	"zettel/daemon/internal/landingreports"
 	"zettel/daemon/internal/lastdaemon"
-	"zettel/daemon/internal/leadlanding"
 	"zettel/daemon/internal/lifecycle"
 	"zettel/daemon/internal/lifecycleconfig"
 	"zettel/daemon/internal/lockwatch"
@@ -1478,12 +1477,9 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 	// A DEPLOY'S HOT RELOAD is drawn in the merge queue lead's feed of the
 	// repository this daemon is deployed from (hotreload.Tracker). The
 	// deploy, the rollout and the server each tell it what they did.
-	// IT IS A TAB OF THE LANDING THE DEPLOY CARRIES, so the merge
-	// orchestrator, which draws the landing's gate attempts, shares the book.
-	landings, err := leadlanding.New(feedResolver, time.Now, log)
-	if err != nil {
-		return nil, err
-	}
+	// THE MERGE ORCHESTRATOR DRAWS IT, in the merge bubbles of what the deploy
+	// carries, and is built after the tracker.
+	landings := &hotReloadForwarder{}
 	hotReload, err := newHotReloadTracker(p.DB, landings, paths.Checkout, launcherDeployed(runtime.GOOS), log)
 	if err != nil {
 		return nil, err
@@ -1790,7 +1786,6 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		Git:             git,
 		Queue:           queue,
 		Feed:            feedResolver,
-		Landings:        landings,
 		Footer:          footerResolver,
 		Sidebar:         sidebarResolver,
 		Banners:         desktopnotify.NewMergeBanners(notifier, log),
@@ -1841,6 +1836,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 	}
 	deployCheck.bind(mergeOrchestrator)
 	judgingRef.Bind(mergeOrchestrator)
+	landings.Bind(mergeOrchestrator)
 
 	// Every merge's test log is aged by the daemon's log retention pass, like
 	// every other log the daemon writes.

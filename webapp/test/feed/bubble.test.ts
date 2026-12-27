@@ -2,9 +2,9 @@
 import { createControl } from "../../src/control.js";
 import { READER_TOGGLE_EVENT } from "../../src/expand.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { clone, create } from "@bufbuild/protobuf";
-import { OpenFeedResponseSchema, type OpenFeedResponse } from "../../../proto/gen/ts/zettel/v1/endpoint_open_feed_pb";
-import { FeedIdSchema, FeedRowOrderPinnedSchema, FeedRowSchema, type FeedRow } from "../../../proto/gen/ts/frontend/v1/feed_pb";
+import { create } from "@bufbuild/protobuf";
+import { OpenFeedResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_open_feed_pb";
+import { FeedIdSchema, FeedRowSchema, type FeedRow } from "../../../proto/gen/ts/frontend/v1/feed_pb";
 import { WorkspaceRefSchema } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
 import { clearClientFailures, onClientVerdict } from "../../src/rpc/link.js";
 import { mountBubble, type BubbleOverlay, type OverlayControls, type SharedFeed } from "../../src/feed/bubble.js";
@@ -1518,13 +1518,6 @@ describe("mountBubble: the non-row frames a sub-feed tail carries", () => {
     expect(h.sink.reported).toEqual(["frameUndecodable"]);
   });
 });
-
-/** A copy of ROW pinned to its feed's bottom (FeedRowOrder.pinned). */
-function pinned(row: FeedRow): FeedRow {
-  const copy = clone(FeedRowSchema, row);
-  copy.order = { ...copy.order!, pinned: create(FeedRowOrderPinnedSchema, {}) };
-  return copy;
-}
 
 describe("mountBubble: an overlay question in place of the sub-feed", () => {
   /** An overlay keyed by a merge row's label when it starts with "Q:". */

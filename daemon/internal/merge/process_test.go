@@ -80,7 +80,7 @@ func TestAnUntestedLocalMergeLandsWithNoGate(t *testing.T) {
 	if !h.git.seen("commit_merge") {
 		t.Fatal("the untested local merge never landed its branch")
 	}
-	if got := h.feed.tabSequence(); slices.Contains(got, TabTests) || slices.Contains(got, TabFixes) {
+	if got := h.feed.tabSequence(); slices.Contains(got, rowTestsRun) || slices.Contains(got, rowTestsRunFixing) {
 		t.Fatalf("the tab sequence is %v, want no tests or fixes tab", got)
 	}
 	h.runner.mu.Lock()
@@ -361,17 +361,11 @@ func TestFixesLoopOpensASecondRunInTheOneTestsTab(t *testing.T) {
 	}
 
 	// Assert.
-	if rounds := h.feed.roundsOfKind(TabTests); !slices.Equal(rounds, []int{1}) {
-		t.Fatalf("the tests tab drew rounds %v, want one tests tab", rounds)
-	}
 	if runs := h.feed.labelsOfKind(rowTestsRun); !slices.Equal(runs, []string{"run 1", "run 2"}) {
 		t.Fatalf("the runs drawn are %v, want a first and a second", runs)
 	}
 	if fixing := h.feed.labelsOfKind(rowTestsRunFixing); !slices.Equal(fixing, []string{"run 1"}) {
 		t.Fatalf("the fixing attempts drawn are %v, want the one that followed run 1", fixing)
-	}
-	if rounds := h.feed.roundsOfKind(TabFixes); !slices.Equal(rounds, []int{1}) {
-		t.Fatalf("the fixing-tests tab drew rounds %v, want one fixing-tests tab", rounds)
 	}
 }
 
@@ -1201,7 +1195,7 @@ func TestTheEmacsRepoMethodDrawsItsTabsInOrder(t *testing.T) {
 
 	// Assert.
 	// Assert: the bubble's own strip, and the subtabs drawn inside it.
-	want := []string{TabQueue, TabRebasing, TabTests, TabCommitting}
+	want := []string{TabQueue, TabRebasing, rowTestsRun, TabCommitting}
 	if got := h.feed.topTabSequence(); !equal(got, want) {
 		t.Fatalf("top-level tab sequence = %v, want %v", got, want)
 	}
@@ -1433,9 +1427,6 @@ func TestAConflictIsResolvedByTheRequestersSessionAndTheRebaseContinues(t *testi
 	if files := resolution.GetFiles(); len(files) != 2 || files[0].GetPath() != "a.go" {
 		t.Fatalf("conflict files = %+v, want git's two", files)
 	}
-	if got := h.feed.lastTabOfKind(TabConflicts).GetResolvingConflicts(); got.GetSettled().GetSucceeded() == nil {
-		t.Fatalf("resolving-conflicts tab = %+v, want it settled resolved", got)
-	}
 	if commits := h.feed.commitSubtabs(); len(commits) != 2 || commits[1].GetRebaseCommit().GetSettled().GetSucceeded() == nil {
 		t.Fatalf("commit subtabs = %+v, want the conflicted commit settled on the tip", commits)
 	}
@@ -1485,9 +1476,6 @@ func TestAConflictRerereResolvedPromptsNothingAndTheRebaseContinues(t *testing.T
 	}
 	if resolution := h.feed.lastTabOfKind(rowConflictResolution); resolution != nil {
 		t.Fatalf("conflict resolution = %+v, want none for a conflict rerere resolved", resolution)
-	}
-	if conflicts := h.feed.lastTabOfKind(TabConflicts); conflicts != nil {
-		t.Fatalf("resolving-conflicts tab = %+v, want none for a conflict rerere resolved", conflicts)
 	}
 	if _, found := h.recordFor("info", "daemon.merge.rerere"); !found {
 		t.Fatal("the reused resolution was not recorded")
@@ -2733,9 +2721,6 @@ func TestAGivenUpConflictSettlesItsResolutionItsCommitAndTheirTabsFailed(t *test
 	if resolution := h.feed.lastResolution(); resolution.GetSettled().GetFailed() == nil {
 		t.Fatalf("conflict resolution = %+v, want it settled failed", resolution)
 	}
-	if conflicts := h.feed.lastTabOfKind(TabConflicts).GetResolvingConflicts(); conflicts.GetSettled().GetFailed() == nil {
-		t.Fatalf("resolving-conflicts tab = %+v, want it settled failed", conflicts)
-	}
 	if commit := h.feed.lastTabOfKind(rowRebaseCommit).GetRebaseCommit(); commit.GetSettled().GetFailed() == nil {
 		t.Fatalf("commit = %+v, want it settled failed", commit)
 	}
@@ -2756,98 +2741,52 @@ func TestAPassingRunHasNoFixingTab(t *testing.T) {
 	if fixing := h.feed.labelsOfKind(rowTestsRunFixing); len(fixing) != 0 {
 		t.Fatalf("fixing attempts = %v, want none after a passing run", fixing)
 	}
-	if tab := h.feed.lastTabOfKind(TabFixes); tab != nil {
-		t.Fatalf("fixing-tests tab = %+v, want none after a passing run", tab)
-	}
-	if h.feed.lastTabOfKind(TabTests).GetTests().GetSettled().GetSucceeded() == nil {
-		t.Fatal("the tests tab was not settled succeeded")
+	if h.feed.lastTabOfKind(rowTestsRun).GetTestsRun().GetSettled().GetSucceeded() == nil {
+		t.Fatal("the run was not settled succeeded")
 	}
 }
 
-func TestAFixingAttemptIsASubtabOfTheFixingTestsTab(t *testing.T) {
-	// Arrange: a gate that fails once and then passes.
+func TestAFixingAttemptSaysWhatItWasGivenAndTheCommitsItMade(t *testing.T) {
+	// Arrange: a gate that fails once and then passes, its fix one commit.
 	h := newHarness(t)
 	landing(h, 1)
 	h.runner.runs = nil
 	h.gateFails("daemon")
 	h.gatePasses("daemon")
-
-	// Act.
-	admitted(t, h)
-
-	// Assert: the attempt is parented to the fixing-tests tab, which was
-	// published before it and settled with its fix committed.
-	lease := ids.LeaseID(h.db.ledger[theWorkspace][0].Lease)
-	assertParentedAfter(t, h, tabRef(theWorkspace, lease, fixingTestsKey()), func(tab *frontendv1.FeedMergeTab) bool {
-		return tab.GetTestsRunFixing() != nil
-	})
-	if got := h.feed.lastTabOfKind(TabFixes).GetFixingTests(); got.GetSettled().GetSucceeded() == nil {
-		t.Fatalf("fixing-tests tab = %+v, want it settled with the fix committed", got)
-	}
-}
-
-func TestAConflictResolutionIsASubtabOfTheResolvingConflictsTab(t *testing.T) {
-	// Arrange: the first commit conflicts and the session resolves it.
-	h := newHarness(t)
-	landing(h, 1)
-	h.git.rebaseConflicts[1] = []string{"a.go"}
+	h.git.onTip = []gitclient.Commit{{SHA: "c0ffee0000001", Subject: "the fix"}}
 
 	// Act.
 	admitted(t, h)
 
 	// Assert
-	lease := ids.LeaseID(h.db.ledger[theWorkspace][0].Lease)
-	assertParentedAfter(t, h, tabRef(theWorkspace, lease, conflictsKey()), func(tab *frontendv1.FeedMergeTab) bool {
-		return tab.GetConflictResolution() != nil
-	})
-}
-
-// assertParentedAfter fails unless every pushed tab row IS matches is
-// parented to the row PARENT, and PARENT was first published before the
-// first of them: a parent row is drawn before the rows drawn in it.
-func assertParentedAfter(t *testing.T, h *harness, parent feedid.Ref, is func(*frontendv1.FeedMergeTab) bool) {
-	t.Helper()
-	h.feed.mu.Lock()
-	defer h.feed.mu.Unlock()
-	want := feedid.Encode(parent).GetValue()
-	parentSeen, found := false, false
-	for _, row := range h.feed.rows {
-		if row.Row.GetId().GetValue() == want {
-			parentSeen = true
-		}
-		tab := row.Row.GetMergeTab()
-		if tab == nil || !is(tab) {
-			continue
-		}
-		found = true
-		if !parentSeen {
-			t.Fatalf("subtab %q was published before its parent %q", row.Row.GetId().GetValue(), want)
-		}
-		if got := row.Row.GetParent().GetRow().GetValue(); got != want {
-			t.Fatalf("subtab parent = %q, want %q", got, want)
-		}
+	fixing := h.feed.lastTabOfKind(rowTestsRunFixing).GetTestsRunFixing()
+	if fixing.GetSettled().GetSucceeded() == nil {
+		t.Fatalf("fixing = %+v, want it settled with its fix committed", fixing)
 	}
-	if !found {
-		t.Fatal("no such subtab was published")
+	if given := fixing.GetFailures(); len(given) != 1 || given[0].GetSuite() != "daemon" {
+		t.Fatalf("failures = %v, want the daemon suite's", given)
+	}
+	if made := fixing.GetCommits(); len(made) != 1 || made[0].GetSubject() != "the fix" {
+		t.Fatalf("commits = %v, want the fix", made)
 	}
 }
 
-func TestTheLastFailedFixSettlesTheTestsTabFailed(t *testing.T) {
-	// Arrange: every run fails.
+func TestAFixingAttemptWhoseCommitsCannotBeReadListsNone(t *testing.T) {
+	// Arrange
 	h := newHarness(t)
-	landing(h, 1)
-	h.runner.runs = nil
-	for i := 0; i <= MaxFixAttempts; i++ {
-		h.gateFails("daemon")
+	r := ledgeredRun(t, h)
+	r.failedHead = "abc"
+	h.git.onTipErr = errors.New("disk gone")
+
+	// Act
+	r.readFixCommits(context.Background())
+
+	// Assert
+	if len(r.fixing.Made) != 0 {
+		t.Fatalf("made = %v, want none", r.fixing.Made)
 	}
-
-	// Act.
-	admitted(t, h)
-
-	// Assert.
-	failed := h.feed.lastTabOfKind(TabTests).GetTests().GetSettled().GetFailed()
-	if failed == nil || !strings.Contains(failed.GetSummary(), "fixing attempts") {
-		t.Fatalf("tests tab failure = %+v, want the attempts exhausted", failed)
+	if record, ok := h.recordFor(dlog.LevelError, "daemon.merge.fixes"); !ok || record.Context["from"] != "abc" {
+		t.Fatalf("records = %v, want the failed read at ERROR", h.logs.Records())
 	}
 }
 

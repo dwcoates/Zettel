@@ -6,23 +6,20 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/mergefacts"
 	frontendv1 "zettel/proto/frontend/v1"
-
-	"zettel/daemon/internal/leadlanding"
 )
 
-// gateCard is a lead's gate attempt: live, or settled passed or failed.
-func gateCard(settled bool, passed bool) *frontendv1.FeedFixGate {
-	head := &frontendv1.FeedFixGateHead{Label: &frontendv1.FeedFixGateLabel{Text: "testing"}, Attempt: 1, MaxAttempts: 3}
-	if !settled {
-		return &frontendv1.FeedFixGate{Head: head, State: &frontendv1.FeedFixGate_Live{Live: &frontendv1.FeedMergeTabLive{StartedAtMs: 1}}}
+// gateAt is a lead's first gate attempt: live, or settled passed or failed.
+func gateAt(settled bool, passed bool) leadGate {
+	gate := leadGate{attempt: 1, state: tabState{startedMS: 1}, output: &frontendv1.FeedMergeTestsRunOutput{}}
+	if settled {
+		gate.state.settled, gate.state.endedMS = true, 2
+		if !passed {
+			gate.state.failure = "a suite failed"
+		}
 	}
-	st := &frontendv1.FeedMergeTabSettled{StartedAtMs: 1, EndedAtMs: 2,
-		Outcome: &frontendv1.FeedMergeTabSettled_Failed{Failed: &frontendv1.FeedMergeTabFailed{Summary: "a suite failed"}}}
-	if passed {
-		st.Outcome = &frontendv1.FeedMergeTabSettled_Succeeded{Succeeded: &frontendv1.FeedMergeTabSucceeded{}}
-	}
-	return &frontendv1.FeedFixGate{Head: head, State: &frontendv1.FeedFixGate_Settled{Settled: st}}
+	return gate
 }
 
 func TestALeadsLandingRecordsEachStepBeforeItIsDrawn(t *testing.T) {
@@ -30,15 +27,14 @@ func TestALeadsLandingRecordsEachStepBeforeItIsDrawn(t *testing.T) {
 	h := newHarness(t)
 	h.register(theWorkspace, "lead")
 	started := time.UnixMilli(5000)
-	landings := h.o.deps.Landings
 
 	// Act.
-	landings.Testing(theWorkspace, started, gateCard(false, false))
-	landings.Testing(theWorkspace, started, gateCard(true, false))
-	landings.Testing(theWorkspace, started, gateCard(false, false))
-	landings.Testing(theWorkspace, started, gateCard(true, true))
-	landings.Landed(theWorkspace, started)
-	landings.End(theWorkspace, started, leadlanding.Deployed)
+	h.o.landingTesting(theWorkspace, started, gateAt(false, false))
+	h.o.landingTesting(theWorkspace, started, gateAt(true, false))
+	h.o.landingTesting(theWorkspace, started, gateAt(false, false))
+	h.o.landingTesting(theWorkspace, started, gateAt(true, true))
+	h.o.landingLanded(theWorkspace, started)
+	h.o.landingEnded(theWorkspace, started, true, "abc1234")
 
 	// Assert.
 	got := lastRecord(t, h.footer, theWorkspace)
@@ -53,10 +49,10 @@ func TestAGivenUpLandingEndsItsRecordFailed(t *testing.T) {
 	h := newHarness(t)
 	h.register(theWorkspace, "lead")
 	started := time.UnixMilli(5000)
-	h.o.deps.Landings.Testing(theWorkspace, started, gateCard(false, false))
+	h.o.landingTesting(theWorkspace, started, gateAt(false, false))
 
 	// Act.
-	h.o.deps.Landings.End(theWorkspace, started, leadlanding.GivenUp)
+	h.o.landingEnded(theWorkspace, started, false, "")
 
 	// Assert.
 	if got := lastRecord(t, h.footer, theWorkspace); got.GetFailed() == nil {
@@ -70,7 +66,7 @@ func TestALandingThatRecordedNoGateWritesNoRecord(t *testing.T) {
 	h.register(theWorkspace, "lead")
 
 	// Act.
-	h.o.deps.Landings.End(theWorkspace, time.UnixMilli(5000), leadlanding.GivenUp)
+	h.o.landingEnded(theWorkspace, time.UnixMilli(5000), false, "")
 
 	// Assert.
 	live, err := h.db.LiveMergeRecords(context.Background())
@@ -94,9 +90,9 @@ func TestAtBootALandingsRecordWithNoFinishEnds(t *testing.T) {
 			h := newHarness(t)
 			h.register(theWorkspace, "lead")
 			started := time.UnixMilli(5000)
-			h.o.deps.Landings.Testing(theWorkspace, started, gateCard(false, false))
+			h.o.landingTesting(theWorkspace, started, gateAt(false, false))
 			if tt.landed {
-				h.o.deps.Landings.Landed(theWorkspace, started)
+				h.o.landingLanded(theWorkspace, started)
 			}
 
 			// Act.
@@ -108,5 +104,40 @@ func TestAtBootALandingsRecordWithNoFinishEnds(t *testing.T) {
 				t.Fatalf("history %+v %v %v, want it ended %s", history, err, readErr, tt.want)
 			}
 		})
+	}
+}
+
+func TestAnEndedLandingLeavesItsLeadTheLaterOne(t *testing.T) {
+	// Arrange: a second landing at its gate as the first one's deploy ends it.
+	h := newHarness(t)
+	h.register(theWorkspace, "lead")
+	first, second := time.UnixMilli(5000), time.UnixMilli(7000)
+	h.o.landingTesting(theWorkspace, first, gateAt(false, false))
+	h.o.landingLanded(theWorkspace, first)
+	h.o.landingTesting(theWorkspace, second, gateAt(false, false))
+
+	// Act
+	h.o.landingEnded(theWorkspace, first, true, "")
+
+	// Assert
+	if got := h.o.recordOf(theWorkspace); got.GetMerge().GetId() != landingRecordID(theWorkspace, second) || got.GetLive() == nil {
+		t.Fatalf("the lead draws %v, want its second landing live", got)
+	}
+}
+
+func TestALandingsRecordIsMovedByItsOwnStepsAlone(t *testing.T) {
+	// Arrange: the gate failed and sent the lead back to fix.
+	h := newHarness(t)
+	h.register(theWorkspace, "lead")
+	started := time.UnixMilli(5000)
+	h.o.landingTesting(theWorkspace, started, gateAt(true, false))
+
+	// Act: its finish's facts still say testing, then go.
+	h.o.recordFacts(context.Background(), theWorkspace, MergeFacts{State: StateMerging, Step: mergefacts.StepTestingFix})
+	h.o.recordForgotten(context.Background(), theWorkspace)
+
+	// Assert
+	if got := h.o.recordOf(theWorkspace).GetWord().GetText(); got != "fixing tests" {
+		t.Fatalf("the landing reads %q, want fixing tests", got)
 	}
 }

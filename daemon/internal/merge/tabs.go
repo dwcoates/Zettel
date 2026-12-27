@@ -455,8 +455,9 @@ func drawnAs(kept publishedTab, hold bubbleHold) func(publishedTab, bubbleHold) 
 }
 
 // upsertTab writes one drawn tab row, under KEY, in the bubble's feed, BATCH's when
-// that is not nil (batchbubble.go): the one writer of a tab row, which only drawTab
-// and a merge's move to another bubble call.
+// that is not nil (batchbubble.go): the one writer of a tab row, which only drawTab,
+// a merge's move to another bubble, and a landing's or a deploy's bubble
+// (leadbubble.go) call.
 func (o *orchestrator) upsertTab(batch *batchBubble, ws ids.WorkspaceID, lease ids.LeaseID, key tabKey, tab *frontendv1.FeedMergeTab) bool {
 	ws, lease, key, tab = batch.placed(ws, lease, key, tab)
 	return o.deps.Feed.UpsertDurable(ws, mergeFeed(lease), tabRow(ws, lease, key, tab))

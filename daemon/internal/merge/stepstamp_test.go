@@ -55,6 +55,7 @@ func TestTabCanBeOfCoversEveryTabKind(t *testing.T) {
 		fixingStep("r/2"),
 		{Kind: &frontendv1.MergeStep_Committing{Committing: &frontendv1.MergeStepCommitting{}}},
 		{Kind: &frontendv1.MergeStep_PreDeploy{PreDeploy: &frontendv1.MergeStepPreDeploy{}}},
+		{Kind: &frontendv1.MergeStep_Deploying{Deploying: &frontendv1.MergeStepDeploying{}}},
 	}
 	fields := (&frontendv1.FeedMergeTab{}).ProtoReflect().Descriptor().Oneofs().ByName("kind").Fields()
 	for i := range fields.Len() {

@@ -8,64 +8,99 @@ import (
 
 	frontendv1 "zettel/proto/frontend/v1"
 
-	"zettel/daemon/internal/leadlanding"
 	"zettel/daemon/internal/mergerecord"
 	"zettel/shared/ids"
 )
 
-// A MERGE QUEUE LEAD'S LANDING HAS A MERGE RECORD TOO (record.go), written
-// from the one interface its bubble is drawn through, so no landing is drawn
-// that the record does not stand on: a gate at work is testing, a failed one
-// is the lead fixing, a passed one is committing, a landed one deploys.
+// A MERGE QUEUE LEAD'S LANDING HAS A MERGE RECORD TOO (record.go), and draws the
+// merge bubble that record is drawn in (leadbubble.go): a gate at work is
+// testing, a failed one is the lead fixing, a passed one is committing, a landed
+// one deploys. Each is recorded before the bubble draws it.
 
-// recordedLandings records each thing said of a lead's landing before its
-// bubble draws it.
-type recordedLandings struct {
-	o *orchestrator
-	Landings
+// leadGate is one gate attempt of a lead's landing, as its run stands.
+type leadGate struct {
+	attempt int
+	state   tabState
+	output  *frontendv1.FeedMergeTestsRunOutput
 }
 
-func (l recordedLandings) Testing(ws ids.WorkspaceID, started time.Time, gate *frontendv1.FeedFixGate) {
-	settled := gate.GetSettled()
-	l.o.recordLeadLanding(ws, started, true, func(id string) {
-		if settled == nil {
-			l.o.enterLanding(id, mergerecord.StepTestRun)
+// landingTesting records and draws gate attempt GATE of the landing WS began at
+// STARTED.
+func (o *orchestrator) landingTesting(ws ids.WorkspaceID, started time.Time, gate leadGate) {
+	o.recordLeadLanding(ws, started, true, func(id string) {
+		if !gate.state.settled {
+			o.enterLanding(id, mergerecord.StepTestRun)
 			return
 		}
 		outcome, next := mergerecord.OutcomePassed, mergerecord.StepCommitting
-		if settled.GetSucceeded() == nil {
+		if gate.state.failure != "" {
 			outcome, next = mergerecord.OutcomeFailed, mergerecord.StepFixing
 		}
-		l.o.appendLocked(context.Background(), id, func(h mergerecord.History) (mergerecord.Event, bool) {
-			return h.Came(outcome, l.o.deps.Now().UnixMilli())
+		o.appendLocked(context.Background(), id, func(h mergerecord.History) (mergerecord.Event, bool) {
+			return h.Came(outcome, o.deps.Now().UnixMilli())
 		})
-		l.o.enterLanding(id, next)
+		o.enterLanding(id, next)
 	})
-	l.Landings.Testing(ws, started, gate)
+	id := landingRecordID(ws, started)
+	o.drawLeadTab(ws, id, runKey(gate.attempt), leadGateTab(gate))
+	o.drawLanding(ws, id, "")
 }
 
-func (l recordedLandings) Landed(ws ids.WorkspaceID, started time.Time) {
-	l.o.recordLeadLanding(ws, started, false, func(id string) { l.o.enterLanding(id, mergerecord.StepDeploying) })
-	l.Landings.Landed(ws, started)
+// leadGateTab is GATE as its row of the bubble: the tests run of a queue merge,
+// called by its attempt.
+func leadGateTab(gate leadGate) *frontendv1.FeedMergeTab {
+	tab := runTab(gate.attempt, gate.state, gate.output)
+	tab.Label = textLabel(fixGateLabel(gate.attempt), 1)
+	return tab
 }
 
-func (l recordedLandings) End(ws ids.WorkspaceID, started time.Time, standing leadlanding.Standing) {
+// landingLanded records that the landing WS began at STARTED is on the main
+// branch: the next deploy carries it, and its hot reload is drawn in the
+// landing's bubble (TakeLanded).
+func (o *orchestrator) landingLanded(ws ids.WorkspaceID, started time.Time) {
+	o.recordLeadLanding(ws, started, false, func(id string) { o.enterLanding(id, mergerecord.StepDeploying) })
+	o.lead.landed(ws, started.UnixMilli())
+	o.drawLanding(ws, landingRecordID(ws, started), "")
+}
+
+// landingEnded ends the landing WS began at STARTED: merged, on COMMIT when that
+// is known, or given up. A gate still running judges nothing any more and
+// settles with it. A landing never drawn ends nothing.
+//
+// A LANDING WHOSE DEPLOY STILL RELOADS IS DEPLOYING UNTIL THE RELOAD SETTLES,
+// which ends it (Reloading).
+func (o *orchestrator) landingEnded(ws ids.WorkspaceID, started time.Time, merged bool, commit string) {
+	id := landingRecordID(ws, started)
+	if merged && o.lead.landOn(id, commit) {
+		return
+	}
 	result := mergerecord.ResultMerged
-	if standing == leadlanding.GivenUp {
+	if !merged {
 		result = mergerecord.ResultFailed
 	}
-	l.o.recordLeadLanding(ws, started, false, func(id string) {
-		l.o.appendLocked(context.Background(), id, func(h mergerecord.History) (mergerecord.Event, bool) {
-			return h.End(result, l.o.deps.Now().UnixMilli())
-		})
-	})
-	l.Landings.End(ws, started, standing)
+	o.endLanding(ws, started, result, commit)
 }
 
-// landingRecordID is the record of the landing lead WS began at STARTED.
-func landingRecordID(ws ids.WorkspaceID, started time.Time) string {
-	return fmt.Sprintf("landing-%s-%d", ws, started.UnixMilli())
+// endLanding writes the landing's RESULT and draws it.
+func (o *orchestrator) endLanding(ws ids.WorkspaceID, started time.Time, result mergerecord.Result, commit string) {
+	o.recordLeadLanding(ws, started, false, func(id string) {
+		o.appendLocked(context.Background(), id, func(h mergerecord.History) (mergerecord.Event, bool) {
+			return h.End(result, o.deps.Now().UnixMilli())
+		})
+	})
+	id := landingRecordID(ws, started)
+	o.settleLeadTabs(ws, id, summaryCutGate)
+	o.drawLanding(ws, id, commit)
 }
+
+// landingRecordID is the record of the landing lead WS began at STARTED, and the
+// ledger its bubble is keyed by.
+func landingRecordID(ws ids.WorkspaceID, started time.Time) string {
+	return fmt.Sprintf("%s%s-%d", landingRecordPrefix, ws, started.UnixMilli())
+}
+
+// landingRecordPrefix opens every landing's record id.
+const landingRecordPrefix = "landing-"
 
 // recordLeadLanding runs WRITE over the record of the landing WS began at STARTED,
 // beginning the record when BEGINS, and surfaces WS when the write moved it. A
@@ -86,7 +121,11 @@ func (o *orchestrator) recordLeadLanding(ws ids.WorkspaceID, started time.Time, 
 		member.QueuedMS = started.UnixMilli()
 		o.appendLocked(ctx, id, func(h mergerecord.History) (mergerecord.Event, bool) { return h.Join(member, o.deps.Now().UnixMilli()) })
 	}
-	r.of[ws] = id
+	// WHAT THE FINISH'S FACTS RECORDED BEFORE THE FIRST GATE is this landing's. An
+	// earlier landing ending while a later one runs leaves WS the later one.
+	if from := r.of[ws]; begins || from == "" || r.histories[from].Ended() {
+		o.moveRecordLocked(ctx, ws, id)
+	}
 	write(id)
 	moved := r.histories[id].Revision() != before
 	r.mu.Unlock()
@@ -107,7 +146,7 @@ func (o *orchestrator) enterLanding(id string, step mergerecord.Step) {
 // is one, and whether its finish is still under way.
 func (o *orchestrator) standingLanding(ctx context.Context, id string, history mergerecord.History) (stands, landing bool, err error) {
 	members := history.Members()
-	if !strings.HasPrefix(id, "landing-") || len(members) != 1 {
+	if !strings.HasPrefix(id, landingRecordPrefix) || len(members) != 1 {
 		return false, false, nil
 	}
 	f, err := o.deps.DB.RemediationFinishOf(ctx, ids.WorkspaceID(members[0].Workspace))

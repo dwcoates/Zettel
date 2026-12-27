@@ -171,8 +171,8 @@ func TestAMergeBackInLineHasItsFixingTabSettledAndIsDrawnWaiting(t *testing.T) {
 	}
 
 	// Assert
-	if tab := c.h.feed.lastTabOfKind(TabFixes).GetFixingTests(); tab.GetSettled() == nil {
-		t.Fatalf("the fixing-tests tab = %v, want it settled once the merge is back in line", tab)
+	if tab := c.h.feed.lastTabOfKind(rowTestsRunFixing).GetTestsRunFixing(); tab.GetSettled() == nil {
+		t.Fatalf("the fixing attempt = %v, want it settled once the merge is back in line", tab)
 	}
 	if facts := c.h.footer.lastFor(theWorkspace); facts.State != StateQueued || facts.Step != mergefacts.StepEnqueued {
 		t.Fatalf("footer = %+v, want the merge drawn waiting in line", facts)
@@ -185,8 +185,8 @@ func TestAMergeBackInLineHasItsFixingTabSettledAndIsDrawnWaiting(t *testing.T) {
 	if err != nil {
 		t.Fatalf("decodeProgress: %v", err)
 	}
-	if !doc.BackInLine || doc.Brief != "" || doc.Fixing.Span.EndedMS == 0 {
-		t.Fatalf("record = back %v brief %q fixing %+v, want it back in line, its brief spent, its fixing settled", doc.BackInLine, doc.Brief, doc.Fixing.Span)
+	if !doc.BackInLine || doc.Brief != "" {
+		t.Fatalf("record = back %v brief %q, want it back in line, its brief spent", doc.BackInLine, doc.Brief)
 	}
 	if !c.recorded("info", opRemediate, "the merge is back in line: its repairing tab is settled and its strip reads waiting until it heads the queue") {
 		t.Fatal("the redraw back in line was not recorded")
@@ -203,9 +203,6 @@ func TestAConflictStepAsideBackInLineHasItsResolvingTabSettled(t *testing.T) {
 	}
 
 	// Assert
-	if tab := c.h.feed.lastTabOfKind(TabConflicts).GetResolvingConflicts(); tab.GetSettled() == nil {
-		t.Fatalf("the resolving-conflicts tab = %v, want it settled once the merge is back in line", tab)
-	}
 	if res := c.h.feed.lastResolution(); res.GetSettled() == nil {
 		t.Fatalf("the resolution subtab = %v, want it settled", res)
 	}

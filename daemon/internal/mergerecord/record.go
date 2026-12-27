@@ -286,6 +286,15 @@ func (h History) next(at int64) Event {
 	return Event{Seq: h.Revision() + 1, AtMS: at}
 }
 
+// With is H and the event E after it, H itself when OK is false: a history
+// composed event by event, with no store behind it.
+func (h History) With(e Event, ok bool) History {
+	if !ok {
+		return h
+	}
+	return append(h[:len(h):len(h)], e)
+}
+
 // Join is the event joining M, false when M is in the record or it has ended.
 func (h History) Join(m Member, at int64) (Event, bool) {
 	if h.Ended() || h.Has(m.Workspace) {

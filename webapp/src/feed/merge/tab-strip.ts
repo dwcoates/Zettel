@@ -27,8 +27,7 @@ import type { Ticker } from "../../clock.js";
 import { reservedLiveElapsedClock, reservedSettledElapsedClock } from "../../elapsed-clock.js";
 import { createLogger } from "../../log.js";
 import { msOf, requireCase, requireMessage, unreachableArm } from "../../rpc/strict.js";
-import { stopTicking } from "../ticking.js";
-import { drawFeedMergeTestsRunTally, updateFeedMergeTestsRunTally } from "./tests-tab.js";
+import { drawFeedMergeTestsRunTally } from "./tests-tab.js";
 import type {
   FeedMergeTab,
   FeedMergeTabHeld,
@@ -50,6 +49,7 @@ export const RESOLVED_KINDS: readonly string[] = [
   "committing",
   "updatingMain",
   "hookScript",
+  "hotReload",
 ];
 
 /**
@@ -207,9 +207,6 @@ function runSuitesOf(tab: MergeTab): readonly FeedMergeTestSuite[] | undefined {
   const run = tab.value as unknown as FeedMergeTabTestsRun;
   return requireMessage(run.output, `${PATH}.tests_run.output`).suites;
 }
-
-/** The class of a run tab's tally (`drawFeedMergeTestsRunTally`). */
-const RUN_TALLY_CLASS = "merge-run-tally";
 
 /** The class of a tab's duration, beside its label. */
 export const TAB_DURATION_CLASS = "merge-tab-duration";

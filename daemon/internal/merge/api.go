@@ -23,13 +23,13 @@
 package merge
 
 import (
-	zettelv1 "zettel/proto/zettel/v1"
 	"context"
 	"fmt"
 	"time"
 	frontendv1 "zettel/proto/frontend/v1"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
 	testrunv1 "zettel/proto/testrun/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/handovercheck"
@@ -396,6 +396,12 @@ type Orchestrator interface {
 	// still deploying whose deploy owes no check yet, once this daemon serves
 	// (deployingstage.go).
 	DeployUncheckedLandings(ctx context.Context) error
+	// TakeLanded answers the start, epoch ms, of the landing of lead WS a deploy
+	// beginning now carries, once, zero for none; Reloading draws the hot reload
+	// of the deploy that began at DEPLOYMS in the merge bubbles of what it carries
+	// (leadbubble.go). The deploy's tracker calls both.
+	TakeLanded(ws ids.WorkspaceID) int64
+	Reloading(ws ids.WorkspaceID, landingMS, deployMS int64, reload *frontendv1.FeedHotReload)
 	// ReleaseUnchangedDeploy releases, unchecked, the check the deploy that
 	// began AT owes in every repository that checks its deploys, when that
 	// deploy changed nothing and the check began its own chain.
@@ -589,8 +595,6 @@ type Deps struct {
 	TurnInFlight func(ws ids.WorkspaceID) (ids.TurnID, bool)
 	// Feed carries the merge bubble's tabs.
 	Feed Feed
-	// Landings draws a merge queue lead's landing, a tab per gate attempt.
-	Landings Landings
 	// HandBacks hands a merge's outcome back to the workspace whose merge it
 	// was.
 	HandBacks HandBacks

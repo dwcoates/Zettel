@@ -2,8 +2,8 @@
 // owner request, 2026-11-20): one card per runtime deploy, in the root feed of
 // the merge queue lead of the repository the runtime is deployed from, telling
 // every service the deploy builds and puts back into service as it does it. The
-// card is a tab of the lead's landing (internal/leadlanding): of the one the deploy
-// carries, or of a bubble of its own when it carries none.
+// card is the detail of the deploying step, in the merge bubble of each landing the
+// deploy carries, and in one of its own when it carries none of the lead's.
 //
 // THE TRACKER IS THE CARD'S ONE AUTHOR. The deploy, the rollout controller and
 // the server each tell it what happened (the build's steps, the install, each
@@ -152,7 +152,7 @@ var buildTargets = map[string]struct{ service, step string }{
 const buildEverything = "build"
 
 // Landings draws the card as a tab of the lead's landing. The landing book is
-// the production one (leadlanding.Book).
+// the production one, the merge orchestrator (internal/merge/leadbubble.go).
 type Landings interface {
 	// TakeLanded answers the start, epoch ms, of the landing of WS the deploy
 	// beginning now carries, zero for none.

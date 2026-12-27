@@ -58,8 +58,10 @@ func tabCanBeOf(tab *frontendv1.FeedMergeTab, step *frontendv1.MergeStep) bool {
 		return step.GetFixing() != nil
 	case *frontendv1.FeedMergeTab_Committing:
 		return step.GetCommitting() != nil
+	case *frontendv1.FeedMergeTab_HotReload:
+		return step.GetDeploying() != nil
 	case *frontendv1.FeedMergeTab_HookPrompt, *frontendv1.FeedMergeTab_HookScript:
-		return step.GetPreDeploy() != nil || step.GetPostDeploy() != nil || step.GetFinishing() != nil
+		return step.GetPreDeploy() != nil || step.GetDeploying() != nil || step.GetPostDeploy() != nil || step.GetFinishing() != nil
 	}
 	panic("merge: a merge tab names no kind")
 }

@@ -38,7 +38,7 @@ import {
   FeedDiffLineSchema,
 } from "../../../proto/gen/ts/frontend/v1/feed_pb";
 
-import { HARNESS_EPOCH_MS, filedFailureArms, sharedMount, startHarness, type Harness } from "./harness";
+import { HARNESS_EPOCH_MS, sharedMount, startHarness, type Harness } from "./harness";
 import { ReadMergeTestsRunOutputResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_read_merge_tests_run_output_pb";
 import { ROOT_FEED } from "./fake-daemon";
 import {
@@ -97,7 +97,6 @@ import {
   shellHeadRow,
   peerMessageRow,
   subagentResultUnit,
-  landingUnit,
   subagentHandbackRow,
   mergeHandbackRow,
   removedRow,
@@ -219,7 +218,6 @@ describe("arm coverage", () => {
       "findings",
       "chessBoard",
       "subagentResult",
-      "landing",
     ]);
   });
 
@@ -407,7 +405,6 @@ describe("every hoverable kind shows its stamp in the footer while its card is h
     ["a sync subagent", (o) => activityRow(subagentUnit("live"), o)],
     ["a detached subagent", (o) => detachedSubagentRow("live", o)],
     ["a merge", (o) => activityRow(mergeUnit("update"), o)],
-    ["a landing", (o) => activityRow(landingUnit("testing"), o)],
   ];
 
   it.each(KINDS)("%s", async (name, build) => {
@@ -857,28 +854,6 @@ describe("a subagent's returned result", () => {
     const row = await drawRow(activityRow(subagentResultUnit("undelivered")));
     // Assert
     expect(row.querySelector(".subagent-result-reason")?.textContent).toBe("the parent is gone");
-  });
-});
-
-describe("a merge queue lead's landing", () => {
-  it("draws the merge-styled head over the running gate attempt's suites", async () => {
-    // Arrange / Act
-    const row = await drawRow(activityRow(landingUnit("testing")));
-    // Assert
-    expect(row.querySelector(".landing .merge-label")?.textContent).toBe("landing");
-    expect(row.querySelector(".landing .fix-gate-run .merge-suites")).not.toBeNull();
-  });
-
-  it("draws its deploy's hot reload as a tab of the same bubble, the gate a click away", async () => {
-    // Arrange
-    const row = await drawRow(activityRow(landingUnit("reloading")));
-    expect([...row.querySelectorAll(".merge-tab-label")].map((el) => el.textContent)).toEqual(["testing", "reloading"]);
-    expect([...row.querySelectorAll(".hot-reload-service")].map((el) => el.getAttribute("data-service"))).toEqual(["store", "shim"]);
-    // Act
-    row.querySelector<HTMLElement>('[data-landing-tab="testing-1"]')?.click();
-    // Assert
-    expect(row.querySelector(".landing-panel .merge-suites")).not.toBeNull();
-    expect(row.querySelector(".hot-reload-service")).toBeNull();
   });
 });
 

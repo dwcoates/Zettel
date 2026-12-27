@@ -25,7 +25,7 @@ const refused = (kase: "unknownCommit" | "notYetAdopted"): ReadMergeCommitFilesR
 /** A commit's files control over SCRIPT, and a press of its toggle. */
 function drawn(script: () => ReadMergeCommitFilesResponse) {
   const h = harness({ readMergeCommitFiles: script });
-  const el = commitFiles(h.ctx, "abcdef0");
+  const el = commitFiles(h.ctx, "abcdef0", "files");
   document.body.append(el);
   const press = async () => {
     el.querySelector<HTMLElement>(".merge-commit-files-toggle")?.click();
@@ -68,5 +68,12 @@ describe("a commit's files", () => {
     await d.press();
     await d.press();
     expect([d.h.sink.reported.length > 0, d.h.calls.readMergeCommitFiles.length]).toEqual([true, 2]);
+  });
+
+  it("are read at once, with no control, for a commit already open", async () => {
+    const h = harness({ readMergeCommitFiles: () => paths("a.go") });
+    const el = commitFiles(h.ctx, "abcdef0");
+    await settle();
+    expect([el.querySelector(".merge-commit-files-toggle"), el.querySelector(".merge-commit-file")?.textContent]).toEqual([null, "a.go"]);
   });
 });

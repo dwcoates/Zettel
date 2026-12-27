@@ -104,7 +104,7 @@ export function drawFeedMerge(msg: FeedMerge, rc: RowContext): HTMLElement {
       // "deploying", and the head says so until it ends.
       const deploying = liveMerge(head.record, `${PATH}.head.record`);
       if (deploying !== undefined) {
-        end.prepend(drawFeedMergeCommit(result.value, rc));
+        if (result.value.commit !== "") end.prepend(drawFeedMergeCommit(result.value, rc));
         appendLiveStanding(el, end, deploying, head, runtime, rc);
         return el;
       }
@@ -117,7 +117,8 @@ export function drawFeedMerge(msg: FeedMerge, rc: RowContext): HTMLElement {
       }
       // THE COMMIT SHOWS ONLY WHILE THE BUBBLE IS EXPANDED (the stylesheet
       // hides it on a folded bubble's head), and opens its branch's log.
-      end.prepend(drawFeedMergeCommit(result.value, rc));
+      // A landing whose commit is not known draws none.
+      if (result.value.commit !== "") end.prepend(drawFeedMergeCommit(result.value, rc));
       el.append(end);
       // A CARD'S TIMER STOPS THE MOMENT ITS UNIT SETTLES: the clock beside a
       // landed merge is the span the MESSAGE reports, and nothing on this
@@ -303,7 +304,7 @@ function appendLiveStanding(
 /**
  * A merge-styled head's badge: the word for the work as a whole, in its tone
  * (`is-live`, `is-succeeded`, `is-failed`). No counts (R5). Shared with a
- * landing's card (cards/landing.ts), which wears the merge head's frame.
+ * child's row (child.ts).
  */
 export function mergeBadge(word: string, tone: string): HTMLElement {
   const el = document.createElement("span");

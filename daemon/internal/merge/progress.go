@@ -172,13 +172,10 @@ type progressDoc struct {
 	// (shortfall.what), empty in an earlier build's record.
 	ConflictLeft string `json:"conflict_left,omitempty"`
 
-	// Rebasing, Conflicts, Testing and Fixing are the bubble's rebasing,
-	// resolving-conflicts, tests and fixing-tests tabs as last drawn
-	// (nested.go): a resumed run draws on from them.
-	Rebasing  *rebaseView `json:"rebasing,omitempty"`
-	Conflicts *parentView `json:"conflicts,omitempty"`
-	Testing   *parentView `json:"testing,omitempty"`
-	Fixing    *parentView `json:"fixing,omitempty"`
+	// Rebasing is the bubble's rebasing row, and Fixing what its fixing rows say,
+	// as last drawn (nested.go): a resumed run draws on from them.
+	Rebasing *rebaseView `json:"rebasing,omitempty"`
+	Fixing   *fixingView `json:"fixing,omitempty"`
 }
 
 // testedDoc is a speculative gate's pass: the base it ran on, the head it
@@ -439,8 +436,7 @@ func (r *run) checkpoint(ctx context.Context, step string, mutate func(*progress
 	// A LIVE RUN'S RECORD IS NEVER BACK IN LINE, and carries a brief only
 	// while it steps aside (handOff writes it through MUTATE).
 	doc.Brief, doc.BackInLine = "", false
-	doc.Rebasing, doc.Testing = r.rebasing.clone(), r.testing.clone()
-	doc.Conflicts, doc.Fixing = r.conflicts.clone(), r.fixing.clone()
+	doc.Rebasing, doc.Fixing = r.rebasing.clone(), r.fixing.clone()
 	if mutate != nil {
 		mutate(&doc)
 	}
@@ -578,12 +574,6 @@ func (r *run) restoreFrom(doc progressDoc) {
 	}
 	if doc.Rebasing != nil {
 		r.rebasing = *doc.Rebasing.clone()
-	}
-	if doc.Testing != nil {
-		r.testing = *doc.Testing.clone()
-	}
-	if doc.Conflicts != nil {
-		r.conflicts = *doc.Conflicts.clone()
 	}
 	if doc.Fixing != nil {
 		r.fixing = *doc.Fixing.clone()

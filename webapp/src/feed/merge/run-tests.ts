@@ -33,6 +33,7 @@ import { guardMalformed } from "../../rpc/guard.js";
 import { refusalOf } from "../../rpc/refuse.js";
 import { requireCase, unreachableArm } from "../../rpc/strict.js";
 import { scrollKept } from "../../scroll.js";
+import { drillPath } from "./drill-path.js";
 import { placeFeedMergeTestCounts, suitesOf } from "./tests-tab.js";
 
 const log = createLogger("webapp.feed.merge.run-tests");
@@ -61,7 +62,7 @@ const depths = new WeakMap<AppContext, Map<string, RunDepth>>();
 
 function depthOf(ctx: AppContext, token: string): RunDepth {
   let held = depths.get(ctx);
-  if (held === undefined) depths.set(ctx, (held = new Map()));
+  if (held === undefined) depths.set(ctx, (held = new Map<string, RunDepth>()));
   let depth = held.get(token);
   if (depth === undefined) held.set(token, (depth = {}));
   return depth;
@@ -109,26 +110,19 @@ export function createRunTests(host: HTMLElement, ctx: AppContext): RunTests {
 
   /** `< back  running / SUITE / TEST`, each part opening its level. */
   const breadcrumbs = (depth: RunDepth): HTMLElement => {
-    const bar = document.createElement("div");
-    bar.className = "merge-path";
-    const to = (label: string, className: string, suite: string | undefined, test: string | undefined): HTMLElement => {
-      const el = createControl();
-      el.className = className;
-      el.textContent = label;
-      onOwnClick(el, () => {
-        depth.suite = suite;
-        depth.test = test;
-        draw();
-        if (suite === undefined) scrollKept(host, depth.listTop ?? 0);
-      });
-      return el;
+    const open = (suite: string | undefined, test: string | undefined) => (): void => {
+      depth.suite = suite;
+      depth.test = test;
+      draw();
+      if (suite === undefined) scrollKept(host, depth.listTop ?? 0);
     };
-    const up = depth.test === undefined ? undefined : depth.suite;
-    bar.append(to("< back", "merge-path-back", up, undefined), to("running", "merge-path-part", undefined, undefined));
-    bar.append(" / ", to(depth.suite ?? "", "merge-path-part", depth.suite, undefined));
+    const parts = [
+      { label: "running", open: open(undefined, undefined) },
+      { label: depth.suite ?? "", open: open(depth.suite, undefined) },
+    ];
     const test = answer?.suites.find((s) => s.name === depth.suite)?.tests.find((t) => t.id === depth.test);
-    if (test !== undefined) bar.append(" / ", to(test.name, "merge-path-part", depth.suite, test.id));
-    return bar;
+    if (test !== undefined) parts.push({ label: test.name, open: open(depth.suite, test.id) });
+    return drillPath(parts);
   };
 
   /** The level DEPTH stands at. */

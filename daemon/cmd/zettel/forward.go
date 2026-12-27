@@ -11,6 +11,7 @@ import (
 	"zettel/daemon/internal/deployapi"
 	"zettel/daemon/internal/heldingress"
 	"zettel/daemon/internal/heldretry"
+	frontendv1 "zettel/proto/frontend/v1"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
 
 	"zettel/daemon/internal/promptapi"
@@ -1003,6 +1004,30 @@ func (f *createProgressForwarder) For(opID string) workspace.CreateProgress {
 		panic("zettel: a held create's op was answered before the server was bound")
 	}
 	return target.CreateProgress(opID)
+}
+
+// hotReloadForwarder draws a deploy's hot reload through the merge
+// orchestrator, which is built after the tracker that hands it over. A deploy
+// begins and a handed-over card resumes only once the daemon serves, so a card
+// drawn before then is a wiring defect.
+type hotReloadForwarder struct {
+	latebound.Ref[merge.Orchestrator]
+}
+
+func (f *hotReloadForwarder) target() merge.Orchestrator {
+	target, ok := f.Load()
+	if !ok {
+		panic("zettel: a hot reload was drawn before the merge orchestrator was bound")
+	}
+	return target
+}
+
+// TakeLanded answers the landing of WS the deploy beginning now carries.
+func (f *hotReloadForwarder) TakeLanded(ws ids.WorkspaceID) int64 { return f.target().TakeLanded(ws) }
+
+// Reloading draws the hot reload CARD.
+func (f *hotReloadForwarder) Reloading(ws ids.WorkspaceID, landingMS, deployMS int64, card *frontendv1.FeedHotReload) {
+	f.target().Reloading(ws, landingMS, deployMS, card)
 }
 
 // queuedCreatesForwarder takes up the held creates through the workspace

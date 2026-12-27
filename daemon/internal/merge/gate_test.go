@@ -283,10 +283,9 @@ func TestAnEmptySelectionDrawsASettledTestsTabWithNoSuites(t *testing.T) {
 	}
 
 	// Assert.
-	tests := h.feed.lastTabOfKind(TabTests).GetTests()
 	run := h.feed.lastTabOfKind(rowTestsRun).GetTestsRun()
-	if tests.GetSettled().GetSucceeded() == nil || run.GetSettled().GetSucceeded() == nil || len(run.GetOutput().GetSuites()) != 0 {
-		t.Fatalf("tests tab = %v, run = %v; want both settled succeeded with no suite rows", tests, run)
+	if run.GetSettled().GetSucceeded() == nil || len(run.GetOutput().GetSuites()) != 0 {
+		t.Fatalf("run = %v; want it settled succeeded with no suite rows", run)
 	}
 }
 

@@ -51,9 +51,9 @@ describe("picking", () => {
     const pick = following();
     for (const step of act) {
       const [verb, tab, id] = step.split(":");
-      if (verb === "tab") pickTab(rec, pick, tab!);
+      if (verb === "tab") pickTab(rec, pick, tab);
       else if (verb === "follow") follow(rec, pick);
-      else pickStep(rec, pick, rec.tabs.find((t) => t.id === tab)!, id!);
+      else pickStep(rec, pick, rec.tabs.find((t) => t.id === tab)!, id);
     }
     const seen = viewRecord(rec, pick);
     expect([seen.tab.id, seen.step.id, seen.pinned]).toEqual(want);
@@ -61,7 +61,7 @@ describe("picking", () => {
 });
 
 describe("standingOf", () => {
-  const span = (state: SpanSpec) => record([{ kind: "testing", span: state, steps: [{ id: "s1", kind: "testRun" }] }]).tabs[0]!.span;
+  const span = (state: SpanSpec) => record([{ kind: "testing", span: state, steps: [{ id: "s1", kind: "testRun" }] }]).tabs[0].span;
 
   it.each([
     { name: "a live span", state: "live" as const, paused: false, want: { state: "live", startedMs: Number(SPAN_STARTED_AT_MS) } },

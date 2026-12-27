@@ -9312,26 +9312,10 @@ bubble-body.bubble-body { display: block; }
 .bubble-fold:not([data-expanded="true"]) > .bubble-head .feed-child-summary-long { display: none; }
 .bubble-fold[data-expanded="true"] > .bubble-head .feed-child[data-has-long] > .feed-child-summary-short { display: none; }
 .feed-child-version-incremented { color: var(--ok); }
-/* A MERGE QUEUE LEAD'S LANDING (cards/landing.ts; owner ruling, 2026-12-25):
-   the merge bubble's frame over a tab per phase, a gate attempt
-   (cards/fix-gate.ts) or the deploy's hot reload (cards/hot-reload.ts). It
-   stops where an expanded merge bubble stops, and only its panel scrolls. */
-.tool-card.landing {
-  display: flex;
-  flex-direction: column;
-  max-height: calc(var(--feed-item-max-h) * 0.45);
-}
-.landing > :not(.landing-panel) { flex: 0 0 auto; }
-.landing > .landing-panel {
-  min-height: 0;
-  overflow-y: auto;
-}
-.landing-summary { color: var(--muted); font-size: 0.85em; white-space: nowrap; }
-.fix-gate-attempt { color: var(--muted); font-size: 0.85em; padding-bottom: 0.2rem; }
 /* A hot reload's rows: a service, a step or a running copy, each a glyph,
    its name, its words and its clock, drawn as a test suite's head line is. */
 .hot-reload-row { display: flex; align-items: baseline; gap: 0.4rem; padding: 0.1rem 0; }
-.hot-reload-name { flex: 0 0 auto; min-width: 7em; }
+.hot-reload-name { flex: 0 1 auto; min-width: 7em; overflow-wrap: anywhere; }
 .hot-reload-words { flex: 1 1 auto; min-width: 0; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hot-reload-clock { flex: 0 0 auto; color: var(--muted); font-size: 0.85em; font-variant-numeric: tabular-nums; }
 .hot-reload-glyph.is-scheduled,
@@ -9342,8 +9326,6 @@ bubble-body.bubble-body { display: block; }
 .hot-reload-service:hover,
 .hot-reload-service:focus-visible { background: var(--menu-hover-bg); outline: none; }
 .hot-reload-shared-step { opacity: 0.8; }
-.hot-reload-back { cursor: pointer; color: var(--muted); margin-right: 0.3rem; }
-.hot-reload-back:hover { color: inherit; }
 .hot-reload-about { color: var(--muted); font-size: 0.9em; padding: 0.2rem 0 0.3rem; }
 .hot-reload-builds { font-family: ui-monospace, monospace; font-size: 0.85em; color: var(--muted); padding-bottom: 0.2rem; }
 .hot-reload-steps,
@@ -9535,6 +9517,10 @@ bubble-body.bubble-body { display: block; }
 .merge-test-row[data-outcome="skipped"] { color: var(--muted); }
 .merge-test-output { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--mono, monospace); }
 
+.merge-commit-row { display: flex; align-items: baseline; gap: 0.4rem; cursor: pointer; padding: 0.1rem 0; }
+.merge-commit-row:hover { background: var(--menu-hover-bg); }
+.merge-commit-row > .merge-tab-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.merge-fix-failure { font-family: var(--mono, monospace); font-size: 0.85em; color: var(--err); overflow-wrap: anywhere; }
 .merge-commit-files-toggle { cursor: pointer; text-decoration: underline; color: var(--muted); font-size: 0.85em; }
 .merge-commit-file { font-family: var(--mono, monospace); font-size: 0.85em; overflow-wrap: anywhere; }
 

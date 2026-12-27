@@ -2025,7 +2025,7 @@ type fakeMerge struct {
 	runTests map[string]*zettelv1.ReadMergeTestsRunTestsSuccess
 	// commitFiles answers CommitFiles by sha; logErr refuses every one.
 	commitFiles map[string]*zettelv1.ReadMergeCommitFilesSuccess
-	logErr   error
+	logErr      error
 	// tabInterrupts records every InterruptTab's tab; tabRunning and tabErr
 	// answer it.
 	tabInterrupts []feedid.Ref

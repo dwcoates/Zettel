@@ -11,7 +11,7 @@ import { harness, mergeRow, rowContext } from "../harness.js";
 import { installStylesheet, cascadedValue } from "../../stylesheet.js";
 import { record } from "./record-fixtures.js";
 
-const named = () => record([], { members: ["other"] }).members[0]!.workspace!;
+const named = () => record([], { members: ["other"] }).members[0].workspace!;
 
 function drawn() {
   return { el: workspaceName(rowContext(harness().ctx, mergeRow("m1")), named()) };

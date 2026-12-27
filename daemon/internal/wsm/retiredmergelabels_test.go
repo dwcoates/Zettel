@@ -3,6 +3,7 @@ package wsm
 import (
 	"testing"
 
+	"zettel/daemon/internal/feedid"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"google.golang.org/protobuf/proto"
@@ -88,13 +89,18 @@ func TestCarryRetiredMergeHeadLabelRefuses(t *testing.T) {
 	}
 }
 
-func TestDecodeDurableFeedRowReadsARetiredLandingCard(t *testing.T) {
+func TestDecodeDurableFeedRowReadsARetiredLandingCardAsAMergeBubble(t *testing.T) {
+	// Arrange
+	id := feedid.Encode(feedid.Ref{WS: "ws", Feed: feedid.Feed{Root: true}, Row: feedid.RowKey{Kind: feedid.KindFixGate, ID: "1"}})
+	raw := marshalledOrPanic(&frontendv1.FeedRow{Id: id, Row: &frontendv1.FeedRow_Activity{
+		Activity: withRetiredBytes(&frontendv1.FeedTurnActivity{}, retiredFixGateTag, marshalledOrPanic(retiredGate()))}})
+
 	// Act
-	row, _, err := DecodeDurableFeedRow(retiredCardRow(&frontendv1.FeedTurnActivity{}, retiredFixGateTag, marshalledOrPanic(retiredGate())))
+	row, _, err := DecodeDurableFeedRow(raw)
 
 	// Assert
-	if err != nil || row.GetActivity().GetLanding() == nil {
-		t.Fatalf("DecodeDurableFeedRow = (%v, %v), want the card read as a landing", row, err)
+	if err != nil || row.GetActivity().GetMerge().GetSuccess() == nil {
+		t.Fatalf("DecodeDurableFeedRow = (%v, %v), want the card read as a merge bubble", row, err)
 	}
 }
 

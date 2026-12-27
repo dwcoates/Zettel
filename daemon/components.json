@@ -85,7 +85,6 @@
         "internal/gnsurl",
         "internal/hotreload",
         "internal/latestmodel",
-        "internal/leadlanding",
         "internal/linediff",
         "internal/mdinline",
         "internal/memorypopup",
