@@ -1338,7 +1338,7 @@ export const coldGateStandingRow = (
         state: {
           case: "standing",
           value: {
-            contextTokens: { tokens: init?.contextTokens ?? COLD_GATE_TOKENS },
+            contextTokens: { tokens: init?.contextTokens ?? COLD_GATE_TOKENS, heat: { band: TokenHeatBand.YELLOW } },
             lastRequest: { atMs: init?.lastRequestAtMs ?? COLD_GATE_LAST_REQUEST_MS },
             model: { model: agentModel(COLD_GATE_MODELS[0]) },
             compact: {

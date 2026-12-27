@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { create } from "@bufbuild/protobuf";
 import { WatchTopbarResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_watch_topbar_pb";
+import { TokenHeatBand } from "../../../proto/gen/ts/frontend/v1/token_heat_pb";
 import { TopbarViewSchema, type TopbarView, TopbarAccountSignInRequestSchema } from "../../../proto/gen/ts/frontend/v1/topbar_pb";
 import { createControl } from "../../src/control.js";
 import { MalformedView } from "../../src/rpc/malformed.js";
@@ -31,7 +32,7 @@ function view(overrides: Partial<TopbarView> = {}): TopbarView {
       current: { mode: "auto", displayName: "auto" },
       options: [{ mode: "plan", displayName: "plan" }],
     },
-    context: { text: "142.3k", breakdown: { sections: [] } },
+    context: { text: "142.3k", heat: { band: TokenHeatBand.GREEN }, breakdown: { sections: [] } },
     enablement: { state: { case: "enabled", value: {} }, tooltip: { text: "workspace enabled" } },
     remoteControl: { mode: { case: "off", value: {} }, tooltip: { text: "remote control off" } },
     persistentWifi: {
@@ -55,7 +56,7 @@ function sessionlessView(reason: string, context = "0"): TopbarView {
     workspaceName: { text: "fix" },
     account: { state: { case: "loggedIn", value: { email: "a@b.test" } } },
     connectivity: { tone: "none", glyph: "○", title: "no session" },
-    context: { text: context, breakdown: { sections: [{ heading: { text: reason }, rows: [] }] } },
+    context: { text: context, heat: { band: TokenHeatBand.GREEN }, breakdown: { sections: [{ heading: { text: reason }, rows: [] }] } },
     enablement: { state: { case: "enabled", value: {} }, tooltip: { text: "workspace enabled" } },
     remoteControl: { mode: { case: "off", value: {} }, tooltip: { text: "remote control off" } },
     persistentWifi: {

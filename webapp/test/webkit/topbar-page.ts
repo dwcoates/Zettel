@@ -6,6 +6,7 @@
  * the webview paints rather than markup a test wrote to look like it.
  */
 import { create } from "@bufbuild/protobuf";
+import { TokenHeatBand } from "../../../proto/gen/ts/frontend/v1/token_heat_pb";
 import { TopbarPersistentWifiSchema, TopbarViewSchema } from "../../../proto/gen/ts/frontend/v1/topbar_pb";
 import { installPageLogger } from "./page-log";
 import type { TopbarContext } from "../../src/topbar/context.js";
@@ -125,7 +126,7 @@ function stripView(session: boolean, summary: boolean) {
           permissionModePicker: { current: { mode: "auto", displayName: "auto" }, options: [] },
         }
       : {}),
-    context: { text: "142.3k", breakdown: { sections: [] } },
+    context: { text: "182.3k", heat: { band: TokenHeatBand.YELLOW }, breakdown: { sections: [] } },
     queueBypass: { mode: { case: "off", value: {} }, tooltip: { text: "queue bypass off" } },
     enablement: { state: { case: "enabled", value: {} }, tooltip: { text: "workspace enabled" } },
     remoteControl: { mode: { case: "on", value: {} }, tooltip: { text: "remote control on" } },

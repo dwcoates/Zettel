@@ -108,7 +108,7 @@
           "usage": {
             "atMs": "1800000000005",
             "heat": {
-              "position": 0.07186666666666668
+              "band": "TOKEN_HEAT_BAND_GREEN"
             },
             "startedAtMs": "${NOW}",
             "text": "6.5k"
@@ -123,7 +123,7 @@
         "startedAtMs": "${NOW}",
         "tokens": {
           "heat": {
-            "position": 0.07186666666666668
+            "band": "TOKEN_HEAT_BAND_GREEN"
           },
           "text": "6.5k"
         }
@@ -161,7 +161,7 @@
           "usage": {
             "atMs": "1800000000011",
             "heat": {
-              "position": 0.14373333333333335
+              "band": "TOKEN_HEAT_BAND_GREEN"
             },
             "startedAtMs": "${NOW}",
             "text": "12.9k"
@@ -176,7 +176,7 @@
         "startedAtMs": "${NOW}",
         "tokens": {
           "heat": {
-            "position": 0.14373333333333335
+            "band": "TOKEN_HEAT_BAND_GREEN"
           },
           "text": "12.9k"
         }
