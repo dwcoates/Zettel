@@ -59,6 +59,21 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
+// ownedDup answers a descriptor of its own onto F, for code under test that
+// makes an *os.File of the number it is handed and so owns it. NEVER HAND SUCH
+// CODE F's OWN NUMBER: the second *os.File's finalizer closes the number at
+// some later collection, when it may be anybody's, and it once closed the
+// runtime's signal pipe, which crashed this package's whole test binary
+// ("signal_recv: inconsistent state").
+func ownedDup(t *testing.T, f *os.File) int {
+	t.Helper()
+	fd, err := syscall.Dup(int(f.Fd()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return fd
+}
+
 func TestForwardEvents(t *testing.T) {
 	// Arrange: an open file standing in for the invoker's events stream.
 	r, w, err := os.Pipe()
@@ -67,13 +82,16 @@ func TestForwardEvents(t *testing.T) {
 	}
 	defer r.Close()
 	defer w.Close()
-	fd := strconv.Itoa(int(w.Fd()))
+	fd := ownedDup(t, w)
 
 	// Act
-	argv, extra, err := forwardEvents([]string{"--module", "/m", "--events-fd", fd})
+	argv, extra, err := forwardEvents([]string{"--module", "/m", "--events-fd", strconv.Itoa(fd)})
+	for _, f := range extra {
+		defer f.Close()
+	}
 
 	// Assert
-	if err != nil || !reflect.DeepEqual(argv, []string{"--module", "/m", "--events-fd", "4"}) || len(extra) != 1 || extra[0].Fd() != w.Fd() {
+	if err != nil || !reflect.DeepEqual(argv, []string{"--module", "/m", "--events-fd", "4"}) || len(extra) != 1 || extra[0].Fd() != uintptr(fd) {
 		t.Fatalf("forwardEvents = %v, %v, %v; want the runner told fd 4 and the stream forwarded", argv, extra, err)
 	}
 }
@@ -169,7 +187,7 @@ func TestEventsStreamIsCloseOnExec(t *testing.T) {
 	}
 	defer r.Close()
 	defer w.Close()
-	fd := int(w.Fd())
+	fd := ownedDup(t, w)
 	if _, _, errno := syscall.Syscall(syscall.SYS_FCNTL, uintptr(fd), syscall.F_SETFD, 0); errno != 0 {
 		t.Fatalf("clear close-on-exec: %v", errno)
 	}
@@ -178,9 +196,10 @@ func TestEventsStreamIsCloseOnExec(t *testing.T) {
 	stream, err := eventsStream(fd)
 
 	// Assert
-	if err != nil || stream.Fd() != w.Fd() {
+	if err != nil || stream.Fd() != uintptr(fd) {
 		t.Fatalf("eventsStream = %v, %v; want the stream at fd %d", stream, err, fd)
 	}
+	defer stream.Close()
 	flags, _, errno := syscall.Syscall(syscall.SYS_FCNTL, uintptr(fd), syscall.F_GETFD, 0)
 	if errno != 0 || flags&syscall.FD_CLOEXEC == 0 {
 		t.Fatalf("fd flags = %#x (%v), want FD_CLOEXEC so no unit inherits the stream", flags, errno)
