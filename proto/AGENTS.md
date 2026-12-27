@@ -256,7 +256,8 @@ daemon or webapp change reruns it, and `daemon/reposcans/checkoutscans` runs I7
 over the sources git holds: the scan reads them itself for the strings
 `--print-packages` prints, and hands the script those that hold one with
 `--candidates-from`.
-`test-check-conversation-isolation.sh` (run by `make validate`) drives the real
+`test-check-conversation-isolation.sh` (the `conversation-isolation-harness` suite)
+drives the real
 script against fixture trees in both directions — a gate nobody has watched fail
 is not a gate.
 

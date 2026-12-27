@@ -224,7 +224,9 @@ test-carry-unary-clients:
 	$(BACKGROUND) ./scripts/test-carry-unary-clients.sh
 
 # Validate both the source schema and the checked-in Go/TS generated artifacts.
-validate: lint test-check-conversation-isolation test-check-generated test-generator-id test-carry-unary-clients check-generated
+# The test-* targets above are no part of it: each script is a suite of its own
+# (tools/test/runner/roster), so it runs once and is selectable by itself.
+validate: lint check-generated
 
 clean:
 	rm -rf gen
