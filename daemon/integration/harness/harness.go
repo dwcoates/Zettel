@@ -74,6 +74,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"zettel/shared/layout"
+	"zettel/shared/layout/layouttest"
 
 	"zettel/daemon/integration/fakegit"
 	"zettel/daemon/internal/buildid"
@@ -370,6 +372,9 @@ func newPinnedCheckout(dir, repo string) (string, error) {
 	if err := writePinnedConfig(dir); err != nil {
 		return "", fmt.Errorf("lay the elisp loader into the pinned checkout %s: %w", dir, err)
 	}
+	if err := writePinnedLayout(dir, layouttest.Standard()); err != nil {
+		return "", err
+	}
 	link := filepath.Join(dir, "proto")
 	if err := os.Symlink(filepath.Join(repo, "proto"), link); err != nil && !errors.Is(err, fs.ErrExist) {
 		return "", fmt.Errorf("link the render vocabulary into %s: %w", dir, err)
@@ -383,6 +388,23 @@ func newPinnedCheckout(dir, repo string) (string, error) {
 		return "", err
 	}
 	return dir, nil
+}
+
+// writePinnedLayout writes entries as the layout file of the checkout at dir,
+// which is what makes it a checkout of Zettel.
+func writePinnedLayout(dir string, entries layouttest.Entries) error {
+	body, err := json.Marshal(entries)
+	if err != nil {
+		return fmt.Errorf("encode the pinned checkout's layout: %w", err)
+	}
+	file := filepath.Join(dir, filepath.FromSlash(layout.File))
+	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+		return fmt.Errorf("make %s: %w", filepath.Dir(file), err)
+	}
+	if err := os.WriteFile(file, body, 0o644); err != nil {
+		return fmt.Errorf("write %s: %w", file, err)
+	}
+	return nil
 }
 
 // newDaemonCheckout lays one daemon's own pinned checkout at dir and

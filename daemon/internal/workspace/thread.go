@@ -33,9 +33,9 @@ func ThreadsDir(library string) string { return filepath.Join(library, "threads"
 
 // ChatSystemPrompt reads the chat system prompt from the corpus DIR, at use
 // time: what FleetDeps.ChatSystemPrompt is in production.
-func ChatSystemPrompt(dir string) func() (string, error) {
+func ChatSystemPrompt(dir prompts.Dir) func() (string, error) {
 	return func() (string, error) {
-		brief, err := prompts.Load(dir, BriefChatSystem)
+		brief, err := dir.Load(BriefChatSystem)
 		if err != nil {
 			return "", err
 		}

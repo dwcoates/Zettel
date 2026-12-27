@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"zettel/shared/dlog"
@@ -455,5 +456,34 @@ func TestAnAssetCutBeforeItsEndIsRecorded(t *testing.T) {
 				t.Fatalf("record = %+v, want 4 of 10 bytes sent and the cause", record.Context)
 			}
 		})
+	}
+}
+
+// TestTheEntryPointIsServedFromWhereTheDistStandsNow pins that the dist is
+// asked per request, so a deploy that installs it elsewhere needs no restart.
+func TestTheEntryPointIsServedFromWhereTheDistStandsNow(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	moved := t.TempDir()
+	if err := os.WriteFile(filepath.Join(moved, entryPoint), []byte("<html>moved</html>"), 0o644); err != nil {
+		t.Fatalf("write the moved entry point: %v", err)
+	}
+	var dist atomic.Value
+	dist.Store(h.WebappDist)
+	deps := h.Deps
+	deps.WebappDist = func() string { return dist.Load().(string) }
+	surface, err := New(deps)
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	dist.Store(moved)
+	rec := httptest.NewRecorder()
+
+	// Act.
+	surface.(*server).assets().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+
+	// Assert.
+	if !strings.Contains(rec.Body.String(), "moved") {
+		t.Fatalf("body = %q, want the moved dist's entry point", rec.Body.String())
 	}
 }

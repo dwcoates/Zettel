@@ -142,7 +142,7 @@ type Deps struct {
 	Footer Footer
 	// PromptsDir is where BriefOwed is read from AT USE TIME, so an edit
 	// takes effect without a daemon bounce.
-	PromptsDir string
+	PromptsDir prompts.Dir
 	// Log is the keeper's canonical logger.
 	Log dlog.Logger
 }
@@ -155,7 +155,7 @@ type Keeper struct {
 // New builds a keeper. It panics on a missing collaborator, because a
 // half-wired keeper is a boot defect, not a runtime condition.
 func New(deps Deps) *Keeper {
-	if deps.Store == nil || deps.Topbar == nil || deps.Footer == nil || deps.Log == nil || deps.PromptsDir == "" {
+	if deps.Store == nil || deps.Topbar == nil || deps.Footer == nil || deps.Log == nil || deps.PromptsDir == nil {
 		panic("wssummary: New requires Store, Topbar, Footer, PromptsDir and Log")
 	}
 	return &Keeper{deps: deps}
@@ -271,8 +271,8 @@ func (k *Keeper) OwedNote(ctx context.Context, ws ids.WorkspaceID) (string, bool
 
 // Note composes the meta-wrapped note asking for a summary from the
 // BriefOwed brief in PROMPTSDIR, exactly as OwedNote appends it.
-func Note(promptsDir string) (string, error) {
-	brief, err := prompts.Load(promptsDir, BriefOwed)
+func Note(promptsDir prompts.Dir) (string, error) {
+	brief, err := promptsDir.Load(BriefOwed)
 	if err != nil {
 		return "", fmt.Errorf("read the %s brief: %w", BriefOwed, err)
 	}

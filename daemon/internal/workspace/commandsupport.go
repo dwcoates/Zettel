@@ -82,7 +82,7 @@ func (v *verbs) raisePromptsFault(ctx context.Context, log dlog.Logger, detail s
 	v.raiseDaemonFault(ctx, log, opCommandSupport, faultstate.Fault{
 		Kind:     health.KindPromptsDirMissing,
 		Detail:   detail,
-		Evidence: map[string]string{"path": v.deps.PromptsDir},
+		Evidence: map[string]string{"path": v.promptsPath()},
 		OpenedAt: v.now(),
 	}, func(faultstate.Fault) bool { return true }, nil)
 }
@@ -94,4 +94,14 @@ func (v *verbs) raisePromptsFault(ctx context.Context, log dlog.Logger, detail s
 func (v *verbs) clearPromptsFault(ctx context.Context, log dlog.Logger) {
 	health.CloseOnEdge(ctx, health.ReporterFaults(v.deps.Health), log, health.EdgePromptsDirServed,
 		health.EdgeScope{DaemonOnly: true}, v.now())
+}
+
+// promptsPath is the prompts directory as a fault names it, or why there is
+// none to name.
+func (v *verbs) promptsPath() string {
+	dir, err := v.deps.PromptsDir()
+	if err != nil {
+		return err.Error()
+	}
+	return dir
 }

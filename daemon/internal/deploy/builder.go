@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"zettel/shared/layout"
 
 	"zettel/shared/dlog"
 	"zettel/shared/outputtext"
@@ -67,7 +68,7 @@ type ScriptBuilder struct {
 	Override string
 	// WifiInstalled is the installed Wi-Fi helper app (Live.WifiApp), on the
 	// platform that has one; empty on one that has none. The build stages the
-	// helper (wifi-helper/build.sh) and hands it this app to reuse: an app
+	// helper (the layout's wifi_helper_build) and hands it this app to reuse: an app
 	// built from the same sources is copied rather than rebuilt, so codesign
 	// (and the signing key it unlocks) runs only when the sources changed.
 	WifiInstalled string
@@ -116,7 +117,11 @@ func (b *ScriptBuilder) Build(ctx context.Context, staging string) error {
 		return &BuildFailed{Step: "setup", Detail: err.Error(), Log: b.LogDir}
 	}
 	logPath := filepath.Join(b.LogDir, fmt.Sprintf("build-%d.log", b.Clock.Now().UnixNano()))
-	steps := b.steps(staging)
+	steps, err := b.steps(staging)
+	if err != nil {
+		b.Log.Error(opBuild, "could not find the build's scripts in the checkout's layout; nothing was built", dlog.Context{"cause": err.Error()})
+		return &BuildFailed{Step: "setup", Detail: err.Error(), Log: b.LogDir}
+	}
 	results := make([]stepResult, len(steps))
 	results[0] = b.runStep(ctx, steps[0], logPath)
 	if results[0].failed == nil {
@@ -193,14 +198,17 @@ func (b *ScriptBuilder) logOutcomes(step, out string) {
 // steps are the build's commands, in build order: the protobufs, then every
 // build-frontend target into staging and the Wi-Fi helper, which Build runs
 // side by side once the protobufs are built — or the Override alone.
-func (b *ScriptBuilder) steps(staging string) []buildStep {
+func (b *ScriptBuilder) steps(staging string) ([]buildStep, error) {
 	if b.Override != "" {
-		return []buildStep{{name: "build", argv: []string{b.Override, "--out", staging}}}
+		return []buildStep{{name: "build", argv: []string{b.Override, "--out", staging}}}, nil
 	}
 	// The proto target takes no --out: the bindings are sources the other
 	// targets compile from, generated into the checkout (build-frontend.sh
 	// build_proto).
-	script := filepath.Join(b.ModuleRoot, "bin", "build-frontend.sh")
+	script, err := layout.SourcePath(b.ModuleRoot, layout.BuildScript)
+	if err != nil {
+		return nil, fmt.Errorf("deploy: find the build script: %w", err)
+	}
 	steps := []buildStep{{name: "proto", argv: []string{"bash", script, "proto"}}}
 	targets := Targets
 	if b.Launcher {
@@ -215,16 +223,18 @@ func (b *ScriptBuilder) steps(staging string) []buildStep {
 	if b.WifiInstalled != "" {
 		// THE HELPER'S OWN BUILD, not a build-frontend target: build.sh is the
 		// one build of the app, which the installer runs too
-		// (bin/requirements.sh, install_app_build). The path named here is the
-		// forwarder to src/services/wifi/helper/build.sh: an older daemon
-		// deploying a newer checkout runs it too
-		// (proto/vocab/staged-build.json, "wifi_helper_command").
+		// (bin/requirements.sh, install_app_build). Its command is
+		// proto/vocab/staged-build.json's "wifi_helper_command".
+		helper, err := layout.SourcePath(b.ModuleRoot, layout.WifiHelperBuild)
+		if err != nil {
+			return nil, fmt.Errorf("deploy: find the Wi-Fi helper's build: %w", err)
+		}
 		steps = append(steps, buildStep{
 			name: "wifi",
-			argv: []string{"bash", filepath.Join(b.ModuleRoot, "wifi-helper", "build.sh"), Staged{Dir: staging}.WifiApp(), "--reuse", b.WifiInstalled},
+			argv: []string{"bash", helper, Staged{Dir: staging}.WifiApp(), "--reuse", b.WifiInstalled},
 		})
 	}
-	return steps
+	return steps, nil
 }
 
 // stepErr answers a step's failure: the error that kept it from running, or

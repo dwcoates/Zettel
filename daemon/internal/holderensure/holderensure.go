@@ -10,6 +10,7 @@
 package holderensure
 
 import (
+	"zettel/shared/layout"
 	"context"
 	"errors"
 	"fmt"
@@ -87,7 +88,10 @@ type manifest struct {
 // feature ON leaves off (`enabled_by`) is passed over, as the installer
 // removes it.
 func Declared(root string, home zettelhome.Home, on features.Set) ([]Holder, error) {
-	rootPath := filepath.Join(root, "requirements.json")
+	rootPath, err := layout.SourcePath(root, layout.RequirementsManifest)
+	if err != nil {
+		return nil, fmt.Errorf("holderensure: find the requirements manifest: %w", err)
+	}
 	rootManifest, err := read(rootPath)
 	if err != nil {
 		return nil, err

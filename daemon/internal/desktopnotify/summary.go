@@ -71,7 +71,7 @@ type Summarizer struct {
 	// nothing, so its banner carries no summary. REQUIRED.
 	Disabled func(context.Context, ids.WorkspaceID) (bool, error)
 	// PromptsDir holds the brief, read at use time.
-	PromptsDir string
+	PromptsDir prompts.Dir
 	// Timeout bounds the call. Zero is DefaultSummaryTimeout.
 	Timeout time.Duration
 	// Log is the summarizer's canonical logger.
@@ -156,7 +156,7 @@ func (s Summarizer) summarize(ctx context.Context, ws ids.WorkspaceID, call sent
 		log.Info(opSummary, "the workspace is disabled; the {what} call is not made", dlog.Context{"what": call.what})
 		return "", "the workspace is disabled"
 	}
-	brief, err := prompts.Load(s.PromptsDir, call.brief)
+	brief, err := s.PromptsDir.Load(call.brief)
 	if err != nil {
 		log.Error(opSummary, "the {what} brief could not be read", dlog.Context{
 			"what": call.what, "brief": call.brief, "cause": err.Error(),

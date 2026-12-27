@@ -1194,7 +1194,7 @@ func TestStartHandsTheSupervisorTheWholeSpawn(t *testing.T) {
 	f := newFleetFixture(t)
 	f.deps.StoreSocket = "/sock/store.sock"
 	f.deps.NodeBin = "/bin/node"
-	f.deps.MainJS = "/shim/main.js"
+	f.bundle.path = "/shim/main.js"
 	f.deps.Fake = true
 	f.deps.ForbidVendor = true
 	fleet, err := NewFleet(f.deps)
@@ -1664,20 +1664,21 @@ func TestStartMarksTheResumeARebindOnlyWhenTheCallerIsABind(t *testing.T) {
 // fakeBundle is the installed shim bundle a spawn holds.
 type fakeBundle struct {
 	mu       sync.Mutex
+	path     string
 	build    string
 	err      error
 	held     int
 	released int
 }
 
-func (b *fakeBundle) Hold() (string, func(), error) {
+func (b *fakeBundle) Hold() (string, string, func(), error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.err != nil {
-		return "", func() {}, b.err
+		return "", "", func() {}, b.err
 	}
 	b.held++
-	return b.build, func() {
+	return b.path, b.build, func() {
 		b.mu.Lock()
 		defer b.mu.Unlock()
 		b.released++

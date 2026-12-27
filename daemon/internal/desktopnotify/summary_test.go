@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"zettel/shared/prompts"
 
 	"zettel/logging/logsite"
 	"zettel/shared/dlog"
@@ -61,10 +62,10 @@ func briefDir(t *testing.T, body string) string {
 
 const validBrief = "<!-- used by: x; placeholders: {{answer}} -->\nSummarize:\n{{answer}}\n"
 
-func newSummarizer(t *testing.T, h *fakeHeadless, dirs fakeConfigDirs, prompts string) (Summarizer, *dlog.TestLogger) {
+func newSummarizer(t *testing.T, h *fakeHeadless, dirs fakeConfigDirs, promptsDir string) (Summarizer, *dlog.TestLogger) {
 	t.Helper()
 	log := dlog.NewTestLogger()
-	return Summarizer{Headless: h, ConfigDirs: dirs, PromptsDir: prompts, Log: log,
+	return Summarizer{Headless: h, ConfigDirs: dirs, PromptsDir: prompts.Fixed(promptsDir), Log: log,
 		Disabled: func(context.Context, ids.WorkspaceID) (bool, error) { return false, nil }}, log
 }
 

@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"zettel/shared/layout"
 
 	"zettel/daemon/integration/fakegit"
 	"zettel/daemon/internal/buildid"
@@ -274,5 +275,23 @@ func TestADaemonCheckoutsElispBuildIsTheTemplates(t *testing.T) {
 	// Assert
 	if err != nil || got != want {
 		t.Fatalf("the daemon checkout's elisp build = %q, %v; want the template's %q", got, err, want)
+	}
+}
+
+// The pinned checkout carries the layout file, which is what a daemon knows a
+// checkout by and reads every location from.
+func TestThePinnedCheckoutCarriesALayoutFile(t *testing.T) {
+	// Arrange
+	repo := t.TempDir()
+	if err := os.WriteFile(filepath.Join(repo, "requirements.json"), []byte(`{"requirements": []}`), 0o644); err != nil {
+		t.Fatalf("write the stand-in manifest: %v", err)
+	}
+
+	// Act
+	checkout, err := newPinnedCheckout(filepath.Join(t.TempDir(), "checkout"), repo)
+
+	// Assert
+	if err != nil || !layout.Holds(checkout) {
+		t.Fatalf("newPinnedCheckout = %q, %v; want a checkout holding %s", checkout, err, layout.File)
 	}
 }

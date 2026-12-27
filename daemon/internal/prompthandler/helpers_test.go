@@ -9,6 +9,7 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"zettel/shared/prompts"
 
 	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/deploystate"
@@ -591,7 +592,7 @@ func newHarness(t *testing.T) *harness {
 		Merge:      h.merge,
 		Production: h.production,
 		Imperative: h.judge,
-		PromptsDir: contextSummaryBriefDir(t),
+		PromptsDir: prompts.Fixed(contextSummaryBriefDir(t)),
 		Panels: func(_ context.Context, _ ids.WorkspaceID, command conversationv1.SessionCommand) (*zettelv1.SubmitPromptCommandPanel, error) {
 			h.askedMu.Lock()
 			h.asked = append(h.asked, command)

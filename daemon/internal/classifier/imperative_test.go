@@ -54,8 +54,8 @@ var imperativeBrief = prompts.Prompt{
 func imperativeJudge(t *testing.T, out string, runErr error, asked *string) *vendorImperativeJudge {
 	t.Helper()
 	guard := permissiveGuard(t)
-	j := &vendorImperativeJudge{newVendorRun(guard, headless.New(guard, "fake-claude", discardSpend, dlog.NewTestLogger()), "unused")}
-	j.load = func(string, string) (prompts.Prompt, error) { return imperativeBrief, nil }
+	j := &vendorImperativeJudge{newVendorRun(guard, headless.New(guard, "fake-claude", discardSpend, dlog.NewTestLogger()), prompts.Fixed("unused"))}
+	j.load = func(prompts.Dir, string) (prompts.Prompt, error) { return imperativeBrief, nil }
 	j.splice = func(_ prompts.Prompt, values map[string]string) (string, error) {
 		return values["token_imperative"] + "|" + values["token_other"] + "|" + values["message"], nil
 	}

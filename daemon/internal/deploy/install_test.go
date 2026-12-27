@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+	"zettel/shared/layout"
+	"zettel/shared/layout/layouttest"
 
 	"zettel/shared/dlog"
 )
@@ -127,23 +129,34 @@ func TestInstallingATreeSwapsItWhole(t *testing.T) {
 func TestLiveNamesWhereTheDaemonRunsFrom(t *testing.T) {
 	tests := []struct {
 		name       string
-		live       Live
+		pinned     layout.Places
 		wantShim   string
 		wantWebapp string
 	}{
-		{name: "the checkout's own artifacts", live: Live{ModuleRoot: "/m"},
-			wantShim: "/m/agent-shim/claude/shim/dist/main.js", wantWebapp: "/m/webapp/dist"},
-		{name: "the daemon pointed elsewhere", live: Live{ModuleRoot: "/m", Shim: "/s/main.js", Webapp: "/w/dist"},
+		{name: "the checkout's own artifacts",
+			wantShim: "agent-shim/claude/shim/dist/main.js", wantWebapp: "webapp/dist"},
+		{name: "the daemon pointed elsewhere", pinned: layout.Places{Shim: "/s/main.js", Webapp: "/w/dist"},
 			wantShim: "/s/main.js", wantWebapp: "/w/dist"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			root := t.TempDir()
+			layouttest.Write(t, root)
+			live := Live{ModuleRoot: root, Places: openPlaces(t, root, tc.pinned)}
+			under := func(path string) string {
+				if filepath.IsAbs(path) {
+					return path
+				}
+				return filepath.Join(root, path)
+			}
+
 			// Act
-			shim, webapp := tc.live.ShimMain(), tc.live.WebappDist()
+			shim, webapp := live.ShimMain(), live.WebappDist()
 
 			// Assert
-			if shim != tc.wantShim || webapp != tc.wantWebapp {
-				t.Fatalf("live = (%q, %q), want (%q, %q)", shim, webapp, tc.wantShim, tc.wantWebapp)
+			if shim != under(tc.wantShim) || webapp != under(tc.wantWebapp) {
+				t.Fatalf("(shim, webapp) = (%q, %q), want (%q, %q)", shim, webapp, under(tc.wantShim), under(tc.wantWebapp))
 			}
 		})
 	}

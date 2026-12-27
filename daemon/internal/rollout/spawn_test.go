@@ -102,7 +102,7 @@ func TestJoiningAddrPathNamesTheOneReportFile(t *testing.T) {
 
 func TestSpawnRefusesWithNoDaemonBinary(t *testing.T) {
 	// Arrange
-	spawner := NewProcessSpawner("", t.TempDir(), nil, inheritEnv, dlog.NewTestLogger())
+	spawner := NewProcessSpawner(at(""), t.TempDir(), nil, inheritEnv, dlog.NewTestLogger())
 
 	// Act
 	_, err := spawner.Spawn(context.Background(), "127.0.0.1:7777")
@@ -115,7 +115,7 @@ func TestSpawnRefusesWithNoDaemonBinary(t *testing.T) {
 
 func TestSpawnRefusesWithNoIncumbentAddress(t *testing.T) {
 	// Arrange
-	spawner := NewProcessSpawner("/bin/true", t.TempDir(), nil, inheritEnv, dlog.NewTestLogger())
+	spawner := NewProcessSpawner(at("/bin/true"), t.TempDir(), nil, inheritEnv, dlog.NewTestLogger())
 
 	// Act
 	_, err := spawner.Spawn(context.Background(), "")
@@ -138,7 +138,7 @@ func TestSpawnAnswersTheAddressTheSuccessorReports(t *testing.T) {
 	if err := os.WriteFile(script, []byte(body), 0o755); err != nil {
 		t.Fatalf("write the stand-in: %v", err)
 	}
-	spawner := NewProcessSpawner(script, state, nil, inheritEnv, dlog.NewTestLogger())
+	spawner := NewProcessSpawner(at(script), state, nil, inheritEnv, dlog.NewTestLogger())
 	spawner.Timeout = 10 * time.Second
 
 	// Act
@@ -173,7 +173,7 @@ func TestSpawnLeavesTheSuccessorRunningWhenTheIncumbentsContextEnds(t *testing.T
 	if err := os.WriteFile(script, []byte(body), 0o755); err != nil {
 		t.Fatalf("write the stand-in: %v", err)
 	}
-	spawner := NewProcessSpawner(script, state, nil, inheritEnv, dlog.NewTestLogger())
+	spawner := NewProcessSpawner(at(script), state, nil, inheritEnv, dlog.NewTestLogger())
 	spawner.Timeout = 10 * time.Second
 	ctx, cancel := context.WithCancel(context.Background())
 
@@ -272,7 +272,7 @@ func TestSpawnPutsTheSuccessorInItsOwnSession(t *testing.T) {
 	if err := os.WriteFile(script, []byte(body), 0o755); err != nil {
 		t.Fatalf("write the stand-in: %v", err)
 	}
-	spawner := NewProcessSpawner(script, state, nil, inheritEnv, dlog.NewTestLogger())
+	spawner := NewProcessSpawner(at(script), state, nil, inheritEnv, dlog.NewTestLogger())
 	spawner.Timeout = 10 * time.Second
 
 	// Act
@@ -327,7 +327,7 @@ func reportingBody(state string) string {
 func TestSpawnFailsAtTheDeadlineWhenALiveSuccessorNeverReports(t *testing.T) {
 	// Arrange: a successor that stays up and never reports.
 	state := t.TempDir()
-	spawner := NewProcessSpawner(spawnScript(t, state, "exec sleep 60\n"), state, nil, inheritEnv, dlog.NewTestLogger())
+	spawner := NewProcessSpawner(at(spawnScript(t, state, "exec sleep 60\n")), state, nil, inheritEnv, dlog.NewTestLogger())
 	spawner.Timeout = 20 * time.Millisecond
 	spawner.StopGrace = 50 * time.Millisecond
 
@@ -351,7 +351,7 @@ func TestSpawnFailsAtTheDeadlineWhenALiveSuccessorNeverReports(t *testing.T) {
 func TestSpawnNamesTheExitOfASuccessorThatDiesBeforeReporting(t *testing.T) {
 	// Arrange: a deadline no test run reaches, so only the exit can answer.
 	state := t.TempDir()
-	spawner := NewProcessSpawner(spawnScript(t, state, "exit 2\n"), state, nil, inheritEnv, dlog.NewTestLogger())
+	spawner := NewProcessSpawner(at(spawnScript(t, state, "exit 2\n")), state, nil, inheritEnv, dlog.NewTestLogger())
 	spawner.Timeout = time.Hour
 
 	// Act
@@ -370,7 +370,7 @@ func TestSpawnNamesTheExitOfASuccessorThatDiesBeforeReporting(t *testing.T) {
 func TestSpawnAnswersTheAddressASuccessorReportedBeforeItExited(t *testing.T) {
 	// Arrange: the report lands, then the process ends, before any poll.
 	state := t.TempDir()
-	spawner := NewProcessSpawner(spawnScript(t, state, reportingBody(state)+"exit 3\n"), state, nil, inheritEnv, dlog.NewTestLogger())
+	spawner := NewProcessSpawner(at(spawnScript(t, state, reportingBody(state)+"exit 3\n")), state, nil, inheritEnv, dlog.NewTestLogger())
 	spawner.Timeout = time.Hour
 
 	// Act
@@ -391,7 +391,7 @@ func TestSpawnClearsAStaleReportFromAnEarlierHandover(t *testing.T) {
 	if err := ReportJoiningAddr(state, "127.0.0.1:9999"); err != nil {
 		t.Fatalf("ReportJoiningAddr: %v", err)
 	}
-	spawner := NewProcessSpawner("/usr/bin/true", state, nil, inheritEnv, dlog.NewTestLogger())
+	spawner := NewProcessSpawner(at("/usr/bin/true"), state, nil, inheritEnv, dlog.NewTestLogger())
 	spawner.Timeout = 20 * time.Millisecond
 
 	// Act
@@ -437,7 +437,7 @@ func TestTheSuccessorInheritsTheIncumbentsConfiguration(t *testing.T) {
 func TestSpawnAnswersTheHandleWhenTheSuccessorNeverReports(t *testing.T) {
 	// Arrange: a process that starts and exits without reporting.
 	state := t.TempDir()
-	spawner := NewProcessSpawner("/usr/bin/true", state, nil, inheritEnv, dlog.NewTestLogger())
+	spawner := NewProcessSpawner(at("/usr/bin/true"), state, nil, inheritEnv, dlog.NewTestLogger())
 	spawner.Timeout = 20 * time.Millisecond
 
 	// Act
@@ -457,7 +457,7 @@ func TestSpawnAnswersTheHandleWhenTheSuccessorNeverReports(t *testing.T) {
 
 func TestSpawnAnswersNoHandleWhenNothingStarted(t *testing.T) {
 	// Arrange
-	spawner := NewProcessSpawner(filepath.Join(t.TempDir(), "absent"), t.TempDir(), nil, inheritEnv, dlog.NewTestLogger())
+	spawner := NewProcessSpawner(at(filepath.Join(t.TempDir(), "absent")), t.TempDir(), nil, inheritEnv, dlog.NewTestLogger())
 
 	// Act
 	successor, err := spawner.Spawn(context.Background(), "127.0.0.1:7777")
@@ -498,7 +498,7 @@ func TestStopReapsTheSuccessor(t *testing.T) {
 			if err := os.WriteFile(script, []byte(body), 0o755); err != nil {
 				t.Fatalf("write the stand-in: %v", err)
 			}
-			spawner := NewProcessSpawner(script, state, nil, inheritEnv, dlog.NewTestLogger())
+			spawner := NewProcessSpawner(at(script), state, nil, inheritEnv, dlog.NewTestLogger())
 			spawner.Timeout = 10 * time.Second
 			spawner.StopGrace = 50 * time.Millisecond
 			successor, err := spawner.Spawn(context.Background(), "127.0.0.1:7777")
@@ -527,7 +527,7 @@ func TestStopReapsTheSuccessor(t *testing.T) {
 func spawnStandIn(t *testing.T, tail string, probe HealthProbe) Successor {
 	t.Helper()
 	state := t.TempDir()
-	spawner := NewProcessSpawner(spawnScript(t, state, reportingBody(state)+tail), state, nil, inheritEnv, dlog.NewTestLogger())
+	spawner := NewProcessSpawner(at(spawnScript(t, state, reportingBody(state)+tail)), state, nil, inheritEnv, dlog.NewTestLogger())
 	spawner.Timeout = 10 * time.Second
 	spawner.StopGrace = 50 * time.Millisecond
 	spawner.Probe = probe
@@ -623,7 +623,7 @@ func TestSpawnReplacementStartsAnOrdinaryDaemonThatReplaces(t *testing.T) {
 	state := t.TempDir()
 	report := filepath.Join(state, "last")
 	body := "for last; do :; done\nprintf '%s' \"$last\" > " + report + ".tmp\nmv " + report + ".tmp " + report + "\n"
-	spawner := NewProcessSpawner(spawnScript(t, state, body), state, nil, inheritEnv, dlog.NewTestLogger())
+	spawner := NewProcessSpawner(at(spawnScript(t, state, body)), state, nil, inheritEnv, dlog.NewTestLogger())
 
 	// Act
 	pid, err := spawner.SpawnReplacement(context.Background())
@@ -692,7 +692,7 @@ func TestEverySpawnStartsItsProcessOnTheConfigurationArgv(t *testing.T) {
 			state := t.TempDir()
 			argv := filepath.Join(state, "argv")
 			body := reportingBody(state) + "printf '%s\\n' \"$@\" > " + argv + ".tmp\nmv " + argv + ".tmp " + argv + "\n"
-			spawner := NewProcessSpawner(spawnScript(t, state, body), state, config, inheritEnv, dlog.NewTestLogger())
+			spawner := NewProcessSpawner(at(spawnScript(t, state, body)), state, config, inheritEnv, dlog.NewTestLogger())
 
 			// Act
 			exited, err := tt.spawn(spawner)
@@ -716,7 +716,7 @@ func TestEverySpawnStartsItsProcessOnTheConfigurationArgv(t *testing.T) {
 
 func TestSpawnReplacementRefusesWithNoDaemonBinary(t *testing.T) {
 	// Arrange
-	spawner := NewProcessSpawner("", t.TempDir(), nil, inheritEnv, dlog.NewTestLogger())
+	spawner := NewProcessSpawner(at(""), t.TempDir(), nil, inheritEnv, dlog.NewTestLogger())
 
 	// Act
 	_, err := spawner.SpawnReplacement(context.Background())
@@ -751,7 +751,7 @@ func TestSpawnStartsNoSuccessorWhoseEnvironmentCannotBeRead(t *testing.T) {
 	// Arrange
 	state := t.TempDir()
 	script := spawnScript(t, state, reportingBody(state))
-	spawner := NewProcessSpawner(script, state, nil, func() ([]string, error) { return nil, errors.New("the env file is gone") }, dlog.NewTestLogger())
+	spawner := NewProcessSpawner(at(script), state, nil, func() ([]string, error) { return nil, errors.New("the env file is gone") }, dlog.NewTestLogger())
 
 	// Act
 	_, err := spawner.Spawn(context.Background(), "127.0.0.1:7777")
@@ -767,7 +767,7 @@ func TestSpawnStartsNoSuccessorWhoseEnvironmentCannotBeRead(t *testing.T) {
 
 func TestSpawnReplacementStartsNoProcessWhoseEnvironmentCannotBeRead(t *testing.T) {
 	// Arrange
-	spawner := NewProcessSpawner("/bin/true", t.TempDir(), nil, func() ([]string, error) { return nil, errors.New("the env file is gone") }, dlog.NewTestLogger())
+	spawner := NewProcessSpawner(at("/bin/true"), t.TempDir(), nil, func() ([]string, error) { return nil, errors.New("the env file is gone") }, dlog.NewTestLogger())
 
 	// Act
 	pid, err := spawner.SpawnReplacement(context.Background())
@@ -811,13 +811,13 @@ func brokenSpawners(t *testing.T) []struct {
 		self    string
 		want    string
 	}{
-		{name: "no binary is named", spawner: NewProcessSpawner("", dir, nil, inheritEnv, dlog.NewTestLogger()), self: "127.0.0.1:7777", want: "no daemon binary"},
-		{name: "the binary is gone", spawner: NewProcessSpawner(filepath.Join(dir, "gone"), dir, nil, inheritEnv, dlog.NewTestLogger()), self: "127.0.0.1:7777", want: "no such file"},
-		{name: "the binary is not executable", spawner: NewProcessSpawner(plain, dir, nil, inheritEnv, dlog.NewTestLogger()), self: "127.0.0.1:7777", want: "not an executable file"},
-		{name: "the binary is a directory", spawner: NewProcessSpawner(dir, dir, nil, inheritEnv, dlog.NewTestLogger()), self: "127.0.0.1:7777", want: "not an executable file"},
-		{name: "no environment source is wired", spawner: NewProcessSpawner(exe, dir, nil, nil, dlog.NewTestLogger()), self: "127.0.0.1:7777", want: "no environment source"},
-		{name: "the environment cannot be read", spawner: NewProcessSpawner(exe, dir, nil, failing, dlog.NewTestLogger()), self: "127.0.0.1:7777", want: "the env file is gone"},
-		{name: "no incumbent address is told", spawner: NewProcessSpawner(exe, dir, nil, inheritEnv, dlog.NewTestLogger()), self: "", want: "never left to infer"},
+		{name: "no binary is named", spawner: NewProcessSpawner(at(""), dir, nil, inheritEnv, dlog.NewTestLogger()), self: "127.0.0.1:7777", want: "no daemon binary"},
+		{name: "the binary is gone", spawner: NewProcessSpawner(at(filepath.Join(dir, "gone")), dir, nil, inheritEnv, dlog.NewTestLogger()), self: "127.0.0.1:7777", want: "no such file"},
+		{name: "the binary is not executable", spawner: NewProcessSpawner(at(plain), dir, nil, inheritEnv, dlog.NewTestLogger()), self: "127.0.0.1:7777", want: "not an executable file"},
+		{name: "the binary is a directory", spawner: NewProcessSpawner(at(dir), dir, nil, inheritEnv, dlog.NewTestLogger()), self: "127.0.0.1:7777", want: "not an executable file"},
+		{name: "no environment source is wired", spawner: NewProcessSpawner(at(exe), dir, nil, nil, dlog.NewTestLogger()), self: "127.0.0.1:7777", want: "no environment source"},
+		{name: "the environment cannot be read", spawner: NewProcessSpawner(at(exe), dir, nil, failing, dlog.NewTestLogger()), self: "127.0.0.1:7777", want: "the env file is gone"},
+		{name: "no incumbent address is told", spawner: NewProcessSpawner(at(exe), dir, nil, inheritEnv, dlog.NewTestLogger()), self: "", want: "never left to infer"},
 	}
 }
 
@@ -866,7 +866,7 @@ func TestPreflightPassesAndChangesNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	var asked atomic.Int32
-	spawner := NewProcessSpawner(runnableBinary(t), state, nil, func() ([]string, error) {
+	spawner := NewProcessSpawner(at(runnableBinary(t)), state, nil, func() ([]string, error) {
 		asked.Add(1)
 		return os.Environ(), nil
 	}, dlog.NewTestLogger())
@@ -892,7 +892,7 @@ func TestSpawnReplacementRefusesANonExecutableBinary(t *testing.T) {
 	if err := os.WriteFile(plain, []byte("#!/bin/sh\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	spawner := NewProcessSpawner(plain, t.TempDir(), nil, inheritEnv, dlog.NewTestLogger())
+	spawner := NewProcessSpawner(at(plain), t.TempDir(), nil, inheritEnv, dlog.NewTestLogger())
 
 	// Act
 	pid, err := spawner.SpawnReplacement(context.Background())
@@ -913,5 +913,25 @@ func TestAJoiningAddressReportNeverPutsAVanishedStateRootBack(t *testing.T) {
 	// Assert.
 	if _, statErr := os.Stat(root); !errors.Is(err, fs.ErrNotExist) || !errors.Is(statErr, fs.ErrNotExist) {
 		t.Fatalf("err = %v and the root %v, want a not-exist error and no root", err, statErr)
+	}
+}
+
+// at is a daemon binary that stays at one path.
+func at(exe string) func() string { return func() string { return exe } }
+
+func TestASpawnStartsTheBinaryWhereItIsInstalledNow(t *testing.T) {
+	// Arrange
+	exe := filepath.Join(t.TempDir(), "absent")
+	spawner := NewProcessSpawner(func() string { return exe }, t.TempDir(), nil, inheritEnv, dlog.NewTestLogger())
+	if err := spawner.Preflight("127.0.0.1:1"); err == nil {
+		t.Fatal("want a refusal while nothing is installed")
+	}
+
+	// Act: the install puts the binary somewhere else.
+	exe = "/usr/bin/true"
+
+	// Assert
+	if err := spawner.Preflight("127.0.0.1:1"); err != nil {
+		t.Fatalf("Preflight = %v; want the binary installed now", err)
 	}
 }

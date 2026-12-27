@@ -98,7 +98,7 @@ func (f configDirsFunc) ConfigDirFor(ctx context.Context, ws ids.WorkspaceID) (s
 	return f(ctx, ws)
 }
 
-func abbreviationBrief(string, string) (prompts.Prompt, error) {
+func abbreviationBrief(prompts.Dir, string) (prompts.Prompt, error) {
 	return prompts.Prompt{Name: BriefQuestionAbbreviation, Body: "abbreviate: {{question}}", Placeholders: []string{"question"}}, nil
 }
 
@@ -107,7 +107,7 @@ func TestHeadlessAbbreviator(t *testing.T) {
 	cases := []struct {
 		name      string
 		answers   []string
-		load      func(string, string) (prompts.Prompt, error)
+		load      func(prompts.Dir, string) (prompts.Prompt, error)
 		dirs      account.WorkspaceConfigDirs
 		want      string
 		wantErr   string
@@ -116,14 +116,14 @@ func TestHeadlessAbbreviator(t *testing.T) {
 		{name: "a valid answer", answers: []string{"Fusion at iron"}, load: abbreviationBrief, dirs: acct, want: "Fusion at iron", wantCalls: 1},
 		{name: "an invalid answer is asked again", answers: []string{strings.Repeat("word ", 9), "Fusion at iron"}, load: abbreviationBrief, dirs: acct, want: "Fusion at iron", wantCalls: 2},
 		{name: "no valid answer", answers: []string{strings.Repeat("word ", 9)}, load: abbreviationBrief, dirs: acct, wantErr: headless.CauseInvalidAnswer, wantCalls: 2},
-		{name: "an unreadable brief", load: func(string, string) (prompts.Prompt, error) { return prompts.Prompt{}, errors.New("gone") }, dirs: acct, wantErr: "unreadable"},
+		{name: "an unreadable brief", load: func(prompts.Dir, string) (prompts.Prompt, error) { return prompts.Prompt{}, errors.New("gone") }, dirs: acct, wantErr: "unreadable"},
 		{name: "no account root", load: abbreviationBrief, dirs: configDirsFunc(func(context.Context, ids.WorkspaceID) (string, error) { return "", errors.New("forgotten") }), wantErr: "no account root"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
 			runner := &scriptedRunner{answers: tc.answers}
-			a := HeadlessAbbreviator{Headless: runner, ConfigDirs: tc.dirs, PromptsDir: "/prompts", Load: tc.load}
+			a := HeadlessAbbreviator{Headless: runner, ConfigDirs: tc.dirs, PromptsDir: prompts.Fixed("/prompts"), Load: tc.load}
 
 			// Act
 			got, err := a.Abbreviate(context.Background(), dlog.NewTestLogger(), thr, longQuestion)
@@ -181,7 +181,7 @@ func TestTheAbbreviationCallIsBoundedByTheShortAnswerTimeout(t *testing.T) {
 	// Arrange
 	acct := configDirsFunc(func(context.Context, ids.WorkspaceID) (string, error) { return "/acct", nil })
 	runner := &scriptedRunner{answers: []string{"Fusion at iron"}}
-	a := HeadlessAbbreviator{Headless: runner, ConfigDirs: acct, PromptsDir: "/prompts", Load: abbreviationBrief}
+	a := HeadlessAbbreviator{Headless: runner, ConfigDirs: acct, PromptsDir: prompts.Fixed("/prompts"), Load: abbreviationBrief}
 
 	// Act
 	if _, err := a.Abbreviate(context.Background(), dlog.NewTestLogger(), thr, longQuestion); err != nil {

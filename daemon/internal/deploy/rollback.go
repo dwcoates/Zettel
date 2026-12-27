@@ -64,6 +64,11 @@ type previous struct {
 	standalone     map[Component]bool
 	// launcher records that the deploy asked to restart the launcher.
 	launcher bool
+	// undoMove puts the record of where the artifacts are installed back to
+	// where it stood; nil until the install moved it. movedDaemon says the
+	// daemon binary's own place changed.
+	undoMove    func() error
+	movedDaemon bool
 }
 
 // restartedStandalone records that the deploy asked standalone service C to
@@ -77,7 +82,7 @@ func (p *previous) restartedStandalone(c Component) {
 
 // touched reports whether the deploy changed anything a rollback restores.
 func (p *previous) touched() bool {
-	return len(p.kept) > 0 || p.store || p.sidecar || len(p.standalone) > 0 || p.launcher
+	return len(p.kept) > 0 || p.store || p.sidecar || len(p.standalone) > 0 || p.launcher || p.undoMove != nil
 }
 
 // keep copies what stands at one live path aside before an install writes it.
@@ -156,6 +161,14 @@ func (d *Deployer) rollback(ctx context.Context, p *previous, nonce string, caus
 		if err != nil {
 			d.log.Error(opRollback, "could not restore a previous artifact", dlog.WithCause(kFields, err))
 			fail(k.component, "restore "+k.live, err)
+		}
+	}
+	if p.undoMove != nil {
+		// THE RECORD GOES BACK WITH THE ARTIFACTS, under the same exclusion of
+		// spawns the move ran under.
+		if err := d.deps.Bundle.Replace(p.undoMove); err != nil {
+			d.log.Error(opRollback, "could not record the artifacts' previous places again", dlog.WithCause(fields, err))
+			fail(ComponentDaemon, "record the previous places", err)
 		}
 	}
 	switch {

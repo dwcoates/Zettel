@@ -3,6 +3,7 @@ package classifier
 import (
 	"context"
 	"testing"
+	"zettel/shared/prompts"
 
 	"zettel/logging/clock"
 	"zettel/shared/dlog"
@@ -17,7 +18,7 @@ func TestNewBuildsTheVendorJudge(t *testing.T) {
 	guard := forbiddingGuard(t)
 
 	// Act.
-	got, err := New(guard, headless.New(guard, "fake-claude", discardSpend, dlog.NewTestLogger()), "/prompts", dlog.NewTestLogger(), clock.System{})
+	got, err := New(guard, headless.New(guard, "fake-claude", discardSpend, dlog.NewTestLogger()), prompts.Fixed("/prompts"), dlog.NewTestLogger(), clock.System{})
 
 	// Assert.
 	if err != nil {
@@ -27,8 +28,8 @@ func TestNewBuildsTheVendorJudge(t *testing.T) {
 	if !ok {
 		t.Fatalf("New() = %T, want *vendorJudge", got)
 	}
-	if judge.headless.Bin() != "fake-claude" || judge.promptsDir != "/prompts" {
-		t.Fatalf("judge = {bin:%q promptsDir:%q}, want the constructor's arguments", judge.headless.Bin(), judge.promptsDir)
+	if judge.headless.Bin() != "fake-claude" || judgeDir(t, judge.promptsDir) != "/prompts" {
+		t.Fatalf("judge = {bin:%q promptsDir:%q}, want the constructor's arguments", judge.headless.Bin(), judgeDir(t, judge.promptsDir))
 	}
 }
 
@@ -37,7 +38,7 @@ func TestNewBuildsTheVendorJudge(t *testing.T) {
 // first classification rather than refuse.
 func TestNewWiresTheProductionRunSeam(t *testing.T) {
 	// Arrange.
-	got, err := New(forbiddingGuard(t), headless.New(forbiddingGuard(t), "fake-claude", discardSpend, dlog.NewTestLogger()), "/prompts", dlog.NewTestLogger(), clock.System{})
+	got, err := New(forbiddingGuard(t), headless.New(forbiddingGuard(t), "fake-claude", discardSpend, dlog.NewTestLogger()), prompts.Fixed("/prompts"), dlog.NewTestLogger(), clock.System{})
 	if err != nil {
 		t.Fatalf("New() error = %v, want nil", err)
 	}
@@ -87,4 +88,14 @@ func TestRouteRefusesToNameAnUndeclaredRoute(t *testing.T) {
 	}()
 	// Act
 	_ = Route(7).String()
+}
+
+// judgeDir is the directory a judge reads its briefs from.
+func judgeDir(t *testing.T, dir prompts.Dir) string {
+	t.Helper()
+	at, err := dir()
+	if err != nil {
+		t.Fatalf("resolve the prompts directory: %v", err)
+	}
+	return at
 }

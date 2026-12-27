@@ -620,7 +620,10 @@ type Deps struct {
 	Asks *Asks
 	// Prompts reads the briefs at use time. The field holds the directory,
 	// not a cached brief, because a brief is never cached across a use.
-	PromptsDir string
+	PromptsDir prompts.Dir
+	// CheckoutRoot is Zettel's own checkout, whose layout names the direct
+	// landing's script.
+	CheckoutRoot string
 	// DeployConfig reads a repository's `.zettel/lifecycle.yaml`, at every
 	// deploy. nil means the real filesystem (lifecycleconfig.OnDisk).
 	DeployConfig lifecycleconfig.Files
@@ -1003,7 +1006,7 @@ const (
 // BriefsFrom is the production BriefLoader: it reads dir at EVERY use, so
 // editing a brief takes effect without a daemon bounce, and a missing file or a
 // placeholder the values do not cover is LOUD rather than a hole in a prompt.
-func BriefsFrom(dir string) BriefLoader { return BriefLoader(prompts.Splicer(dir)) }
+func BriefsFrom(dir prompts.Dir) BriefLoader { return BriefLoader(dir.Splicer()) }
 
 // ScriptRunner runs one command in a directory and reports its combined output
 // and exit code. An error means the run could not be CLASSIFIED (the script

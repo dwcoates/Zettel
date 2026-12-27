@@ -19,6 +19,7 @@
 package buildid
 
 import (
+	"zettel/shared/layout"
 	"bufio"
 	"bytes"
 	"crypto/sha256"
@@ -70,7 +71,25 @@ var loadModule = regexp.MustCompile(`^\(zettel-workspace--load-module "([^"]+)"\
 
 // ElispModules answers the module names lisp/loader.el loads, in load order.
 func ElispModules(moduleRoot string) ([]string, error) {
-	loader := filepath.Join(moduleRoot, "lisp", "loader.el")
+	dir, err := elispDir(moduleRoot)
+	if err != nil {
+		return nil, err
+	}
+	return elispModulesIn(dir)
+}
+
+// elispDir is where the elisp frontend stands, as the checkout's layout names
+// it now.
+func elispDir(moduleRoot string) (string, error) {
+	dir, err := layout.SourcePath(moduleRoot, layout.Elisp)
+	if err != nil {
+		return "", fmt.Errorf("buildid: find the elisp: %w", err)
+	}
+	return dir, nil
+}
+
+func elispModulesIn(dir string) ([]string, error) {
+	loader := filepath.Join(dir, "loader.el")
 	raw, err := os.ReadFile(loader)
 	if err != nil {
 		return nil, fmt.Errorf("buildid: read the elisp loader %s: %w", loader, err)
@@ -112,13 +131,17 @@ func ElispOf(modules []Module) string {
 // file is absent contributes nothing — exactly as it contributes nothing to
 // what Emacs loads.
 func Elisp(moduleRoot string) (string, error) {
-	names, err := ElispModules(moduleRoot)
+	dir, err := elispDir(moduleRoot)
+	if err != nil {
+		return "", err
+	}
+	names, err := elispModulesIn(dir)
 	if err != nil {
 		return "", err
 	}
 	modules := make([]Module, 0, len(names))
 	for _, name := range names {
-		path := filepath.Join(moduleRoot, "lisp", name+".el")
+		path := filepath.Join(dir, name+".el")
 		hash, err := File(path)
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
@@ -144,40 +167,43 @@ const EnvShimBuild = "SHIM_BUILD_SHA"
 // hash until the shim has answered (by which time node has read the file),
 // and an install REPLACES it only under the exclusive side of the same lock.
 type ShimBundle struct {
-	path     string
+	path     func() string
 	override string
 	mu       sync.RWMutex
 }
 
-// NewShimBundle guards the bundle at path. override is EnvShimBuild's value,
-// used only while no bundle exists at path.
-func NewShimBundle(path, override string) *ShimBundle {
+// NewShimBundle guards the bundle installed wherever path answers, asked at
+// each use. override is EnvShimBuild's value, used only while no bundle exists
+// there.
+func NewShimBundle(path func() string, override string) *ShimBundle {
 	return &ShimBundle{path: path, override: strings.TrimSpace(override)}
 }
 
 // Path answers the guarded bundle's path.
-func (b *ShimBundle) Path() string { return b.path }
+func (b *ShimBundle) Path() string { return b.path() }
 
 // Build answers the installed bundle's build without holding it.
 func (b *ShimBundle) Build() (string, error) {
 	b.mu.RLock()
 	defer b.mu.RUnlock()
-	return b.buildLocked()
+	return b.buildLocked(b.path())
 }
 
-// Hold answers the installed bundle's build and HOLDS it installed until
-// release is called. The caller spawns from it and releases once the spawned
-// shim has answered. release is always safe to call exactly once, error or not.
-func (b *ShimBundle) Hold() (build string, release func(), err error) {
+// Hold answers the installed bundle's path and build and HOLDS it installed
+// until release is called. The caller spawns from that path and releases once
+// the spawned shim has answered. release is always safe to call exactly once,
+// error or not.
+func (b *ShimBundle) Hold() (path, build string, release func(), err error) {
 	b.mu.RLock()
 	var once sync.Once
 	release = func() { once.Do(b.mu.RUnlock) }
-	build, err = b.buildLocked()
+	path = b.path()
+	build, err = b.buildLocked(path)
 	if err != nil {
 		release()
-		return "", func() {}, err
+		return "", "", func() {}, err
 	}
-	return build, release, nil
+	return path, build, release, nil
 }
 
 // Replace runs install with the bundle held EXCLUSIVELY, so no spawn hashes
@@ -188,8 +214,8 @@ func (b *ShimBundle) Replace(install func() error) error {
 	return install()
 }
 
-func (b *ShimBundle) buildLocked() (string, error) {
-	build, err := File(b.path)
+func (b *ShimBundle) buildLocked(path string) (string, error) {
+	build, err := File(path)
 	if err == nil {
 		return build, nil
 	}
@@ -197,7 +223,7 @@ func (b *ShimBundle) buildLocked() (string, error) {
 		return b.override, nil
 	}
 	if errors.Is(err, fs.ErrNotExist) {
-		return "", fmt.Errorf("buildid: the shim build is unresolvable: %s does not exist and %s is unset", b.path, EnvShimBuild)
+		return "", fmt.Errorf("buildid: the shim build is unresolvable: %s does not exist and %s is unset", path, EnvShimBuild)
 	}
 	return "", err
 }

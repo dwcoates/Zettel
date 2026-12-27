@@ -259,7 +259,7 @@ func TestShimBundleBuild(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			b := NewShimBundle(path, tc.override)
+			b := NewShimBundle(at(path), tc.override)
 
 			// Act
 			got, err := b.Build()
@@ -280,8 +280,8 @@ func TestShimBundleBuild(t *testing.T) {
 
 func TestAHeldBundleCannotBeReplaced(t *testing.T) {
 	// Arrange
-	b := NewShimBundle(filepath.Join(t.TempDir(), "main.js"), "fake")
-	_, release, err := b.Hold()
+	b := NewShimBundle(at(filepath.Join(t.TempDir(), "main.js")), "fake")
+	_, _, release, err := b.Hold()
 	if err != nil {
 		t.Fatalf("Hold: %v", err)
 	}
@@ -303,10 +303,10 @@ func TestAHeldBundleCannotBeReplaced(t *testing.T) {
 
 func TestAFailedHoldHoldsNothing(t *testing.T) {
 	// Arrange
-	b := NewShimBundle(filepath.Join(t.TempDir(), "main.js"), "")
+	b := NewShimBundle(at(filepath.Join(t.TempDir(), "main.js")), "")
 
 	// Act
-	_, release, err := b.Hold()
+	_, _, release, err := b.Hold()
 	release()
 
 	// Assert
@@ -321,7 +321,7 @@ func TestAFailedHoldHoldsNothing(t *testing.T) {
 
 func TestReplaceRunsTheInstall(t *testing.T) {
 	// Arrange
-	b := NewShimBundle(filepath.Join(t.TempDir(), "main.js"), "")
+	b := NewShimBundle(at(filepath.Join(t.TempDir(), "main.js")), "")
 	ran := false
 
 	// Act
@@ -331,6 +331,35 @@ func TestReplaceRunsTheInstall(t *testing.T) {
 	if err != nil || !ran {
 		t.Fatalf("Replace = %v, ran %v; want the install run", err, ran)
 	}
+}
+
+// at is a bundle installed at one fixed path.
+func at(path string) func() string { return func() string { return path } }
+
+func TestAHoldAnswersTheBundleWhereItStandsNow(t *testing.T) {
+	// Arrange
+	first, second := filepath.Join(t.TempDir(), "main.js"), filepath.Join(t.TempDir(), "main.js")
+	for _, path := range []string{first, second} {
+		if err := os.WriteFile(path, []byte(path), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	current := first
+	b := NewShimBundle(func() string { return current }, "")
+	want, err := File(second)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	current = second
+	path, build, release, err := b.Hold()
+
+	// Assert
+	if err != nil || path != second || build != want {
+		t.Fatalf("Hold = %q %q, %v; want the bundle at %q", path, build, err, second)
+	}
+	release()
 }
 
 func ptr(s string) *string { return &s }

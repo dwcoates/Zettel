@@ -13,7 +13,7 @@ import (
 func TestBriefsFromIsLoudAboutAMissingBrief(t *testing.T) {
 	// Arrange: a prompts directory with nothing in it.
 	dir := t.TempDir()
-	load := BriefsFrom(dir)
+	load := BriefsFrom(prompts.Fixed(dir))
 
 	// Act.
 	_, err := load(BriefConflictResolve, map[string]string{})
@@ -30,7 +30,7 @@ func TestBriefsFromIsLoudAboutAMissingBrief(t *testing.T) {
 func TestBriefsFromReadsTheDirectoryAtEveryUse(t *testing.T) {
 	// Arrange: a loader over a directory whose brief appears between uses.
 	dir := t.TempDir()
-	load := BriefsFrom(dir)
+	load := BriefsFrom(prompts.Fixed(dir))
 	if _, err := load("late", map[string]string{}); err == nil {
 		t.Fatal("the brief was already there; the test's premise is wrong")
 	}
@@ -60,7 +60,7 @@ func TestBriefsFromIsThePromptsSplicer(t *testing.T) {
 	values := map[string]string{"a": "world"}
 
 	// Act
-	got, err := BriefsFrom(dir)("b", values)
+	got, err := BriefsFrom(prompts.Fixed(dir))("b", values)
 	want, wantErr := prompts.Splicer(dir)("b", values)
 
 	// Assert

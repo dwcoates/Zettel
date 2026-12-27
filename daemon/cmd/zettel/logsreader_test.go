@@ -3,10 +3,13 @@ package main
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+	"zettel/shared/layout"
+	"zettel/shared/layout/layouttest"
 
 	"zettel/shared/dlog"
 	"zettel/shared/scriptrunner"
@@ -29,16 +32,17 @@ func (f *fakeLines) RunLinesWith(_ context.Context, dir string, argv []string, o
 func TestTheLogsReaderReadsEveryWarningAndErrorOfTheSpan(t *testing.T) {
 	// Arrange
 	since := time.Date(2026, 11, 14, 12, 0, 0, 0, time.UTC)
+	module := layoutCheckout(t)
 	runner := &fakeLines{run: scriptrunner.Run{Output: "{\"level\":\"warn\",\"operation\":\"a\",\"message\":\"m\"}\nlogs: one sink unreadable\n"}}
 
 	// Act
-	got, err := logsReader(runner, "/module", dlog.NewTestLogger())(context.Background(), "/repo", since, since.Add(time.Minute), 0)
+	got, err := logsReader(runner, module, dlog.NewTestLogger())(context.Background(), "/repo", since, since.Add(time.Minute), 0)
 
 	// Assert
 	if err != nil || len(got) != 1 || got[0].Operation != "a" {
 		t.Fatalf("read = (%+v, %v), want the one record", got, err)
 	}
-	wantArgv := []string{"/module/bin/logs.sh", "--all", "--json", "--level", "warn", "--since", "2026-11-14T12:00:00Z", "--until", "2026-11-14T12:01:00Z"}
+	wantArgv := []string{filepath.Join(module, "bin", "logs.sh"), "--all", "--json", "--level", "warn", "--since", "2026-11-14T12:00:00Z", "--until", "2026-11-14T12:01:00Z"}
 	if runner.dir != "/repo" || !slices.Equal(runner.argv, wantArgv) || runner.opts.Timeout != logsReadBound(0) {
 		t.Fatalf("ran %v in %s bounded %v, want %v in /repo bounded %v", runner.argv, runner.dir, runner.opts.Timeout, wantArgv, logsReadBound(0))
 	}
@@ -58,7 +62,7 @@ func TestTheLogsReaderFailsLoudly(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act
-			_, err := logsReader(tt.runner, "/module", dlog.NewTestLogger())(context.Background(), "/repo", time.Now(), time.Now(), 0)
+			_, err := logsReader(tt.runner, layoutCheckout(t), dlog.NewTestLogger())(context.Background(), "/repo", time.Now(), time.Now(), 0)
 
 			// Assert
 			if err == nil || !strings.Contains(err.Error(), tt.want) {
@@ -106,7 +110,7 @@ func TestTheLogsReaderRecordsEveryReadsOutcome(t *testing.T) {
 			log := dlog.NewTestLogger()
 
 			// Act
-			_, err := logsReader(&fakeLines{run: tt.run}, "/module", log)(context.Background(), "/repo", since, until, tt.expected)
+			_, err := logsReader(&fakeLines{run: tt.run}, layoutCheckout(t), log)(context.Background(), "/repo", since, until, tt.expected)
 
 			// Assert
 			if (err != nil) != tt.wantErr {
@@ -139,10 +143,33 @@ func TestTheLogsReaderRecordsNothingForANonZeroExit(t *testing.T) {
 	log := dlog.NewTestLogger()
 
 	// Act
-	_, err := logsReader(&fakeLines{run: scriptrunner.Run{ExitCode: 2, Output: "x"}}, "/module", log)(context.Background(), "/repo", time.Now(), time.Now(), 0)
+	_, err := logsReader(&fakeLines{run: scriptrunner.Run{ExitCode: 2, Output: "x"}}, layoutCheckout(t), log)(context.Background(), "/repo", time.Now(), time.Now(), 0)
 
 	// Assert
 	if err == nil || len(log.Records()) != 0 {
 		t.Fatalf("read = %v with records %+v, want the exit error and no record", err, log.Records())
 	}
+}
+
+// The log reader is found through the checkout's layout at each read, so a
+// checkout with no layout file fails the read and runs nothing.
+func TestTheLogsReaderRefusesACheckoutWithNoLayout(t *testing.T) {
+	// Arrange
+	runner := &fakeLines{}
+
+	// Act
+	_, err := logsReader(runner, t.TempDir(), dlog.NewTestLogger())(context.Background(), "/repo", time.Now(), time.Now(), 0)
+
+	// Assert
+	if err == nil || !strings.Contains(err.Error(), layout.File) || len(runner.argv) != 0 {
+		t.Fatalf("read = %v, ran %v; want the refusal naming %s and nothing run", err, runner.argv, layout.File)
+	}
+}
+
+// layoutCheckout is a checkout holding its layout file alone.
+func layoutCheckout(t testing.TB) string {
+	t.Helper()
+	root := t.TempDir()
+	layouttest.Write(t, root)
+	return root
 }

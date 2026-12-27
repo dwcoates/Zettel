@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zettel/shared/prompts"
 
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
@@ -358,7 +359,7 @@ func TestChatSystemPromptReadsTheCorpusBrief(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
-			read := ChatSystemPrompt(tc.dir(t))
+			read := ChatSystemPrompt(prompts.Fixed(tc.dir(t)))
 
 			// Act
 			text, err := read()

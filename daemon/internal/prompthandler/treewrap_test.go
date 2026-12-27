@@ -86,7 +86,7 @@ func TestATreeWrapNoteWhoseBriefIsMissingForwardsNothing(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	h.db.treeWrap = 40
-	h.h.deps.PromptsDir = t.TempDir()
+	h.h.deps.PromptsDir = prompts.Fixed(t.TempDir())
 
 	// Act
 	_, err := h.submit("hello")
@@ -105,7 +105,7 @@ func TestTheTreeWrapBriefSplicesItsColumns(t *testing.T) {
 	dir := filepath.Join("..", "..", "..", "prompts")
 
 	// Act
-	note, err := treeWrapNote(dir, 40)
+	note, err := treeWrapNote(prompts.Fixed(dir), 40)
 
 	// Assert
 	if err != nil || !strings.HasPrefix(note, prompts.MetaOpen) || strings.Count(note, "40 columns") < 2 {

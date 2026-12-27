@@ -10,6 +10,9 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"zettel/daemon/internal/installed"
+	"zettel/shared/layout"
+	"zettel/shared/layout/layouttest"
 
 	"zettel/daemon/internal/deployapi"
 	"zettel/daemon/internal/state/faultstate"
@@ -421,6 +424,7 @@ type fakeServices struct {
 	storeErr   error
 	sidecarErr error
 	// standaloneErr fails a standalone service's restart, by component.
+	redefined     map[Component]bool
 	standaloneErr map[Component]error
 	launcherErr   error
 	// recovers makes a failing restart fail ONCE: every later restart of
@@ -453,6 +457,19 @@ func (s *fakeServices) RestartSidecar(context.Context) error {
 		s.sidecarErr = nil
 	}
 	return err
+}
+
+// ApplyDefinition records the apply of each service whose definition the test
+// marks changed or failing; every other is unchanged and unrecorded.
+func (s *fakeServices) ApplyDefinition(_ context.Context, sv Standalone) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.redefined[sv.Component] {
+		return false, nil
+	}
+	s.calls = append(s.calls, "apply:"+string(sv.Component))
+	err := s.standaloneErr[sv.Component]
+	return true, err
 }
 
 func (s *fakeServices) RestartStandalone(_ context.Context, sv Standalone) error {
@@ -779,6 +796,17 @@ var (
 	theOld   = artifacts{shim: "shim-1", webappEntry: "Web1", daemon: "daemon-1", store: "store-1", sidecar: "sidecar-1", learn: "learn-1", tests: "tests-1", wifiService: "wifi-service-1", watcherService: "watcher-service-1", loginService: "login-service-1", chessboardService: "chessboard-service-1", newsDigestService: "newsdigest-service-1", resources: "resources-1", lock: "lock-1", holder: "holder-1", vendorHolder: "vendor-holder-1", wifi: "wifi-1"}
 )
 
+// openPlaces reads where the checkout at root has its artifacts installed,
+// with every non-empty field of pinned named by a flag.
+func openPlaces(t testing.TB, root string, pinned layout.Places) *installed.Places {
+	t.Helper()
+	places, err := installed.Open(root, pinned)
+	if err != nil {
+		t.Fatalf("open the installed places: %v", err)
+	}
+	return places
+}
+
 // theHolders are the harness's declared socket holders.
 var theHolders = []holderensure.Holder{
 	{ID: "socket-holder-daemon", Label: "com.zettel.sockethold.daemon", Service: "sockethold-daemon"},
@@ -794,13 +822,14 @@ func withWifiHelper(t *testing.T) func(*Live) {
 func newHarness(t *testing.T, opts ...func(*Live)) *harness {
 	t.Helper()
 	root := t.TempDir()
+	layouttest.Write(t, root)
 	writeFile(t, filepath.Join(root, "lisp", "loader.el"), "(zettel-workspace--load-module \"core\")\n")
 	writeFile(t, filepath.Join(root, "lisp", "core.el"), "(provide 'core)\n")
 	elisp, err := buildid.Elisp(root)
 	if err != nil {
 		t.Fatal(err)
 	}
-	live := Live{ModuleRoot: root, CacheBin: filepath.Join(t.TempDir(), "bin")}
+	live := Live{ModuleRoot: root, CacheBin: filepath.Join(t.TempDir(), "bin"), Places: openPlaces(t, root, layout.Places{})}
 	for _, opt := range opts {
 		opt(&live)
 	}
@@ -845,7 +874,7 @@ func newHarness(t *testing.T, opts ...func(*Live)) *harness {
 		Live:        live,
 		StagingRoot: filepath.Join(t.TempDir(), "staging"),
 		Builder:     h.builder,
-		Bundle:      buildid.NewShimBundle(live.ShimMain(), ""),
+		Bundle:      buildid.NewShimBundle(live.ShimMain, ""),
 		DaemonBuild: hashOf(t, theFresh.daemon),
 		Rollout:     h.rollout,
 		Reports:     h.reports,

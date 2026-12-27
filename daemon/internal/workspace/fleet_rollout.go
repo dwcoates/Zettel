@@ -481,7 +481,7 @@ func (f *Fleet) Prelaunch(ctx context.Context, ws ids.WorkspaceID) (ShimClient, 
 	uds := f.freshSocketPath(ws)
 	// THE BUNDLE IS HELD FROM THE HASH TO THE SHIM'S ANSWER, as every spawn
 	// holds it: the build the prelaunch states is the bytes node runs.
-	build, release, err := f.deps.ShimBundle.Hold()
+	mainJS, build, release, err := f.deps.ShimBundle.Hold()
 	if err != nil {
 		log.Error(opFleetRollout, "the installed shim bundle's build is unresolvable; no shim is prelaunched", dlog.Context{
 			dlog.KeyWorkspaceID: string(ws), "cause": err.Error(),
@@ -500,7 +500,7 @@ func (f *Fleet) Prelaunch(ctx context.Context, ws ids.WorkspaceID) (ShimClient, 
 		SessionID:       session.HostSessionID,
 		ShimBuildSHA:    build,
 		NodeBin:         f.deps.NodeBin,
-		MainJS:          f.deps.MainJS,
+		MainJS:          mainJS,
 		Fake:            f.deps.Fake,
 		LogSink:         sink.File(),
 		LogWarningsSink: sink.WarningsFile(),

@@ -1,0 +1,80 @@
+// Package layouttest lays a checkout's layout file into a test's fixture.
+package layouttest
+
+import (
+	"encoding/json"
+	"maps"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"zettel/shared/layout"
+)
+
+// Entries are a layout file's two groups.
+type Entries struct {
+	Sources   map[string]string `json:"sources"`
+	Artifacts map[string]string `json:"artifacts"`
+}
+
+// Standard are the entries of the repository's own .zettel/layout.json
+// (layouttest_test.go holds the two equal).
+func Standard() Entries {
+	return Entries{
+		Sources: map[string]string{
+			"vocab": "proto/vocab", "prompts": "prompts", "metaprompt": "metaprompt.md",
+			"metaprompt_lead": "metaprompt-lead.md", "metaprompt_merge_queue": "metaprompt-merge-queue.md",
+			"metaprompt_queue_bypass": "metaprompt-queue-bypass.md", "elisp": "lisp", "emacs_init": "emacs",
+			"doom": "doom", "images": "images", "tldr_grammar": "tree-sitter-tldr/tldr_prompt/src",
+			"commit_hook": "hooks/prepare-commit-msg-emoji.sh", "build_script": "bin/build-frontend.sh",
+			"requirements_script": "bin/requirements.sh", "requirements_manifest": "requirements.json",
+			"wifi_helper_build": "src/services/wifi/helper/build.sh", "land_direct_script": "bin/land-direct.sh",
+			"logs_script": "bin/logs.sh", "push_release_script": "bin/push-release.sh",
+			"byte_compile_script": "bin/byte-compile.sh", "readiness_script": "bin/readiness-report.sh",
+			"contract_check_script": "bin/daemon-contract-current.sh",
+			"bounce_script":         "scripts/bounce-zettel-forcefully.sh", "shim_doctor_script": "scripts/agent-shim-doctor.sh",
+		},
+		Artifacts: map[string]string{
+			"daemon": "daemon/bin/zettel", "shim": "agent-shim/claude/shim/dist/main.js", "webapp": "webapp/dist",
+		},
+	}
+}
+
+// Moved is Standard with every entry under a directory of its own, the layout
+// a landing that moves everything would write.
+func Moved() Entries {
+	e := Standard()
+	for _, group := range []map[string]string{e.Sources, e.Artifacts} {
+		for name, at := range group {
+			group[name] = "moved/" + at
+		}
+	}
+	return e
+}
+
+// Write writes the standard layout into root.
+func Write(t testing.TB, root string) { WriteEntries(t, root, Standard()) }
+
+// WriteWith writes the standard layout into root with the sources named
+// overridden.
+func WriteWith(t testing.TB, root string, sources map[string]string) {
+	e := Standard()
+	maps.Copy(e.Sources, sources)
+	WriteEntries(t, root, e)
+}
+
+// WriteEntries writes e as root's layout file.
+func WriteEntries(t testing.TB, root string, e Entries) {
+	t.Helper()
+	body, err := json.Marshal(e)
+	if err != nil {
+		t.Fatalf("layouttest: encode the layout: %v", err)
+	}
+	file := filepath.Join(root, filepath.FromSlash(layout.File))
+	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+		t.Fatalf("layouttest: make %s: %v", filepath.Dir(file), err)
+	}
+	if err := os.WriteFile(file, body, 0o644); err != nil {
+		t.Fatalf("layouttest: write %s: %v", file, err)
+	}
+}

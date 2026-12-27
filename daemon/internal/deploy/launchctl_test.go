@@ -16,6 +16,20 @@ type scriptedRunner struct {
 	answers map[string]runAnswer
 	calls   [][]string
 	dirs    []string
+	// root, when set, is a checkout a call's argv names as "/checkout".
+	root string
+}
+
+// named is argv with the runner's root written as "/checkout".
+func (r *scriptedRunner) named(argv []string) []string {
+	out := append([]string(nil), argv...)
+	if r.root == "" {
+		return out
+	}
+	for i := range out {
+		out[i] = strings.Replace(out[i], r.root, "/checkout", 1)
+	}
+	return out
 }
 
 type runAnswer struct {
@@ -27,9 +41,10 @@ type runAnswer struct {
 func (r *scriptedRunner) Run(_ context.Context, dir string, argv []string) (string, int, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.calls = append(r.calls, append([]string(nil), argv...))
+	named := r.named(argv)
+	r.calls = append(r.calls, named)
 	r.dirs = append(r.dirs, dir)
-	a := r.answers[strings.Join(argv, " ")]
+	a := r.answers[strings.Join(named, " ")]
 	return a.out, a.code, a.err
 }
 

@@ -79,6 +79,11 @@ type Standalone struct {
 	// for a service every machine runs. While its feature is off it is
 	// never installed, restarted or checked, and the installer removes it.
 	Feature string
+	// ReadsLayout is a service whose definition's arguments name a location
+	// from the checkout's layout (`{layout:...}` in its requirements entry),
+	// so a landing that moves the location changes the definition and not the
+	// build. Every deploy applies its definition (Restarter.ApplyDefinition).
+	ReadsLayout bool
 }
 
 // The standalone services.
@@ -92,7 +97,7 @@ var (
 		Held: true, Timing: restarttiming.PersistentWifi}
 	Watcher = Standalone{Component: ComponentWatcher, Label: WatcherLabel, Service: buildreport.ServiceWatcher,
 		Progress: deployprogress.Watcher, Short: "Watcher service", Display: "the Watcher service",
-		Held: true, Timing: restarttiming.Watcher}
+		Held: true, ReadsLayout: true, Timing: restarttiming.Watcher}
 	Login = Standalone{Component: ComponentLogin, Label: LoginLabel, Service: buildreport.ServiceLogin,
 		Progress: deployprogress.Login, Short: "login service", Display: "the login service",
 		Held: true, Timing: restarttiming.Login}
@@ -101,7 +106,7 @@ var (
 		Held: true, Timing: restarttiming.Chessboard, Feature: features.Chesscom}
 	NewsDigest = Standalone{Component: ComponentNewsDigest, Label: NewsDigestLabel, Service: buildreport.ServiceNewsDigest,
 		Progress: deployprogress.NewsDigest, Short: "news digest service", Display: "the news digest service",
-		Held: true, Timing: restarttiming.NewsDigest}
+		Held: true, ReadsLayout: true, Timing: restarttiming.NewsDigest}
 	Resources = Standalone{Component: ComponentResources, Label: ResourcesLabel, Service: buildreport.ServiceResources,
 		Progress: deployprogress.Resources, Short: "Resource Manager", Display: "the Resource Manager",
 		Held: true, Timing: restarttiming.Resources}
@@ -543,6 +548,27 @@ func (r *Restarter) restartStandalone(ctx context.Context, s Standalone) error {
 	}
 	r.Log.With(fields).Info(opServices, "restarted {display}", dlog.Context{"display": s.Display})
 	return nil
+}
+
+// ApplyDefinition writes standalone service S's definition as its
+// requirements render now and, when that changed it, restarts S on it. It
+// reports whether it did. A deploy runs it for a service whose build did not
+// change but whose definition names a location a landing may have moved.
+func (r *Restarter) ApplyDefinition(ctx context.Context, s Standalone) (bool, error) {
+	fields := dlog.Context{s.Short: s.Label}
+	changed, err := r.redefine(ctx, s.Label, fields)
+	if err != nil || !changed {
+		return false, err
+	}
+	if err := r.ensureStandaloneHolder(ctx, s, fields); err != nil {
+		return true, err
+	}
+	if err := r.restartOn(ctx, s.Label, changed, fields); err != nil {
+		r.failed(logsite.Msg("the {short} restart failed"), dlog.Merge(fields, dlog.Context{"short": s.Short}), err)
+		return true, fmt.Errorf("deploy: restart %s: %w", s.Label, err)
+	}
+	r.Log.With(fields).Info(opServices, "restarted {display} on its changed definition", dlog.Context{"display": s.Display})
+	return true, nil
 }
 
 // EnsureStandaloneCurrent is the boot's step for standalone service S: the

@@ -19,6 +19,7 @@ import (
 	"zettel/daemon/internal/hotreload"
 	"zettel/shared/dlog"
 	"zettel/shared/ids"
+	"zettel/shared/layout/layouttest"
 	"zettel/shared/restarttiming"
 	"zettel/shared/restarttiming/restarttimingtest"
 )
@@ -27,8 +28,9 @@ func newScriptBuilder(t *testing.T, answers map[string]runAnswer) (*ScriptBuilde
 	t.Helper()
 	runner := &scriptedRunner{answers: answers}
 	log := dlog.NewTestLogger()
+	runner.root = layoutCheckout(t)
 	return &ScriptBuilder{
-		ModuleRoot: "/checkout",
+		ModuleRoot: runner.root,
 		LogDir:     t.TempDir(),
 		Runner:     runner,
 		Clock:      newStepClock(t),
@@ -73,11 +75,31 @@ func (o *stepObserver) Told() []string {
 	return append([]string(nil), o.told...)
 }
 
+// The builder's steps as a runner records them; "/checkout" stands for the
+// builder's checkout (scriptedRunner.root).
 const (
 	protoStep  = "bash /checkout/bin/build-frontend.sh proto"
 	targetStep = "bash /checkout/bin/build-frontend.sh --out /staging/1 "
-	wifiStep   = "bash /checkout/wifi-helper/build.sh /staging/1/wifi-helper/ZettelWifi.app --reuse /home/zettel-home/ZettelWifi.app"
+	wifiStep   = "bash /checkout/src/services/wifi/helper/build.sh /staging/1/wifi-helper/ZettelWifi.app --reuse /home/zettel-home/ZettelWifi.app"
 )
+
+// layoutCheckout is a checkout holding its layout file alone.
+func layoutCheckout(t testing.TB) string {
+	t.Helper()
+	root := t.TempDir()
+	layouttest.Write(t, root)
+	return root
+}
+
+// buildSteps are b's steps into staging.
+func buildSteps(t testing.TB, b *ScriptBuilder, staging string) []buildStep {
+	t.Helper()
+	steps, err := b.steps(staging)
+	if err != nil {
+		t.Fatalf("steps: %v", err)
+	}
+	return steps
+}
 
 // sortedCopy is xs sorted, for comparing what concurrent steps did.
 func sortedCopy(xs []string) []string {
@@ -495,7 +517,7 @@ func (r *gatedRunner) gate(argv string) chan struct{} {
 }
 
 func (r *gatedRunner) Run(ctx context.Context, dir string, argv []string) (string, int, error) {
-	key := strings.Join(argv, " ")
+	key := strings.Join(r.inner.named(argv), " ")
 	r.started <- key
 	<-r.gate(key)
 	return r.inner.Run(ctx, dir, argv)
@@ -659,7 +681,7 @@ func TestEveryBuildStepIsATrackedTarget(t *testing.T) {
 			}
 			tracker.Begin(context.Background(), time.UnixMilli(1_000_000))
 
-			for _, step := range b.steps("/staging/1") {
+			for _, step := range buildSteps(t, b, "/staging/1") {
 				// Act
 				panicked := func() (p any) {
 					defer func() { p = recover() }()

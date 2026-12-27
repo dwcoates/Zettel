@@ -48,7 +48,7 @@ const completionDirectiveLead = "when you're all done, please do the following p
 // directive out itself; the daemon never merges, opens a pull request, or
 // submits a follow-up on the turn's conclusion.
 func (v *verbs) decorateOneShot(raw string, policy prompts.Source) (string, error) {
-	preamble, err := v.load(policy.Dir, BriefAutonomousPreamble)
+	preamble, err := v.load(prompts.Fixed(policy.Dir), BriefAutonomousPreamble)
 	if err != nil {
 		return "", fmt.Errorf("read the %s brief: %w", BriefAutonomousPreamble, err)
 	}
@@ -101,8 +101,12 @@ func oneShotPolicyBriefs() []string {
 // from: the daemon's corpus for the repository the daemon's own checkout lives
 // in, and the repository's own `.zettel/prompts` for every other. The
 // corpus is NEVER a fallback for another repository.
-func (v *verbs) policySourceFor(repoDir string) prompts.Source {
-	return prompts.SourceFor(repoDir, v.deps.CheckoutRoot, v.deps.PromptsDir)
+func (v *verbs) policySourceFor(repoDir string) (prompts.Source, error) {
+	corpus, err := v.deps.PromptsDir()
+	if err != nil {
+		return prompts.Source{}, fmt.Errorf("find the prompts directory: %w", err)
+	}
+	return prompts.SourceFor(repoDir, v.deps.CheckoutRoot, corpus), nil
 }
 
 // requireOneShotPolicy refuses a one-shot create whose repository states no
@@ -113,7 +117,10 @@ func (v *verbs) policySourceFor(repoDir string) prompts.Source {
 // files in its tree, the daemon detects the absence, and Emacs surfaces the
 // refusal. A repository with no such config does not inherit the daemon's own.
 func (v *verbs) requireOneShotPolicy(log dlog.Logger, repoDir string) (prompts.Source, error) {
-	policy := v.policySourceFor(repoDir)
+	policy, err := v.policySourceFor(repoDir)
+	if err != nil {
+		return prompts.Source{}, err
+	}
 	log.Info(opOneShotPolicySource, "chose the one-shot policy source", dlog.Context{
 		"repository_root": policy.RepositoryRoot,
 		"source":          policy.Kind,

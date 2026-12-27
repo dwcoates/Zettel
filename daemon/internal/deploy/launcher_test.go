@@ -144,15 +144,16 @@ func TestTheBuilderStagesTheLauncherOnlyWhenAsked(t *testing.T) {
 	}{{launcher: false, want: false}, {launcher: true, want: true}}
 	for _, tc := range cases {
 		// Arrange
-		b := &ScriptBuilder{ModuleRoot: "/m", Launcher: tc.launcher}
+		root := layoutCheckout(t)
+		b := &ScriptBuilder{ModuleRoot: root, Launcher: tc.launcher}
 
 		// Act
-		steps := b.steps("/staging")
+		steps := buildSteps(t, b, "/staging")
 
 		// Assert
 		last := steps[len(steps)-1]
 		got := last.name == LauncherTarget && reflect.DeepEqual(last.argv,
-			[]string{"bash", "/m/bin/build-frontend.sh", "--out", "/staging", LauncherTarget})
+			[]string{"bash", filepath.Join(root, "bin", "build-frontend.sh"), "--out", "/staging", LauncherTarget})
 		if got != tc.want {
 			t.Fatalf("Launcher %v: last step %+v, want the launcher staged: %v", tc.launcher, last, tc.want)
 		}

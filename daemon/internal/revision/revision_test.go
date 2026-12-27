@@ -180,7 +180,7 @@ func newHarness(t *testing.T, shim *fakeShim, promptsDir string) *harness {
 	h := &harness{feed: f, status: &fakeStatus{}, shim: shim, owed: &fakeOwed{}, log: log, finished: make(chan struct{}, 8)}
 	shims := fakeShims{shim: shim}
 	h.reviser = New(Deps{Shims: shims, Feed: f, Status: h.status, Owed: h.owed, Bound: Bound, Now: func() time.Time { return revisedAt },
-		PromptsDir: promptsDir, Life: context.Background(), Log: log})
+		PromptsDir: prompts.Fixed(promptsDir), Life: context.Background(), Log: log})
 	h.reviser.done = func() { h.finished <- struct{}{} }
 	return h
 }

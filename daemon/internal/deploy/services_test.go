@@ -1,7 +1,9 @@
 package deploy
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -2135,5 +2137,75 @@ func TestEnsureStandalonesNeverTouchesTheServiceOfAFeatureThatIsOff(t *testing.T
 	}
 	if err != nil || len(h.acts()) != len(Standalones)-1 {
 		t.Fatalf("EnsureStandalonesLoaded = %v, acts %v; want every other standalone started", err, h.acts())
+	}
+}
+
+func TestApplyDefinitionRestartsOnlyOnAChangedDefinition(t *testing.T) {
+	cases := []struct {
+		name        string
+		definition  string
+		defineErr   error
+		wantChanged bool
+		wantStarted bool
+	}{
+		{name: "an unchanged definition restarts nothing"},
+		{name: "a changed definition is loaded", definition: "<plist moved/>", wantChanged: true, wantStarted: true},
+		{name: "a definition that cannot be written is surfaced", defineErr: errors.New("define-service exited 1")},
+	}
+	for _, sv := range []Standalone{Watcher, NewsDigest} {
+		for _, tc := range cases {
+			t.Run(sv.Short+"/"+tc.name, func(t *testing.T) {
+				// Arrange: the service is installed with its definition.
+				h := newRestarter(t)
+				writeFile(t, filepath.Join(h.services.dir, sv.Label+".plist"), "<plist/>")
+				h.definition, h.defineErr = tc.definition, tc.defineErr
+
+				// Act
+				changed, err := h.r.ApplyDefinition(context.Background(), sv)
+
+				// Assert
+				if changed != tc.wantChanged || !errors.Is(err, tc.defineErr) {
+					t.Fatalf("ApplyDefinition = %v, %v; want %v, %v", changed, err, tc.wantChanged, tc.defineErr)
+				}
+				if started := slices.Contains(h.acts(), "start "+sv.Label); started != tc.wantStarted {
+					t.Fatalf("acts = %v, want the service started: %v", h.acts(), tc.wantStarted)
+				}
+			})
+		}
+	}
+}
+
+// A service is marked ReadsLayout exactly when its definition's arguments name
+// a location by its layout entry, so a deploy applies it again after a move.
+func TestTheServicesMarkedReadsLayoutAreThoseWhoseDefinitionsNameALayoutEntry(t *testing.T) {
+	// Arrange
+	raw, err := os.ReadFile(filepath.Join("..", "..", "requirements.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var manifest struct {
+		Requirements []struct {
+			Label string          `json:"label"`
+			Rest  json.RawMessage `json:"args"`
+		} `json:"requirements"`
+	}
+	if err := json.Unmarshal(raw, &manifest); err != nil {
+		t.Fatal(err)
+	}
+	named := map[string]bool{}
+	for _, r := range manifest.Requirements {
+		if bytes.Contains(r.Rest, []byte("{layout:")) {
+			named[r.Label] = true
+		}
+	}
+
+	// Act + Assert
+	for _, sv := range Standalones {
+		if sv.ReadsLayout != named[sv.Label] {
+			t.Errorf("%s: ReadsLayout = %v, but its definition names a layout entry: %v", sv.Short, sv.ReadsLayout, named[sv.Label])
+		}
+	}
+	if len(named) == 0 {
+		t.Fatal("no definition names a layout entry")
 	}
 }

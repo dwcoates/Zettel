@@ -22,6 +22,7 @@ import (
 	"zettel/daemon/internal/wssummary"
 	"zettel/logging/childgroup"
 	"zettel/shared/h2cclient"
+	"zettel/shared/prompts"
 	"zettel/testrun/testenv"
 
 	workspacev1 "zettel/proto/workspace/v1"
@@ -2103,7 +2104,7 @@ func SetSummary(t testing.TB, d *Daemon, ws *workspacev1.WorkspaceRef, long, sho
 // prompt's workspace owes its summary, composed from this daemon's own briefs.
 func (d *Daemon) OwedSummaryNote(t testing.TB) string {
 	t.Helper()
-	note, err := wssummary.Note(d.PromptsDir)
+	note, err := wssummary.Note(prompts.Fixed(d.PromptsDir))
 	if err != nil {
 		t.Fatalf("harness: compose the owed-summary note: %v", err)
 	}

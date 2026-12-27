@@ -166,7 +166,7 @@ func TestNewRefusesMissingHostMemory(t *testing.T) {
 func TestNewRefusesAMissingWebappDist(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	deps := h.withoutDep(func(d *Deps) { d.WebappDist = "" })
+	deps := h.withoutDep(func(d *Deps) { d.WebappDist = nil })
 
 	// Act.
 	_, err := New(deps)
@@ -679,7 +679,7 @@ func TestWithoutDepStripsOnlyTheOneDependency(t *testing.T) {
 	if deps.Retarget != nil || h.Deps.Retarget == nil {
 		t.Fatalf("stripped retarget = %v, harness retarget = %v; want only the copy stripped", deps.Retarget, h.Deps.Retarget)
 	}
-	if deps.DB == nil || deps.WebappDist != h.Deps.WebappDist {
+	if deps.DB == nil || deps.WebappDist == nil {
 		t.Fatal("withoutDep stripped more than the one dependency")
 	}
 }

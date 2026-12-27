@@ -22,6 +22,7 @@ import (
 	"zettel/daemon/internal/promptorigin"
 	"zettel/shared/dlog"
 	"zettel/shared/ids"
+	"zettel/shared/prompts"
 )
 
 // The typed refusals this package answers with.
@@ -127,7 +128,7 @@ type Deps struct {
 	Imperative classifier.ImperativeJudge
 	// PromptsDir is where the briefs are read from: the BriefContextSummary
 	// note a prompt opens with is composed from it.
-	PromptsDir string
+	PromptsDir prompts.Dir
 	// Panels resolves a recognized panel command. It is a FUNCTION because the
 	// four panels are assembled from facts this package does not own (the
 	// session's status, the tracker's checklist, the MCP roster, the context

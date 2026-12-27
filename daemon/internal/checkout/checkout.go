@@ -1,25 +1,22 @@
 // Package checkout resolves the Zettel checkout the daemon binary was
-// deployed from, which is what the --shim-main, --webapp-dist and
-// --prompts-dir defaults are relative to.
+// deployed from. Where anything stands inside it is the layout file's to say
+// (zettel/shared/layout).
 package checkout
 
 import (
 	"fmt"
 	"os"
 	"path/filepath"
+
+	"zettel/shared/layout"
 )
 
 // Env is the environment override for the checkout root.
 const Env = "ZETTEL_CHECKOUT"
 
-// marker is the file, relative to the repository root, that identifies a
-// checkout of Zettel: the table naming Zettel's own home directory, which no
-// other project carries.
-const marker = "proto/vocab/home.json"
-
 // Root resolves the checkout root: $ZETTEL_CHECKOUT when set, otherwise
-// the nearest ancestor of exePath that holds the marker file. The answer is the
-// repository root.
+// the nearest ancestor of exePath that holds the layout file (layout.File). The
+// answer is the repository root.
 //
 // When the environment variable is set, it is used verbatim (cleaned with
 // filepath.Clean) and is not validated against the marker, because an
@@ -28,7 +25,7 @@ const marker = "proto/vocab/home.json"
 // Absent the environment variable, exePath's symlinks are resolved first (a
 // failure to resolve them falls back to the given path rather than failing),
 // and the search walks upward from the executable's directory; the first
-// ancestor that holds the marker wins.
+// ancestor that holds the layout file wins.
 //
 // If neither the environment variable nor the walk yields a root, Root
 // returns a loud error naming exePath and Env rather than a guessed or
@@ -73,7 +70,7 @@ func resolveRoot(exePath, stamp string) (string, error) {
 
 	dir := filepath.Dir(resolved)
 	for {
-		if holdsMarker(dir) {
+		if layout.Holds(dir) {
 			return dir, nil
 		}
 		parent := filepath.Dir(dir)
@@ -90,7 +87,7 @@ func resolveRoot(exePath, stamp string) (string, error) {
 	if stamp == "" {
 		return "", fmt.Errorf(
 			"resolve Zettel checkout: no ancestor of %q contains %q, and the binary carries no %s stamp; set %s to override",
-			exePath, marker, builtFromSymbol, Env)
+			exePath, layout.File, builtFromSymbol, Env)
 	}
 	root := filepath.Clean(stamp)
 	// A checkout that moved after the binary was built leaves a stamp that no
@@ -99,59 +96,17 @@ func resolveRoot(exePath, stamp string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf(
 			"resolve Zettel checkout: no ancestor of %q contains %q, and the stamped root is unusable: %w; set %s to override",
-			exePath, marker, err, Env)
+			exePath, layout.File, err, Env)
 	}
 	if !info.IsDir() {
 		return "", fmt.Errorf(
 			"resolve Zettel checkout: no ancestor of %q contains %q, and the stamped root %q is not a directory; set %s to override",
-			exePath, marker, stamp, Env)
+			exePath, layout.File, stamp, Env)
 	}
-	if !holdsMarker(root) {
+	if !layout.Holds(root) {
 		return "", fmt.Errorf(
 			"resolve Zettel checkout: no ancestor of %q contains %q, and the stamped root %q does not hold it either; set %s to override",
-			exePath, marker, stamp, Env)
+			exePath, layout.File, stamp, Env)
 	}
 	return root, nil
-}
-
-// VocabDir is the shared render vocabulary beneath root: the render-colors and
-// paint-class tables the resolvers refuse to serve an unpainted state without.
-func VocabDir(root string) string {
-	return filepath.Join(root, "proto", "vocab")
-}
-
-// holdsMarker reports whether dir is a checkout's root, i.e. holds the marker
-// file.
-func holdsMarker(dir string) bool {
-	info, err := os.Stat(filepath.Join(dir, filepath.FromSlash(marker)))
-	return err == nil && info.Mode().IsRegular()
-}
-
-// ShimMain is the compiled shim entry point beneath root.
-func ShimMain(root string) string {
-	return filepath.Join(root, "agent-shim", "claude", "shim", "dist", "main.js")
-}
-
-// WebappDist is the built webapp's static assets beneath root.
-func WebappDist(root string) string {
-	return filepath.Join(root, "webapp", "dist")
-}
-
-// PromptsDir is the prompt corpus beneath root.
-func PromptsDir(root string) string {
-	return filepath.Join(root, "prompts")
-}
-
-// RequirementsManifest is the installer's requirements manifest beneath root:
-// what every per-user setting a spawned daemon refreshes from the env file is
-// declared in (userenv.SettingNames).
-func RequirementsManifest(root string) string {
-	return filepath.Join(root, "requirements.json")
-}
-
-// ShimBuildStamp is the shim bundle's build stamp beneath root: the file the
-// shim's build chain writes next to its compiled entry point. It is the
-// production source of SHIM_BUILD_SHA.
-func ShimBuildStamp(root string) string {
-	return filepath.Join(root, "agent-shim", "claude", "shim", "dist", ".built-sha")
 }
