@@ -58,6 +58,10 @@ func (v *verbs) startCreate(ctx context.Context, spec createRun) (workspacestate
 // and neither the create's caller (a synchronous rpc, the command-file
 // ingress) nor a client's deadline may wait on or cancel it.
 //
+// THE REPORT HOLDS THE CREATE GATE until it is delivered (creategate.Extend),
+// so no handover, restart or exit of the daemon cuts it off part-made. CTX
+// carries the failed create's ticket.
+//
 // Three failures are not reported. A MERGE WORKSPACE's failure is the merge
 // queue's, which hands it back to the requester itself. A HANDOVER is not a
 // failure at all (HandedOver): the create is the successor daemon's to
@@ -75,9 +79,9 @@ func (v *verbs) reportCreateFailure(ctx context.Context, spec CreateSpec, cause 
 		return
 	}
 	detached := context.WithoutCancel(ctx)
-	v.createFailureReports.Add(1)
+	delivered := v.deps.Creates.Extend(ctx)
 	inflight.Go(func() {
-		defer v.createFailureReports.Done()
+		defer delivered()
 		v.deliverCreateFailure(detached, log, spec, cause)
 	})
 }

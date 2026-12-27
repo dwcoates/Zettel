@@ -228,7 +228,10 @@ func (v *verbs) RunCreate(ctx context.Context, place *createPlace) (workspacesta
 	}
 	spec := entry.spec
 	spec.Progress, spec.steps = entryProgress{set: &v.pending, entry: entry}, entry.steps
-	created, err := v.attemptCreate(ctx, spec)
+	ctx, created, release, err := v.attemptCreate(ctx, spec)
+	// THE TICKET COVERS THE SETTLE TOO, which may report a create that could
+	// not be held.
+	defer release()
 	panicked := recordCreatePanic(log, spec.CreateSpec, err)
 	result := v.settle(ctx, log, entry, created, err)
 	// THE PANIC IS RAISED AGAIN once the create is undone (create's traps)
@@ -273,28 +276,25 @@ func recordCreatePanic(log dlog.Logger, spec CreateSpec, err error) *CreatePanic
 	return panicked
 }
 
-// attemptCreate is one run of the create.
-func (v *verbs) attemptCreate(ctx context.Context, spec createRun) (workspacestate.Workspace, error) {
-	return v.attemptHeldCreate(ctx, spec)
-}
-
-// attemptHeldCreate is one run of the create, under a create-gate ticket. A
+// attemptCreate is one run of the create, under a create-gate ticket. A
 // failure is reported to the repository's main worktree; a create held for
 // the network is not a failure and is not reported.
-func (v *verbs) attemptHeldCreate(ctx context.Context, spec createRun) (workspacestate.Workspace, error) {
+//
+// THE TICKET IS THE CALLER'S TO GIVE BACK (release), once it has settled the
+// attempt, under the context that carries it (TICKETED).
+func (v *verbs) attemptCreate(ctx context.Context, spec createRun) (ticketed context.Context, _ workspacestate.Workspace, release func(), _ error) {
 	spec.steps.Enter(workspacesteps.Waiting)
 	ctx, release, err := v.holdCreateGate(ctx, spec.RepoDir)
 	spec.steps.Enter(workspacesteps.Checking)
 	if err != nil {
-		return workspacestate.Workspace{}, err
+		return ctx, workspacestate.Workspace{}, release, err
 	}
-	defer release()
 	created, err := v.create(ctx, spec)
 	spec.steps.Enter(workspacesteps.Other)
 	if err != nil && !isHeldWait(err) {
 		v.reportCreateFailure(ctx, spec.CreateSpec, err)
 	}
-	return created, err
+	return ctx, created, release, err
 }
 
 // holdCreateGate takes a create-gate ticket for making a workspace in REPODIR,
@@ -497,7 +497,8 @@ func (v *verbs) resumeOn(entry *pendingCreate, released <-chan struct{}, cause s
 		log.Info(opPendingCreate, "what the create was held for is over; the held create resumes from the start", nil)
 		spec := entry.spec
 		spec.Progress, spec.steps = entryProgress{set: &v.pending, entry: entry}, entry.steps
-		created, err := v.attemptCreate(life, spec)
+		ticketed, created, release, err := v.attemptCreate(life, spec)
+		defer release()
 		if err != nil && HandedOver(err) {
 			// THE DAEMON IS ENDING: the create is the next daemon's, from its
 			// held row, so it is neither failed nor released here.
@@ -511,7 +512,7 @@ func (v *verbs) resumeOn(entry *pendingCreate, released <-chan struct{}, cause s
 			log.Info(opPendingCreate, "the daemon ended before the resumed create could run; the next daemon resumes it", dlog.Context{"cause": err.Error()})
 			return
 		}
-		v.settle(life, log, entry, created, err)
+		v.settle(ticketed, log, entry, created, err)
 	})
 }
 
