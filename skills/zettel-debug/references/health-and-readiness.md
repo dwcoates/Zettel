@@ -14,13 +14,13 @@ A positive answer to one question does not answer the others.
 Run from the repository root:
 
 ```sh
-scripts/agent-shim-doctor.sh
+tools/diagnose/agent-shim-doctor.sh
 ```
 
 Use JSON when the result needs programmatic inspection:
 
 ```sh
-scripts/agent-shim-doctor.sh --json
+tools/diagnose/agent-shim-doctor.sh --json
 ```
 
 The doctor is read-only. It checks:
@@ -44,7 +44,7 @@ blocking indefinitely on a deep page scan. Run the explicit maintenance-window
 probe when a full scan is required:
 
 ```sh
-scripts/agent-shim-doctor.sh --deep-integrity
+tools/diagnose/agent-shim-doctor.sh --deep-integrity
 ```
 
 Interpret each result:
@@ -63,7 +63,7 @@ the readiness report separately.
 Run:
 
 ```sh
-bin/readiness-report.sh
+tools/diagnose/readiness-report.sh
 ```
 
 The report covers `daemon`, `shim`, `webapp`, `shim-store`, and

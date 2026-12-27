@@ -51,7 +51,7 @@ func toolExited(binary string, args []string, code int, out string) error {
 	return fmt.Errorf("deploy: %s %s exited %d: %s", filepath.Base(binary), strings.Join(args, " "), code, strings.TrimSpace(out))
 }
 
-// ScriptRequirements runs bin/requirements.sh in ModuleRoot for what a deploy
+// ScriptRequirements runs tools/install/requirements.sh in ModuleRoot for what a deploy
 // brings up from its requirements entry: the one renderer and installer
 // install uses, so a deploy and an install can never write different
 // definitions. Restarter.Define is its Define, Restarter.EnsureService its
@@ -70,14 +70,14 @@ func toolExited(binary string, args []string, code int, out string) error {
 // for hours (2026-11-23). So every run states the variable from
 // WorkConfigRoot, and an inherited value can never decide the roots.
 type ScriptRequirements struct {
-	// ModuleRoot is the checkout holding bin/requirements.sh.
+	// ModuleRoot is the checkout holding tools/install/requirements.sh.
 	ModuleRoot string
 	// WorkConfigRoot is the work account's config root this daemon routes
 	// the workspaces under the multi-repo root to (its
 	// -multi-repo-config-dir, account.Roots.MultiRepo), handed to every run
 	// as MULTI_REPO_CONFIG_DIR; empty when the daemon routes none there.
 	WorkConfigRoot string
-	// Script runs in place of ModuleRoot's bin/requirements.sh when set: a
+	// Script runs in place of ModuleRoot's tools/install/requirements.sh when set: a
 	// harness's stand-in, so no test writes or loads a real definition.
 	Script string
 	Runner Runner
@@ -108,7 +108,7 @@ func (d ScriptRequirements) EnsureService(ctx context.Context, label string) err
 const envBinary = "/usr/bin/env"
 
 // workConfigRootEnv is the script's name for the work account's config root
-// (bin/requirements.sh claude_config_roots).
+// (tools/install/requirements.sh claude_config_roots).
 const workConfigRootEnv = "MULTI_REPO_CONFIG_DIR"
 
 // run runs `requirements.sh VERB ARG` in ModuleRoot, with

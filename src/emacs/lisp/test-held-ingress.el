@@ -3,7 +3,7 @@
 ;;; Commentary:
 
 ;; Run with:
-;;   bin/background.sh emacs -batch -Q -l ert -l src/emacs/lisp/test-held-ingress.el \
+;;   tools/test/background.sh emacs -batch -Q -l ert -l src/emacs/lisp/test-held-ingress.el \
 ;;     -f ert-run-tests-batch-and-exit
 ;;
 ;; Every test runs against a private `ZETTEL_STATE_DIR' under

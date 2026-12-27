@@ -12,7 +12,7 @@ import buildConfig from "../vite.config";
  * is over Vite's 500 kB size advisory.
  *
  * This runs the real `vite build` over vite.config.ts, the config
- * bin/build-frontend.sh ships, into a throwaway directory. Zero warnings is a
+ * tools/build/build-frontend.sh ships, into a throwaway directory. Zero warnings is a
  * standing rule, and a warning in a build log is one nobody reads, so the
  * build is held to it here rather than in a scrollback.
  *
@@ -20,7 +20,7 @@ import buildConfig from "../vite.config";
  * set `build.chunkSizeWarningLimit`, and the first build test pins that:
  * raising it would silence the warning without making any chunk smaller.
  *
- * THE ENTRY REACHES EVERY OTHER CHUNK. bin/build-frontend.sh stamps
+ * THE ENTRY REACHES EVERY OTHER CHUNK. tools/build/build-frontend.sh stamps
  * `dist/.build-id` with the ENTRY bundle's content hash alone, which only
  * fingerprints the whole build because Rollup folds each imported chunk's name
  * (and so its hash) into its importer's hash. A chunk the entry does not reach
@@ -259,7 +259,7 @@ describe("vite.config.ts build", () => {
     expect(holder).toMatch(/^assets\/app-[0-9]+-[A-Za-z0-9_-]+\.js$/);
   });
 
-  it("builds exactly one entry chunk, the one bin/build-frontend.sh fingerprints", () => {
+  it("builds exactly one entry chunk, the one tools/build/build-frontend.sh fingerprints", () => {
     // Act.
     const entries = chunksOf(clean.output).filter((chunk) => chunk.isEntry);
 

@@ -443,7 +443,7 @@ func (r *Repo) RemoveBranch(name string) {
 
 // TestAllScriptPath is the test script ZettelDeploy names, relative to a
 // checkout's root: the merge gate runs the copy in the tree it tests.
-const TestAllScriptPath = "bin/test-all.sh"
+const TestAllScriptPath = "tools/test/test-all.sh"
 
 // TestAllScript installs a fake TestAllScriptPath in the repository, checked
 // in so every checkout of it carries it (CheckIn), and answers its recorder.

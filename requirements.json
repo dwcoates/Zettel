@@ -1,6 +1,6 @@
 {
   "system": "zettel",
-  "about": "What Zettel needs on a machine to run (profile run) and to be built and tested (profile dev). bin/requirements.sh reads this file and every file it includes; see the Requirements section of AGENTS.md.",
+  "about": "What Zettel needs on a machine to run (profile run) and to be built and tested (profile dev). tools/install/requirements.sh reads this file and every file it includes; see the Requirements section of AGENTS.md.",
   "includes": [
     "proto/requirements.json",
     "daemon/requirements.json",
@@ -28,13 +28,13 @@
       ],
       "command": "brew",
       "install": {
-        "manual": "Install Homebrew from https://brew.sh, then re-run bin/requirements.sh install."
+        "manual": "Install Homebrew from https://brew.sh, then re-run tools/install/requirements.sh install."
       }
     },
     {
       "id": "jq",
       "kind": "program",
-      "why": "bin/requirements.sh reads these manifests with it; macOS 15 and later ship it at /usr/bin/jq",
+      "why": "tools/install/requirements.sh reads these manifests with it; macOS 15 and later ship it at /usr/bin/jq",
       "profile": "run",
       "platforms": [
         "darwin",
@@ -328,7 +328,7 @@
     {
       "id": "curl",
       "kind": "program",
-      "why": "bin/requirements.sh downloads the download-kind entries (spell-dictionary) with it; macOS ships it",
+      "why": "tools/install/requirements.sh downloads the download-kind entries (spell-dictionary) with it; macOS ships it",
       "profile": "run",
       "platforms": [
         "darwin",
@@ -346,7 +346,7 @@
     {
       "id": "unzip",
       "kind": "program",
-      "why": "bin/requirements.sh unpacks the download-kind entries (spell-dictionary) with it; macOS ships it",
+      "why": "tools/install/requirements.sh unpacks the download-kind entries (spell-dictionary) with it; macOS ships it",
       "profile": "run",
       "platforms": [
         "darwin",
@@ -397,7 +397,7 @@
     {
       "id": "local-signing",
       "kind": "signing_identity",
-      "why": "macOS keys an ad hoc signed app's permissions to its code's hash, so every rebuild of the Wi-Fi helper lost its Location Services permission; signed with one certificate, a permission names the certificate and survives rebuilds (bin/lib-signing.sh)",
+      "why": "macOS keys an ad hoc signed app's permissions to its code's hash, so every rebuild of the Wi-Fi helper lost its Location Services permission; signed with one certificate, a permission names the certificate and survives rebuilds (tools/lib/lib-signing.sh)",
       "profile": "run",
       "platforms": [
         "darwin"
@@ -933,7 +933,7 @@
     {
       "id": "pre-push-hook",
       "kind": "git_hook",
-      "why": "refuses a master push without its version label's release-<version> tag (bin/push-release.sh makes one)",
+      "why": "refuses a master push without its version label's release-<version> tag (tools/deploy/push-release.sh makes one)",
       "profile": "dev",
       "hook": "pre-push",
       "source": ".githooks/pre-push",
@@ -944,7 +944,7 @@
     {
       "id": "shellcheck",
       "kind": "program",
-      "why": "the shellcheck suite's gate (bin/shellcheck.sh), which lints every shell script of the module and the repository's hooks, .claude scripts and bin/",
+      "why": "the shellcheck suite's gate (tools/lint/shellcheck.sh), which lints every shell script of the module and the repository's hooks, .claude scripts and bin/",
       "profile": "dev",
       "platforms": [
         "darwin",
@@ -962,7 +962,7 @@
     {
       "id": "ripgrep",
       "kind": "program",
-      "why": "bin/report-logging-density.sh searches the sources with it",
+      "why": "tools/lint/report-logging-density.sh searches the sources with it",
       "profile": "dev",
       "platforms": [
         "darwin",
@@ -980,7 +980,7 @@
     {
       "id": "python3",
       "kind": "program",
-      "why": "bin/daemon-contract-current.sh and the log-discovery and shim-doctor scripts run on it",
+      "why": "tools/deploy/daemon-contract-current.sh and the log-discovery and shim-doctor scripts run on it",
       "profile": "dev",
       "platforms": [
         "darwin",
@@ -998,7 +998,7 @@
     {
       "id": "perl",
       "kind": "program",
-      "why": "bin/lib-bounded.sh bounds every npm install of a package and every build of the Swift plugin with it, and bin/background.sh reads every test run's niceness with it on macOS; macOS ships it at /usr/bin/perl",
+      "why": "tools/lib/lib-bounded.sh bounds every npm install of a package and every build of the Swift plugin with it, and tools/test/background.sh reads every test run's niceness with it on macOS; macOS ships it at /usr/bin/perl",
       "profile": "run",
       "platforms": [
         "darwin",

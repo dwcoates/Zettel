@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# THE SELF-TEST for generator-id.sh: the identity bin/build-frontend.sh stamps
+# THE SELF-TEST for generator-id.sh: the identity tools/build/build-frontend.sh stamps
 # beside the bindings, so that a changed generator regenerates them.
 #
 # A stamp that leaves a generator out lets that generator change unseen, and
@@ -14,8 +14,8 @@
 #
 # EVERY ROW RUNS. Failures are collected and reported together.
 
-# Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/../../bin/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+# Tests run only at background priority: re-exec once through tools/test/background.sh.
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/../../tools/test/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -uo pipefail
 
@@ -172,17 +172,17 @@ else
 fi
 
 # THE SWIFT PLUGIN IS THE HOST'S ONE COPY. The real Makefile asks
-# ../bin/swift-store.sh for it, a stub here (bin/test-swift-store.sh covers the
+# ../tools/build/swift-store.sh for it, a stub here (tools/build/test-swift-store.sh covers the
 # real one), and hands generator-id.sh the very file it answers.
-mkdir -p "$root/module/bin"
+mkdir -p "$root/module/tools/build"
 cp -R "$root/proto" "$root/module/proto"
-cat >"$root/module/bin/swift-store.sh" <<'EOS'
+cat >"$root/module/tools/build/swift-store.sh" <<'EOS'
 #!/usr/bin/env bash
 echo "$* flags=${SWIFT_BUILD_FLAGS:-}" >>"$STORE_LOG"
 [ -z "${STORE_FAILS:-}" ] || { echo "the store is broken" >&2; exit 1; }
 echo "$STORE_PLUGIN"
 EOS
-chmod +x "$root/module/bin/swift-store.sh"
+chmod +x "$root/module/tools/build/swift-store.sh"
 # module_make ARG...: make in the fixture module, its output in $out, its
 # status in $status, and what the store was asked in $asked.
 module_make() {

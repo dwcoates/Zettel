@@ -143,7 +143,7 @@ func topLevelTest(name string) string {
 }
 
 // ReadRunEvents reads the unit verdicts of the testrun.v1.TestRunEvent stream
-// a run wrote to PATH (bin/test-all.sh --events-file).
+// a run wrote to PATH (tools/test/test-all.sh --events-file).
 func ReadRunEvents(path string) ([]*testrunv1.TestRunUnitEnded, error) {
 	file, err := os.Open(path)
 	if err != nil {
@@ -176,7 +176,7 @@ func (o *orchestrator) observeGateRaces(ctx context.Context, repo mergestate.Rep
 	fields := dlog.Context{"repo": string(repo), "merge": merge, "events": events}
 	units, err := ReadRunEvents(events)
 	// A GATE WHOSE SCRIPT WROTE NO RESULTS PROVES NOTHING: its script is one
-	// from before the results file (bin/test-all.sh opens it before its
+	// from before the results file (tools/test/test-all.sh opens it before its
 	// runner starts), as a merge into a parent's branch may still run.
 	if errors.Is(err, fs.ErrNotExist) {
 		o.deps.Log.Global().Info(opRaceFinding, "the gate's script wrote no test results; its failures are no race candidates and its passes promote none", fields)

@@ -5,7 +5,7 @@
 #
 # THE TEST SUITE IS NO LONGER RUN HERE.  It used to be: every commit that
 # staged a Zettel file ran the whole unified suite
-# (bin/test-all.sh) before the commit was allowed.
+# (tools/test/test-all.sh) before the commit was allowed.
 # That gate now lives in the WORKSPACE-MERGE machinery instead —
 # daemon/internal/workspace/merge (merge.Driver's per-commit pick loop and
 # merge.SuiteRunner) runs the target repository's suite after EVERY
@@ -132,7 +132,7 @@ fi
 # Gate every authored runtime and its local verification infrastructure.
 STAGED_FILES="$(git diff --cached --name-only)"
 if ! printf '%s\n' "$STAGED_FILES" | grep -qE \
-  '^(.*\.(el|go|ts|tsx|proto)|(.*/)?(go\.(mod|sum)|package(-lock)?\.json|tsconfig[^/]*\.json|Makefile)|bin/(test-[^/]+|report-logging-density)\.sh|\.githooks/(pre-commit|lib-owning-repository\.sh|test-pre-commit\.sh))$'; then
+  '^(.*\.(el|go|ts|tsx|proto)|(.*/)?(go\.(mod|sum)|package(-lock)?\.json|tsconfig[^/]*\.json|Makefile)|(bin|tools/[^/]+(/[^/]+)?)/(test-[^/]+|report-logging-density)\.sh|\.githooks/(pre-commit|lib-owning-repository\.sh|test-pre-commit\.sh))$'; then
   exit 0
 fi
 

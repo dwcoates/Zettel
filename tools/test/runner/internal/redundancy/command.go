@@ -15,7 +15,7 @@ import (
 // What every adapter's command shares: its common flags, its refusal to run
 // at normal priority, its scratch directory and its two outputs.
 
-// EnvBackground is the marker bin/background.sh exports; a measurement is
+// EnvBackground is the marker tools/test/background.sh exports; a measurement is
 // the heaviest test load there is and never runs at normal priority.
 const EnvBackground = cores.EnvBackground
 
@@ -91,11 +91,11 @@ type CommandLog interface {
 }
 
 // RefusedAtNormalPriority answers an adapter command's exit status when it
-// was not started through bin/background.sh (78, logged), else 0. Every
+// was not started through tools/test/background.sh (78, logged), else 0. Every
 // command asks it first, before reading its arguments.
 func RefusedAtNormalPriority(log CommandLog) int {
 	if os.Getenv(EnvBackground) == "" {
-		log.Errorf("redundancy: refused at normal priority; run it through bin/background.sh")
+		log.Errorf("redundancy: refused at normal priority; run it through tools/test/background.sh")
 		return 78
 	}
 	return 0

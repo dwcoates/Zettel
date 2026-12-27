@@ -1,5 +1,5 @@
 {
-  "about": "The packages Zettel Emacs runs with, each cloned at its commit into Zettel's home and compiled there by bin/requirements.sh. config/packages.json under Zettel's home adds a person's own in the same shape. lisp is the directory of the package's Lisp (its root by default), files what of it is compiled (*.el by default, never a test file), needs the packages it loads, and cmake_module a native module built with cmake.",
+  "about": "The packages Zettel Emacs runs with, each cloned at its commit into Zettel's home and compiled there by tools/install/requirements.sh. config/packages.json under Zettel's home adds a person's own in the same shape. lisp is the directory of the package's Lisp (its root by default), files what of it is compiled (*.el by default, never a test file), needs the packages it loads, and cmake_module a native module built with cmake.",
   "packages": [
     {
       "name": "evil",

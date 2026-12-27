@@ -66,22 +66,22 @@ func Check(getenv func(string) string) error {
 	return nil
 }
 
-// EnvBackground is the marker bin/background.sh exports to every test run:
+// EnvBackground is the marker tools/test/background.sh exports to every test run:
 // nice-<niceness>, the niceness the run was demoted to.
 const EnvBackground = "ZETTEL_BACKGROUND_PRIORITY"
 
 // Rank is this run's priority among the runs sharing the host's cores: its
-// niceness, as bin/background.sh demoted it (the merge queue's gate 10, a
+// niceness, as tools/test/background.sh demoted it (the merge queue's gate 10, a
 // run its lead asks for 11, a run of a workspace whose merge the queue works on
 // 12, every other run 19). A lower rank gathers first
 // (seats.Pool.TakeN), so the order nice gives the runs' CPU is the order they
 // get cores in. A run without the marker never got here through
-// bin/background.sh, and is refused.
+// tools/test/background.sh, and is refused.
 func Rank(getenv func(string) string) (int, error) {
 	v := getenv(EnvBackground)
 	n, err := strconv.Atoi(strings.TrimPrefix(v, "nice-"))
 	if !strings.HasPrefix(v, "nice-") || err != nil || n < 0 {
-		return 0, fmt.Errorf("%s=%q is not the nice-<niceness> bin/background.sh sets; a test run ranks for the host's cores by it", EnvBackground, v)
+		return 0, fmt.Errorf("%s=%q is not the nice-<niceness> tools/test/background.sh sets; a test run ranks for the host's cores by it", EnvBackground, v)
 	}
 	return n, nil
 }

@@ -21,7 +21,7 @@ import (
 
 // The harness's queue_drained scripts.
 const (
-	releaseScript  = "bin/push-release.sh"
+	releaseScript  = "tools/deploy/push-release.sh"
 	announceScript = "bin/announce.sh"
 )
 

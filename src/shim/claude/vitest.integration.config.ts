@@ -21,17 +21,17 @@
  * NO FAIL-FAST. `bail` stays unset so one run reports every failure it found;
  * fixing them one process-restart at a time is what this suite exists to avoid.
  */
-// Refuses a run that did not come through bin/background.sh: tests only ever
+// Refuses a run that did not come through tools/test/background.sh: tests only ever
 // run at background priority (see that script and require-background.mjs).
-import "../../../bin/require-background.mjs";
+import "../../../tools/test/require-background.mjs";
 import { defineConfig } from "vitest/config";
-import { zettelViteServer } from "../../../bin/vite-server.mjs";
+import { zettelViteServer } from "../../../tools/build/vite-server.mjs";
 import { protobufRuntimeAliases } from "./protobuf-runtime-aliases.js";
 import { viteCacheDir, vitestModuleCacheDir } from "./vite-cache.js";
 
 // Same reason as the unit config: the generated protobuf stubs live outside
 // this package, and vite's fs guard blocks them unless the server serves the
-// Zettel module (bin/vite-server.mjs).
+// Zettel module (tools/build/vite-server.mjs).
 
 export default defineConfig({
   resolve: { alias: protobufRuntimeAliases },

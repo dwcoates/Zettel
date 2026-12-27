@@ -27,7 +27,7 @@ func sourceCheck(t *testing.T, name, script string, sources ...string) (roster.S
 
 func TestAnEditChecksOnlyTheSourcesThatReadIt(t *testing.T) {
 	elisp := []string{"src/emacs/init/init.el", "src/emacs/lisp/base.el", "src/emacs/lisp/boot.el", "src/emacs/lisp/mid.el", "src/emacs/lisp/top.el"}
-	shell := []string{"bin/alone.sh", "bin/lib-low.sh", "bin/lib-mid.sh", "bin/run.sh", "scripts/far.sh"}
+	shell := []string{"bin/alone.sh", "tools/lib/lib-low.sh", "tools/lib/lib-mid.sh", "bin/run.sh", "tools/diagnose/far.sh"}
 	tests := []struct {
 		name    string
 		fixture func(*testing.T, fixture) (roster.Suite, suites.Units)
@@ -43,7 +43,7 @@ func TestAnEditChecksOnlyTheSourcesThatReadIt(t *testing.T) {
 		{name: "a script nothing sources", fixture: shellFixture, all: shell, file: "bin/alone.sh", want: []string{"bin/alone.sh"}},
 		{name: "a new script", fixture: shellFixture, all: shell, file: "bin/new.sh"},
 		{name: "a file that is no script", fixture: shellFixture, all: shell, file: "bin/notes.md"},
-		{name: "a script others source", fixture: shellFixture, all: shell, file: "bin/lib-low.sh", want: []string{"bin/lib-low.sh", "bin/lib-mid.sh", "bin/run.sh", "scripts/far.sh"}},
+		{name: "a script others source", fixture: shellFixture, all: shell, file: "tools/lib/lib-low.sh", want: []string{"tools/lib/lib-low.sh", "tools/lib/lib-mid.sh", "bin/run.sh", "tools/diagnose/far.sh"}},
 		{name: "the gate's script", fixture: shellFixture, all: shell, file: "bin/sc.sh", want: shell},
 	}
 	for _, tt := range tests {
@@ -117,7 +117,7 @@ func TestASourceIsCheckedInASandboxOfItsOwnInputsAlone(t *testing.T) {
 		file, body, other string
 	}{
 		{"a compile's load", compileFixture, "src/emacs/lisp/base.el", `(eval-when-compile (load "mid" t))`, "src/emacs/lisp/mid.el"},
-		{"a script's source", shellFixture, "bin/alone.sh", `. "$A/$B/lib-low.sh"`, "bin/lib-low.sh"},
+		{"a script's source", shellFixture, "bin/alone.sh", `. "$A/$B/lib-low.sh"`, "tools/lib/lib-low.sh"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

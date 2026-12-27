@@ -1,7 +1,7 @@
 # What the bindings in gen/ were last generated from, and by which generators
-# (bin/build-frontend.sh build_proto): build state, never a source.
+# (tools/build/build-frontend.sh build_proto): build state, never a source.
 /.source-tree
 /.generators
-# Where protoc-gen-swift was built until 2026-12-24 (bin/swift-store.sh builds
+# Where protoc-gen-swift was built until 2026-12-24 (tools/build/swift-store.sh builds
 # it now): a worktree from before may still hold it.
 /.build/

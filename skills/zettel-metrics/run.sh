@@ -85,8 +85,8 @@ set -uo pipefail
 # sample, and read those counts as nothing.
 
 SELF_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
-# shellcheck source=../../bin/lib-home.sh
-. "$SELF_DIR/../../bin/lib-home.sh"
+# shellcheck source=../../tools/lib/lib-home.sh
+. "$SELF_DIR/../../tools/lib/lib-home.sh"
 STORE="${ZETTEL_METRICS_URL:-}"
 [ -n "$STORE" ] || STORE="http://127.0.0.1:$(zettel_metrics_port)" || exit 2
 ROOT="${ZETTEL_METRICS_ROOT:-}"
@@ -191,7 +191,7 @@ case "${1:-}" in
   --status)
     [ -z "${2:-}" ] || die "--status takes no argument, not $2"
     if ! get /health >/dev/null 2>&1; then
-      log "the metrics store at $STORE does not answer; bin/requirements.sh install sets it up"
+      log "the metrics store at $STORE does not answer; tools/install/requirements.sh install sets it up"
       exit 1
     fi
     targets="$(get /api/v1/targets 2>&1)" || die "the metrics store did not list its targets: $targets"

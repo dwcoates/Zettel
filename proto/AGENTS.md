@@ -199,7 +199,7 @@ and replaces by path exactly as it does `zettel/proto`.
   `helpers/go` require each other as modules; no package of theirs is in a
   cycle, and `carry` must import none of the bindings.
 - The module sits under `proto/`, so the deploy staleness pathspec that already
-  covers the proto tree covers it too; `bin/build-frontend.sh` checks it is
+  covers the proto tree covers it too; `tools/build/build-frontend.sh` checks it is
   present.
 
 ### Generator version pins

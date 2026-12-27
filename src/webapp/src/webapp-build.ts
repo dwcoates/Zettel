@@ -11,7 +11,7 @@
  * THE PATTERN IS SHARED WITH THE WRITER, NOT REINVENTED HERE. Once built,
  * `dist/index.html` carries the entry as
  * `<script type="module" crossorigin src="/assets/index-<hash>.js">`, and
- * `bin/build-frontend.sh`'s `write_webapp_build_id` reads the same tag with
+ * `tools/build/build-frontend.sh`'s `write_webapp_build_id` reads the same tag with
  * the same `src="/assets/index-([A-Za-z0-9_-]+)\.js"` shape. This module reads
  * it back out of the running page's own DOM rather than the file, because the
  * page has no access to the file it was served from — only to the document it

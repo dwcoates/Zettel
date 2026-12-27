@@ -36,7 +36,7 @@
 ;; each worker is told every macro of the checkout that its sources name and no
 ;; file it sees defines (`zettel-elisp-cache--foreign-macros'), and expanding
 ;; one is an error.  The module is then loaded from source, where the macro
-;; stands, and `bin/byte-compile.sh' fails.  A package's macro is known to no
+;; stands, and `tools/lint/byte-compile.sh' fails.  A package's macro is known to no
 ;; list: no module may need one to compile (magit.el says what it does
 ;; instead).
 ;;

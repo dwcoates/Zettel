@@ -56,5 +56,5 @@ the spoken term would clash in code.
 Run the suites with:
 
 ```bash
-../../../bin/background.sh go test ./...
+../../../tools/test/background.sh go test ./...
 ```

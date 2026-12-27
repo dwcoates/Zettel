@@ -78,8 +78,8 @@ func (o *stepObserver) Told() []string {
 // The builder's steps as a runner records them; "/checkout" stands for the
 // builder's checkout (scriptedRunner.root).
 const (
-	protoStep  = "bash /checkout/bin/build-frontend.sh proto"
-	targetStep = "bash /checkout/bin/build-frontend.sh --out /staging/1 "
+	protoStep  = "bash /checkout/tools/build/build-frontend.sh proto"
+	targetStep = "bash /checkout/tools/build/build-frontend.sh --out /staging/1 "
 	wifiStep   = "bash /checkout/src/services/wifi/helper/build.sh /staging/1/wifi-helper/ZettelWifi.app --reuse /home/zettel-home/ZettelWifi.app"
 )
 

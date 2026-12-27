@@ -104,7 +104,7 @@ func BuildPlan(verdicts []SuiteVerdict, unplaced []string, reuseAvailable bool) 
 			ps.PassedAt, ps.Branch, ps.Sha, ps.Dirty = &at, r.Branch, r.Commit, r.Dirty
 		} else {
 			ps.Why = whyTallyOf([]SuiteVerdict{v})
-			ps.Command = "bin/test-all.sh --suites " + v.Suite.Name
+			ps.Command = "tools/test/test-all.sh --suites " + v.Suite.Name
 			for _, u := range v.Units {
 				if u.Reused == nil {
 					ps.Running = append(ps.Running, PlanUnit{Unit: u.Name, Why: u.Why.String()})

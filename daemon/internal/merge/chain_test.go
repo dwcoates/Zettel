@@ -1006,13 +1006,13 @@ func headHeldInGate(t *testing.T) (*chain, <-chan error, chan struct{}) {
 
 func TestUngovernedTestArgvRunsTheCommandUngovernedAtNicenessOne(t *testing.T) {
 	// Arrange
-	command := []string{"env", "ZETTEL_TEST_RUN_BY_DAEMON=1", "bash", "/w/bin/test-all.sh"}
+	command := []string{"env", "ZETTEL_TEST_RUN_BY_DAEMON=1", "bash", "/w/tools/test/test-all.sh"}
 
 	// Act
 	got := UngovernedTestArgv(command)
 
 	// Assert
-	want := []string{"env", "ZETTEL_TEST_NICENESS=1", "ZETTEL_TEST_UNGOVERNED=1", "env", "ZETTEL_TEST_RUN_BY_DAEMON=1", "bash", "/w/bin/test-all.sh"}
+	want := []string{"env", "ZETTEL_TEST_NICENESS=1", "ZETTEL_TEST_UNGOVERNED=1", "env", "ZETTEL_TEST_RUN_BY_DAEMON=1", "bash", "/w/tools/test/test-all.sh"}
 	if strings.Join(got, " ") != strings.Join(want, " ") {
 		t.Fatalf("UngovernedTestArgv = %q, want %q", got, want)
 	}
@@ -1023,13 +1023,13 @@ func TestUngovernedTestArgvRunsTheCommandUngovernedAtNicenessOne(t *testing.T) {
 
 func TestRepairTestArgvRanksTheCommandJustBehindTheLeads(t *testing.T) {
 	// Arrange
-	command := []string{"env", "ZETTEL_TEST_RUN_BY_DAEMON=1", "bash", "/w/bin/test-all.sh"}
+	command := []string{"env", "ZETTEL_TEST_RUN_BY_DAEMON=1", "bash", "/w/tools/test/test-all.sh"}
 
 	// Act
 	got := RepairTestArgv(command)
 
 	// Assert
-	want := []string{"env", "ZETTEL_TEST_NICENESS=12", "env", "ZETTEL_TEST_RUN_BY_DAEMON=1", "bash", "/w/bin/test-all.sh"}
+	want := []string{"env", "ZETTEL_TEST_NICENESS=12", "env", "ZETTEL_TEST_RUN_BY_DAEMON=1", "bash", "/w/tools/test/test-all.sh"}
 	if strings.Join(got, " ") != strings.Join(want, " ") {
 		t.Fatalf("RepairTestArgv = %q, want %q", got, want)
 	}
@@ -1040,13 +1040,13 @@ func TestRepairTestArgvRanksTheCommandJustBehindTheLeads(t *testing.T) {
 
 func TestLeadTestArgvRanksTheCommandBetweenAGateAndEveryOtherRun(t *testing.T) {
 	// Arrange
-	command := []string{"env", "ZETTEL_TEST_RUN_BY_DAEMON=1", "bash", "/w/bin/test-all.sh"}
+	command := []string{"env", "ZETTEL_TEST_RUN_BY_DAEMON=1", "bash", "/w/tools/test/test-all.sh"}
 
 	// Act
 	got := LeadTestArgv(command)
 
 	// Assert
-	want := []string{"env", "ZETTEL_TEST_NICENESS=11", "env", "ZETTEL_TEST_RUN_BY_DAEMON=1", "bash", "/w/bin/test-all.sh"}
+	want := []string{"env", "ZETTEL_TEST_NICENESS=11", "env", "ZETTEL_TEST_RUN_BY_DAEMON=1", "bash", "/w/tools/test/test-all.sh"}
 	if strings.Join(got, " ") != strings.Join(want, " ") {
 		t.Fatalf("LeadTestArgv = %q, want %q", got, want)
 	}

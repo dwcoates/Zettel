@@ -1,7 +1,7 @@
 *.elc
 .DS_Store
 node_modules
-# A package's node_modules repair lock (bin/lib-node-store.sh node_store_lock):
+# A package's node_modules repair lock (tools/lib/lib-node-store.sh node_store_lock):
 # install state like node_modules itself, left behind when its holder is
 # killed until the next install breaks it.
 .node_modules.lock/
@@ -49,3 +49,9 @@ docs/session-instructions/
 # forwarders.
 /webapp/
 /agent-shim/
+
+# TEMPORARY, for the reorganization that moved the scripts into tools/: what a
+# checkout still holds untracked at an old place (a cache beside a script that
+# moved). One later landing removes this block with the forwarders of bin/
+# (docs/developer/checkout-layout.md, "Forwarders").
+/scripts/

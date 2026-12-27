@@ -1,6 +1,6 @@
 // Package profiling is the Go runtimes' RUNTIME CPU and heap profiling: the
 // daemon, the store and the sidecar each start and stop it without a restart,
-// into the one session directory bin/profile-zettel.sh opened.
+// into the one session directory tools/diagnose/profile-zettel.sh opened.
 //
 // proto/vocab/profile-session.json is the contract every runtime (Go, the
 // shim's TypeScript and Emacs) answers identically: where the root is, how a

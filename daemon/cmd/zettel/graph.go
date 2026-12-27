@@ -2539,7 +2539,7 @@ const envPromptsDir = "ZETTEL_PROMPTS_DIR"
 // deployConfigFiles is how the daemon reads deploy configs. A binary that
 // carries its own repository's config (built is builtconfig.Lifecycle) answers
 // that repository's from itself (lifecycleconfig.Pinned); a binary nobody built
-// through bin/build-frontend.sh (a test harness's go build) carries none, and
+// through tools/build/build-frontend.sh (a test harness's go build) carries none, and
 // reads every repository's own file. Which one is recorded at INFO.
 func deployConfigFiles(p paths, built func() (config []byte, carried bool), log dlog.Logger) lifecycleconfig.Files {
 	config, carried := built()

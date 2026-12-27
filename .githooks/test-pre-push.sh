@@ -9,24 +9,24 @@
 # exit is git sending nothing) and what the hook said about it.
 #
 # NO REAL GIT (owner rule: no test of any form runs real git). The fixtures
-# are bin/fake-git.sh repositories, and the fake is the only `git` on PATH.
+# are tools/test/fake-git.sh repositories, and the fake is the only `git` on PATH.
 
-# Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/../bin/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+# Tests run only at background priority: re-exec once through tools/test/background.sh.
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/../tools/test/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -euo pipefail
 # shellcheck source=/dev/null
-. "$(dirname "${BASH_SOURCE[0]}")/../bin/lib-grep-in.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/../tools/lib/lib-grep-in.sh"
 # shellcheck source=/dev/null
-. "$(dirname "${BASH_SOURCE[0]}")/../bin/lib-harness-report.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/../tools/lib/lib-harness-report.sh"
 # shellcheck source=/dev/null
-. "$(dirname "${BASH_SOURCE[0]}")/../bin/lib-fake-git-fixture.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/../tools/lib/lib-fake-git-fixture.sh"
 clear_live_git_bindings
 # The harness may itself run in an agent session: each case states its own.
 unset ZETTEL_WORKSPACE_DIR ZETTEL_OWNED ZETTEL_PUSH_ASKED_FOR
 
 THIS_DIR="$(cd "$(dirname "$0")" && pwd)"
-FAKE_GIT="$THIS_DIR/../bin/fake-git.sh"
+FAKE_GIT="$THIS_DIR/../tools/test/fake-git.sh"
 
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/zettel-prepush-test.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
@@ -65,7 +65,7 @@ expect_refused() {
   if [ "$RUN_RC" -ne 0 ] &&
     grep_in "$RUN_OUT" -qF "REFUSED push to origin" &&
     grep_in "$RUN_OUT" -qF "$why" &&
-    grep_in "$RUN_OUT" -qF "bin/push-release.sh"; then
+    grep_in "$RUN_OUT" -qF "tools/deploy/push-release.sh"; then
     pass "$name"
   else
     fail "$name" "exit=$RUN_RC" "$RUN_OUT"
@@ -219,7 +219,7 @@ expect_agent_refused() {
   if [ "$RUN_RC" -ne 0 ] &&
     grep_in "$RUN_OUT" -qF "REFUSED push to origin: a Zettel agent session" &&
     grep_in "$RUN_OUT" -qF "only when the user explicitly requests it in the current conversation" &&
-    grep_in "$RUN_OUT" -qF "bin/push-release.sh --user-asked"; then
+    grep_in "$RUN_OUT" -qF "tools/deploy/push-release.sh --user-asked"; then
     pass "$name"
   else
     fail "$name" "exit=$RUN_RC" "$RUN_OUT"

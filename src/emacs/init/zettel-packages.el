@@ -3,7 +3,7 @@
 ;;; Commentary:
 
 ;; `packages.json' beside this file names each package Zettel uses, its git
-;; repository and its commit.  `bin/requirements.sh' clones each one into
+;; repository and its commit.  `tools/install/requirements.sh' clones each one into
 ;; `emacs/packages/' under Zettel's home and has this file compile it, and
 ;; init.el has this file put them on the load path.  The user's own packages
 ;; are named the same way, in `config/packages.json' under Zettel's home.
@@ -51,9 +51,10 @@ Signals when one of them is not installed."
 
 (defun zettel-packages-state-files (manifest dir)
   "Return the files that tell how each package MANIFEST names stands in DIR.
-They are its autoloads, and the stamp bin/requirements.sh writes once it has
-built the package, which holds its commit and the build of Emacs.  A package
-that is not installed has neither, and its files are named all the same."
+They are its autoloads, and the stamp tools/install/requirements.sh writes
+once it has built the package, which holds its commit and the build of Emacs.
+A package that is not installed has neither, and its files are named all the
+same."
   (seq-mapcat (lambda (package)
                 (let ((name (plist-get package :name)))
                   (list (expand-file-name (concat name "/.git/zettel-built") dir)
@@ -71,7 +72,7 @@ Signals, before touching the load path, when one of them is not installed."
     (dolist (autoloads (if together (list together) (mapcar #'cdr installed)))
       (load autoloads nil 'nomessage 'nosuffix))))
 
-;;;; ---- Compiling one package, for bin/requirements.sh ------------------
+;;;; ---- Compiling one package, for tools/install/requirements.sh ------------------
 
 (defun zettel-packages--sources (lisp files)
   "Return the sources in LISP that the wildcards FILES match, less its tests."

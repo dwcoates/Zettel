@@ -14,7 +14,7 @@ import (
 const vectorFile = "../../../proto/vocab/elisp-build.json"
 
 // stagedBuildFile states the entry reference a built webapp's index.html
-// carries; bin/test-build-frontend.sh holds the build script to it too.
+// carries; tools/build/test-build-frontend.sh holds the build script to it too.
 const stagedBuildFile = "../../../proto/vocab/staged-build.json"
 
 // webappEntryNaming is the vocabulary's entry reference to the bundle HASH.

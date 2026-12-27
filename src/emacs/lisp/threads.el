@@ -160,7 +160,7 @@ push that marks it selected opens it
 
 ;;;; ---- Opening Chats from outside Emacs (Gippity.app) ----
 
-;; GIPPITY.APP OPENS A FILE (bin/install-gippity.sh): `open -a Emacs` on the
+;; GIPPITY.APP OPENS A FILE (tools/install/install-gippity.sh): `open -a Emacs` on the
 ;; launch file, src/emacs/lisp/open-chats.zettel-workspace-chats, whose name matches the
 ;; regexp below. macOS holds that open until Emacs takes it, running or
 ;; still starting, so no launch is lost to a server that is not up yet; the

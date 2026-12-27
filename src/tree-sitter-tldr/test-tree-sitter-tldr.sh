@@ -10,15 +10,15 @@
 # daemon suite (daemon/internal/prose/golden_test.go over tldr/test/golden).
 #
 # Run with:   bash src/tree-sitter-tldr/test-tree-sitter-tldr.sh
-# Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/../../bin/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+# Tests run only at background priority: re-exec once through tools/test/background.sh.
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/../../tools/test/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 cd "$root"
-# The one install path every npm package's tests take (bin/ensure-deps.sh):
+# The one install path every npm package's tests take (tools/build/ensure-deps.sh):
 # deps that resolve are left alone, and a failed install says why.
-"$root/../../bin/ensure-deps.sh" "$root"
+"$root/../../tools/build/ensure-deps.sh" "$root"
 tree_sitter="$root/node_modules/.bin/tree-sitter"
 
 scratch="$(mktemp -d)"

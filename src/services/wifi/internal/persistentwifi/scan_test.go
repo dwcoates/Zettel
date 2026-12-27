@@ -25,7 +25,7 @@ func TestScanWifi(t *testing.T) {
 			wantErr: "allow it in System Settings > Privacy & Security > Location Services (its standing: denied)"},
 		{name: "a helper macOS never asked about names nothing and points at the prompt",
 			answer:  writing(`{"authorization":"not_determined","visible":[]}`),
-			wantErr: "run `bin/requirements.sh install` to ask again (its standing: not_determined)"},
+			wantErr: "run `tools/install/requirements.sh install` to ask again (its standing: not_determined)"},
 		{name: "a scan the helper could not make says why",
 			answer:  writing(`{"authorization":"authorized","error":"the scan failed: busy","visible":[]}`),
 			wantErr: "the Wi-Fi helper's the scan failed: busy"},
@@ -75,7 +75,7 @@ func TestUnauthorizedScan(t *testing.T) {
 		standing   string
 		wantRemedy string
 	}{
-		{standing: "not_determined", wantRemedy: "macOS never asked about it, so it is not yet listed in System Settings; allow it in the Location Services prompt Zettel asks macOS to show, or run `bin/requirements.sh install` to ask again"},
+		{standing: "not_determined", wantRemedy: "macOS never asked about it, so it is not yet listed in System Settings; allow it in the Location Services prompt Zettel asks macOS to show, or run `tools/install/requirements.sh install` to ask again"},
 		{standing: "denied", wantRemedy: systemSettings},
 		{standing: "restricted", wantRemedy: systemSettings},
 		{standing: "unknown", wantRemedy: systemSettings},

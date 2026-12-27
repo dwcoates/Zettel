@@ -6,14 +6,14 @@ public enum Mode: Equatable {
     /// stopped; opened by hand, open Emacs and hand over to the resident one.
     case run
     /// Report whether macOS lets Zettel notify, and exit: 0 when it may,
-    /// 1 when it may not (bin/requirements.sh's app_permission
+    /// 1 when it may not (tools/install/requirements.sh's app_permission
     /// check of `notifications`).
     case checkNotifications
     /// Ask macOS for permission to notify (its prompt, the first time) and
     /// exit as checkNotifications does.
     case requestNotifications
     /// Report whether macOS lets Zettel use the Accessibility API, and exit:
-    /// 0 when it may, 1 when it may not (bin/requirements.sh's
+    /// 0 when it may, 1 when it may not (tools/install/requirements.sh's
     /// app_permission check of `accessibility`).
     case checkAccessibility
     /// Ask macOS to let Zettel use the Accessibility API (its prompt, which

@@ -1,5 +1,5 @@
 # Build output of `go build -o bin/zettel` (produced by
-# ../bin/build-frontend.sh). A platform-specific binary, never committed.
+# ../tools/build/build-frontend.sh). A platform-specific binary, never committed.
 bin/
 
 # Build output of a bare `go build ./cmd/zettel` run from this

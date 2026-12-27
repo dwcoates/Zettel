@@ -32,7 +32,7 @@ func runEnsureUntil(ctx context.Context, what, path string, args ...string) erro
 var npmDeps sync.Map
 
 // ensureNpmDeps makes the npm deps of DIR, a package of MODULE, satisfy its
-// lockfile through the one sanctioned path (bin/ensure-deps.sh).
+// lockfile through the one sanctioned path (tools/build/ensure-deps.sh).
 //
 // ONCE PER RUN: several suites share a package (the webapp has three, each with
 // up to two configs), and asking costs 0.75 CPU-seconds even of a tree that
@@ -46,7 +46,7 @@ func ensureNpmDeps(module, dir string) error {
 // is ending.
 func ensureNpmDepsUntil(ctx context.Context, module, dir string) error {
 	once, _ := npmDeps.LoadOrStore(dir, sync.OnceValue(func() error {
-		return runEnsureUntil(ctx, "ensure the npm deps of "+dir, filepath.Join(module, "bin", "ensure-deps.sh"), dir)
+		return runEnsureUntil(ctx, "ensure the npm deps of "+dir, filepath.Join(module, "tools", "build", "ensure-deps.sh"), dir)
 	}))
 	return once.(func() error)()
 }

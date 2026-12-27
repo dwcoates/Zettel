@@ -1,6 +1,7 @@
 package reposcans
 
 import (
+	"io/fs"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -35,15 +36,23 @@ func unsharedGoBuilds(script string) []string {
 // TestEveryScriptsGoBuildSharesTheCompiledPackages holds every production
 // script's own `go build` to the flags every other build passes: one that
 // differs compiles, and keeps in the build cache, a second copy of every
-// package it uses, the standard library's included. bin/build-frontend.sh
+// package it uses, the standard library's included. tools/build/build-frontend.sh
 // passes them through GO_BUILD_FLAGS, which its harness checks.
 func TestEveryScriptsGoBuildSharesTheCompiledPackages(t *testing.T) {
 	// Arrange.
 	root := sourcescan.RepoRoot(t)
 	builds := 0
-	scripts, err := repofiles.Glob(filepath.Join(root, "bin", "*.sh"))
-	if err != nil {
-		t.Fatalf("list the scripts: %v", err)
+	var scripts []string
+	for _, dir := range []string{"bin", "tools"} {
+		err := repofiles.WalkDir(filepath.Join(root, dir), func(path string, d fs.DirEntry, err error) error {
+			if err == nil && !d.IsDir() && strings.HasSuffix(path, ".sh") {
+				scripts = append(scripts, path)
+			}
+			return err
+		})
+		if err != nil {
+			t.Fatalf("list the scripts: %v", err)
+		}
 	}
 	for _, path := range scripts {
 		// A test harness builds what it tests, never what a run or a deploy uses.

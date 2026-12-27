@@ -1,4 +1,4 @@
-// Tests of hotspot.swift, the helper's hotspot join; bin/test-wifi-helper.sh
+// Tests of hotspot.swift, the helper's hotspot join; tools/test/test-wifi-helper.sh
 // compiles and runs them. sharingd and the radio are fakes.
 
 import Foundation

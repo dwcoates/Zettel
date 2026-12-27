@@ -28,7 +28,7 @@ type Args struct {
 	// run.go.
 	Record bool
 	// RecordOut is where a recording run stages its timing rows (see
-	// PendingRecord). Required when the run records; bin/test-all.sh offers
+	// PendingRecord). Required when the run records; tools/test/test-all.sh offers
 	// it on every run, since a selection file can ask for a record.
 	RecordOut string
 	// Coverage enables the expensive coverage instrumentation and reports.

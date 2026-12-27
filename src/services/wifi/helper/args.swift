@@ -1,5 +1,5 @@
 // The Wi-Fi helper's command line, apart from main.swift so it is tested
-// (test-args.swift, bin/test-wifi-helper.sh).
+// (test-args.swift, tools/test/test-wifi-helper.sh).
 
 // Invocation is one verb and its flags.
 struct Invocation: Equatable {

@@ -2,7 +2,7 @@
 // turned on. Each is a feature a person may not have, so each is OFF unless
 // its variable says `on`, and a feature that is off is never built: nothing
 // of it runs, and none of its requirements is checked or installed
-// (bin/requirements.sh, `enabled_by`).
+// (tools/install/requirements.sh, `enabled_by`).
 //
 // THE FEATURES.
 //   - Chesscom (ZETTEL_CHESSCOM): what only Chess.com's own services and
@@ -30,7 +30,7 @@ const (
 	Slack    = "slack"
 )
 
-// Names is every feature, in the order bin/requirements.sh's FEATURES lists
+// Names is every feature, in the order tools/install/requirements.sh's FEATURES lists
 // them.
 var Names = []string{Chesscom, Slack}
 
@@ -41,7 +41,7 @@ var EnvChesscom = Var(Chesscom)
 var EnvSlack = Var(Slack)
 
 // Var answers the variable that turns the feature NAME on:
-// ZETTEL_<NAME>, upper-cased, as bin/requirements.sh's feature_var does.
+// ZETTEL_<NAME>, upper-cased, as tools/install/requirements.sh's feature_var does.
 func Var(name string) string {
 	return "ZETTEL_" + strings.ToUpper(name)
 }
@@ -80,7 +80,7 @@ func FromEnv(getenv func(string) string) (Set, error) {
 
 // Enables reports whether a requirement whose `enabled_by` is ENABLEDBY is
 // needed: it names no feature, or one that is on. A name that is no feature
-// is an error, which bin/requirements.sh refuses the same manifest for.
+// is an error, which tools/install/requirements.sh refuses the same manifest for.
 func (s Set) Enables(enabledBy []string) (bool, error) {
 	if len(enabledBy) == 0 {
 		return true, nil

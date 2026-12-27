@@ -721,10 +721,10 @@ func NewFakeHostTools(t testing.TB, dir string) string {
 	return dir
 }
 
-// NewFakeRequirementsScript writes the stand-in for bin/requirements.sh a
+// NewFakeRequirementsScript writes the stand-in for tools/install/requirements.sh a
 // deploy runs (ZETTEL_REQUIREMENTS_SCRIPT), in DIR. `define-service
 // LABEL` leaves the label's definition (under the install's own suffix,
-// by the real script's own rule, bin/lib-home.sh) in the harness's service directory
+// by the real script's own rule, tools/lib/lib-home.sh) in the harness's service directory
 // as the real renderer would, creating it empty when missing and never
 // changing one that stands, so a restart finds it unchanged; `ensure-service
 // LABEL` leaves the definition the same way and builds nothing, as a harness
@@ -733,7 +733,7 @@ func NewFakeHostTools(t testing.TB, dir string) string {
 func NewFakeRequirementsScript(t testing.TB, dir string) string {
 	t.Helper()
 	path := filepath.Join(dir, "requirements.sh")
-	homeRule, err := os.ReadFile(filepath.Join(RepoRoot(t), "bin", "lib-home.sh"))
+	homeRule, err := os.ReadFile(filepath.Join(RepoRoot(t), "tools", "lib", "lib-home.sh"))
 	if err != nil {
 		t.Fatalf("harness: %v", err)
 	}

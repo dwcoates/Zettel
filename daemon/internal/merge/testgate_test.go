@@ -22,7 +22,7 @@ import (
 const reusedLine = "[zettel-tests] daemon: reused a green run (inputs 4ad2933f8e55, passed 2026-10-14 23:37 on master 0123456789 with uncommitted changes)"
 
 // TestParseSuiteStatesReadsTheScriptsOwnLines covers the parse contract: the
-// gate reads the per-suite lines bin/test-all.sh prints, whatever log prefix
+// gate reads the per-suite lines tools/test/test-all.sh prints, whatever log prefix
 // decorates them.
 func TestParseSuiteStatesReadsTheScriptsOwnLines(t *testing.T) {
 	tests := []struct {

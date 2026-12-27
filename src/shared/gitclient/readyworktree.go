@@ -239,7 +239,7 @@ func isExecutable(path string) (bool, error) {
 }
 
 // yieldingNiceness is the rank of the git that makes and refreshes ready
-// worktrees, the lowest there is and that of the test runs (bin/background.sh):
+// worktrees, the lowest there is and that of the test runs (tools/test/background.sh):
 // nobody waits for it, while a merge's gate, a deploy's build or somebody's own
 // work may be running beside it.
 const yieldingNiceness = 19

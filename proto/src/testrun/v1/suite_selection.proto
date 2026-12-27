@@ -1,5 +1,5 @@
 // suite_selection.proto — WHICH SUITES A TREE'S MERGE GATE RUNS, answered by
-// that tree's own runner (`bin/test-all.sh --select REQUEST ANSWER`, which is
+// that tree's own runner (`tools/test/test-all.sh --select REQUEST ANSWER`, which is
 // `testrun select`).
 //
 // THE TREE ANSWERS, NEVER ITS CALLER. The merge gate runs a tree's own runner,

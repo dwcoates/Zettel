@@ -71,7 +71,7 @@ session, and then goes.
 
 ## Where the binary lives
 
-`bin/build-frontend.sh lock` builds it to `$ZETTEL_HOME/bin/shim-lock`,
+`tools/build/build-frontend.sh lock` builds it to `$ZETTEL_HOME/bin/shim-lock`,
 beside `shim-store` and `shim-claude-sidecar`, and `lock` is in the script's
 DEFAULT target set because the shim cannot start a session without it. The
 shim resolves it from `ZETTEL_SHIM_LOCK_BIN` when set, and from that cache

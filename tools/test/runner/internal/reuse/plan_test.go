@@ -28,7 +28,7 @@ func TestThePlanSaysWhatRunsAndWhatIsReused(t *testing.T) {
 	if !r.Reused || r.InputKey != reused.CombinedKey().Digest || r.Sha != "c1" || !r.Dirty || r.Command != "" || r.Why != "" || r.Units != 1 || r.ReusedUnits != 1 {
 		t.Errorf("reused = %+v", r)
 	}
-	if k.Reused || k.Why != "1 never recorded" || k.Command != "bin/test-all.sh --suites lock" || k.Kind != "unit+integration" ||
+	if k.Reused || k.Why != "1 never recorded" || k.Command != "tools/test/test-all.sh --suites lock" || k.Kind != "unit+integration" ||
 		k.Units != 2 || k.ReusedUnits != 1 || len(k.Running) != 1 || k.Running[0] != (PlanUnit{Unit: "vet", Why: "never recorded"}) {
 		t.Errorf("partly reused = %+v", k)
 	}

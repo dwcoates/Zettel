@@ -9,8 +9,8 @@
 # check (daemon/reposcans/checkoutscans), which reads both. The test runner's
 # sandbox refuses SwiftPM's nested one, as src/launcher/test.sh says.
 
-# Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/../../bin/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+# Tests run only at background priority: re-exec once through tools/test/background.sh.
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/../../tools/test/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -euo pipefail
 

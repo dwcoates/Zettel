@@ -716,7 +716,7 @@ func TestAGatesCommandNamesTheRequestingWorkspace(t *testing.T) {
 }
 
 // runnerUnavailable scripts a gate whose runner could not be built
-// (bin/test-all.sh RUNNER_UNAVAILABLE), as the 2026-11-14 20:47:31 run of
+// (tools/test/test-all.sh RUNNER_UNAVAILABLE), as the 2026-11-14 20:47:31 run of
 // resolved-vendor-notices-clear printed it.
 var runnerUnavailable = scriptedRun{Code: gateRunnerUnavailable, Output: "" +
 	"go/src/crypto/tls/handshake_client.go:14:2: open go/src/crypto/internal/fips140/tls13/cast.go: too many open files in system\n" +

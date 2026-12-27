@@ -2,7 +2,7 @@
   "_comment": [
     "THE cross-runtime contract of where Zettel keeps everything it installs or",
     "stores. Go (src/logging/go/zettelhome), TypeScript (src/logging/ts/",
-    "home.ts), shell (bin/lib-home.sh), elisp (src/emacs/lisp/home.el) and Swift",
+    "home.ts), shell (tools/lib/lib-home.sh), elisp (src/emacs/lisp/home.el) and Swift",
     "(src/launcher/Sources/ZettelLauncher/Home.swift) each hold one resolver and",
     "assert it against these cases, so every program of one install reads and",
     "writes one directory.",

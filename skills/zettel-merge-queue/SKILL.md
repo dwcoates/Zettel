@@ -153,7 +153,7 @@ Every landing (a child's placement and changelog line go on its own
 - b. A test-failure prompt: remediate as a TARGETED loop over exactly the
   failing cases it hands over: run them with the commands it gives, fix, rerun,
   until every one passes; then commit the fix with its tests and end the turn.
-  CRITICAL: NEVER run a whole suite or `bin/test-all.sh` while remediating, and
+  CRITICAL: NEVER run a whole suite or `tools/test/test-all.sh` while remediating, and
   NEVER end the turn while a handed-over case still fails. A turn that commits
   nothing fails the merge without another run.
 - When a conflict or a failure cannot be repaired correctly, give the merge up

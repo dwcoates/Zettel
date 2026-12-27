@@ -26,7 +26,7 @@ no reproduction. Escalate to fresh sampling only when the log-derived answer
 stops inside Emacs and cannot name the function.
 
 For workspace switching, one command does the whole fresh measurement:
-`bin/profile-zettel.sh switch-bench` (`/zettel-profile`, step 5,
+`tools/diagnose/profile-zettel.sh switch-bench` (`/zettel-profile`, step 5,
 LEAD SESSION ONLY and with the owner's agreement, since it drives the live
 editor). It raises every runtime to debug for its run, drives a slow switch
 tour and a fast one (a held key's pace) through Emacs's key loop, turns the
@@ -44,7 +44,7 @@ Pair start and completion records for one operation family and report each
 pair's `duration_ms`:
 
 ```sh
-scripts/zettel-log-discovery.sh \
+tools/diagnose/zettel-log-discovery.sh \
   --workspace /absolute/workspace \
   --spans daemon.command
 ```
@@ -59,7 +59,7 @@ scripts/zettel-log-discovery.sh \
 Aggregate count, p50, p95, and max, sorted by p95 descending:
 
 ```sh
-scripts/zettel-log-discovery.sh \
+tools/diagnose/zettel-log-discovery.sh \
   --workspace /absolute/workspace \
   --latency-by operation
 ```
@@ -78,7 +78,7 @@ Report inter-record gaps above a threshold, with the records bracketing each
 gap:
 
 ```sh
-scripts/zettel-log-discovery.sh \
+tools/diagnose/zettel-log-discovery.sh \
   --workspace /absolute/workspace \
   --runtime emacs \
   --gaps 500

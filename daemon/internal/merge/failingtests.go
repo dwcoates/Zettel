@@ -128,7 +128,7 @@ type failingSuite struct {
 }
 
 // TestRunCommand is how a fixing agent runs tests: through the daemon, which
-// starts every test run (bin/background.sh refuses any other), by the
+// starts every test run (tools/test/background.sh refuses any other), by the
 // installed front door.
 const TestRunCommand = "~/.claude/skills/zettel-workspaces/zettel test run"
 

@@ -31,7 +31,7 @@ func readyRepo(t *testing.T, body string) string {
 	if err := os.MkdirAll(filepath.Join(repo, "src", "webapp"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	write(t, filepath.Join(repo, "bin", "ensure-deps.sh"), "#!/bin/sh\n"+body+"\n", 0o755)
+	write(t, filepath.Join(repo, "tools", "build", "ensure-deps.sh"), "#!/bin/sh\n"+body+"\n", 0o755)
 	return repo
 }
 
@@ -46,7 +46,7 @@ func TestReadyEnsuresEachPackageOnceAndMakesTheCaches(t *testing.T) {
 	if err != nil {
 		t.Fatalf("making the checkout ready = %v; a package ensured twice fails its second mkdir", err)
 	}
-	for _, dir := range []string{"bin/ensure-deps.sh.webapp", "bin/ensure-deps.sh.grammar", "src/webapp/.vite-cache"} {
+	for _, dir := range []string{"tools/build/ensure-deps.sh.webapp", "tools/build/ensure-deps.sh.grammar", "src/webapp/.vite-cache"} {
 		if info, err := os.Stat(filepath.Join(repo, dir)); err != nil || !info.IsDir() {
 			t.Errorf("%s was not made: %v", dir, err)
 		}

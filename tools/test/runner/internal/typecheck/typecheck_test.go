@@ -366,7 +366,7 @@ func TestEveryTypecheckKeepsItsStateWhereSeedReadsIt(t *testing.T) {
 }
 
 // TestTheWebappBuildStartsWithItsIncrementalTypecheck pins that the webapp's
-// production build (bin/build-frontend.sh, under `testrun typecheck`) runs the
+// production build (tools/build/build-frontend.sh, under `testrun typecheck`) runs the
 // same incremental typecheck as the gate, so the two share one seed.
 func TestTheWebappBuildStartsWithItsIncrementalTypecheck(t *testing.T) {
 	// Arrange

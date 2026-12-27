@@ -3,7 +3,7 @@
 ;;; Commentary:
 
 ;; Run with:
-;;   bin/background.sh emacs -batch -Q -l ert -l src/emacs/lisp/test-startup.el \
+;;   tools/test/background.sh emacs -batch -Q -l ert -l src/emacs/lisp/test-startup.el \
 ;;     -f ert-run-tests-batch-and-exit
 ;;
 ;; The startup's milestones, and the hook run idle after the editor's first

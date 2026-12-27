@@ -50,7 +50,7 @@ func TestSelectNarrowsByBlastRadius(t *testing.T) {
 		},
 		{
 			name:  "an ordinary bin script selects the script harnesses",
-			paths: []string{"bin/build-frontend.sh"},
+			paths: []string{"tools/build/build-frontend.sh"},
 			want:  append(append([]string(nil), scriptHarnessSuites...), "testrun", "shellcheck", "repo-scans"),
 		},
 		{
@@ -65,12 +65,12 @@ func TestSelectNarrowsByBlastRadius(t *testing.T) {
 		},
 		{
 			name:  "the byte-compile gate selects its two suites, the script harnesses and the scans",
-			paths: []string{"bin/byte-compile.sh"},
+			paths: []string{"tools/lint/byte-compile.sh"},
 			want:  append(append([]string(nil), scriptHarnessSuites...), "byte-compile", "compiled-modules", "repo-scans"),
 		},
 		{
 			name:  "the compiled modules' gate selects its suite, the script harnesses and the scans",
-			paths: []string{"bin/compiled-modules.sh", "bin/compiled-modules.el"},
+			paths: []string{"tools/lint/compiled-modules.sh", "tools/lint/compiled-modules.el"},
 			want:  append(append([]string(nil), scriptHarnessSuites...), "compiled-modules", "repo-scans"),
 		},
 		{
@@ -80,12 +80,12 @@ func TestSelectNarrowsByBlastRadius(t *testing.T) {
 		},
 		{
 			name:  "the vite server every vite config imports selects the webapp's and the shim's suites besides bin/'s",
-			paths: []string{"bin/vite-server.mjs"},
+			paths: []string{"tools/build/vite-server.mjs"},
 			want:  append(append([]string(nil), scriptHarnessSuites...), "repo-scans", "webapp", "webapp-rules", "webapp-webkit", "build-frontend-harness", "shim", "sidecar", "e2e-kit", "e2e"),
 		},
 		{
 			name:  "the vite server's declarations select what the server does",
-			paths: []string{"bin/vite-server.d.mts"},
+			paths: []string{"tools/build/vite-server.d.mts"},
 			want:  append(append([]string(nil), scriptHarnessSuites...), "repo-scans", "webapp", "webapp-rules", "webapp-webkit", "build-frontend-harness", "shim", "sidecar", "e2e-kit", "e2e"),
 		},
 		{
@@ -210,12 +210,12 @@ func TestSelectNarrowsByBlastRadius(t *testing.T) {
 		},
 		{
 			name:  "the workspace command selects every harness of bin/",
-			paths: []string{"bin/zettel_workspace"},
+			paths: []string{"tools/diagnose/zettel_workspace"},
 			want:  append(roster.Harnesses(), "repo-scans", "testrun", "shellcheck"),
 		},
 		{
 			name:  "a harness's own script selects every harness of bin/",
-			paths: []string{"bin/test-zettel_workspace.sh"},
+			paths: []string{"tools/diagnose/test-zettel_workspace.sh"},
 			want:  append(roster.Harnesses(), "repo-scans", "testrun", "shellcheck"),
 		},
 	}
@@ -348,11 +348,11 @@ func TestSelectUnknownPathSelectsEverything(t *testing.T) {
 // ARE the runner: a change to one can invalidate any suite.
 func TestSelectRunnerScriptSelectsEverything(t *testing.T) {
 	tests := []string{
-		"bin/test-all.sh",
-		"bin/test-all.sh.accepts",
+		"tools/test/test-all.sh",
+		"tools/test/test-all.sh.accepts",
 		"tools/test/runner/internal/sched/plan.go",
 		"tools/test/runner/roster/roster.go",
-		"bin/report-logging-density.sh",
+		"tools/lint/report-logging-density.sh",
 		"proto/src/frontend/v1/feed.proto",
 		"proto/helpers/go/rosterwalk/rosterwalk.go",
 	}
@@ -449,11 +449,11 @@ func TestSelectABinScriptSelectsEveryHarness(t *testing.T) {
 		path string
 		also []string
 	}{
-		{path: "bin/lib-stat.sh"},
-		{path: "bin/background.sh", also: append([]string{"proto"}, roster.ScriptReaders("proto/scripts/")...)},
-		{path: "bin/swift-store.sh", also: []string{"proto"}},
-		{path: "bin/lib-home.sh", also: []string{"proto"}},
-		{path: "bin/lib-bounded.sh", also: []string{"proto"}},
+		{path: "tools/lib/lib-stat.sh"},
+		{path: "tools/test/background.sh", also: append([]string{"proto"}, roster.ScriptReaders("proto/scripts/")...)},
+		{path: "tools/build/swift-store.sh", also: []string{"proto"}},
+		{path: "tools/lib/lib-home.sh", also: []string{"proto"}},
+		{path: "tools/lib/lib-bounded.sh", also: []string{"proto"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.path, func(t *testing.T) {
@@ -595,7 +595,7 @@ func TestFullRunSuitesAreTheRosterLessTheConditionalSuites(t *testing.T) {
 }
 
 // TestSelectReportsInRosterOrder covers the ordering contract: a
-// selection reads the way bin/test-all.sh runs.
+// selection reads the way tools/test/test-all.sh runs.
 func TestSelectReportsInRosterOrder(t *testing.T) {
 	// Arrange: paths given in the reverse of the roster's order.
 	paths := []string{
@@ -628,7 +628,7 @@ func TestSelectBoundsTheReason(t *testing.T) {
 }
 
 // TestValidateSuitesRefusesAnUnknownName covers the roster-drift guard: a name
-// bin/test-all.sh does not declare is refused at selection time.
+// tools/test/test-all.sh does not declare is refused at selection time.
 func TestValidateSuitesRefusesAnUnknownName(t *testing.T) {
 	// Arrange: one real suite and one that never existed.
 	suites := []string{"daemon", "not-a-suite"}

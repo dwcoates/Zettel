@@ -33,11 +33,11 @@ type ranBy struct {
 
 // testScriptRunners are the test scripts a rostered harness compiles and runs.
 var testScriptRunners = map[string]ranBy{
-	"src/services/wifi/helper/test-args.swift":     {"bin/test-wifi-helper.sh", "run_tests args "},
-	"src/services/wifi/helper/test-hotspot.swift":  {"bin/test-wifi-helper.sh", "run_tests hotspot "},
-	"src/services/wifi/helper/test-seats.swift":    {"bin/test-wifi-helper.sh", "run_tests seats "},
-	"src/services/wifi/helper/test-sharing.swift":  {"bin/test-wifi-helper.sh", "run_tests sharing "},
-	"src/services/wifi/helper/test-standing.swift": {"bin/test-wifi-helper.sh", "run_tests standing "},
+	"src/services/wifi/helper/test-args.swift":     {"tools/test/test-wifi-helper.sh", "run_tests args "},
+	"src/services/wifi/helper/test-hotspot.swift":  {"tools/test/test-wifi-helper.sh", "run_tests hotspot "},
+	"src/services/wifi/helper/test-seats.swift":    {"tools/test/test-wifi-helper.sh", "run_tests seats "},
+	"src/services/wifi/helper/test-sharing.swift":  {"tools/test/test-wifi-helper.sh", "run_tests sharing "},
+	"src/services/wifi/helper/test-standing.swift": {"tools/test/test-wifi-helper.sh", "run_tests standing "},
 }
 
 // testScripts answers every test script under root, relative to it and sorted.
@@ -192,9 +192,9 @@ func TestUnrunTestScripts(t *testing.T) {
 			want: []string{"web/test-a.sh: no suite runs it; add it to roster.Suites, or to roster.NotSuites with why"}},
 		{name: "an ERT file below the suite's directory", found: []string{"lisp/sub/test-a.el"},
 			want: []string{"lisp/sub/test-a.el: no suite runs it; add it to roster.Suites, or to roster.NotSuites with why"}},
-		{name: "an excluded script", found: []string{"bin/test-all.sh"}, excluded: map[string]string{"bin/test-all.sh": "the runner"}},
-		{name: "an exclusion without a reason", found: []string{"bin/test-all.sh"}, excluded: map[string]string{"bin/test-all.sh": ""},
-			want: []string{"bin/test-all.sh: excluded without a reason"}},
+		{name: "an excluded script", found: []string{"tools/test/test-all.sh"}, excluded: map[string]string{"tools/test/test-all.sh": "the runner"}},
+		{name: "an exclusion without a reason", found: []string{"tools/test/test-all.sh"}, excluded: map[string]string{"tools/test/test-all.sh": ""},
+			want: []string{"tools/test/test-all.sh: excluded without a reason"}},
 		{name: "a stale exclusion", excluded: map[string]string{"bin/test-gone.sh": "why"},
 			want: []string{"bin/test-gone.sh: excluded but is no test script any more; drop the stale entry"}},
 		{name: "a script its runner runs", found: []string{"x/test-a.swift"}, runners: runner, text: "run a Foundation\n"},

@@ -555,7 +555,7 @@ func runWithLogger(options Options, logf *logging.Bound, stop <-chan os.Signal) 
 	}
 	defer closeMetricsSurface(metricsSurface, logf)
 	// RUNTIME PROFILING is armed beside the surface: a session the collector
-	// opens (bin/profile-zettel.sh) starts it on SIGWINCH without a restart.
+	// opens (tools/diagnose/profile-zettel.sh) starts it on SIGWINCH without a restart.
 	stopProfiling, err := startRuntimeProfiling(logf, os.Getenv)
 	if err != nil {
 		logf.With(logging.Context{Operation: "profiling.arm", Level: "error"}).Log("arming the runtime profiler failed: {cause}", logging.Values{"cause": err.Error()})

@@ -839,7 +839,7 @@ func drainOpen(t *testing.T, d *harness.Daemon, repo *harness.Repo, dir string) 
 //
 // The gate matters: the deploy runs only off a merge that LANDED, and a merge
 // whose gate fails opens a fixing attempt instead. Without the override the gate
-// runs the repository's own bin/test-all.sh, which a fake repository does not
+// runs the repository's own tools/test/test-all.sh, which a fake repository does not
 // have, and every landing died at exit 127.
 func drainSelfRepoDaemon(t *testing.T, extraEnv ...string) (*harness.Repo, *harness.Daemon) {
 	t.Helper()

@@ -23,7 +23,7 @@ import (
 //
 // A MEASUREMENT IS A TEST RUN. It runs every case alone and under every
 // mutant, so it goes through the workspace's own test script
-// (`bin/test-all.sh --redundancy FILE`) exactly as RunTests does: the
+// (`tools/test/test-all.sh --redundancy FILE`) exactly as RunTests does: the
 // worktree's own runner, background priority, the git-state net, and the
 // daemon's test-run marker. Its output is relayed line by line; its result is
 // the tool's measurement.json and report.md under the request's out_dir.

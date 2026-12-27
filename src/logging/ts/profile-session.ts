@@ -1,7 +1,7 @@
 /**
  * The runtime profiling session every TypeScript runtime answers identically.
  *
- * bin/profile-zettel.sh opens a session by writing its id into
+ * tools/diagnose/profile-zettel.sh opens a session by writing its id into
  * `<root>/active` and closes it by removing that file; a runtime reconciles on
  * SIGWINCH, starting a profile into `<root>/<id>/` or stopping one, and stops
  * by itself after `MAX_SECONDS`. While it listens it holds an armed marker,

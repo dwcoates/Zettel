@@ -20,8 +20,8 @@ import (
 // the script and follows what it sources (shellReads).
 
 // shellLibraryDir is where shellcheck looks for a sourced file after the
-// checked script's own directory (bin/shellcheck.sh's -P).
-const shellLibraryDir = "bin"
+// checked script's own directory (tools/lint/shellcheck.sh's -P).
+const shellLibraryDir = "tools/lib"
 
 var (
 	// sourceDirective is the path a comment tells shellcheck to follow in place
@@ -38,7 +38,7 @@ var (
 //
 // WHAT THE SCAN MISSES FAILS THE SCRIPT: each runs in a sandbox of its own
 // inputs alone, so shellcheck cannot follow a source its key does not name, and
-// bin/shellcheck.sh fails a script with a source that was not followed.
+// tools/lint/shellcheck.sh fails a script with a source that was not followed.
 //
 // A FILE NOT THERE NEED NOT BE KEYED ON: one that appears where shellcheck looks
 // sooner is what the scan then names, which is a new key.

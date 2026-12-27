@@ -48,24 +48,24 @@ const (
 	// `<exe> --out <staging>` in place of the real build.
 	envDeployBuilder = "ZETTEL_DEPLOY_BUILDER"
 	// envRequirementsScript names the executable a deploy runs in place of
-	// the checkout's bin/requirements.sh, to write a service's definition
+	// the checkout's tools/install/requirements.sh, to write a service's definition
 	// and to install a socket holder.
 	envRequirementsScript = "ZETTEL_REQUIREMENTS_SCRIPT"
 	// envLaunchctl is the launchctl a service restart drives, the same
-	// contract bin/store-reset.sh honors.
+	// contract tools/diagnose/store-reset.sh honors.
 	envLaunchctl = "ZETTEL_LAUNCHCTL"
 	// envLaunchAgentsDir is where the services' plists are installed, the same
-	// contract bin/store-reset.sh honors.
+	// contract tools/diagnose/store-reset.sh honors.
 	envLaunchAgentsDir = "ZETTEL_LAUNCH_AGENTS_DIR"
 	// envSystemctl is the systemctl a service restart drives on Linux.
 	envSystemctl = "ZETTEL_SYSTEMCTL"
 	// envSystemdUserDir is where the services' units are installed on Linux.
 	envSystemdUserDir = "ZETTEL_SYSTEMD_USER_DIR"
 	// envApplicationsDir is where the launcher is installed, the same
-	// contract bin/build-launcher.sh honors.
+	// contract tools/build/build-launcher.sh honors.
 	envApplicationsDir = "ZETTEL_APPLICATIONS_DIR"
 	// envLSRegister is the lsregister a launcher restart registers the app
-	// with, the same contract bin/build-launcher.sh honors.
+	// with, the same contract tools/build/build-launcher.sh honors.
 	envLSRegister = "ZETTEL_LSREGISTER"
 )
 

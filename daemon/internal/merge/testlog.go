@@ -24,7 +24,7 @@ import (
 )
 
 // testLog is one tests round's log: its token and its path, and the path the
-// round's runner writes its typed events to (bin/test-all.sh --events-file),
+// round's runner writes its typed events to (tools/test/test-all.sh --events-file),
 // which the queue reads its race findings from (racefindings.go).
 type testLog struct {
 	token  string

@@ -73,8 +73,9 @@ unlisted entry to the root or directly to `docs/`, `src/` or `src/services/`.
 | `src/store/`, `src/sidecar/claude/`, `src/shim/lock/`, `src/shim/vendor-holder/`, `src/sockethold/` | the store, the sidecar and the processes beside the shim and the daemon, one Go module each |
 | `src/logging/` | the logging library every runtime records through (`go/`, `ts/`) |
 | `tests/e2e/`, `tests/testdata/` | the end-to-end suite, and the test data several systems share; one system's own test data goes beside that system |
-| `tools/test/` | the test runner (`runner/`), the test service (`service/`) and the timing history (`test_time.csv`) |
-| `bin/`, `scripts/` | commands and the build, deploy, install, diagnose and lint scripts, each script's test beside it |
+| `tools/{build,deploy,install,diagnose,lint,test}/`, `tools/lib/` | the scripts, grouped by what they do, and the shell libraries, each script's test and private fixtures beside it |
+| `tools/test/` | also the test runner (`runner/`), the test service (`service/`) and the timing history (`test_time.csv`) |
+| `bin/` | commands only: `zettel`, `zettel-install`, `zettel-runtime`, `zettel-emacs`, `zettel-emacs-refresh`, `logs.sh`, beside the temporary forwarders of `docs/developer/checkout-layout.md` |
 | `harness/metaprompt/`, `harness/prompts/` | the metaprompts and the daemon's briefs |
 | `metaprompt.md`, `prompts` (at the root) | only the forwarding links to `harness/` for a version already running |
 | `skills/` | every skill, one copy, linked for each vendor |
@@ -107,8 +108,6 @@ moves need a version deployed first.
 | `src/` | one directory per system (`services`, `shared`, `launcher`, `metrics`, `store`, `sidecar`, `shim`, `sockethold` and `logging` exist already): `daemon`, `shim/{claude,lock,vendor-holder}`, `sidecar/claude`, `store`, `webapp`, `emacs/{lisp,init,doom}`, `launcher`, `metrics`, `sockethold`, `proto`, `logging`, `tree-sitter-tldr` |
 | `src/services/` | the auxiliary services behind the daemon: `chessboard`, `login`, `news-digest`, `resources`, `watcher`, `wifi` (with `wifi/helper`), `learn` |
 | `tests/` | `e2e`, and `testdata` that belongs to no single system |
-| `tools/` | `build`, `deploy`, `install`, `diagnose`, `lint`, `test`, `lib` |
-| `bin/` | commands only: `zettel`, `zettel-install`, `zettel-runtime`, `zettel-emacs`, `zettel-emacs-refresh`, `logs.sh` |
 | `harness/` | `metaprompt/{base,lead,merge-queue,queue-bypass}.md` and `prompts/` |
 | `assets/` | images |
 

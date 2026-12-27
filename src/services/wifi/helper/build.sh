@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds Zettel's Wi-Fi helper app (main.swift, args.swift, standing.swift, seats.swift, hotspot.swift,
 # sharing.swift) into OUT (default
-# ZettelWifi.app in Zettel's home), signed with the local identity (bin/lib-signing.sh) so macOS can hold its
+# ZettelWifi.app in Zettel's home), signed with the local identity (tools/lib/lib-signing.sh) so macOS can hold its
 # Location Services permission against a stable identity.
 #
 # THE APP CARRIES THE HASH OF ITS SOURCES (Contents/Resources/source-sha256,
@@ -12,7 +12,7 @@ set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 
 # source_hash DIR: the one hash of the helper's sources, the installer's
-# (bin/requirements.sh, check_app_build) and the build's alike.
+# (tools/install/requirements.sh, check_app_build) and the build's alike.
 source_hash() {
   cat "$1/main.swift" "$1/args.swift" "$1/standing.swift" "$1/seats.swift" "$1/hotspot.swift" "$1/sharing.swift" \
     "$1/Info.plist" "$1/build.sh" | shasum -a 256 | cut -d' ' -f1
@@ -23,7 +23,7 @@ if [ "${1:-}" = --source-hash ]; then
 fi
 # compile_app BINARY: every helper source compiled into BINARY, with the flags
 # the app ships with. THE ONE COMPILE of the helper: the build below and the
-# harness's whole-app case (bin/test-wifi-helper.sh, --compile-only) both run
+# harness's whole-app case (tools/test/test-wifi-helper.sh, --compile-only) both run
 # it, so a source only the app's entry compiles (main.swift) can no longer pass
 # the per-source unit compiles and fail at deploy (2026-12-01: a closure in
 # main.swift without explicit self failed the deploy's wifi step).
@@ -36,8 +36,8 @@ if [ "${1:-}" = --compile-only ]; then
   compile_app "${2:?src/services/wifi/helper/build.sh: --compile-only needs the binary to write}"
   exit 0
 fi
-# shellcheck source=../../../../bin/lib-home.sh
-. "$here/../../../../bin/lib-home.sh"
+# shellcheck source=../../../../tools/lib/lib-home.sh
+. "$here/../../../../tools/lib/lib-home.sh"
 zettel="$(zettel_home)"
 out="${1:-$zettel/ZettelWifi.app}"
 # --reuse APP: an app already built from these same sources (the deploy hands
@@ -72,8 +72,8 @@ source_hash "$here" >"$work/ZettelWifi.app/Contents/Resources/source-sha256"
 # it (2026-11-18). A certificate's signature names the certificate, which a
 # rebuild keeps. The identity is self-signed, so it is chosen by its hash:
 # codesign refuses an untrusted identity by name.
-# shellcheck source=../../../../bin/lib-signing.sh
-. "$here/../../../../bin/lib-signing.sh"
+# shellcheck source=../../../../tools/lib/lib-signing.sh
+. "$here/../../../../tools/lib/lib-signing.sh"
 identity="$(local_signing_identity "$here/../../../..")"
 codesign --force --sign "$identity" --identifier com.zettel.wifi "$work/ZettelWifi.app"
 mkdir -p "$(dirname "$out")"

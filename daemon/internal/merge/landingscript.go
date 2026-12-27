@@ -16,7 +16,7 @@ import (
 	"zettel/shared/scriptrunner"
 )
 
-// This file runs A MERGE QUEUE LEAD'S LANDING SCRIPT (bin/land-direct.sh),
+// This file runs A MERGE QUEUE LEAD'S LANDING SCRIPT (tools/deploy/land-direct.sh),
 // which NOTHING HERE EVER SIGNALS. It runs git in the repository's main
 // checkout, and a git cut inside its merge leaves that checkout half written,
 // which no later run repairs. So a landing past the time it is waited for is

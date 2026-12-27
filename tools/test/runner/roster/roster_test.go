@@ -56,7 +56,7 @@ func TestLookup(t *testing.T) {
 
 // A suite's own declaration of where its scripts come from is what makes a
 // script change select it (2026-12-24: thirteen harnesses without the Harness
-// mark were run by no change to the bin/ scripts they test).
+// mark were run by no change to the scripts they test).
 func TestTheSuitesAScriptDirectorySelectsAreTheOnesDeclaringIt(t *testing.T) {
 	tests := []struct {
 		name   string
@@ -64,7 +64,7 @@ func TestTheSuitesAScriptDirectorySelectsAreTheOnesDeclaringIt(t *testing.T) {
 		has    []string
 		hasNot []string
 	}{
-		{name: "bin/", suites: Harnesses(),
+		{name: "tools/", suites: Harnesses(),
 			has: []string{"home-lib-harness", "shellcheck", "workspace-cli-harness", "workspace-open-cli-harness",
 				"install-harness", "metrics-skill-harness", "gns-auth-renew-skill-harness", "doctor-harness", "bounce-harness",
 				"log-discovery-harness", "second-install-harness", "precommit-harness", "safe-test-run-harness",
@@ -94,25 +94,25 @@ func TestTheSuitesAScriptDirectorySelectsAreTheOnesDeclaringIt(t *testing.T) {
 	}
 }
 
-func TestEveryHarnessTestsAScriptInTheModulesBin(t *testing.T) {
+func TestEveryHarnessTestsAScriptOfTheModule(t *testing.T) {
 	// Arrange / Act
 	names := Harnesses()
 
 	// Assert
 	if len(names) == 0 {
-		t.Fatal("no suite is marked as a bin/ harness")
+		t.Fatal("no suite is marked as a script harness")
 	}
 	for _, n := range names {
 		s, _ := Lookup(n)
 		isHarnessKind := s.Kind == Script || s.Kind == SplitScript || s.Kind == SourceCheck
-		// A harness runs a bin/test- script, or is a lint gate in bin/ that
-		// reads bin/'s scripts (shellcheck): either way a change under bin/
-		// is in its blast radius.
-		// So is a harness kept elsewhere whose scripts come from bin/.
-		testsBin := strings.HasPrefix(s.Path, "bin/test-") || slices.Contains(s.Reuse.Scripts, "bin/")
-		lintsBin := s.Sources != nil && slices.Contains(s.Sources.Dirs, "bin/")
-		if !isHarnessKind || !(testsBin || lintsBin) {
-			t.Errorf("%s is marked a bin/ harness but runs %q", n, s.Path)
+		// A harness runs a tools/ test script, or is a lint gate that reads
+		// them (shellcheck): either way a change under tools/ is in its blast
+		// radius. So is a harness kept elsewhere whose scripts come from
+		// tools/.
+		testsScripts := strings.HasPrefix(s.Path, "tools/") || slices.Contains(s.Reuse.Scripts, "tools/")
+		lintsScripts := s.Sources != nil && slices.Contains(s.Sources.Dirs, "tools/")
+		if !isHarnessKind || !(testsScripts || lintsScripts) {
+			t.Errorf("%s is marked a script harness but runs %q", n, s.Path)
 		}
 	}
 }
@@ -602,7 +602,7 @@ func TestTheWebkitSuiteDeclaresNothingItsPagesDraw(t *testing.T) {
 
 	// Act / Assert
 	for _, in := range s.Reuse.Inputs {
-		if !strings.HasPrefix(in, "bin/") {
+		if !strings.HasPrefix(in, "tools/") {
 			t.Errorf("webapp-webkit declares %s; name what a test reads as new URL(\"./...\", import.meta.url) in the test", in)
 		}
 	}
@@ -630,7 +630,7 @@ func TestNoTestFileIsKeyedOnTheWholeVocabularyOrTheInstallScripts(t *testing.T) 
 				if confine.Under(at, "proto/vocab") || confine.Under("proto/vocab", at) {
 					t.Errorf("%s declares %s for every file; import the file in the test that reads it", name, in)
 				}
-				for _, script := range []string{"bin/ensure-deps.sh", "bin/lib-node-store.sh", "bin/lib-home.sh", "bin/lib-bounded.sh", "bin/background.sh"} {
+				for _, script := range []string{"tools/build/ensure-deps.sh", "tools/lib/lib-node-store.sh", "tools/lib/lib-home.sh", "tools/lib/lib-bounded.sh", "tools/test/background.sh"} {
 					if confine.Under(script, at) {
 						t.Errorf("%s declares %s for every file, and no unit of it runs %s", name, in, script)
 					}
@@ -952,7 +952,7 @@ func TestCheckRefusesTwoSuitesWritingOneBuildDirectory(t *testing.T) {
 // TestSwiftProtobufIsBuiltInTheHostsStoreAlone pins the Swift builds apart: a
 // build of protoc-gen-swift in src/launcher/.build while the launcher suite built
 // there failed on SwiftPM's locked build.db (2026-11-24). The plugin is built
-// by bin/swift-store.sh, in scratch no other build uses, so the proto suite
+// by tools/build/swift-store.sh, in scratch no other build uses, so the proto suite
 // builds nothing with SwiftPM and declares no build directory.
 func TestSwiftProtobufIsBuiltInTheHostsStoreAlone(t *testing.T) {
 	// Arrange
@@ -971,17 +971,17 @@ func TestSwiftProtobufIsBuiltInTheHostsStoreAlone(t *testing.T) {
 	}
 
 	// Act
-	makefile, store := read("proto/Makefile"), read("bin/swift-store.sh")
+	makefile, store := read("proto/Makefile"), read("tools/build/swift-store.sh")
 
 	// Assert
 	if strings.Contains(makefile, "swift build ") {
-		t.Error("proto/Makefile runs swift build itself; bin/swift-store.sh builds the one plugin")
+		t.Error("proto/Makefile runs swift build itself; tools/build/swift-store.sh builds the one plugin")
 	}
-	if !strings.Contains(makefile, "../bin/swift-store.sh plugin") {
-		t.Error("proto/Makefile does not ask bin/swift-store.sh for its plugin")
+	if !strings.Contains(makefile, "../tools/build/swift-store.sh plugin") {
+		t.Error("proto/Makefile does not ask tools/build/swift-store.sh for its plugin")
 	}
 	if !strings.Contains(store, `--scratch-path "$SCRATCH/build" -c release --product protoc-gen-swift`) {
-		t.Error("bin/swift-store.sh builds outside a scratch directory of its own")
+		t.Error("tools/build/swift-store.sh builds outside a scratch directory of its own")
 	}
 	if len(proto.Builds) != 0 {
 		t.Errorf("proto suite Builds = %v, want none", proto.Builds)
@@ -1038,7 +1038,7 @@ func TestTheE2ESuiteDeclaresEveryKindOfInputItsWorldsRead(t *testing.T) {
 		t.Fatal("the e2e suite declares no inputs")
 	}
 	kinds := []string{"tests/e2e/", "src/shim/claude/src/", "src/shim/claude/package-lock.json",
-		"src/webapp/src/", "src/webapp/package-lock.json", "harness/prompts/", "skills/", "bin/ensure-e2e-deps.sh"}
+		"src/webapp/src/", "src/webapp/package-lock.json", "harness/prompts/", "skills/", "tools/test/ensure-e2e-deps.sh"}
 
 	// Act, Assert
 	for _, want := range kinds {

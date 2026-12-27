@@ -27,7 +27,7 @@ var homePathKinds = []string{".go", ".ts", ".mjs", ".el", ".sh", ".swift", ".jso
 // contract they share, the contract's shell harness, and the user guide, which
 // tells a person where their own files go.
 var homePathOwners = regexp.MustCompile(`^(proto/vocab/home\.json|src/logging/(go/zettelhome/[a-z_]+\.go|ts/home\.ts)|` +
-	`bin/(test-)?lib-home\.sh|src/emacs/lisp/home\.el|src/launcher/Sources/ZettelLauncher/Home\.swift|docs/user/USER-GUIDE\.md)$`)
+	`tools/lib/(test-)?lib-home\.sh|src/emacs/lisp/home\.el|src/launcher/Sources/ZettelLauncher/Home\.swift|docs/user/USER-GUIDE\.md)$`)
 
 // homePathExempt reports whether rel is never read: the rename's own tooling,
 // and the investigations and the changelog, which describe the old layout; and
@@ -69,7 +69,7 @@ func homePathSites(root string, files []string) (sites []string, checked int, er
 	return sites, checked, nil
 }
 
-// Every runtime resolves Zettel's home in one place (bin/lib-home.sh says the
+// Every runtime resolves Zettel's home in one place (tools/lib/lib-home.sh says the
 // rule), so a path joined anywhere else would keep pointing at the default
 // when the home moves.
 func TestNoFileButTheResolversSpellsADefaultHomePath(t *testing.T) {
@@ -86,7 +86,7 @@ func TestNoFileButTheResolversSpellsADefaultHomePath(t *testing.T) {
 	if checked == 0 {
 		t.Fatal("no file was read; the scan checked nothing")
 	}
-	for _, owner := range []string{"proto/vocab/home.json", "bin/lib-home.sh", "src/emacs/lisp/home.el"} {
+	for _, owner := range []string{"proto/vocab/home.json", "tools/lib/lib-home.sh", "src/emacs/lisp/home.el"} {
 		if !slices.Contains(files, owner) {
 			t.Errorf("%s, which owns the default paths, is no longer in the checkout: this scan's owners moved", owner)
 		}
@@ -112,8 +112,8 @@ func TestHomePathSites(t *testing.T) {
 		{name: "the macOS home", file: "a.swift", body: "Library/Application Support" + "/Zettel", want: []string{"a.swift:1"}},
 		{name: "the Linux home", file: "a.md", body: "~/.local/share" + "/zettel", want: []string{"a.md:1"}},
 		{name: "a kind that is not read", file: "a.txt", body: cache},
-		{name: "a resolver", file: "bin/lib-home.sh", body: cache},
-		{name: "a file named as a resolver elsewhere", file: "x/bin/lib-home.sh", body: cache, want: []string{"x/bin/lib-home.sh:1"}},
+		{name: "a resolver", file: "tools/lib/lib-home.sh", body: cache},
+		{name: "a file named as a resolver elsewhere", file: "x/tools/lib/lib-home.sh", body: cache, want: []string{"x/tools/lib/lib-home.sh:1"}},
 		{name: "the rename's tooling", file: "scripts/rename/a.mjs", body: cache},
 		{name: "an investigation", file: "docs/investigations/a.md", body: cache},
 		{name: "the changelog", file: "docs/operations/REMEDIATION-CHANGELOG.md", body: cache},

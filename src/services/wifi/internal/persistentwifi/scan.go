@@ -86,7 +86,7 @@ var errScanUnauthorized = errors.New("Zettel's Wi-Fi helper is not allowed Locat
 // allowed only in System Settings.
 func unauthorizedRemedy(standing string) string {
 	if standing == standingNotDetermined {
-		return "macOS never asked about it, so it is not yet listed in System Settings; allow it in the Location Services prompt Zettel asks macOS to show, or run `bin/requirements.sh install` to ask again"
+		return "macOS never asked about it, so it is not yet listed in System Settings; allow it in the Location Services prompt Zettel asks macOS to show, or run `tools/install/requirements.sh install` to ask again"
 	}
 	return "allow it in System Settings > Privacy & Security > Location Services"
 }
@@ -170,7 +170,7 @@ const standingNotDetermined = "not_determined"
 // (wifi-helper/main.swift).
 //
 // A STANDING NO ONE WAS ASKED FOR IS ASKED FOR HERE. The installer asks once
-// (bin/requirements.sh, install_location_permission), but macOS forgets an ad
+// (tools/install/requirements.sh, install_location_permission), but macOS forgets an ad
 // hoc signed helper's answer when a rebuild re-signs it, and nothing asked
 // again: on 2026-11-16 every failover scan reported not_determined and no
 // prompt was ever shown. The verb waits for the owner's answer, unbounded, so

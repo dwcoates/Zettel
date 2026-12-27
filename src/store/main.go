@@ -187,7 +187,7 @@ func runWithLogger(socketPath, readSocketPath, holderPath, dbPath, pprofAddr, me
 	closeMetrics := sync.OnceFunc(func() { closeMetricsSurface(metricsSurface, log) })
 	defer closeMetrics()
 	// RUNTIME PROFILING is armed beside the surface: a session the collector
-	// opens (bin/profile-zettel.sh) starts it on SIGWINCH without a restart.
+	// opens (tools/diagnose/profile-zettel.sh) starts it on SIGWINCH without a restart.
 	stopProfiling, err := startRuntimeProfiling(log, os.Getenv)
 	if err != nil {
 		return err

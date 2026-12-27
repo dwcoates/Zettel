@@ -18,7 +18,7 @@ func TestEveryRestatementOfTheLogRetentionMatchesTheLibrary(t *testing.T) {
 		want string
 	}{
 		{file: "src/logging/go/retention.go", want: "const DefaultRetention = 72 * time.Hour"},
-		{file: "bin/logs-reader.go", want: "const sinkRetention = 72 * time.Hour"},
+		{file: "tools/diagnose/logs-reader.go", want: "const sinkRetention = 72 * time.Hour"},
 		{file: "src/emacs/lisp/core.el", want: "(defcustom zettel-workspace-log-retention-seconds (* 3 86400)"},
 	}
 	root := sourcescan.RepoRoot(t)

@@ -594,7 +594,7 @@ returning the SHA string (or the sentinel \"unknown\" when undetermined)."
 ;; above.
 (zettel-workspace--load-module "notes")
 ;; WHY: profiling.el is Emacs's corner of the runtime profiling session
-;; (proto/vocab/profile-session.json); bin/profile-zettel.sh calls its
+;; (proto/vocab/profile-session.json); tools/diagnose/profile-zettel.sh calls its
 ;; reconcile through emacsclient.  It reads only core.el's log ladder.
 (zettel-workspace--load-module "profiling")
 (zettel-workspace--load-module "prompt-summary")

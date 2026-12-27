@@ -4,7 +4,7 @@
 
 ;; Emacs's corner of the runtime profiling session every Zettel runtime
 ;; answers identically (proto/vocab/profile-session.json).
-;; bin/profile-zettel.sh opens a session by writing its id into
+;; tools/diagnose/profile-zettel.sh opens a session by writing its id into
 ;; `<root>/active' and calls `zettel-workspace-profiling-reconcile' through
 ;; emacsclient (Emacs is called, where the Go runtimes and the shim are
 ;; signaled); closing the session and calling again stops the profile and
@@ -22,7 +22,7 @@
 ;; process (2026-10-25: the editor crashed, "Trying to recursively lock an
 ;; os_unfair_lock" on JavaScriptCore's scavenger thread).  Every Zettel
 ;; Emacs hosts WebKit, so the collector samples Emacs's CPU from outside
-;; with macOS `sample' instead (bin/profile-zettel.sh,
+;; with macOS `sample' instead (tools/diagnose/profile-zettel.sh,
 ;; emacs-<pid>.cpu.sample).
 ;;
 ;;   webapp-<workspace>.lag.json
@@ -324,7 +324,7 @@ profile.  Answers what it did as a string for the collector:
 ;; post-command hooks and its redisplay all run as they do for the user.  A
 ;; command called from the timer instead would skip that loop, which is part
 ;; of what a switch costs.  The steps are spaced as a person pauses between
-;; switches; the measurement is the log's own edges (bin/profile-zettel.sh
+;; switches; the measurement is the log's own edges (tools/diagnose/profile-zettel.sh
 ;; report), never this timer.
 
 (defconst zettel-workspace-profiling-switch-tour-interval 1.5
@@ -403,7 +403,8 @@ With no key left, the tour ends."
 
 (defun zettel-workspace-profiling-switch-tour-state ()
   "Answers the running tour as \"running LABEL KEYS-LEFT\", or \"idle\".
-What a driver outside Emacs waits on (bin/profile-zettel.sh switch-bench)."
+What a driver outside Emacs waits on
+\(tools/diagnose/profile-zettel.sh switch-bench)."
   (if zettel-workspace-profiling--tour
       (format "running %s %d" (plist-get zettel-workspace-profiling--tour :label)
               (length (plist-get zettel-workspace-profiling--tour :keys)))

@@ -1,5 +1,5 @@
 // Package run executes a planned set of units on the cores the host gives them
-// and reports them in the shape bin/test-all.sh always has: one "starting"
+// and reports them in the shape tools/test/test-all.sh always has: one "starting"
 // line per suite, followed by its "N units planned" line, one verdict line per
 // suite, then the summaries.
 package run

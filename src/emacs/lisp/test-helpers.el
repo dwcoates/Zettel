@@ -49,7 +49,7 @@
 ;;
 ;; Every test run happens at the host's BACKGROUND priority, so test load
 ;; can never starve the owner's live runtime (daemon, shim, store,
-;; sidecar, Emacs).  `bin/background.sh' demotes a run and exports
+;; sidecar, Emacs).  `tools/test/background.sh' demotes a run and exports
 ;; ZETTEL_BACKGROUND_PRIORITY; a bare `emacs -batch -l src/emacs/lisp/test-*.el'
 ;; skips it, so the batch harness refuses to load without the marker
 ;; rather than run at normal priority.  Reading the environment is all
@@ -61,8 +61,8 @@ MARKER is the value of ZETTEL_BACKGROUND_PRIORITY.  An interactive
 load (BATCH-P nil) is already inert and is never refused."
   (when (and batch-p (or (null marker) (string-empty-p marker)))
     (error (concat "Zettel tests REFUSED TO START: tests run only at "
-                   "background priority, through bin/background.sh.  Run "
-                   "`bin/background.sh emacs -batch -Q -l ert -l "
+                   "background priority, through tools/test/background.sh.  Run "
+                   "`tools/test/background.sh emacs -batch -Q -l ert -l "
                    "src/emacs/lisp/test-<module>.el -f ert-run-tests-batch-and-exit' "
                    "from .  "
                    "ZETTEL_BACKGROUND_PRIORITY is unset, so this run "
@@ -260,7 +260,7 @@ work in the batch process.  Ignores every argument by design."
 ;; org-babel's own temp directories all land inside it rather than in the
 ;; user's shared temp directory, which leaked test directories once grew to
 ;; 856,127 entries and made every create in it stall for seconds.  Under
-;; `bin/test-all.sh' the unit's own TMPDIR root holds this one in turn.
+;; `tools/test/test-all.sh' the unit's own TMPDIR root holds this one in turn.
 ;; Batch-gated like everything below: a live session's temp files are its own.
 (defvar zettel-workspace-test--temp-root nil
   "This batch process's private temp root, or nil outside batch.")

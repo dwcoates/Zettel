@@ -132,7 +132,7 @@ const testsDeploy = `pre_deploy:
   local_merge:
     tests:
       zettel_suites:
-        script_path: bin/test-all.sh
+        script_path: tools/test/test-all.sh
 deploy:
   user_or_workspace:
     hook:
@@ -195,7 +195,7 @@ func TestRunTestsRelaysEveryEventTheRunWrites(t *testing.T) {
 		t.Fatalf("the runner ran in %s with %v, want the worktree and the request's selection", h.Tests.dir, h.Tests.selected)
 	}
 	argv := strings.Join(h.Tests.argv, " ")
-	if !strings.Contains(argv, filepath.Join(ref.GetDir(), "bin/test-all.sh")) || !strings.Contains(argv, "--events-fd 3") {
+	if !strings.Contains(argv, filepath.Join(ref.GetDir(), "tools/test/test-all.sh")) || !strings.Contains(argv, "--events-fd 3") {
 		t.Fatalf("argv = %s, want the worktree's configured script with the events fd", argv)
 	}
 }
@@ -729,22 +729,22 @@ func TestRunTestsHoldsTheUsersRunUnderCPULoad(t *testing.T) {
 	frames := runTests(t, h, &zettelv1.RunTestsRequest{Workspace: ref, Run: oneHarness(), CpuLoad: &zettelv1.RunTestsCpuLoad{Loops: 4}, Requester: userRequester()})
 
 	// Assert
-	bin := filepath.Join(ref.GetDir(), "bin")
-	want := "env ZETTEL_TEST_RUN_BY_DAEMON=1 ZETTEL_TEST_WORKSPACE=tests bash " + filepath.Join(bin, "with-cpu-load.sh") + " 4 bash " + filepath.Join(bin, "test-all.sh") + " --selection "
+	scripts := filepath.Join(ref.GetDir(), "tools", "test")
+	want := "env ZETTEL_TEST_RUN_BY_DAEMON=1 ZETTEL_TEST_WORKSPACE=tests bash " + filepath.Join(scripts, "with-cpu-load.sh") + " 4 bash " + filepath.Join(scripts, "test-all.sh") + " --selection "
 	if got := strings.Join(h.Tests.argv, " "); !strings.HasPrefix(got, want) || frames[len(frames)-1].GetEvent().GetEnded().GetPassed() == nil {
 		t.Fatalf("argv = %s, frames %v; want the run wrapped in the load script: %s...", got, frames, want)
 	}
 }
 
 func TestRunTestsArgv(t *testing.T) {
-	command := []string{"env", "M=1", "bash", "/w/bin/test-all.sh"}
+	command := []string{"env", "M=1", "bash", "/w/tools/test/test-all.sh"}
 	cases := []struct {
 		name  string
 		loops uint32
 		want  []string
 	}{
-		{name: "no load", want: []string{"env", "M=1", "bash", "/w/bin/test-all.sh", "--selection", "/s.pb", "--events-fd", "3"}},
-		{name: "under load", loops: 2, want: []string{"env", "M=1", "bash", "/w/bin/with-cpu-load.sh", "2", "bash", "/w/bin/test-all.sh", "--selection", "/s.pb", "--events-fd", "3"}},
+		{name: "no load", want: []string{"env", "M=1", "bash", "/w/tools/test/test-all.sh", "--selection", "/s.pb", "--events-fd", "3"}},
+		{name: "under load", loops: 2, want: []string{"env", "M=1", "bash", "/w/tools/test/with-cpu-load.sh", "2", "bash", "/w/tools/test/test-all.sh", "--selection", "/s.pb", "--events-fd", "3"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -752,7 +752,7 @@ func TestRunTestsArgv(t *testing.T) {
 			got := runTestsArgv(command, tc.loops, "/s.pb")
 
 			// Assert
-			if !slices.Equal(got, tc.want) || !slices.Equal(command, []string{"env", "M=1", "bash", "/w/bin/test-all.sh"}) {
+			if !slices.Equal(got, tc.want) || !slices.Equal(command, []string{"env", "M=1", "bash", "/w/tools/test/test-all.sh"}) {
 				t.Fatalf("runTestsArgv = %q (command now %q), want %q and the command untouched", got, command, tc.want)
 			}
 		})
@@ -771,7 +771,7 @@ func TestRunTestsRunsTheMarkedTestCommand(t *testing.T) {
 	runTests(t, h, &zettelv1.RunTestsRequest{Workspace: ref, Run: oneHarness(), Requester: agent()})
 
 	// Assert
-	if want := mergeapi.TestCommandFor(ref.GetDir(), "bin/test-all.sh", "tests"); !slices.Equal(h.Tests.argv[:len(want)], want) {
+	if want := mergeapi.TestCommandFor(ref.GetDir(), "tools/test/test-all.sh", "tests"); !slices.Equal(h.Tests.argv[:len(want)], want) {
 		t.Fatalf("argv = %q, want it to begin with the daemon's test command %q", h.Tests.argv, want)
 	}
 }
@@ -805,7 +805,7 @@ func TestTestWorktreeOf(t *testing.T) {
 			if !tc.wantErr(err) {
 				t.Fatalf("testWorktreeOf = %+v, %v", w, err)
 			}
-			if err == nil && (w.dir != ref.GetDir() || w.script != "bin/test-all.sh") {
+			if err == nil && (w.dir != ref.GetDir() || w.script != "tools/test/test-all.sh") {
 				t.Fatalf("testWorktreeOf = %+v, want the worktree and its configured script", w)
 			}
 			if _, found := dlog.FindRecord(log.Records(), dlog.RecordQuery{Operation: opRunTests}); err != nil && !found {
@@ -977,7 +977,7 @@ func TestRunTestsRunsAMainWorkspacesHandCutWorktree(t *testing.T) {
 	if h.Tests.dir != cut {
 		t.Fatalf("ran in %q, want the hand-cut worktree %q", h.Tests.dir, cut)
 	}
-	if want := mergeapi.TestCommandFor(cut, "bin/test-all.sh", filepath.Base(cut)); !slices.Equal(h.Tests.argv[:len(want)], want) {
+	if want := mergeapi.TestCommandFor(cut, "tools/test/test-all.sh", filepath.Base(cut)); !slices.Equal(h.Tests.argv[:len(want)], want) {
 		t.Fatalf("argv = %q, want the test command of the hand-cut worktree %q", h.Tests.argv, want)
 	}
 }
@@ -1262,14 +1262,14 @@ func (c *scriptConfig) Load(dir string) (*repoconfigv1.LifecycleConfig, error) {
 
 func TestATestRunReadsItsScriptThroughTheDeployConfigReader(t *testing.T) {
 	// Arrange
-	config := &scriptConfig{script: "bin/test-all.sh"}
+	config := &scriptConfig{script: "tools/test/test-all.sh"}
 	s := &server{deps: Deps{DeployConfig: config}}
 
 	// Act
 	script, err := s.testScriptOf("/w/worktree")
 
 	// Assert
-	if err != nil || script != "bin/test-all.sh" || len(config.asked) != 1 || config.asked[0] != "/w/worktree" {
+	if err != nil || script != "tools/test/test-all.sh" || len(config.asked) != 1 || config.asked[0] != "/w/worktree" {
 		t.Fatalf("testScriptOf = (%q, %v), asked %v; want the reader's script for the worktree", script, err, config.asked)
 	}
 }

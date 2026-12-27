@@ -27,7 +27,7 @@
 absent, because a URL without the artifact's identity is the
 stale-cache bug.  That makes the stamp a BUILD ARTIFACT the suite
 would otherwise depend on: a clean checkout has no `src/webapp/dist', so
-every URL-building test failed for want of a `bin/build-frontend.sh'
+every URL-building test failed for want of a `tools/build/build-frontend.sh'
 run rather than for anything about the code under test.
 
 The stamp itself is not this suite's subject — reading it and refusing

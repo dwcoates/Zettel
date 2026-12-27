@@ -8,7 +8,7 @@ reports each banner click, and closes each Slack and Zettel notification after i
 screen (below). It is a background app (`LSUIElement`: no window,
 no Dock icon), bundle ID `app.zettel`, run by launchd as `app.zettel.launcher`
 (the `service-launcher` entry of `src/launcher/requirements.json`, rendered by
-`bin/requirements.sh`; `src/services/AGENTS.md`) and installed at
+`tools/install/requirements.sh`; `src/services/AGENTS.md`) and installed at
 `~/Applications/Zettel.app`, where Spotlight and Finder find it. Linux has no
 launcher: there the daemon's banner program (`notify-send`) posts.
 
@@ -48,14 +48,14 @@ click selects. It is the SERVER of the posts and the reporter of the clicks.
   way the daemon rings no chime for it.
 - THE EMACS IT BRINGS FORWARD IS THE PINNED APP, never one found by bundle ID.
   That app is the one canonical `/Applications/Zettel Emacs.app`: the installer
-  (`bin/requirements.sh`, `install_emacs_source`) replaces it in place, names it
+  (`tools/install/requirements.sh`, `install_emacs_source`) replaces it in place, names it
   "Zettel Emacs" with the bundle ID `app.zettel.emacs`, and signs it with the
-  local identity (`bin/lib-signing.sh`), so macOS permission grants (Screen
+  local identity (`tools/lib/lib-signing.sh`), so macOS permission grants (Screen
   Recording, Accessibility) name one stable identity across rebuilds. It removes
   only the dated `Emacs-<YYYYMMDD>-<HHMMSS>.app` backups an earlier installer
   left, and never any other Emacs. Stock Emacs builds are `org.gnu.Emacs`, and LaunchServices once answered a build
   without xwidgets among eleven installed, so each click launched an Emacs that
-  loaded Zettel and could not host its gui (2026-12-15). `bin/build-launcher.sh`
+  loaded Zettel and could not host its gui (2026-12-15). `tools/build/build-launcher.sh`
   writes the `emacs` requirement's `install.source.darwin.app` into the bundle's
   Info.plist (`ZettelEmacsApplication`), and the launcher opens exactly that app
   (`Sources/ZettelLauncher/Emacs.swift`), which activates it when it runs. A
@@ -126,7 +126,7 @@ events notify, so Slack's per-channel settings hold.
 - The Accessibility permission (which the Space switch's event tap needs too) is the installer's
   `launcher-accessibility-permission` entry (`--check-accessibility`,
   `--request-accessibility`). macOS keys it to the app's signature, which is
-  why Zettel is signed with the local identity (`bin/lib-signing.sh`) rather
+  why Zettel is signed with the local identity (`tools/lib/lib-signing.sh`) rather
   than ad hoc: an ad hoc signature changes with every build, and every deploy
   would lose the permission.
 
@@ -178,7 +178,7 @@ InstantSpaceSwitcher reads from real swipes; the code is the launcher's own.
 | `Package.swift`, `Package.resolved` | the SwiftPM package; `swift-protobuf` pinned exactly |
 | `Sources/ZettelLauncher/` | everything the launcher does, unit-tested: `BannerServer` (the exchange and the accept loop), `Delimited` (the framing, `SocketChannel`), `HolderSocket` (`takeHeldSocket`), `Resident` (the instance lock, the build report), `Clicks` (`ClickReporter`, `ConnectDaemon`), `Connect` (the unary Connect client over HTTP/1.1, binary protobuf), `DaemonAddress`, `Focus` (the Do Not Disturb store's reader), `NotificationCenter`, `NotificationCloser`, `AccessibilityScreen`, `SpaceSwitch` and `SpaceSwitchSystem` (the instant Space switch: the logic behind injectable boundaries, and the CGS reader, CGEvent poster and event tap), `Options` (`--resident`, `--log`, `--holder`, `--run-dir`, `--state-dir`, `--check-notifications`, `--request-notifications`, `--check-accessibility`, `--request-accessibility`), `Log` |
 | `Sources/Zettel/main.swift` | the AppKit shell: the app delegate, the notification delegate, the permission modes |
-| `Sources/ZettelIcon/` | renders the icon at one size (`bin/build-launcher.sh` packs every size) |
+| `Sources/ZettelIcon/` | renders the icon at one size (`tools/build/build-launcher.sh` packs every size) |
 | `Sources/ZettelProto` | a link to `proto/gen/swift`, the generated bindings |
 | `Bundle/Info.plist` | the bundle's identity; **`CFBundleIdentifier` (`app.zettel`) is permanent** (macOS keys the notification permission and every Focus's allowed apps to it) |
 | `Tests/ZettelLauncherTests/` | XCTest cases; `test.sh` runs them (the `launcher` suite) |
@@ -193,11 +193,11 @@ never committed as an image.
 
 ## Building and installing
 
-`bin/build-launcher.sh` builds the release products, assembles the bundle,
-signs it with the local identity (`bin/lib-signing.sh`; the build in the cache bin stands at `$ZETTEL_HOME/bin/Zettel.app.staged`, never named `*.app`, because macOS registers any `.app` it finds and System Settings then listed two Zettels; a leftover cache `Zettel.app` is removed and named at the next build or deploy. A deploy's staging copy is `cache-bin/Zettel.app` in the transient staging directory: the path the running daemon, built from the previous revision, reads, which never changes), and installs it at `~/Applications/Zettel.app` (swapped in by
+`tools/build/build-launcher.sh` builds the release products, assembles the bundle,
+signs it with the local identity (`tools/lib/lib-signing.sh`; the build in the cache bin stands at `$ZETTEL_HOME/bin/Zettel.app.staged`, never named `*.app`, because macOS registers any `.app` it finds and System Settings then listed two Zettels; a leftover cache `Zettel.app` is removed and named at the next build or deploy. A deploy's staging copy is `cache-bin/Zettel.app` in the transient staging directory: the path the running daemon, built from the previous revision, reads, which never changes), and installs it at `~/Applications/Zettel.app` (swapped in by
 rename), registers it with LaunchServices, and restarts the service. The deploy
-stages it through `bin/build-frontend.sh launcher` (`--out`, no install) and
-installs it itself (`daemon/AGENTS.md`, Deploy). `bin/requirements.sh` installs
+stages it through `tools/build/build-frontend.sh launcher` (`--out`, no install) and
+installs it itself (`daemon/AGENTS.md`, Deploy). `tools/install/requirements.sh` installs
 the launchd agent and its socket holder and asks for the notification permission
 and Accessibility (`src/launcher/requirements.json`: `service-launcher`,
 `socket-holder-launcher`, `launcher-notification-permission`,
@@ -210,7 +210,7 @@ section of `zettel.v1`, `launcher.v1` and their imports only (`SWIFT_PROTOS`
 in `proto/Makefile`), with the `protoc-gen-swift` built from this package's own
 pinned `swift-protobuf`, so the generator and the runtime library are one
 version by construction. The host keeps one built copy of it
-(`bin/swift-store.sh`), keyed on both package files, the Swift version and the
+(`tools/build/swift-store.sh`), keyed on both package files, the Swift version and the
 SDK, so no worktree compiles it again. A file the launcher comes to import is added to
 `SWIFT_PROTOS`.
 

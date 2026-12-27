@@ -247,7 +247,7 @@ These clicks jump to an entry in the feed:
   - The merge queue tags the landed merge with the next version (for example `0.5.0`), and the changelog entry is that tag's annotation.
   - The head draws the version after the clock, the number the merge moved in green.
   - The major version moves only when you ask for it: tell the agent you want a major version, and its merge raises the major number and resets the others to zero.
-  - Nothing pushes a release on its own. To publish one, run `bin/push-release.sh` at your terminal, or press `SPC j C-RET`; it tags master's tip `release-<version>` and pushes master and that tag together.
+  - Nothing pushes a release on its own. To publish one, run `tools/deploy/push-release.sh` at your terminal, or press `SPC j C-RET`; it tags master's tip `release-<version>` and pushes master and that tag together.
     - An agent pushes a release only when you ask it to in the conversation, and the script and the `pre-push` hook refuse it otherwise.
     - The `pre-push` hook refuses a master push whose tip has no version, and one that does not carry its `release-<version>` tag.
 - **A landed merge's bubble shows the commit it landed as on its head.**

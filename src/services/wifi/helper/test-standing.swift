@@ -1,5 +1,5 @@
 // Tests of standing.swift, the helper's decisions on hearing its Location
-// Services standing; bin/test-wifi-helper.sh compiles and runs them.
+// Services standing; tools/test/test-wifi-helper.sh compiles and runs them.
 
 import CoreLocation
 

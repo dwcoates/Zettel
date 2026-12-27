@@ -10,7 +10,7 @@
 ;;
 ;; The workers are fakes here: each writes what it could see, so what a compile
 ;; may depend on is asserted without one.  The worker's own code compiles for
-;; real, in this process.  `bin/byte-compile.sh' compiles every module through
+;; real, in this process.  `tools/lint/byte-compile.sh' compiles every module through
 ;; the cache with real workers and loads what they made.
 
 ;;; Code:

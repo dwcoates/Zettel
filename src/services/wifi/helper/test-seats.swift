@@ -1,5 +1,5 @@
 // Tests of seats.swift, the helper's Location Services seats;
-// bin/test-wifi-helper.sh compiles and runs them. Each case opens its seats
+// tools/test/test-wifi-helper.sh compiles and runs them. Each case opens its seats
 // in a fresh directory, and a second openSeats of the same files is a
 // second instance: flock conflicts between two opens even in one process.
 

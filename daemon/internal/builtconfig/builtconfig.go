@@ -8,7 +8,7 @@
 // installed it, and installing it would have put a config the daemon still
 // serving may not understand under that daemon.
 //
-// bin/build-frontend.sh is what puts it there. It builds with the tag
+// tools/build/build-frontend.sh is what puts it there. It builds with the tag
 // `zettel_built_config` and hands the go command an overlay that answers this
 // package's lifecycle.yaml with the checkout's own `.zettel/lifecycle.yaml`, so
 // the file is embedded with no copy of it ever written into the source tree. The compiled package,

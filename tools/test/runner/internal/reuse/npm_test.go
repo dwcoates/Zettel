@@ -19,7 +19,7 @@ const lockJSON = `{"packages": {
 
 // npmRecordCase is one case of testdata/npm-records.json, the rule of what an
 // installed tree's record may say, which the npm store's own check
-// (bin/test-build-frontend.sh) runs too. Record is the record's JSON, its raw
+// (tools/build/test-build-frontend.sh) runs too. Record is the record's JSON, its raw
 // text when it is a string, or absent from disk when it is null. Mismatch is
 // what both say of a record that can be read and does not agree.
 type npmRecordCase struct {

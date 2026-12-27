@@ -9,7 +9,7 @@
 // swift-protobuf is the ONE pin for both halves of the Swift bindings: the
 // runtime library linked into the app, and the protoc-gen-swift plugin
 // proto/Makefile generates them with, built from this package once for the
-// host (bin/swift-store.sh). A generator and a runtime of different versions
+// host (tools/build/swift-store.sh). A generator and a runtime of different versions
 // cannot meet.
 import PackageDescription
 

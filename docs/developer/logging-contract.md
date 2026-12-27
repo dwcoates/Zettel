@@ -159,7 +159,7 @@ It is written through Emacs's one logging function, never a second writer, and
 it rotates by the global generation rule below. Its two earlier defaults
 (`<state>/zettel.log`, then `$TMPDIR/zettel-<uid>/zettel.log`)
 are redirected to it on reload and hold only historical records.
-`bin/logs.sh --central` and `scripts/zettel-log-discovery.sh --global`
+`bin/logs.sh --central` and `tools/diagnose/zettel-log-discovery.sh --global`
 resolve it by default; `ZETTEL_EMACS_GLOBAL_LOG` names a customized path.
 
 Global service records use the runtime's canonical global log only when the
@@ -195,7 +195,7 @@ every workspace and central sink and groups every warning, error, and sink
 finding by workspace ID and directory, level, runtime, operation, and message.
 Other modes summarize sink findings on stderr.
 
-`scripts/zettel-log-discovery.sh` remains the focused identity and latency
+`tools/diagnose/zettel-log-discovery.sh` remains the focused identity and latency
 diagnostic for callers that need its session, process, span, or gap queries;
 it is not the canonical whole-system reader.
 
@@ -659,7 +659,7 @@ that one parking, and two parkings are two records.
   stamped when it was written and not when anything happened. It leaves out as
   well every time it would measure across the count's `first_repeat` to
   `last_repeat`, when records were said that no log holds, and says how many of
-  each it left out: `scripts/zettel-log-discovery.sh` `--gaps`, `--spans` and
+  each it left out: `tools/diagnose/zettel-log-discovery.sh` `--gaps`, `--spans` and
   `--latency-by`.
 - A window of time selects a count by its own `timestamp`, which may be a
   minute or more after the repeats it stands for.
@@ -686,7 +686,7 @@ lock acquisition, signal handling, and authorized shutdown use
 An operation-only fatal query therefore needs no message filter:
 
 ```sh
-scripts/zettel-log-discovery.sh \
+tools/diagnose/zettel-log-discovery.sh \
   --workspace /absolute/workspace \
   --runtime shim \
   --tail 2000 | jq -c 'select(.operation == "shim.main.fatal")'

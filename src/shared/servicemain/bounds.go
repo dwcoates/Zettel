@@ -54,7 +54,7 @@ const ProbeTimeout = time.Second
 // service's own running time (WaitFor), whether they run child processes or
 // not. It is about 2.5 times loopSteps steps at StepWorst. With ShutdownGrace
 // it stays well inside the 20s after which the service manager kills a service
-// that has not stopped (SERVICE_STOP_SECONDS, bin/requirements.sh), so a loop
+// that has not stopped (SERVICE_STOP_SECONDS, tools/install/requirements.sh), so a loop
 // that is stuck is named in the service's own record first. Idle worst 0.25ms
 // over 200 stops on 2026-11-26.
 const LoopsGrace = 5 * time.Second

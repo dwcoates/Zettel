@@ -136,7 +136,7 @@ func (h *helperRun) output() string {
 }
 
 // startHelper starts a sentinel in a process group of its own, as
-// bin/test-all.sh's is, and answers once its runner is ready.
+// tools/test/test-all.sh's is, and answers once its runner is ready.
 func startHelper(t *testing.T, mode string) *helperRun {
 	t.Helper()
 	dir := t.TempDir()

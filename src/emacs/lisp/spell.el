@@ -4,7 +4,7 @@
 
 ;; The composer is spellchecked by `flyspell-mode' running hunspell against
 ;; ONE dictionary: SCOWL size 80, the largest size SCOWL recommends for
-;; spellchecking.  `bin/requirements.sh' installs it as the `spell-dictionary'
+;; spellchecking.  `tools/install/requirements.sh' installs it as the `spell-dictionary'
 ;; entry of `src/emacs/lisp/requirements.json' (a `download' kind, pinned by sha256),
 ;; and that manifest's `hunspell' entry installs the program.  The manifest
 ;; sits in `src/emacs/lisp/', beside the code that reads it.
@@ -27,7 +27,7 @@
 ;; local to each composer.
 ;;
 ;; A COMPOSER BORN WITHOUT THE PROGRAM OR THE DICTIONARY is not spellchecked,
-;; and says so once on the log with the fix (`bin/requirements.sh install').
+;; and says so once on the log with the fix (`tools/install/requirements.sh install').
 ;; It is never a silent no-op.
 ;;
 ;; TEXT THAT ARRIVES WHOLE is checked too.  flyspell checks the word a command
@@ -791,7 +791,7 @@ log says what is missing and how to install it, once per Emacs."
           (zettel-workspace--warn-once
            ws (format "spell-unmet:%S" unmet)
            "elisp.spell.enable ws={ws} outcome=unavailable unmet={unmet} fix={fix}"
-           :ws ws :unmet (prin1-to-string unmet) :fix "run bin/requirements.sh install (or /zettel-install)")
+           :ws ws :unmet (prin1-to-string unmet) :fix "run tools/install/requirements.sh install (or /zettel-install)")
         (let ((name (plist-get dictionary :name))
               (dir (plist-get dictionary :dir)))
           (zettel-workspace--spell-configure-ispell ws program name dir)

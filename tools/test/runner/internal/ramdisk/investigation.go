@@ -24,7 +24,7 @@ const InvestigationName = "ramdisk-leak-investigation"
 // the installed front door, ~/.claude/skills/zettel-workspaces/zettel.
 const EnvDispatch = "ZETTEL_TEST_WORKSPACE_DISPATCH"
 
-// EnvRunLog names the run's full log file; bin/test-all.sh exports it.
+// EnvRunLog names the run's full log file; tools/test/test-all.sh exports it.
 const EnvRunLog = "ZETTEL_TEST_RUN_LOG"
 
 // GitBound is how long `git worktree list --porcelain` may run: measured on

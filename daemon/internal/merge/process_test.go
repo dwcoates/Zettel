@@ -326,7 +326,7 @@ func TestGatePassesNoNarrowingForTheFullSet(t *testing.T) {
 	h := newHarness(t)
 	h.emacsRepo()
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"tools/unknown/main.go"}
+	h.git.changed = []string{"unknown/main.go"}
 	h.gatePasses("daemon")
 	enqueue(t, h)
 
@@ -1041,7 +1041,7 @@ func TestAFailedReadOfWhetherTheWorkLandedFailsTheMerge(t *testing.T) {
 // (2026-12-25): a test repair that newly changes the merge queue, the test
 // runner or the suite script goes on to the next gate run and lands.
 func TestATestRepairMayChangeTheMergeAndItsGate(t *testing.T) {
-	for _, path := range []string{"daemon/internal/merge/run.go", "tools/test/runner/roster/roster.go", "bin/test-all.sh"} {
+	for _, path := range []string{"daemon/internal/merge/run.go", "tools/test/runner/roster/roster.go", "tools/test/test-all.sh"} {
 		t.Run(path, func(t *testing.T) {
 			// Arrange: the branch changes none of them until its repair does.
 			h := newHarness(t)

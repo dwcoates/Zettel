@@ -9,30 +9,30 @@
 # the hook said about it.
 #
 # NO REAL GIT (owner rule: no test of any form runs real git).  The fixtures
-# are bin/fake-git.sh repositories, the fake is the only `git` on PATH, and the
+# are tools/test/fake-git.sh repositories, the fake is the only `git` on PATH, and the
 # one git call the hook makes -- reading its enforcement switch -- is logged
 # and asserted.  Which ref a commit, a fast-forward or a merge moves is git's
 # own behavior, so each transaction below is the one git sends for that act.
 
-# Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/../bin/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+# Tests run only at background priority: re-exec once through tools/test/background.sh.
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/../tools/test/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -euo pipefail
 # shellcheck source=/dev/null
-. "$(dirname "${BASH_SOURCE[0]}")/../bin/lib-grep-in.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/../tools/lib/lib-grep-in.sh"
 # shellcheck source=/dev/null
-. "$(dirname "${BASH_SOURCE[0]}")/../bin/lib-harness-report.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/../tools/lib/lib-harness-report.sh"
 
 # This harness is itself run from inside git hooks and agent sessions. Clear
 # the caller's live Git bindings, and the hook's own markers, before any
 # fixture command runs.
 # shellcheck source=/dev/null
-. "$(dirname "${BASH_SOURCE[0]}")/../bin/lib-fake-git-fixture.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/../tools/lib/lib-fake-git-fixture.sh"
 clear_live_git_bindings
 unset ZETTEL_MERGE_QUEUE ZETTEL_OWNER_OVERRIDE ZETTEL_SAFE_TEST_RUN
 
 THIS_DIR="$(cd "$(dirname "$0")" && pwd)"
-FAKE_GIT="$THIS_DIR/../bin/fake-git.sh"
+FAKE_GIT="$THIS_DIR/../tools/test/fake-git.sh"
 
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/zettel-reftx-test.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT

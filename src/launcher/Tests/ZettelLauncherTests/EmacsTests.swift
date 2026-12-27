@@ -45,7 +45,7 @@ final class EmacsApplicationTests: XCTestCase {
         }
     }
 
-    /// The shipped bundle plist leaves the key to bin/build-launcher.sh, which
+    /// The shipped bundle plist leaves the key to tools/build/build-launcher.sh, which
     /// takes it from the emacs requirement: one source for the pinned app.
     func testTheCommittedPlistLeavesTheKeyToTheBuild() throws {
         let plist = try String(contentsOf: zettelRoot.appendingPathComponent("src/launcher/Bundle/Info.plist"), encoding: .utf8)

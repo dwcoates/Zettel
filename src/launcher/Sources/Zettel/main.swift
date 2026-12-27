@@ -216,7 +216,7 @@ do {
     exit(2)
 }
 // THE PERMISSION MODES answer and exit before any app runs: they are the
-// installer's check and request (bin/requirements.sh), run as the bundle's
+// installer's check and request (tools/install/requirements.sh), run as the bundle's
 // own executable so macOS answers for Zettel.app.
 func exitWithAccessibility() -> Never {
     let report = accessibilityReport(trusted: AXIsProcessTrusted())
@@ -257,7 +257,7 @@ case .requestAccessibility:
     exitWithAccessibility()
 }
 let log = FileLogger(path: options.logPath)
-// THE PINNED EMACS APP IS AN INVARIANT OF THE BUNDLE: bin/build-launcher.sh
+// THE PINNED EMACS APP IS AN INVARIANT OF THE BUNDLE: tools/build/build-launcher.sh
 // writes it, so a bundle without it was not built by that script.
 let emacsApp: URL
 do {

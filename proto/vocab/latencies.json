@@ -6,7 +6,7 @@
     "which runtime measures it, how soon it is felt, and how it is bucketed.",
     "",
     "Readers, each of which asserts its own table against this file:",
-    "  - bin/profile-report.go reads the budgets (threshold and reason) for",
+    "  - tools/diagnose/profile-report.go reads the budgets (threshold and reason) for",
     "    its latency table, so the profile and the metrics share one",
     "    threshold per latency;",
     "  - the daemon (daemon/internal/runtimemetrics) holds the reported kinds",

@@ -108,7 +108,7 @@ const (
 	// DefaultPostDeployScript is the emoji-ack post-deploy stage's default,
 	// relative to the Zettel checkout: it reacts `:merged:` on every Slack
 	// message whose stored link announces a merged pull request.
-	DefaultPostDeployScript = "bin/hooks/slack-merged-reaction.sh"
+	DefaultPostDeployScript = "tools/deploy/hooks/slack-merged-reaction.sh"
 	// DefaultPostDeployTimeoutSeconds bounds that script: it makes one daemon
 	// read, then one GitHub read and one Slack call per announcing link.
 	DefaultPostDeployTimeoutSeconds = 120

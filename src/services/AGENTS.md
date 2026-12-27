@@ -22,7 +22,7 @@ which the entry's `program` names: the launcher runs from
 LaunchServices, so macOS attributes its banners to Zettel.app. The launcher also has a
 `socket-holder-launcher` entry: a socket holder that owns `launcher.sock`
 for good, the same pattern as the daemon's and the store's holders.
-`bin/requirements.sh` (`rendered_service`)
+`tools/install/requirements.sh` (`rendered_service`)
 renders that entry into a launchd plist under `~/Library/LaunchAgents/` or a
 systemd unit under `~/.config/systemd/user/`, and `install` loads it. No plist
 or unit is checked in, so the two can never disagree about a service.
@@ -41,7 +41,7 @@ or unit is checked in, so the two can never disagree about a service.
   starts or judges has its installed binary present: one added since the
   machine's install (the manager does not hold it and its definition is
   missing, or a standalone's binary is absent from the cache) is built,
-  installed, defined by the same renderer and loaded by `bin/requirements.sh
+  installed, defined by the same renderer and loaded by `tools/install/requirements.sh
   ensure-service <label>` before anything starts it (`deploy.Restarter`'s
   `ensureLoaded` and `ensureStandaloneInstalled`). A definition alone is not
   enough: on 2026-11-26 the persistent-wifi service's first deploy ran on a
@@ -65,7 +65,7 @@ another such program joins its `userProgramPackages`.
 
 A changed entry reaches an installed service at its next restart, and a deploy
 restarts a service only when its program changed. An entry changed alone is
-applied with `bin/requirements.sh install --only <entry id>`.
+applied with `tools/install/requirements.sh install --only <entry id>`.
 
 ## Priority: Interactive (macOS)
 
@@ -79,7 +79,7 @@ and its children at priority 20, utility's clamp; `Adaptive` at 4;
 `Standard` the test service's whole run tree sat at 20, and an integration
 test waited minutes for a CPU. `Background` is worse still: darwinbg
 (efficiency cores, throttled disk I/O), under which a 200-row store write took
-273-363ms against 72-79ms unclamped (2026-10-12). `bin/test-requirements.sh`
+273-363ms against 72-79ms unclamped (2026-10-12). `tools/install/test-requirements.sh`
 holds the rendering to `Interactive`.
 
 ## Launched through /usr/bin/env
@@ -95,7 +95,7 @@ one identity across rebuilds. A `command` service (the metrics store's
 `victoria-metrics`) needs `env` on either platform to find its program on a
 `PATH` the renderer states: Homebrew's prefixes on macOS, the user's
 `~/.local/bin` and the system's on Linux, since a service manager's own `PATH`
-holds neither. `bin/test-requirements.sh` holds the rendering to
+holds neither. `tools/install/test-requirements.sh` holds the rendering to
 `/usr/bin/env`.
 
 ## The flag contracts
@@ -153,7 +153,7 @@ passed; every other flag keeps its default.
   15); the daemon passes the topbar's mode change through to it and follows
   its standing. The service is a Go module of its own
   (`src/services/wifi`), and its source stamp is its own package
-  closure (`bin/lib-deploy-stamp.sh`), so a daemon deploy that changes
+  closure (`tools/lib/lib-deploy-stamp.sh`), so a daemon deploy that changes
   nothing it compiles from leaves it running. The hotspot's name and the
   freeze list are the two per-user variables it reads, which its definition
   carries (`env_passthrough`), since no service manager inherits a shell
@@ -178,7 +178,7 @@ passed; every other flag keeps its default.
   `ZETTEL_WATCHER_SOCKET` is the daemon's test-only socket override,
   deliberately not set. The service is a Go module of its own
   (`src/services/watcher`), and its source stamp is its own package
-  closure (`bin/lib-deploy-stamp.sh`), so a daemon deploy that changes
+  closure (`tools/lib/lib-deploy-stamp.sh`), so a daemon deploy that changes
   nothing it compiles from leaves it running.
 - `com.zettel.chessboard` — `--socket` (the Connect-over-UDS server path,
   `$ZETTEL_HOME/sock/chessboard.sock`), `--holder` (the socket holder's
@@ -194,7 +194,7 @@ passed; every other flag keeps its default.
   feed's boards, the square clicks and the widget bundle through to it. It is a
   Go module of its own (`src/services/chessboard`) whose
   closure imports only `chessboard.v1`, and its source stamp is that closure
-  (`bin/lib-deploy-stamp.sh`), so a daemon, frontend or core proto change leaves
+  (`tools/lib/lib-deploy-stamp.sh`), so a daemon, frontend or core proto change leaves
   it running. Its definition carries `PATH` (it runs `npm`, `go`, `gns` and
   `pkill`), and the two variables that name the checkout
   (`CEE_AGENT_EXPLANATION_ENGINE_DIR`, `MULTI_REPO_ROOT`) through
@@ -214,7 +214,7 @@ passed; every other flag keeps its default.
   storage sweep and the landed-worktree reaper
   (`docs/design/protobuf-design/resource-manager.md`); the daemon passes
   `PruneStorage` and `ReapWorktrees` through to it and serves it one host verb.
-  Its source stamp is its own package closure (`bin/lib-deploy-stamp.sh`).
+  Its source stamp is its own package closure (`tools/lib/lib-deploy-stamp.sh`).
   The reaper's `ZETTEL_WORKTREE_REAP_*` knobs are read from its
   environment, not the daemon's.
 - `app.zettel.launcher` — `--resident` (started by launchd, so the app
@@ -246,7 +246,7 @@ listens on an ephemeral loopback port and advertises it in
 separate.
 
 The store serves `store.v1` with Connect over that socket and has no health
-verb by design; `scripts/agent-shim-doctor.sh` probes the Connect endpoints to
+verb by design; `tools/diagnose/agent-shim-doctor.sh` probes the Connect endpoints to
 judge store health.
 
 Dependencies: the built `src/store/` and
@@ -263,7 +263,7 @@ and import no core package"; the rest of its isolation is here.
 - ITS GO CLOSURE IS ITS OWN. A service's command (`daemon/cmd/zettel-<service>`)
   and every package it imports reach no core proto package and no daemon
   package that does. Its deploy stamp is that closure
-  (`bin/lib-deploy-stamp.sh`), so anything inside it rebuilds the service; a
+  (`tools/lib/lib-deploy-stamp.sh`), so anything inside it rebuilds the service; a
   shared leaf package (logging, clock, file helpers) in the closure is kept
   free of core protos for the same reason.
 - IT NEVER WRITES A DAEMON TABLE. It reads the daemon's database only through

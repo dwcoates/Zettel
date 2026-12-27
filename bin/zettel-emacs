@@ -4,7 +4,7 @@
 # Usage: zettel-emacs [EMACS-ARGUMENT...]
 #
 # Its init directory is the one the layout names in the checkout this script stands in, and its
-# packages are the ones bin/requirements.sh installed under Zettel's home, so
+# packages are the ones tools/install/requirements.sh installed under Zettel's home, so
 # nothing of another Emacs the user has is read or written.
 #
 # A PERSON WHO RUNS ZETTEL IN THEIR OWN EMACS CONFIGURATION names its init
@@ -19,11 +19,11 @@ set -euo pipefail
 # The libraries stand beside this script, whichever link it was reached by.
 MODULE="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd -P)"
 # shellcheck source=lib-home.sh
-. "$MODULE/bin/lib-home.sh"
+. "$MODULE/tools/lib/lib-home.sh"
 # shellcheck source=lib-layout.sh
-. "$MODULE/bin/lib-layout.sh"
+. "$MODULE/tools/lib/lib-layout.sh"
 # shellcheck source=lib-emacs.sh
-. "$MODULE/bin/lib-emacs.sh"
+. "$MODULE/tools/lib/lib-emacs.sh"
 
 # refuse MESSAGE: say why Emacs did not start, in an alert too when no terminal
 # reads stderr and macOS can show one.
@@ -71,7 +71,7 @@ start_daemon_beside() {
 ZETTEL_HOME="$(zettel_home)"
 export ZETTEL_HOME
 unset ZETTEL_EARLY_DAEMON_PID
-EMACS="$(zettel_emacs_program)" || refuse "there is no Emacs to run ($EMACS); run $MODULE/bin/requirements.sh install"
+EMACS="$(zettel_emacs_program)" || refuse "there is no Emacs to run ($EMACS); run $MODULE/tools/install/requirements.sh install"
 
 OWN="$ZETTEL_HOME/config/init-directory"
 if [ -e "$OWN" ]; then
@@ -87,7 +87,7 @@ if [ -e "$OWN" ]; then
 fi
 
 STATE="$(zettel_state_dir)"
-[ -d "$ZETTEL_HOME/emacs/packages" ] || refuse "Emacs's packages are not installed in $ZETTEL_HOME/emacs/packages; run $MODULE/bin/requirements.sh install"
+[ -d "$ZETTEL_HOME/emacs/packages" ] || refuse "Emacs's packages are not installed in $ZETTEL_HOME/emacs/packages; run $MODULE/tools/install/requirements.sh install"
 [ -f "$STATE/env" ] || refuse "your shell's environment is not written to $STATE/env; run $MODULE/bin/zettel-emacs-refresh"
 
 INIT="$(zettel_source "$MODULE" emacs_init)" || refuse "the checkout does not say where Zettel's init directory is; the lines above say why"

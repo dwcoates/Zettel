@@ -41,7 +41,7 @@ import (
 //     fix and finish again, up to MaxFixAttempts failed gates; past it, the
 //     chain is escalated to the user.
 //  2. LANDS directly on the main branch: the merge, changelog line and
-//     version tag bin/land-direct.sh makes.
+//     version tag tools/deploy/land-direct.sh makes.
 //  3. DEPLOYS: the workspace is closed as a landed merge closes it, and the
 //     rollout starts. Only the deploy that covers the finish's landing (at
 //     its commit, wsm.CoverDeployingLandings) takes the hold on: the write
@@ -527,7 +527,7 @@ func (o *orchestrator) abandonUnsent(ctx context.Context, r *finishRun, f deploy
 // run), so the step that failed and the commit gated are the recorded ones.
 // The brief says whether the gated commit is already on the main branch, so
 // the lead knows a landing cut after its merge is completed, not merged
-// again (bin/land-direct.sh).
+// again (tools/deploy/land-direct.sh).
 func (o *orchestrator) sendFailedStepBack(ctx context.Context, r *finishRun, f *deploystate.RemediationFinish, fields dlog.Context, err error) error {
 	recorded, readErr := o.deps.DB.RemediationFinishOf(ctx, f.Workspace)
 	if readErr != nil {
@@ -597,7 +597,7 @@ func (o *orchestrator) remediationGate(ctx context.Context, r *finishRun, f depl
 	}
 	// THE COMMIT THE GATE TESTS is read before it runs and again after it
 	// passes: what landed must be what passed, so the landing does not run
-	// the suite a second time (bin/land-direct.sh --gated-at).
+	// the suite a second time (tools/deploy/land-direct.sh --gated-at).
 	gated, err := o.deps.Git.ResolveRef(ctx, target.repoRoot, record.Branch)
 	if err != nil {
 		return err
@@ -1181,7 +1181,7 @@ func (o *orchestrator) releaseEscalated(ctx context.Context, repo mergestate.Rep
 }
 
 // remediationLand lands F's branch directly on the main branch
-// (bin/land-direct.sh) and moves the finish to the deploy, recording what
+// (tools/deploy/land-direct.sh) and moves the finish to the deploy, recording what
 // the landing made. A branch that did not merge cleanly goes back to its
 // workspace to rebase. THE LANDING IS CARRIED WHOLE, from its script to its
 // record (landBranch), so a finish is at its landing or past it, never between.

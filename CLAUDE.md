@@ -25,15 +25,17 @@ for working on it are in `AGENTS.md`, and each system's own directory has an
 - `src/launcher/`: the macOS app.
 - `src/metrics/`: the metrics store's manifest and scrape config.
 - `proto/`: the wire contract, and the code generated from it.
-- `tools/test/`: the test runner (`runner/`), the test service (`service/`) and
-  the timing history.
+- `tools/`: the scripts, each with its test beside it: `build/`, `deploy/`,
+  `install/`, `diagnose/`, `lint/`, `lib/` (the shell libraries) and `test/`,
+  which also holds the test runner (`runner/`), the test service (`service/`)
+  and the timing history.
 - `tests/`: the end-to-end suite (`e2e/`) and the test data several systems
   share (`testdata/`).
 - `skills/`: the skills Zettel installs.
 - `harness/`: the metaprompts (`metaprompt/`) and the daemon's prompt briefs
   (`prompts/`). The root `metaprompt.md` and `prompts` only forward there for a
   version already running.
-- `bin/`: the installer (`bin/zettel-install`) and the scripts.
+- `bin/`: the commands, the installer (`bin/zettel-install`) among them.
 - `docs/`: `user/` (the user guide), `developer/` (how each system works),
   `design/`, `plans/` (unfinished), `decisions/`, `operations/`,
   `investigations/`, `archive/`, `optimization/` and `todo.md`.

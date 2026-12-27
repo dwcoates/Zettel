@@ -17,22 +17,22 @@ func TestUnplacedNamesEveryFileNoRegionHolds(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	never := roster.Suite{Name: "background-harness", Kind: roster.Script, Path: "bin/test-background.sh", NeverReused: "x"}
+	never := roster.Suite{Name: "background-harness", Kind: roster.Script, Path: "tools/test/test-background.sh", NeverReused: "x"}
 	all := []roster.Suite{lockSuite, never, {Name: "e2e", Kind: roster.E2E, Path: "tests/e2e", NeverReused: "x"}}
 	regions, err := BuildRegions(f.d, all, []string{"scripts/"}, []string{"docs/", "/README.md"}, map[string]*confine.InputSet{"lock": lockSet})
 	if err != nil {
 		t.Fatal(err)
 	}
 	files := []string{
-		"lock/lock.go",            // the keyed suite's build graph
-		"prompts/p.md",            // the keyed suite's declared input
-		"bin/test-background.sh",  // a never-reused suite's own script
-		"tests/e2e/world_test.go", // a never-reused suite's own tree
-		"scripts/x.sh",            // an always-run region
-		"docs/guide.md",           // read by no suite
-		"README.md",               // read by no suite, at the repository root
-		"newsystem/main.go",       // nowhere
-		"lock/sub/inner.go",       // under a flat directory, so nowhere
+		"lock/lock.go",                  // the keyed suite's build graph
+		"prompts/p.md",                  // the keyed suite's declared input
+		"tools/test/test-background.sh", // a never-reused suite's own script
+		"tests/e2e/world_test.go",       // a never-reused suite's own tree
+		"scripts/x.sh",                  // an always-run region
+		"docs/guide.md",                 // read by no suite
+		"README.md",                     // read by no suite, at the repository root
+		"newsystem/main.go",             // nowhere
+		"lock/sub/inner.go",             // under a flat directory, so nowhere
 	}
 
 	// Act

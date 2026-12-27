@@ -12,14 +12,14 @@ import (
 )
 
 const (
-	backgroundHelper = "bin/background.sh"
-	backgroundGuard  = "bin/require-background.mjs"
+	backgroundHelper = "tools/test/background.sh"
+	backgroundGuard  = "tools/test/require-background.mjs"
 )
 
 var (
 	// suiteRunner matches the test-runner invocations a file that is no test
 	// script may not carry unwrapped.
-	suiteRunner = regexp.MustCompile(`(go test|go -C [^ ]+ test|vitest|ert-run-tests|npm (run )?test|bin/test-all\.sh|scripts/test-)`)
+	suiteRunner = regexp.MustCompile(`(go test|go -C [^ ]+ test|vitest|ert-run-tests|npm (run )?test|(bin|tools/test)/test-all\.sh|tools/[a-z]+/test-)`)
 	// prologue is the line that re-execs a script through the helper it names.
 	prologue = regexp.MustCompile(`^\[\[ -n \$\{ZETTEL_BACKGROUND_PRIORITY:-\} \]\] \|\| exec "\$\(dirname "\$\{BASH_SOURCE\[0\]\}"\)/([^"]+)" bash "\$\{BASH_SOURCE\[0\]\}" "\$@"$`)
 	// backgroundDef is a Makefile's one definition of $(BACKGROUND).
@@ -63,7 +63,7 @@ type backgroundScan struct {
 }
 
 // scanBackground is every test entry point among root's files that does not
-// run through bin/background.sh.
+// run through tools/test/background.sh.
 func scanBackground(root string, files []string) (*backgroundScan, error) {
 	s := &backgroundScan{root: root, files: files, read: map[entryKind]int{}}
 	for _, needed := range []string{backgroundHelper, backgroundGuard} {
@@ -106,7 +106,7 @@ func anyLine(re *regexp.Regexp, src string) bool {
 // as one, has the prologue as its first executable line, and that it names the
 // helper.
 func (s *backgroundScan) scripts() error {
-	named := []string{"bin/coverage-honesty.sh", "bin/e2e-perf.sh", ".claude/safe-test-run.sh"}
+	named := []string{"tools/test/coverage-honesty.sh", "tools/test/e2e-perf.sh", ".claude/safe-test-run.sh"}
 	for _, rel := range s.files {
 		isTest, err := path.Match("test-*.sh", path.Base(rel))
 		if err != nil {
@@ -283,12 +283,12 @@ func (s *backgroundScan) vitest() error {
 
 // runtime checks that the live runtime and the deploy's builds are never
 // demoted: the daemon's deploy (daemon/internal/deploy) runs
-// bin/build-frontend.sh, and bin/requirements.sh renders every service's
+// tools/build/build-frontend.sh, and tools/install/requirements.sh renders every service's
 // definition.
 func (s *backgroundScan) runtime() error {
 	for _, rel := range s.files {
 		dir, base := path.Dir(rel), path.Base(rel)
-		live := rel == "bin/build-frontend.sh" || rel == "bin/requirements.sh" ||
+		live := rel == "tools/build/build-frontend.sh" || rel == "tools/install/requirements.sh" ||
 			(dir == "daemon/internal/deploy" && strings.HasSuffix(base, ".go") && !strings.HasSuffix(base, "_test.go")) ||
 			(dir == "src/emacs/lisp" && strings.HasSuffix(base, ".el") && !strings.HasPrefix(base, "test-"))
 		if !live {
@@ -331,7 +331,7 @@ func (s *backgroundScan) ert() error {
 	return nil
 }
 
-// Tests run only at background priority (bin/background.sh), and the live
+// Tests run only at background priority (tools/test/background.sh), and the live
 // runtime never does.
 func TestEveryTestEntryPointRunsThroughTheBackgroundHelper(t *testing.T) {
 	// Arrange
@@ -357,12 +357,13 @@ func TestEveryTestEntryPointRunsThroughTheBackgroundHelper(t *testing.T) {
 	}
 }
 
-// idleNames are the scripts of bin/ whose names the priority helper's text
-// holds though it does not run them, one line each. Every script harness reads
-// the helper, and a harness is keyed on every script a script it reads names in
-// its code, so one idle name re-runs all of them on a change to that script. A
-// comment's mention is refused too, though the key does not count one: a rule
-// that reads the text whole cannot mistake code for a comment.
+// idleNames are the scripts of bin/ and tools/ whose names the priority
+// helper's text holds though it does not run them, one line each. Every script
+// harness reads the helper, and a harness is keyed on every script a script it
+// reads names in its code, so one idle name re-runs all of them on a change to
+// that script. A comment's mention is refused too, though the key does not
+// count one: a rule that reads the text whole cannot mistake code for a
+// comment.
 func idleNames(root string, files []string) ([]string, error) {
 	src, err := read(root, backgroundHelper)
 	if err != nil {
@@ -372,7 +373,7 @@ func idleNames(root string, files []string) ([]string, error) {
 	for _, f := range files {
 		// The front door bin/zettel shares the product's own name, which
 		// the state directories the helper writes to hold too.
-		if !strings.HasPrefix(f, "bin/") || f == "bin/zettel" || f == backgroundHelper {
+		if !holdsScripts(f) || f == "bin/zettel" || f == backgroundHelper {
 			continue
 		}
 		if strings.Contains(src, path.Base(f)) {
@@ -380,6 +381,16 @@ func idleNames(root string, files []string) ([]string, error) {
 		}
 	}
 	return idle, nil
+}
+
+// holdsScripts reports whether rel stands where the checkout's scripts do: a
+// command of bin/, or a file of tools/ that is no document and no part of the
+// Go programs there.
+func holdsScripts(rel string) bool {
+	if strings.HasPrefix(rel, "tools/test/runner/") || strings.HasPrefix(rel, "tools/test/service/") {
+		return false
+	}
+	return (strings.HasPrefix(rel, "bin/") || strings.HasPrefix(rel, "tools/")) && path.Ext(rel) != ".md" && path.Ext(rel) != ".csv"
 }
 
 func TestThePriorityHelperNamesNoOtherScript(t *testing.T) {
@@ -410,10 +421,15 @@ func TestIdleNames(t *testing.T) {
 			backgroundHelper: "# background.sh, for zettel", front: "", "bin/other.sh": ""}},
 		{name: "a comment's mention", files: map[string]string{
 			backgroundHelper: "# as bin/other.sh does", "bin/other.sh": ""},
-			want: []string{"bin/background.sh names other.sh"}},
-		{name: "a script outside bin", files: map[string]string{
+			want: []string{"tools/test/background.sh names other.sh"}},
+		{name: "a script of tools", files: map[string]string{
+			backgroundHelper: "# other.sh", "tools/lib/other.sh": ""},
+			want: []string{"tools/test/background.sh names other.sh"}},
+		{name: "a document and the runner's source in tools", files: map[string]string{
+			backgroundHelper: "# AGENTS.md, main.go", "tools/AGENTS.md": "", "tools/test/runner/main.go": ""}},
+		{name: "a script outside bin and tools", files: map[string]string{
 			backgroundHelper: "# other.sh", "scripts/other.sh": ""}},
-		{name: "the helper gone", files: map[string]string{front: ""}, err: "read the priority helper bin/background.sh"},
+		{name: "the helper gone", files: map[string]string{front: ""}, err: "read the priority helper tools/test/background.sh"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -442,27 +458,27 @@ func TestIdleNames(t *testing.T) {
 // routed through the helper.
 func cleanEntryPoints() map[string]string {
 	return map[string]string{
-		"bin/background.sh":          "#!/bin/bash\n",
-		"bin/require-background.mjs": "// guard\n",
-		"bin/test-thing.sh": "#!/usr/bin/env bash\n# a harness\n" +
+		"tools/test/background.sh":          "#!/bin/bash\n",
+		"tools/test/require-background.mjs": "// guard\n",
+		"tools/test/test-thing.sh": "#!/usr/bin/env bash\n# a harness\n" +
 			`[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"` +
 			"\nset -euo pipefail\n",
-		"svc/Makefile": "BACKGROUND := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))../bin/background.sh)\n" +
+		"svc/Makefile": "BACKGROUND := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))../tools/test/background.sh)\n" +
 			"test:\n\tTMPDIR=/tmp $(BACKGROUND) go test ./... \\\n\t\t-count=1\nbuild:\n\tgo build ./...\n",
 		"pkg/package.json": `{ "scripts": {
   "build": "node build.mjs",
-  "pretest": "../bin/background.sh npm run ensure-deps",
-  "test": "../bin/background.sh vitest run",
-  "pretest:integration": "../bin/background.sh sh -c 'npm run build && npm run lock'"
+  "pretest": "../tools/test/background.sh npm run ensure-deps",
+  "test": "../tools/test/background.sh vitest run",
+  "pretest:integration": "../tools/test/background.sh sh -c 'npm run build && npm run lock'"
 } }`,
-		"pkg/vitest.config.ts":               "import \"../bin/require-background.mjs\";\nimport { defineConfig } from \"vitest/config\";\n",
+		"pkg/vitest.config.ts":               "import \"../tools/test/require-background.mjs\";\nimport { defineConfig } from \"vitest/config\";\n",
 		".githooks/pre-commit":               "#!/usr/bin/env bash\n./lint.sh\n",
 		"daemon/internal/deploy/builder.go":  "package deploy\n",
 		"src/emacs/lisp/daemon.el":           ";;; daemon.el\n",
 		"src/emacs/lisp/test-helpers.el":     "(defun zettel-workspace-test--require-background-priority (m b))\n(zettel-workspace-test--require-background-priority\n (getenv \"X\") noninteractive)\n",
 		"src/emacs/lisp/test-zettel.el":      "(load (expand-file-name \"test-helpers.el\" dir) nil t)\n",
 		"src/emacs/lisp/test-daemon.el":      "(require 'test-helpers (expand-file-name \"test-helpers.el\" dir))\n",
-		"daemon/internal/deploy/x_test.go":   "package deploy // names bin/background.sh\n",
+		"daemon/internal/deploy/x_test.go":   "package deploy // names tools/test/background.sh\n",
 		"bin/testdata/test-not-a-harness.sh": "#!/bin/sh\n",
 	}
 }
@@ -487,30 +503,30 @@ func TestScanBackground(t *testing.T) {
 		want string // "" for a clean tree
 	}{
 		{name: "the clean tree", edit: func(map[string]string) {}},
-		{name: "a test script without the prologue", edit: put("bin/test-thing.sh", "#!/usr/bin/env bash\nset -euo pipefail\n"),
-			want: "bin/test-thing.sh: first executable line is not the background prologue"},
+		{name: "a test script without the prologue", edit: put("tools/test/test-thing.sh", "#!/usr/bin/env bash\nset -euo pipefail\n"),
+			want: "tools/test/test-thing.sh: first executable line is not the background prologue"},
 		{name: "a test script deep in the tree without the prologue", edit: put("a/b/test-x.sh", "#!/bin/sh\ntrue\n"),
 			want: "a/b/test-x.sh: first executable line is not the background prologue"},
-		{name: "a suite runner under another name without the prologue", edit: put("bin/e2e-perf.sh", "#!/bin/sh\ntrue\n"),
-			want: "bin/e2e-perf.sh: first executable line is not the background prologue"},
+		{name: "a suite runner under another name without the prologue", edit: put("tools/test/e2e-perf.sh", "#!/bin/sh\ntrue\n"),
+			want: "tools/test/e2e-perf.sh: first executable line is not the background prologue"},
 		{name: "the agent's test wrapper without the prologue", edit: put(".claude/safe-test-run.sh", "#!/bin/sh\ntrue\n"),
 			want: ".claude/safe-test-run.sh: first executable line is not the background prologue"},
-		{name: "a prologue naming a path that is not the helper", edit: swap("bin/test-thing.sh", `/background.sh" bash`, `/other.sh" bash`),
+		{name: "a prologue naming a path that is not the helper", edit: swap("tools/test/test-thing.sh", `/background.sh" bash`, `/other.sh" bash`),
 			want: "prologue names other.sh"},
-		{name: "a prologue that runs after other code", edit: swap("bin/test-thing.sh", "# a harness\n", "set -euo pipefail\n"),
-			want: "bin/test-thing.sh: first executable line is not the background prologue"},
+		{name: "a prologue that runs after other code", edit: swap("tools/test/test-thing.sh", "# a harness\n", "set -euo pipefail\n"),
+			want: "tools/test/test-thing.sh: first executable line is not the background prologue"},
 		{name: "a Makefile recipe running go test without $(BACKGROUND)",
 			edit: put("svc/Makefile", clean["svc/Makefile"]+"integration:\n\tgo test -tags integration ./...\n"),
 			want: "recipe runs a suite without $(BACKGROUND): go test -tags integration"},
 		{name: "a Makefile recipe whose continuation runs go test without $(BACKGROUND)",
 			edit: put("svc/Makefile", clean["svc/Makefile"]+"integration:\n\tcd x && \\\n\t\tgo test ./...\n"),
 			want: "recipe runs a suite without $(BACKGROUND): cd x && go test"},
-		{name: "a Makefile whose BACKGROUND names another path", edit: swap("svc/Makefile", "../bin/background.sh)", "../bin/nothing.sh)"),
+		{name: "a Makefile whose BACKGROUND names another path", edit: swap("svc/Makefile", "../tools/test/background.sh)", "../bin/nothing.sh)"),
 			want: "BACKGROUND names ../bin/nothing.sh"},
 		{name: "a Makefile that uses BACKGROUND without defining it", edit: put("svc/Makefile", "test:\n\t$(BACKGROUND) go test ./...\n"),
 			want: "uses $(BACKGROUND) without the standard definition"},
 		{name: "a package test script that does not start with the helper",
-			edit: swap("pkg/package.json", `"test": "../bin/background.sh vitest run"`, `"test": "vitest run"`),
+			edit: swap("pkg/package.json", `"test": "../tools/test/background.sh vitest run"`, `"test": "vitest run"`),
 			want: `script "test" does not start with the background helper`},
 		{name: "a compound package script chaining outside the helper",
 			edit: swap("pkg/package.json", `sh -c 'npm run build && npm run lock'`, `npm run build && npm run lock`),
@@ -520,22 +536,22 @@ func TestScanBackground(t *testing.T) {
 		{name: "a vitest-running package script under a name that is no test's",
 			edit: swap("pkg/package.json", `"build": "node build.mjs",`, `"build": "node build.mjs", "check": "vitest run",`),
 			want: `script "check" does not start with the background helper`},
-		{name: "a demoted build script", edit: swap("pkg/package.json", `"node build.mjs"`, `"../bin/background.sh node build.mjs"`),
+		{name: "a demoted build script", edit: swap("pkg/package.json", `"node build.mjs"`, `"../tools/test/background.sh node build.mjs"`),
 			want: `build script "build" is demoted`},
 		{name: "a vitest config that does not import the guard",
 			edit: put("pkg/vitest.config.ts", "import { defineConfig } from \"vitest/config\";\n"), want: "pkg/vitest.config.ts: does not import"},
-		{name: "a vitest config importing another guard", edit: swap("pkg/vitest.config.ts", "../bin/", "./"),
+		{name: "a vitest config importing another guard", edit: swap("pkg/vitest.config.ts", "../tools/test/", "./"),
 			want: "pkg/vitest.config.ts: does not import"},
 		{name: "a git hook that runs a suite without the prologue", edit: put(".githooks/pre-commit", "#!/usr/bin/env bash\nbin/test-all.sh\n"),
 			want: ".githooks/pre-commit: runs a test suite without the background prologue"},
-		{name: "a git hook that only mentions a suite", edit: put(".githooks/pre-commit", "#!/usr/bin/env bash\n# not bin/test-all.sh\n./lint.sh\n")},
+		{name: "a git hook that only mentions a suite", edit: put(".githooks/pre-commit", "#!/usr/bin/env bash\n# not tools/test/test-all.sh\n./lint.sh\n")},
 		{name: "an agent hook that runs a suite without the prologue", edit: put(".claude/x.sh", "#!/usr/bin/env bash\ngo test ./...\n"),
 			want: ".claude/x.sh: runs a test suite without the background prologue"},
 		{name: "the deploy path demoting its build",
-			edit: put("daemon/internal/deploy/builder.go", "package deploy\n\nvar argv = []string{\"bin/background.sh\", \"bash\"}\n"),
+			edit: put("daemon/internal/deploy/builder.go", "package deploy\n\nvar argv = []string{\"tools/test/background.sh\", \"bash\"}\n"),
 			want: "builder.go: live runtime or deploy path references the test background helper"},
-		{name: "the frontend build demoting itself", edit: put("bin/build-frontend.sh", "#!/bin/sh\nnice -n 19 make\n"),
-			want: "bin/build-frontend.sh: live runtime or deploy path references the test background helper"},
+		{name: "the frontend build demoting itself", edit: put("tools/build/build-frontend.sh", "#!/bin/sh\nnice -n 19 make\n"),
+			want: "tools/build/build-frontend.sh: live runtime or deploy path references the test background helper"},
 		{name: "a live-runtime spawn demoting the daemon", edit: put("src/emacs/lisp/daemon.el", "(list \"nice\" \"-n\" \"19\" daemon)\n"),
 			want: "src/emacs/lisp/daemon.el: live runtime or deploy path references the test background helper"},
 		{name: "an ERT suite that requires the harness from nowhere", edit: put("src/emacs/lisp/test-daemon.el", "(require 'test-helpers)\n"),
@@ -545,8 +561,8 @@ func TestScanBackground(t *testing.T) {
 		{name: "a batch harness that no longer calls its gate",
 			edit: put("src/emacs/lisp/test-helpers.el", "(defun zettel-workspace-test--require-background-priority (m b))\n"),
 			want: "src/emacs/lisp/test-helpers.el: does not call zettel-workspace-test--require-background-priority"},
-		{name: "no helper", edit: func(tree map[string]string) { delete(tree, backgroundHelper) }, want: "bin/background.sh: missing"},
-		{name: "no guard", edit: func(tree map[string]string) { delete(tree, backgroundGuard) }, want: "bin/require-background.mjs: missing"},
+		{name: "no helper", edit: func(tree map[string]string) { delete(tree, backgroundHelper) }, want: "tools/test/background.sh: missing"},
+		{name: "no guard", edit: func(tree map[string]string) { delete(tree, backgroundGuard) }, want: "tools/test/require-background.mjs: missing"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

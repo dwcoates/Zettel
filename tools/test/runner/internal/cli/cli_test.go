@@ -1748,7 +1748,7 @@ func writeSelection(t *testing.T, req *testrunv1.TestRunRequest) string {
 }
 
 func harnessSelection(groups ...string) *testrunv1.TestRunRequest {
-	h := &testrunv1.TestSelectionHarness{Script: "bin/test-test-all.sh",
+	h := &testrunv1.TestSelectionHarness{Script: "tools/test/test-test-all.sh",
 		Groups: &testrunv1.TestSelectionHarness_All{All: &testrunv1.TestSelectionHarnessAllGroups{}}}
 	if len(groups) > 0 {
 		h.Groups = &testrunv1.TestSelectionHarness_Named{Named: &testrunv1.TestSelectionHarnessNamedGroups{Names: groups}}
@@ -2387,7 +2387,7 @@ func TestARunThatStopsBeforeItPlansStatesItsAbort(t *testing.T) {
 	}{
 		{name: "a selection names its targets", args: func(t *testing.T) []string {
 			return []string{"--selection", writeSelection(t, harnessSelection())}
-		}, selection: "harness bin/test-test-all.sh"},
+		}, selection: "harness tools/test/test-test-all.sh"},
 		{name: "a suite run names its suites", args: func(*testing.T) []string { return []string{"--suites", "daemon"} }, selection: "suites daemon"},
 	}
 	for _, tc := range cases {

@@ -39,11 +39,11 @@ PROTOC_GEN_GO_VERSION := 1.36.11
 PROTOC_GEN_CONNECT_GO_VERSION := 1.17.0
 PROTOC_GEN_ES := ./node_modules/.bin/protoc-gen-es
 
-# EVERY TEST RECIPE RUNS UNDER $(BACKGROUND), bin/background.sh: the run and
+# EVERY TEST RECIPE RUNS UNDER $(BACKGROUND), tools/test/background.sh: the run and
 # every process it starts go to background priority, so test load cannot
 # starve the owner's live runtime. The repository scan
 # daemon/reposcans/checkoutscans fails a test recipe that does not.
-BACKGROUND := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))../bin/background.sh)
+BACKGROUND := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))../tools/test/background.sh)
 
 # The proto set is DISCOVERED from src/ so the Makefile can never hold a
 # stale hand-maintained list: every .proto under the seven surface roots is
@@ -106,7 +106,7 @@ go: codegen-gate
 # (../src/launcher/Package.resolved), never taken from PATH, so the generator and
 # the runtime library the launcher links are one version by construction.
 #
-# IT IS THE HOST'S ONE COPY (../bin/swift-store.sh), built once for each set of
+# IT IS THE HOST'S ONE COPY (../tools/build/swift-store.sh), built once for each set of
 # pins and toolchain and shared by every checkout. Compiling it cost each new
 # worktree about 37 CPU-seconds, and each compile's bytes are its own, where one
 # copy gives the generators' identity below the same hash everywhere. A recipe
@@ -114,7 +114,7 @@ go: codegen-gate
 # toolchain. PROTOC_GEN_SWIFT names another plugin in its place, which is how a
 # self-test stubs it.
 PROTOC_GEN_SWIFT ?=
-swift_plugin = plugin="$(PROTOC_GEN_SWIFT)"; [ -n "$$plugin" ] || plugin="$$(../bin/swift-store.sh plugin)"
+swift_plugin = plugin="$(PROTOC_GEN_SWIFT)"; [ -n "$$plugin" ] || plugin="$$(../tools/build/swift-store.sh plugin)"
 export SWIFT_BUILD_FLAGS
 SWIFT_PROTOS ?= launcher/v1/launcher.proto \
 	zettel/v1/desktop_banner.proto \
@@ -135,7 +135,7 @@ node_modules/.package-lock.json: package.json package-lock.json
 
 # THE GENERATORS' IDENTITY, written to $(GENERATOR_ID_OUT): one line per
 # generator `all` runs (scripts/generator-id.sh says what each line holds).
-# bin/build-frontend.sh stamps it beside the source tree the bindings were
+# tools/build/build-frontend.sh stamps it beside the source tree the bindings were
 # generated from, so a changed generator regenerates as a changed schema does.
 # It names the plugins as the generation targets do and brings them up to date
 # by the same rules first, so it describes exactly the generators the next `all`
@@ -200,7 +200,7 @@ test-check-conversation-isolation:
 # Comparing with HEAD rejects a correct uncommitted schema edit, which makes the
 # pre-commit validation gate impossible to satisfy.
 #
-# GEN/ IS NEVER WRITTEN. This target runs inside bin/test-all.sh beside units
+# GEN/ IS NEVER WRITTEN. This target runs inside tools/test/test-all.sh beside units
 # that read gen/ by modification time, and the e2e Emacs layer refuses a webapp
 # dist older than any binding. A regeneration in place rewrote every binding's
 # mtime mid-run with identical bytes, so that layer refused a dist built moments

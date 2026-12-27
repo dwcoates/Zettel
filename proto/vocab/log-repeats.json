@@ -26,7 +26,7 @@
     "measuring only by every call of the case. In a count, first_repeat_ms",
     "and last_repeat_ms are the instants first_repeat and last_repeat spell.",
     "",
-    "paired_emacs_records are the Emacs records bin/profile-report.go pairs or",
+    "paired_emacs_records are the Emacs records tools/diagnose/profile-report.go pairs or",
     "counts, by the first word of their message, each with the field of that",
     "message that names the one event the record is about. Two such events a",
     "moment apart must leave two records in full."

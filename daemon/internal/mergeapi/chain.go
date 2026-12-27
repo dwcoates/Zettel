@@ -5,7 +5,7 @@ import (
 )
 
 // THE GATE HAS THE PROCESSOR AHEAD OF AD-HOC RUNS. Every test run is demoted
-// by bin/background.sh to the niceness ZETTEL_TEST_NICENESS names, 19 by
+// by tools/test/background.sh to the niceness ZETTEL_TEST_NICENESS names, 19 by
 // default; the gate names a better one, so under contention the queue's head
 // yields only to the owner's live runtime and every ad-hoc run yields to it. A
 // run of the merge queue's lead comes next (LeadNice), then one of a workspace
@@ -13,7 +13,7 @@ import (
 // No processor is reserved and no run waits for another: priority only
 // orders who runs first when the processors are contended.
 
-// TestNicenessEnv names the niceness bin/background.sh demotes a test run to.
+// TestNicenessEnv names the niceness tools/test/background.sh demotes a test run to.
 const TestNicenessEnv = "ZETTEL_TEST_NICENESS"
 
 // HeadNice is the niceness the gate runs at: ahead of every other test run,
@@ -46,7 +46,7 @@ func RepairTestArgv(argv []string) []string {
 }
 
 // UngovernedNice is the niceness an ungoverned test run runs at: the best a
-// test run may have (bin/background.sh admits 1 to 19), ahead of the gate's
+// test run may have (tools/test/background.sh admits 1 to 19), ahead of the gate's
 // HeadNice, behind only the owner's own processes.
 const UngovernedNice = 1
 

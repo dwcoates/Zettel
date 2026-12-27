@@ -47,7 +47,7 @@ func vitestRunArgv(repo string, args ...string) []string {
 // VitestFilesUnder lists a package's test files under CONFIG ("" is its
 // default config), as paths relative to the package, after making its npm
 // deps satisfy the lockfile through the one sanctioned path
-// (bin/ensure-deps.sh).
+// (tools/build/ensure-deps.sh).
 func VitestFilesUnder(module, dir, config string) ([]string, error) {
 	if err := ensureNpmDeps(module, dir); err != nil {
 		return nil, err

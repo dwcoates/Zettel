@@ -110,7 +110,7 @@ func (s *surfaces) DiscardWorkspace(dir, id string, judgeOnly bool) (DiscardRepo
 
 	// A CANONICAL LINK GOES WITH THE TARGET IT NAMED. The log reader takes a
 	// link naming nothing for a lost log unless the link is older than the
-	// writers' retention (bin/logs-reader.go linkAgedOut); a workspace with no
+	// writers' retention (tools/diagnose/logs-reader.go linkAgedOut); a workspace with no
 	// link for a runtime never wrote that log, which is what is now true.
 	for _, name := range pairedSinkNames() {
 		link := filepath.Join(dir, linkDirRel, name+".log")

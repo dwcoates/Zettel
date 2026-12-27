@@ -198,7 +198,7 @@ var DefaultServiceWindows = ServiceWindows{Stall: 15 * time.Second, Max: 180 * t
 // batch` "no such file or directory", `store-write` "cursor not advanced",
 // `production-suspended`, every one of them the deploy's own doing). The order
 // with none of that — sidecar down, store down, store up, sidecar up — is the
-// one bin/store-reset.sh records too.
+// one tools/diagnose/store-reset.sh records too.
 //
 // AND THE STOP IS THE SERVICE MANAGER'S, NOT `kill`: every service is kept
 // alive, so the manager answers a signalled process with a new pid within a
@@ -241,7 +241,7 @@ type Restarter struct {
 	// Define writes label's definition from its requirements entry, where
 	// Services.Definition finds it, so a restart runs the definition its
 	// requirements render now (redefine). REQUIRED; ScriptRequirements.Define
-	// is the production one (bin/requirements.sh define-service).
+	// is the production one (tools/install/requirements.sh define-service).
 	Define func(ctx context.Context, label string) error
 	// EnsureService builds and installs label's program when it is not
 	// installed, writes its definition from its requirements entry, and
@@ -249,7 +249,7 @@ type Restarter struct {
 	// running: a service added since this machine's install is built and
 	// installed before it is started, never started on a program that is not
 	// there. REQUIRED; ScriptRequirements.EnsureService is the production one
-	// (bin/requirements.sh ensure-service).
+	// (tools/install/requirements.sh ensure-service).
 	EnsureService func(ctx context.Context, label string) error
 	// EnsureHolder proves the socket holder ID serves, installing it when
 	// none does (holderensure.Ensurer.EnsureID). The store takes its sockets

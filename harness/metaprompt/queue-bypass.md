@@ -36,7 +36,7 @@
   3. If the main branch moved since the work began, rebase onto it and resolve every conflict.
   4. Land it with `land-direct.sh` (below).
   5. Resume the queue.
-- Land it: `"$ZETTEL_HOME/checkout/bin/land-direct.sh" <repository-dir> "<changelog line>" <branch>`.
+- Land it: `"$ZETTEL_HOME/checkout/tools/deploy/land-direct.sh" <repository-dir> "<changelog line>" <branch>`.
   - It lands one branch, and only through its gate: the branch checked out and committed in its worktree, rebased onto the main branch, and the full suite passing on it (`zettel test run -every-suite`, run by the script itself).
   - It then merges the branch into the main branch, writes the changelog line, and tags the next version.
   - The script decides the version increment itself; `--major`, before the repository, is given only as `/zettel-merge-queue` says.

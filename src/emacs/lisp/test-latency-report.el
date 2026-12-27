@@ -3,7 +3,7 @@
 ;;; Commentary:
 
 ;; Run with:
-;;   bin/background.sh emacs -batch -Q -l ert -l src/emacs/lisp/test-latency-report.el \
+;;   tools/test/background.sh emacs -batch -Q -l ert -l src/emacs/lisp/test-latency-report.el \
 ;;     -f ert-run-tests-batch-and-exit
 
 ;;; Code:

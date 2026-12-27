@@ -1,5 +1,5 @@
 // Package cli is `testrun run`: plan every selected suite onto the host's core
-// slots, run it, and report it in bin/test-all.sh's established shape.
+// slots, run it, and report it in tools/test/test-all.sh's established shape.
 package cli
 
 import (
@@ -694,7 +694,7 @@ func settleRun(ctx context.Context, d Deps, a Args, in settleInputs) (int, strin
 	if a.Record {
 		// `run` only STAGES --record: it never writes test_time.csv itself.
 		// The actual CSV write is `testrun finish-record`'s alone, and
-		// bin/test-all.sh runs it only after .claude/safe-test-run.sh's
+		// tools/test/test-all.sh runs it only after .claude/safe-test-run.sh's
 		// git-state net has returned clean, so a run that failed or moved a
 		// ref records nothing.
 		if err := stageRecord(d, in.repo, a.RecordOut, in.startBranch, in.startCommit, passed); err != nil {

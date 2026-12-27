@@ -54,8 +54,8 @@ func TestAScriptGraphPlacesEveryScriptItsScriptsName(t *testing.T) {
 	}
 }
 
-// bin/test-wifi-helper.sh runs wifi-helper/build.sh, which the roster declares
-// and which sources bin/lib-home.sh (2026-12-24).
+// tools/test/test-wifi-helper.sh runs wifi-helper/build.sh, which the roster declares
+// and which sources tools/lib/lib-home.sh (2026-12-24).
 func TestAScriptGraphFollowsTheShellScriptsTheSuiteDeclares(t *testing.T) {
 	const sourcing = `. "$here/../bin/other.sh"`
 	tests := []struct {
@@ -332,5 +332,62 @@ func TestAChangeToAScriptReachedByNameMovesTheKeyAndAMentionDoesNot(t *testing.T
 				t.Fatalf("a change to other.sh moved the key: %v, want %v", moved, tt.moves)
 			}
 		})
+	}
+}
+
+// The runner and the tests service are Go modules standing beside the test
+// scripts of tools/, so a script directory's walk leaves a module out.
+func TestAScriptGraphLeavesOutAGoModuleOfItsDirectory(t *testing.T) {
+	tests := []struct {
+		name  string
+		files map[string]string
+		want  bool
+	}{
+		{name: "a plain directory", files: map[string]string{"bin/sub/x.sh": ""}, want: true},
+		{name: "a module", files: map[string]string{"bin/sub/x.sh": "", "bin/sub/go.mod": "module sub\n"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			f := graphFixture(t)
+			for file, body := range tt.files {
+				write(t, f.d.Repo, file, body)
+			}
+			write(t, f.d.Repo, "bin/helper.sh", `"$BIN/x.sh"`)
+
+			// Act
+			set, err := SuiteInputs(f.d, graphSuite)
+
+			// Assert
+			if err != nil {
+				t.Fatal(err)
+			}
+			if placed, listed := set.Contains("bin/sub/x.sh"), slices.Contains(set.Dirs(), "bin/sub"); placed != tt.want || listed != tt.want {
+				t.Fatalf("the script placed = %v, the directory listed = %v, want %v", placed, listed, tt.want)
+			}
+		})
+	}
+}
+
+func TestAScriptGraphFailsOnADirectoryItCannotLookIn(t *testing.T) {
+	// Arrange: a directory whose go.mod cannot even be asked for.
+	f := graphFixture(t)
+	write(t, f.d.Repo, "bin/sub/x.sh", "")
+	sub := filepath.Join(f.d.Repo, "bin", "sub")
+	if err := os.Chmod(sub, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := os.Chmod(sub, 0o755); err != nil {
+			t.Error(err)
+		}
+	})
+
+	// Act
+	_, err := SuiteInputs(f.d, graphSuite)
+
+	// Assert
+	if !errors.Is(err, os.ErrPermission) || !strings.Contains(err.Error(), "bin/sub") {
+		t.Fatalf("err = %v, want the refusal naming bin/sub", err)
 	}
 }

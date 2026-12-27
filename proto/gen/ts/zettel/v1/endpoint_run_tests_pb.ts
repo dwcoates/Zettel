@@ -77,7 +77,7 @@ export type RunTestsRequest = Message<"zettel.v1.RunTestsRequest"> & {
   stopAtFirstFailure: boolean;
 
   /**
-   * Hold the host under CPU load for the whole run (bin/with-cpu-load.sh), to
+   * Hold the host under CPU load for the whole run (tools/test/with-cpu-load.sh), to
    * reproduce a load-sensitive failure. ONLY THE USER ASKS FOR LOAD (owner
    * ruling, 2026-10-06): refused unless `requester` is the user.
    *

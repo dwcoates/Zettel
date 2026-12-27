@@ -120,7 +120,7 @@ func (h Home) Metrics() string { return filepath.Join(h.dir, "metrics") }
 func (h Home) Profiles() string { return filepath.Join(h.dir, "profiles") }
 
 // Expand answers PATH with the requirements manifests' placeholders replaced:
-// {zettel} is the home and {state} the state directory (bin/requirements.sh
+// {zettel} is the home and {state} the state directory (tools/install/requirements.sh
 // expand_placeholders).
 func (h Home) Expand(path string) string {
 	return strings.NewReplacer("{zettel}", h.dir, "{state}", h.state).Replace(path)

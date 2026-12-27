@@ -19,7 +19,7 @@ import (
 
 // merge_test.go lands one real merge through the running daemon, against a
 // repository whose `.zettel/lifecycle.yaml` the harness writes
-// (Repo.DeploysAsZettel for Zettel's own), with a FAKE bin/test-all.sh
+// (Repo.DeploysAsZettel for Zettel's own), with a FAKE tools/test/test-all.sh
 // (Repo.TestAllScript) checked in to the repository, so the gate runs it from
 // the tree it tests, and the deploy's fake build at d.Deploy. There is no real
 // git anywhere. What a merge does step by step is internal/merge's to prove.
@@ -29,7 +29,7 @@ import (
 // for real, exactly as the contract requires (internal/merge's layoutFor
 // refuses a merge with no recorded creation job).
 
-// mergeCleanRepo builds a self-repo with a scripted bin/test-all.sh and one
+// mergeCleanRepo builds a self-repo with a scripted tools/test/test-all.sh and one
 // child workspace, whose merge runs one pre-deploy prompt in the child's session
 // and lands with no conflict (the merge tab always succeeds cleanly absent a
 // scripted conflict).

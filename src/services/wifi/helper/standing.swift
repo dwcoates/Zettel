@@ -1,5 +1,5 @@
 // The Wi-Fi helper's Location Services standing, apart from main.swift so
-// its decisions are tested (test-standing.swift, bin/test-wifi-helper.sh).
+// its decisions are tested (test-standing.swift, tools/test/test-wifi-helper.sh).
 //
 // THE STANDING IS HEARD, NEVER READ AT ONCE (2026-11-15): a fresh
 // CLLocationManager answers .notDetermined until it has loaded the app's

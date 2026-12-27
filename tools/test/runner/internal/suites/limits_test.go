@@ -15,7 +15,7 @@ func vitestTree(t *testing.T, ensure string) (module, dir string) {
 	t.Helper()
 	module = t.TempDir()
 	dir = filepath.Join(module, "pkg")
-	write(t, filepath.Join(module, "bin", "ensure-deps.sh"), ensure, 0o755)
+	write(t, filepath.Join(module, "tools", "build", "ensure-deps.sh"), ensure, 0o755)
 	write(t, filepath.Join(dir, "node_modules", "vitest", "package.json"), `{"version":"5.1.1"}`, 0o644)
 	return module, dir
 }

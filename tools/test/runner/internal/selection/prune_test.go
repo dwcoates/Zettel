@@ -68,17 +68,17 @@ func pruneTree(t *testing.T) suites.Layout {
 	repo := t.TempDir()
 	module := repo
 	files := map[string]string{
-		"daemon/internal/merge/merge_test.go": "package merge\n",
-		"daemon/internal/empty/empty.go":      "package empty\n",
-		"src/webapp/test/feed.test.ts":        "",
-		"src/webapp/test/uncollected.test.ts": "",
-		"src/emacs/lisp/test-zettel.el":       `(load (expand-file-name "test-helpers.el" dir)) (load (expand-file-name "test-wire.el" dir))`,
-		"src/emacs/lisp/test-helpers.el":      "",
-		"src/emacs/lisp/test-wire.el":         "",
-		"src/emacs/lisp/test-orphan.el":       "",
-		"src/emacs/lisp/test-rules-scan.el":   "",
-		"bin/test-readiness-report.sh":        "",
-		"bin/test-background.sh":              "",
+		"daemon/internal/merge/merge_test.go":     "package merge\n",
+		"daemon/internal/empty/empty.go":          "package empty\n",
+		"src/webapp/test/feed.test.ts":            "",
+		"src/webapp/test/uncollected.test.ts":     "",
+		"src/emacs/lisp/test-zettel.el":           `(load (expand-file-name "test-helpers.el" dir)) (load (expand-file-name "test-wire.el" dir))`,
+		"src/emacs/lisp/test-helpers.el":          "",
+		"src/emacs/lisp/test-wire.el":             "",
+		"src/emacs/lisp/test-orphan.el":           "",
+		"src/emacs/lisp/test-rules-scan.el":       "",
+		"tools/diagnose/test-readiness-report.sh": "",
+		"tools/test/test-background.sh":           "",
 	}
 	for rel, body := range files {
 		path := filepath.Join(module, filepath.FromSlash(rel))
@@ -134,10 +134,10 @@ func TestPruneKeepsOrDropsEachCase(t *testing.T) {
 		{name: "an ERT file the roster no longer loads is dropped", sel: ertAll("test-orphan.el"), wantDetail: "roster no longer loads it"},
 		{name: "a deleted ERT file is dropped", sel: ertAll("test-gone.el"), wantDetail: "no longer in the tree"},
 		{name: "an ERT file a suite's own glob runs is kept", sel: ertAll("test-rules-scan.el")},
-		{name: "a harness group it lists is kept", sel: harness("bin/test-readiness-report.sh", "report")},
-		{name: "a whole harness is kept", sel: harness("bin/test-background.sh")},
-		{name: "a harness group it no longer lists is dropped", sel: harness("bin/test-readiness-report.sh", "gone"), wantDetail: "no longer lists the group gone"},
-		{name: "a group of a harness that lists none is dropped", sel: harness("bin/test-background.sh", "report"), wantDetail: "no longer lists groups"},
+		{name: "a harness group it lists is kept", sel: harness("tools/diagnose/test-readiness-report.sh", "report")},
+		{name: "a whole harness is kept", sel: harness("tools/test/test-background.sh")},
+		{name: "a harness group it no longer lists is dropped", sel: harness("tools/diagnose/test-readiness-report.sh", "gone"), wantDetail: "no longer lists the group gone"},
+		{name: "a group of a harness that lists none is dropped", sel: harness("tools/test/test-background.sh", "report"), wantDetail: "no longer lists groups"},
 		{name: "a deleted harness is dropped", sel: harness("bin/test-gone.sh"), wantDetail: "no longer in the tree"},
 		{name: "a roster suite is kept", sel: suiteSel("daemon")},
 		{name: "a suite the roster dropped is dropped", sel: suiteSel("retired-suite"), wantDetail: "no such suite any more"},
@@ -272,7 +272,7 @@ func TestPruneRefusesASelectionThatIsNotOneCase(t *testing.T) {
 		{name: "two Go tests", sel: goNamed("daemon/internal/merge", whole("TestLands"), whole("TestFails"))},
 		{name: "a Go subtest path", sel: goNamed("daemon/internal/merge", sub("TestLands", []string{"a_case"}))},
 		{name: "two vitest names", sel: vitestNamed("src/webapp/test/feed.test.ts", "feed scrolls", "feed draws a row")},
-		{name: "two harness groups", sel: harness("bin/test-readiness-report.sh", "report", "summary")},
+		{name: "two harness groups", sel: harness("tools/diagnose/test-readiness-report.sh", "report", "summary")},
 		{name: "every suite", sel: &testrunv1.TestSelection{Target: &testrunv1.TestSelection_EverySuite{EverySuite: &testrunv1.TestSelectionEverySuite{}}}},
 		{name: "no target", sel: &testrunv1.TestSelection{}},
 	}
@@ -301,7 +301,7 @@ func TestPruneFailsOnAListingThatFailsRatherThanDropping(t *testing.T) {
 		{name: "the Go listing", errOn: "go", sel: goAll("daemon/internal/merge")},
 		{name: "the vitest listing", errOn: "vitest", sel: vitestAll("src/webapp/test/feed.test.ts")},
 		{name: "the ERT listing", errOn: "ert", sel: ertNamed("test-wire.el", "test-wire-decodes")},
-		{name: "the harness listing", errOn: "harness", sel: harness("bin/test-readiness-report.sh", "report")},
+		{name: "the harness listing", errOn: "harness", sel: harness("tools/diagnose/test-readiness-report.sh", "report")},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -345,7 +345,7 @@ func vitest5(t *testing.T, l suites.Layout, file string, parsed, collected []str
 		filepath.Join(bin, "collected.json"): answer(collected),
 		filepath.Join(bin, "node"): "#!/bin/sh\ncase \" $* \" in\n*\" --staticParse=false \"*) cat '" + bin + "/collected.json' ;;\n" +
 			"*) cat '" + bin + "/parsed.json' ;;\nesac\n",
-		filepath.Join(l.Repo, "bin", "ensure-deps.sh"):                  "#!/bin/sh\n",
+		filepath.Join(l.Repo, "tools", "build", "ensure-deps.sh"):       "#!/bin/sh\n",
 		filepath.Join(webapp, "node_modules", "vitest", "package.json"): `{"version":"5.1.1"}`,
 	} {
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {

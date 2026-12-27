@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { zettelViteServer } from "../../../../bin/vite-server.mjs";
+import { zettelViteServer } from "../../../../tools/build/vite-server.mjs";
 import unitConfig from "../vitest.config.js";
 import integrationConfig from "../vitest.integration.config.js";
 
@@ -9,7 +9,7 @@ describe.each([
   { name: "vitest.config.ts", config: unitConfig },
   { name: "vitest.integration.config.ts", config: integrationConfig },
 ])("$name", ({ config }) => {
-  it("serves the Zettel module through bin/vite-server.mjs", () => {
+  it("serves the Zettel module through tools/build/vite-server.mjs", () => {
     expect(config.server).toBe(zettelViteServer);
   });
 });

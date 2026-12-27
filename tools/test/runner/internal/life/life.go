@@ -2,7 +2,7 @@
 // through the kernel, so nothing the run started outlives it however it ends.
 //
 // THREE PROCESSES. `testrun run` is the SENTINEL: it stays in its invoker's
-// process group (the group bin/test-all.sh, safe-test-run and a merge gate
+// process group (the group tools/test/test-all.sh, safe-test-run and a merge gate
 // signal), starts the RUNNER in a session of its own, relays the runner's
 // output and answers its exit status. The runner leads the run's session and
 // starts every unit in it; it starts the WARDEN, in a session of its own too,
@@ -60,7 +60,7 @@ type Logger interface {
 //
 // A CUT RUN'S LAST WORDS ARE ITS CLEANUP. A runner or warden whose sentinel
 // died still logs its reap and its release, and with the relay gone those
-// lines would go nowhere; bin/test-all.sh names its log file to every process
+// lines would go nowhere; tools/test/test-all.sh names its log file to every process
 // of the run (ramdisk.EnvRunLog), so they land where the run's other lines
 // did. With no Path, a write after the break answers the EPIPE.
 type FallbackWriter struct {

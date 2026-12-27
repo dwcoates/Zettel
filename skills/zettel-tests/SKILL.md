@@ -19,8 +19,8 @@ Every test run goes through the daemon:
 This skill is linked in the repository alone, so it calls the installed
 `/zettel-workspaces` front door, which runs the main checkout's build.
 Never a hand-run `go test`, `npm test`, `emacs -batch`,
-`bin/background.sh ...` or `bin/test-all.sh`. The daemon runs the
-workspace's own `bin/test-all.sh` with the selection, so the run takes
+`tools/test/background.sh ...` or `tools/test/test-all.sh`. The daemon runs the
+workspace's own `tools/test/test-all.sh` with the selection, so the run takes
 background priority, the host's one test-CPU budget, and the runner's own
 log.
 
@@ -510,7 +510,7 @@ They are owned elsewhere; read them, do not restate them:
   pitfall 2). Our own systems
   otherwise run for real.
   - A test found running real `git`, whoever wrote it and however long it has
-    stood, is fixed in the same work to use the fake git (`bin/fake-git.sh`,
+    stood, is fixed in the same work to use the fake git (`tools/test/fake-git.sh`,
     `daemon/integration/fakegit`); finding it is never a reason to leave it
     or to report it as pre-existing (owner ruling, 2026-11-17).
   - This replaces the before-and-after checkout comparison
@@ -722,14 +722,14 @@ coverage impact (always none).
 
 38. **Shell stubs started through `/usr/bin/env bash`, and a fixture rebuilt per case.**
     - Evidence (2026-12-24, loaded host, pairs run in turn): thirty starts of an empty stub cost 0.21 CPU-s through `/usr/bin/env bash` (a Homebrew bash 5) and 0.07 through `/bin/bash`; one build-frontend fixture (some sixty commands, a commit and seven source ids) cost 0.58 CPU-s, and a clone of it 0.04, about sixty times a run.
-    - Fix: a stub that a harness starts often is `#!/bin/bash`, written for bash 3.2; a fixture is built once per run and each case takes a clone (`cp -cR` on macOS), as `copy_pristine` in `bin/test-build-frontend.sh` does; anything in it that names its own path is written again.
+    - Fix: a stub that a harness starts often is `#!/bin/bash`, written for bash 3.2; a fixture is built once per run and each case takes a clone (`cp -cR` on macOS), as `copy_pristine` in `tools/build/test-build-frontend.sh` does; anything in it that names its own path is written again.
     - Also: `shasum` is a perl script at about 18 CPU-ms a call, and macOS's own `/sbin/sha256sum` about 5; a function that leaves its answer in a variable starts no process, where `$(...)` starts one per value.
-    - Pitfalls inside the fix: bash drops `set -e` inside `$(...)`, so the shared fixture is built at the harness's top level, never by the first case to ask. And a `$((...))` moved out of `$(...)` must match its input first: a number bash cannot read there leaves the enclosing loop and carries on with status 0, which once would have passed the deployment gate (`load_proc_start` in `bin/readiness-report.sh`).
+    - Pitfalls inside the fix: bash drops `set -e` inside `$(...)`, so the shared fixture is built at the harness's top level, never by the first case to ask. And a `$((...))` moved out of `$(...)` must match its input first: a number bash cannot read there leaves the enclosing loop and carries on with status 0, which once would have passed the deployment gate (`load_proc_start` in `tools/diagnose/readiness-report.sh`).
     - Coverage impact: none; every case keeps its fixture's contents and its assertions.
 
 39. **A shell script's CPU read from its processes' own accounting on macOS.**
     - Evidence (2026-12-24, macOS, two programs written apart): a process that calls `exec` loses the CPU of the children it has already reaped; a child that used 0.121s counted as 0.002, and 0.30s as 0.002. bash 5 does such an `exec` by itself for the last command of a `$(...)`: one lookup ending in `dirname` took 39 ms of wall and showed 3 CPU-ms under bash 5, 27 under `/bin/bash`.
-    - Consequence: a shell suite's CPU figure is a lower bound, and a change can save time that no CPU figure shows. `bin/build-frontend.sh` went from 196 to 157 ms of wall a call with the same CPU figure.
+    - Consequence: a shell suite's CPU figure is a lower bound, and a change can save time that no CPU figure shows. `tools/build/build-frontend.sh` went from 196 to 157 ms of wall a call with the same CPU figure.
     - Fix: give wall time beside CPU in every before and after of a shell suite or script, and say which of the two the claim rests on. Compare wall by timing the two versions in turn, some 40 pairs, since the host's load moves it.
     - Coverage impact: none; it is about measuring.
 

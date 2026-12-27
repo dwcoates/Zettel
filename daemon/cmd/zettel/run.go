@@ -184,7 +184,7 @@ func productionHooks() hooks {
 
 // declaredHolders reads the socket holders the requirements of the checkout
 // this binary was deployed from declare, and answers its installer
-// (bin/requirements.sh ensure-holder, run in that checkout).
+// (tools/install/requirements.sh ensure-holder, run in that checkout).
 func declaredHolders(log dlog.Logger, workRoot string, on features.Set) ([]holderensure.Holder, func(context.Context, string) error, error) {
 	root, err := checkout.Root(mustExecutable())
 	if err != nil {
@@ -344,7 +344,7 @@ func run(ctx context.Context, opts options, h hooks) error {
 	exit.arm(exitCloseBootWindow, closeBootWindow)
 
 	// RUNTIME PROFILING is armed beside the surface: a session the collector
-	// opens (bin/profile-zettel.sh) starts it on SIGWINCH without a restart.
+	// opens (tools/diagnose/profile-zettel.sh) starts it on SIGWINCH without a restart.
 	stopProfiling, err := startRuntimeProfiling(log, levelWindow, os.Getenv)
 	if err != nil {
 		log.Error("daemon.cmd.profiling", "the runtime profiler could not be armed", dlog.Context{"error": err.Error()})

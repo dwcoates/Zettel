@@ -3,7 +3,7 @@
 // processes nothing ran in before (oracle.mjs), and says where the two differ.
 // Every process a fault runs in is fenced, as the measurement's are.
 //
-//	bin/background.sh go run . redundancy validate \
+//	tools/test/background.sh go run . redundancy validate \
 //	  -package ../src/webapp -mutate src/sidebar/tones.ts -tests test/sidebar/tones.test.ts -out DIR
 package validate
 

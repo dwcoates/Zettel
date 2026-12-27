@@ -9,7 +9,7 @@ import (
 	"sort"
 )
 
-// A node_modules tree is generated: the run installs it (bin/ensure-deps.sh)
+// A node_modules tree is generated: the run installs it (tools/build/ensure-deps.sh)
 // and reads it, and the key covers what decides it, the package's
 // package-lock.json and the node toolchain. That holds only when the tree was
 // installed FROM that lock. npm writes what it installed to
@@ -38,7 +38,7 @@ type npmPackage struct {
 // skips another platform's binaries), but never different.
 //
 // The npm store holds an entry to the same rule before it is linked
-// (node_tree_record_mismatch, bin/lib-node-store.sh). Both run every case of
+// (node_tree_record_mismatch, tools/lib/lib-node-store.sh). Both run every case of
 // testdata/npm-records.json, so neither changes alone.
 func NodeModulesMismatch(repo, nodeModules string) (string, error) {
 	pkgDir := path.Dir(nodeModules)

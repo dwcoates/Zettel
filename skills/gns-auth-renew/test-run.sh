@@ -7,8 +7,8 @@
 # shellcheck disable=SC2329
 # SC2329: the tests are found and run by name (declare -F).
 
-# Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/../../bin/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+# Tests run only at background priority: re-exec once through tools/test/background.sh.
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/../../tools/test/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -euo pipefail
 
@@ -17,8 +17,8 @@ RUN="$THIS_DIR/run.sh"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
-# shellcheck source=../../bin/lib-harness-report.sh
-. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/../../bin/lib-harness-report.sh"
+# shellcheck source=../../tools/lib/lib-harness-report.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/../../tools/lib/lib-harness-report.sh"
 
 # new_case: stubs and fixtures for a work account signed in as
 # work@example.com, whose Chrome profile is "Profile 3". The gns stub's

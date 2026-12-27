@@ -33,7 +33,7 @@ Answers performance questions about Zettel from stored history: what a latency o
 0. Check the metrics store.
   - Call `<skill_base_dir>/run.sh --status`.
     - `EXIT CODE 0:` the store answers and every runtime it scrapes is up. Continue to step 1.
-    - `EXIT CODE 1:` the store does not answer. Tell the user `bin/requirements.sh install` (or `/install-zettel`) sets it up, and STOP.
+    - `EXIT CODE 1:` the store does not answer. Tell the user `tools/install/requirements.sh install` (or `/install-zettel`) sets it up, and STOP.
     - `EXIT CODE 2:` IMMEDIATELY terminate and surface the raw error.
     - `EXIT CODE 3:` a runtime is down or none is scraped. Relay the printed line, then continue to step 1: history up to the outage still answers.
   - **Why this lives here**: a query against a store that is not running, or that scrapes nothing, answers "no series", which reads as "nothing happened" when the truth is "nothing was measured".

@@ -17,7 +17,7 @@ const PATH = "FeedMergeTab.kind.hook_script";
 /** A script hook's tab message, with EDITS. */
 const scriptTab = (edits: Record<string, unknown> = {}) =>
   create(FeedMergeTabHookScriptSchema, {
-    path: { text: "bin/deploy-landing.sh" },
+    path: { text: "tools/deploy/deploy-landing.sh" },
     log: { path: "/state/merge-logs/0011aabb-deploy-1.log" },
     tail: [],
     ...edits,
@@ -26,7 +26,7 @@ const scriptTab = (edits: Record<string, unknown> = {}) =>
 describe("drawFeedMergeTabHookScript", () => {
   it("draws the script's path verbatim", () => {
     const el = drawFeedMergeTabHookScript(scriptTab(), PATH);
-    expect(el.querySelector(".merge-hook-script-path")?.textContent).toBe("bin/deploy-landing.sh");
+    expect(el.querySelector(".merge-hook-script-path")?.textContent).toBe("tools/deploy/deploy-landing.sh");
   });
 
   it("draws the tail lines oldest first, one per line", () => {

@@ -255,7 +255,7 @@ func invalidRunTests(msg *zettelv1.RunTestsRequest) string {
 }
 
 // runTestsArgv is a run's command line: the test command, held under CPU
-// load when loops > 0 (bin/with-cpu-load.sh, beside the test script, wrapping
+// load when loops > 0 (tools/test/with-cpu-load.sh, beside the test script, wrapping
 // the script's own bash), handed the selection and the events pipe.
 func runTestsArgv(command []string, loops uint32, selection string) []string {
 	argv := append([]string(nil), command...)

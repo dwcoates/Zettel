@@ -38,8 +38,8 @@ func TestBackgroundRefusalNamesTheHelper(t *testing.T) {
 	msg := errNotBackground.Error()
 
 	// Assert
-	if !strings.Contains(msg, "bin/background.sh") {
-		t.Fatalf("refusal %q does not name bin/background.sh", msg)
+	if !strings.Contains(msg, "tools/test/background.sh") {
+		t.Fatalf("refusal %q does not name tools/test/background.sh", msg)
 	}
 }
 

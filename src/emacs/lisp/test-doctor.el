@@ -75,7 +75,7 @@ Every doctor log record lands in `zettel-workspace-test-doctor--doctor-records'.
   "A runner that refuses the manifests (exit 2) is an error carrying its reason."
   (zettel-workspace-test-doctor--with-requirements 2 "[requirements] ERROR: manifest: x: unknown kind magic\n"
     (should (equal (zettel-workspace--doctor-requirements-issues)
-                   '((error . "zettel: bin/requirements.sh check could not run (exit 2): [requirements] ERROR: manifest: x: unknown kind magic"))))
+                   '((error . "zettel: tools/install/requirements.sh check could not run (exit 2): [requirements] ERROR: manifest: x: unknown kind magic"))))
     (should (member "doctor: requirements refused exit=2 output=\"[requirements] ERROR: manifest: x: unknown kind magic\n\""
                     zettel-workspace-test-doctor--doctor-records))))
 
@@ -83,7 +83,7 @@ Every doctor log record lands in `zettel-workspace-test-doctor--doctor-records'.
   "A runner answer that is not its report is an error, never silence."
   (zettel-workspace-test-doctor--with-requirements 1 "not json"
     (should (equal (zettel-workspace--doctor-requirements-issues)
-                   '((error . "zettel: bin/requirements.sh check answered no report (exit 1): not json"))))
+                   '((error . "zettel: tools/install/requirements.sh check answered no report (exit 1): not json"))))
     (should (seq-some (lambda (r) (string-prefix-p "doctor: requirements unparseable error=" r))
                       zettel-workspace-test-doctor--doctor-records))))
 
@@ -93,7 +93,7 @@ too, and never signals out of the doctor."
   (dolist (output '("" "[{\"id\":"))
     (zettel-workspace-test-doctor--with-requirements 0 output
       (should (equal (zettel-workspace--doctor-requirements-issues)
-                     `((error . ,(concat "zettel: bin/requirements.sh check answered no report (exit 0): "
+                     `((error . ,(concat "zettel: tools/install/requirements.sh check answered no report (exit 0): "
                                          output))))))))
 
 (ert-deftest zettel-workspace-test-doctor-runs-the-module-runner-check-json ()
@@ -106,7 +106,7 @@ too, and never signals out of the doctor."
                    (insert "[]")
                    0)))
         (should (equal (zettel-workspace--doctor-run-requirements) '(0 . "[]")))
-        (should (equal called (list (expand-file-name "bin/requirements.sh" zettel-workspace-test-doctor--checkout)
+        (should (equal called (list (expand-file-name "tools/install/requirements.sh" zettel-workspace-test-doctor--checkout)
                                     "check" "--json")))))))
 
 ;;;; ---- Spotlight and the agent worktrees ----

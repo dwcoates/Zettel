@@ -1210,7 +1210,7 @@ export async function main(deps: MainDeps = PRODUCTION_MAIN_DEPS): Promise<void>
   process.on("SIGINT", handlers.onSigint);
   const keepaliveResetHandlers = keepaliveResetSignalHandler(engine, deps.lifecycle);
   process.on("SIGUSR2", keepaliveResetHandlers.onSigusr2);
-  // RUNTIME PROFILING: bin/profile-zettel.sh opens a session and sends
+  // RUNTIME PROFILING: tools/diagnose/profile-zettel.sh opens a session and sends
   // SIGWINCH, and the shim profiles itself into it (src/profiling.ts).
   armRuntimeProfiling(deps.lifecycle, {
     env: process.env,

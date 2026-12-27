@@ -279,7 +279,7 @@ func (h *restarterHarness) define(_ context.Context, label string) error {
 }
 
 // ensureService is the harness's EnsureService: it records "ensure-service
-// <label>" among the service manager's calls and, as bin/requirements.sh
+// <label>" among the service manager's calls and, as tools/install/requirements.sh
 // ensure-service does, installs a standalone's binary, writes the label's
 // plist, and loads the service when the manager does not hold it.
 func (h *restarterHarness) ensureService(_ context.Context, label string) error {

@@ -20,7 +20,7 @@ import (
 //     of a long `launchctl print` exited 141 in a full run).
 //
 // Text a script already holds, or a command's captured output, goes through
-// grep_in (bin/lib-grep-in.sh) or a here-string; a first line is `sed -n 1p`,
+// grep_in (tools/lib/lib-grep-in.sh) or a here-string; a first line is `sed -n 1p`,
 // which reads its whole input.
 var pipedEarlyExit = regexp.MustCompile(`(^|[^|])\|\s*(grep\b[^|;&)]*\s-[A-Za-z]*[qm]|head\b|awk\b[^|]*\bexit\b|sed\b[^|]*[0-9/]q\b)`)
 
@@ -28,14 +28,12 @@ func TestNoSuiteScriptPipesIntoAnEarlyExitingReader(t *testing.T) {
 	// Arrange
 	module, repo := testdir.RepoRoot(t), testdir.RepoRoot(t)
 	var scripts []string
-	for _, glob := range []string{
-		filepath.Join(module, "bin", "*.sh"),
-		filepath.Join(module, "scripts", "*.sh"),
+	for _, glob := range append([]string{
 		filepath.Join(repo, ".githooks", "*.sh"),
 		filepath.Join(repo, ".claude", "*.sh"),
 		filepath.Join(repo, ".claude", "skills", "*", "*.sh"),
 		filepath.Join(repo, "bin", "*.sh"),
-	} {
+	}, inRoot(module, toolScriptGlobs)...) {
 		matches, err := filepath.Glob(glob)
 		if err != nil {
 			t.Fatal(err)
@@ -73,7 +71,7 @@ func TestNoSuiteScriptPipesIntoAnEarlyExitingReader(t *testing.T) {
 
 	// Assert
 	if len(piped) > 0 {
-		t.Fatalf("a pipe into a reader that can exit before its input ends fails under pipefail (the writer dies of SIGPIPE); use grep_in \"$text\" -q PATTERN (bin/lib-grep-in.sh), a here-string, or sed -n 1p:\n%s", strings.Join(piped, "\n"))
+		t.Fatalf("a pipe into a reader that can exit before its input ends fails under pipefail (the writer dies of SIGPIPE); use grep_in \"$text\" -q PATTERN (tools/lib/lib-grep-in.sh), a here-string, or sed -n 1p:\n%s", strings.Join(piped, "\n"))
 	}
 }
 

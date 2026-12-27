@@ -1,6 +1,6 @@
 import Foundation
 
-/// The Info.plist key under which bin/build-launcher.sh bakes the path of the
+/// The Info.plist key under which tools/build/build-launcher.sh bakes the path of the
 /// Emacs app Zettel's installer pins (requirements.json, the `emacs`
 /// entry's install.source.darwin.app) into Zettel.app.
 public let emacsApplicationKey = "ZettelEmacsApplication"
@@ -21,7 +21,7 @@ public struct EmacsApplicationError: Error, Equatable, CustomStringConvertible {
 /// already runs.
 public func emacsApplication(info: [String: Any]?) throws -> URL {
     guard let path = info?[emacsApplicationKey] as? String, !path.isEmpty else {
-        throw EmacsApplicationError(description: "the bundle names no Emacs app under \(emacsApplicationKey); bin/build-launcher.sh writes it")
+        throw EmacsApplicationError(description: "the bundle names no Emacs app under \(emacsApplicationKey); tools/build/build-launcher.sh writes it")
     }
     guard path.hasPrefix("/") else {
         throw EmacsApplicationError(description: "the bundle's Emacs app \(path) is not an absolute path")
@@ -30,7 +30,7 @@ public func emacsApplication(info: [String: Any]?) throws -> URL {
 }
 
 /// The bundle's key for the launchd agent this install runs the launcher as,
-/// which bin/build-launcher.sh writes: another install on the same machine runs
+/// which tools/build/build-launcher.sh writes: another install on the same machine runs
 /// its own under another label.
 public let launchAgentKey = "ZettelLaunchAgent"
 
@@ -38,7 +38,7 @@ public let launchAgentKey = "ZettelLaunchAgent"
 /// built by build-launcher.sh.
 public func launchAgent(info: [String: Any]?) throws -> String {
     guard let label = info?[launchAgentKey] as? String, !label.isEmpty else {
-        throw EmacsApplicationError(description: "the bundle names no launchd agent under \(launchAgentKey); bin/build-launcher.sh writes it")
+        throw EmacsApplicationError(description: "the bundle names no launchd agent under \(launchAgentKey); tools/build/build-launcher.sh writes it")
     }
     return label
 }

@@ -30,7 +30,7 @@ const ARM_VALUES: Readonly<Record<string, Record<string, unknown>>> = {
   testing: { name: "webapp", edge: { case: "started", value: {} } },
   fixing: { suites: ["webapp"] },
   committing: { subject: "Merge branch 'fix-reconnect'" },
-  deploying: { hook: { case: "script", value: { path: "bin/deploy-landing.sh" } } },
+  deploying: { hook: { case: "script", value: { path: "tools/deploy/deploy-landing.sh" } } },
   postDeploy: { hook: { case: "prompt", value: { text: "deploy it" } } },
   finishing: { hook: { case: "script", value: { path: "bin/open-pr.sh" } } },
 };
@@ -58,7 +58,7 @@ describe("the enqueued line", () => {
 describe("the hook lines", () => {
   it.each([
     ["preDeploy", { case: "prompt", value: { text: "update the changelog" } }, "update the changelog"],
-    ["deploying", { case: "script", value: { path: "bin/deploy-landing.sh" } }, "bin/deploy-landing.sh"],
+    ["deploying", { case: "script", value: { path: "tools/deploy/deploy-landing.sh" } }, "tools/deploy/deploy-landing.sh"],
     ["postDeploy", { case: "prompt", value: { text: "deploy it" } }, "deploy it"],
     ["finishing", { case: "script", value: { path: "bin/open-pr.sh" } }, "bin/open-pr.sh"],
   ])("draws the %s hook's own words verbatim", (stage, hook, words) => {
