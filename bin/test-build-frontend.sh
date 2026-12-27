@@ -2287,6 +2287,37 @@ t_in_place_launcher_stamps_the_installed_app() {
     rm -rf "$root"
 }
 
+# In place, the installed app and its stamps are what says whether the launcher
+# is owed a build: a staged bundle left in the cache bin says nothing of them.
+t_in_place_launcher_is_judged_by_the_installed_app() {
+    if [ "$(uname)" != Darwin ]; then
+        pass "reuse: the launcher is skipped off macOS"
+        return
+    fi
+    local case tree want root apps log
+    for case in current older; do
+        root="$(new_staging_root)"; STAGING_ROOT="$root"
+        committed_launcher_case "$root"
+        apps="$root/home/Zettel Home/Applications"
+        mkdir -p "$apps/Zettel.app/Contents/MacOS"; printf 'installed\n' > "$apps/Zettel.app/Contents/MacOS/Zettel"
+        if [ "$case" = current ]; then
+            tree="$(fake_source_tree launcher)" want=fresh
+        else
+            tree=an-older-tree want=built
+        fi
+        printf '%s\n' "$tree" > "$apps/.Zettel.app.source-tree"
+        log="$(run_script "$root" launcher)"
+        if [ "$(outcome_of "$log" launcher)" = "$want" ] &&
+               [ ! -e "$root/home/Zettel Home/bin/.Zettel.app.source-tree" ]; then
+            pass "reuse: in place, a $case installed launcher is $want, stamped beside the app alone"
+        else
+            fail "reuse: in place, a $case installed launcher is $want, stamped beside the app alone" \
+                 "log: $log | files: $(find "$root/home" -type f 2>/dev/null)"
+        fi
+        rm -rf "$root"
+    done
+}
+
 t_out_logs_a_built_target_with_its_source_tree() {
     local root log; root="$(new_staging_root)"; STAGING_ROOT="$root"
     log="$(run_script "$root" --out "$root/staging" store)"
@@ -4081,6 +4112,7 @@ build_group_staging() {
     t_out_writes_nothing_live
     t_in_place_fresh_fixture_builds_nothing
     t_in_place_launcher_stamps_the_installed_app
+    t_in_place_launcher_is_judged_by_the_installed_app
     t_out_logs_a_built_target_with_its_source_tree
     t_out_go_builds_pass_buildvcs_false
     t_out_go_builds_pass_trimpath

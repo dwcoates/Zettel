@@ -169,14 +169,14 @@ read_service_report() {
     printf '%s\n' "$parsed"
 }
 
-# service_needs_bounce CACHE_BIN NAME — return 0 when the RUNNING service is
-# not executing the installed binary, 1 when it is.
+# service_needs_bounce BINARY NAME — return 0 when the RUNNING service NAME is
+# not executing the installed BINARY, 1 when it is.
 #
 # The authority is the service's own report, not "did this build change the
 # file": an install that restarted nothing leaves a new binary on disk while
 # the live process still serves the old image, and only the process can say
 # which one it runs. Needs a bounce when ANY of these holds:
-#   - the installed binary CACHE_BIN/NAME is missing: there is nothing to be in
+#   - the installed BINARY is missing: there is nothing to be in
 #     sync with, so say bounce and let the caller decide;
 #   - no report exists: the service never booted, or predates reporting;
 #   - the report does not parse (also warned on stderr — a report that exists
@@ -184,9 +184,9 @@ read_service_report() {
 #   - the reporting pid is not alive: nothing is running that build;
 #   - the reported build is not the sha256 of the installed binary.
 service_needs_bounce() {
-    local cache_bin="$1" name="$2"
+    local binary="$1" name="$2"
     local report parsed pid build
-    [ -f "$cache_bin/$name" ] || return 0
+    [ -f "$binary" ] || return 0
     report="$(service_report_dir)/$name.build.json"
     [ -f "$report" ] || return 0
     if ! parsed="$(read_service_report "$report")"; then
@@ -196,7 +196,7 @@ service_needs_bounce() {
     pid="${parsed%% *}"
     build="${parsed#* }"
     kill -0 "$pid" 2>/dev/null || return 0
-    [ "$(binary_fingerprint "$cache_bin/$name")" = "$build" ] && return 1
+    [ "$(binary_fingerprint "$binary")" = "$build" ] && return 1
     return 0
 }
 

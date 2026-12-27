@@ -19,6 +19,11 @@
 # does vendor-holder: each one lives as long as its vendor child, on the build
 # that child was started under, which no deploy replaces.
 #
+# A SYSTEM OF AN OPTIONAL FEATURE THAT IS OFF IS NOT INSTALLED, not behind:
+# neither the installer nor a deploy puts it on the machine (zettel-chessboard,
+# of the chesscom feature, ZETTEL_CHESSCOM). It is reported as
+# {"name": …, "installed": false, "ready": null, "reason": …}.
+#
 # ELISP IS DELIBERATELY NOT REPORTED. Every other system's deployed revision is
 # recoverable from disk, but elisp is deployed by LOADING it into a live Emacs,
 # and only that Emacs knows which definitions are currently in its obarray — a
@@ -76,6 +81,9 @@
 #                    "running": { "pid": int, "started_at": …|null,
 #                                 "stale_binary": bool } | null,
 #                    "ready": bool, "error": … (only when something failed) } ] }
+#
+# The launcher's two stamps are the ones beside the installed Zettel.app, in the
+# applications directory, where the deploy and an in-place build write them.
 #
 # `ready` is true when the artifact's `.source-tree` stamp equals the source
 # revision the checkout is standing at AND no running process is serving a stale
@@ -217,8 +225,10 @@ load_system_stamps() {
         daemon)   prefix="${INSTALLED_DAEMON%/*}/." ;;
         shim)     prefix="${INSTALLED_SHIM%/*}/." ;;
         webapp)   prefix="$INSTALLED_WEBAPP/." ;;
-        # The launcher's stamps are named for its bundle, Zettel.app.
-        launcher) prefix="$CACHE_BIN/.Zettel.app." ;;
+        # The launcher's stamps are named for its bundle, Zettel.app, and
+        # stand beside the installed one, where the deploy writes them. The
+        # cache bin holds only staged builds of it.
+        launcher) prefix="$APPLICATIONS_DIR/.Zettel.app." ;;
         *)        prefix="$CACHE_BIN/.$1." ;;
     esac
     BUILT_SHA_STAMP="${prefix}built-sha"
@@ -243,6 +253,26 @@ load_system_process_match() {
         shim-store|shim-claude-sidecar|learn|zettel-*)
                   PROCESS_MATCH="$CACHE_BIN/$1" ;;
         *)        PROCESS_MATCH="" ;;
+    esac
+}
+
+# load_system_off NAME — leave in SYSTEM_OFF why NAME is not installed on this
+# machine, or nothing when it is meant to be; return 1, with the reason in
+# SYSTEM_OFF, when the variable of its feature cannot be read. The daemon's
+# deploy and the installer read the same variables (`enabled_by` in the
+# requirement manifests; src/shared/features).
+SYSTEM_OFF=""
+load_system_off() {
+    SYSTEM_OFF=""
+    case "$1" in
+        zettel-chessboard)
+            case "${ZETTEL_CHESSCOM:-}" in
+                on) ;;
+                off|"") SYSTEM_OFF="the chesscom feature is off (ZETTEL_CHESSCOM is not on), so it is not installed" ;;
+                *) SYSTEM_OFF="ZETTEL_CHESSCOM is \"$ZETTEL_CHESSCOM\", but only on or off turn the chesscom feature on or off"
+                   return 1 ;;
+            esac
+            ;;
     esac
 }
 
@@ -343,6 +373,26 @@ emit_system() { # NAME
     local error="" ready=0
     local pid="" started_at="" stale=0 binary_mtime
     local built_tree="" current_tree="" source_tree_stale=1 source_dirty=0 paths_known=1
+    local off_unknown=0
+
+    load_system_off "$name" || off_unknown=1
+    if [ -n "$SYSTEM_OFF" ]; then
+        if [ "$name" = "$REQUIRED_SYSTEM" ]; then
+            GATE_READY=0
+            GATE_ERROR="$SYSTEM_OFF"
+        fi
+        printf '    {"name": '
+        put_str "$name"
+        if [ "$off_unknown" -eq 0 ]; then
+            printf ', "installed": false, "ready": null'
+            put_member reason str "$SYSTEM_OFF"
+        else
+            printf ', "ready": false'
+            put_member error str "$SYSTEM_OFF"
+        fi
+        printf '}'
+        return 0
+    fi
 
     load_system_stamps "$name"
     load_system_pathspec "$name" || paths_known=0
@@ -444,7 +494,7 @@ emit_system() { # NAME
                     # the same report the daemon's deploy bounces on. Reading
                     # it through service_needs_bounce keeps this report and
                     # the deploy from disagreeing about "already deployed".
-                    if service_needs_bounce "$CACHE_BIN" "$name"; then stale=1; fi
+                    if service_needs_bounce "$PROCESS_MATCH" "$name"; then stale=1; fi
                     ;;
             esac
         fi

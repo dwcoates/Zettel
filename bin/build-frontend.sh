@@ -130,7 +130,8 @@
 #   resources -> DIR/cache-bin/zettel-resources
 #              (each + .<name>.built-sha, .<name>.source-tree in DIR/cache-bin/)
 #   launcher -> DIR/cache-bin/Zettel.app (macOS only; + .Zettel.app.built-sha,
-#              .Zettel.app.source-tree in DIR/cache-bin/). In place, the build
+#              .Zettel.app.source-tree in DIR/cache-bin/). In place, the stamps
+#              stand beside the installed app alone, and the build
 #              stands at $ZETTEL_HOME/bin/Zettel.app.staged (never named
 #              *.app there, or macOS lists it as a second Zettel) and is also
 #              installed in the applications directory by bin/build-launcher.sh; staged,
@@ -403,10 +404,18 @@ RESOURCES_ARTIFACT="$CACHE_BIN/zettel-resources"
 # place, in the persistent cache bin, it is NOT NAMED *.app: macOS registers
 # any .app it finds, and a second Zettel beside the installed one shows twice
 # in System Settings.
+# LAUNCHER_STANDING is the bundle the launcher's stamps describe and its
+# staleness is judged by, the stamps beside it in LAUNCHER_STAMP_DIR: staged,
+# the staged bundle; in place, the INSTALLED app, which readiness-report.sh
+# reads too.
 if [ -n "$OUT_DIR" ]; then
     LAUNCHER_ARTIFACT="$CACHE_BIN/Zettel.app"
+    LAUNCHER_STANDING="$LAUNCHER_ARTIFACT"
+    LAUNCHER_STAMP_DIR="$CACHE_BIN"
 else
     LAUNCHER_ARTIFACT="$CACHE_BIN/Zettel.app.staged"
+    LAUNCHER_STANDING="$LIVE_APPLICATIONS/Zettel.app"
+    LAUNCHER_STAMP_DIR="$LIVE_APPLICATIONS"
 fi
 
 # Built-sha stamps, written beside each artifact after a SUCCESSFUL build so
@@ -437,7 +446,7 @@ LOGIN_SHA_STAMP="$CACHE_BIN/.zettel-login.built-sha"
 CHESSBOARD_SHA_STAMP="$CACHE_BIN/.zettel-chessboard.built-sha"
 NEWSDIGEST_SHA_STAMP="$CACHE_BIN/.zettel-newsdigest.built-sha"
 RESOURCES_SHA_STAMP="$CACHE_BIN/.zettel-resources.built-sha"
-LAUNCHER_SHA_STAMP="$CACHE_BIN/.Zettel.app.built-sha"
+LAUNCHER_SHA_STAMP="$LAUNCHER_STAMP_DIR/.Zettel.app.built-sha"
 
 # Source-tree stamps, beside each artifact and shaped exactly like the built-sha
 # stamps. These are the staleness authority: what the artifact standing here was
@@ -460,7 +469,7 @@ LOGIN_TREE_STAMP="$CACHE_BIN/.zettel-login.source-tree"
 CHESSBOARD_TREE_STAMP="$CACHE_BIN/.zettel-chessboard.source-tree"
 NEWSDIGEST_TREE_STAMP="$CACHE_BIN/.zettel-newsdigest.source-tree"
 RESOURCES_TREE_STAMP="$CACHE_BIN/.zettel-resources.source-tree"
-LAUNCHER_TREE_STAMP="$CACHE_BIN/.Zettel.app.source-tree"
+LAUNCHER_TREE_STAMP="$LAUNCHER_STAMP_DIR/.Zettel.app.source-tree"
 # Beside the bindings it describes, in the checkout, in both modes: the
 # bindings are never staged (build_proto). proto/.gitignore ignores it.
 PROTO_TREE_STAMP="$PROTO_DIR/.source-tree"
@@ -1206,7 +1215,7 @@ build_launcher() {
         stamp_source_tree launcher "$LAUNCHER_TREE_STAMP"
         return 0
     fi
-    if ! source_is_stale launcher "$LAUNCHER_ARTIFACT" "$LAUNCHER_TREE_STAMP"; then
+    if ! source_is_stale launcher "$LAUNCHER_STANDING" "$LAUNCHER_TREE_STAMP"; then
         skip_fresh launcher "$LAUNCHER_TREE_STAMP"
         return 0
     fi
@@ -1217,12 +1226,6 @@ build_launcher() {
     "$THIS_DIR/build-launcher.sh" --out "$LAUNCHER_ARTIFACT" ${install[@]+"${install[@]}"}
     write_built_sha "$LAUNCHER_SHA_STAMP" "$ROOT"
     stamp_source_tree launcher "$LAUNCHER_TREE_STAMP"
-    if [ -z "$OUT_DIR" ]; then
-        # In place the bundle was installed too: its stamps stand beside it,
-        # where a staging run looks for the installed launcher.
-        write_built_sha "$LIVE_APPLICATIONS/.Zettel.app.built-sha" "$ROOT"
-        write_source_tree "$LIVE_APPLICATIONS/.Zettel.app.source-tree" "$(system_source_id launcher || true)"
-    fi
     echo "[build-frontend] launcher: done"
     report_outcome launcher built
 }

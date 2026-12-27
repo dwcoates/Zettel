@@ -43,6 +43,11 @@ clear_live_git_bindings
 # A value inherited from the caller would point every fixture at a real run
 # directory, so the harness sets it only where a test means to.
 unset ZETTEL_LOCK_DIR
+# The fixtures report every system, so the optional feature that gates one is on;
+# a test of it being off says so. The applications directory is the fixture
+# home's own.
+export ZETTEL_CHESSCOM=on
+unset ZETTEL_APPLICATIONS_DIR
 
 THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT_UNDER_TEST="$THIS_DIR/readiness-report.sh"
@@ -283,7 +288,7 @@ tree_stamp_path() {
         shim)    printf '%s' "$1/agent-shim/claude/shim/dist/.source-tree" ;;
         webapp)  printf '%s' "$1/webapp/dist/.source-tree" ;;
         # The launcher's stamps are named for its bundle, Zettel.app.
-        launcher) printf '%s' "$1/home/Zettel Home/bin/.Zettel.app.source-tree" ;;
+        launcher) printf '%s' "$1/home/Zettel Home/Applications/.Zettel.app.source-tree" ;;
         *)       printf '%s' "$1/home/Zettel Home/bin/.$2.source-tree" ;;
     esac
 }
@@ -352,6 +357,8 @@ t_every_artifact_is_read_from_its_listed_stamps() {
         [ "$name" != launcher ] || [ "$(uname)" = Darwin ] || continue
         n=$((n + 1))
         case "$stamp" in
+            # Staged in the cache bin, installed beside the app.
+            cache-bin/.Zettel.app.) at="$root/home/Zettel Home/Applications/.Zettel.app." ;;
             cache-bin/*) at="$root/home/Zettel Home/bin/${stamp#cache-bin/}" ;;
             *)           at="$root/$stamp" ;;
         esac
@@ -679,25 +686,64 @@ t_service_fingerprint_mismatch_is_stale() {
     rm -rf "$root"
 }
 
-# --- the launcher (macOS) is reported from its cache-bin stamps ---------
+# --- the launcher (macOS) is reported from the installed app's stamps ---
+# The cache bin's stamps are left by a build of a staged bundle, and say
+# nothing of the installed app.
 t_launcher_is_reported_on_macos_from_its_stamps() {
     if [ "$(uname)" != Darwin ]; then
         pass "the launcher is reported only on macOS (skipped elsewhere)"
         return
     fi
-    local root cache; root="$(new_root)"
+    local root apps cache; root="$(new_root)"
+    apps="$root/home/Zettel Home/Applications"
     cache="$root/home/Zettel Home/bin"
-    mkdir -p "$cache"
-    stamp "$cache/.Zettel.app.built-sha" "$(head_sha "$root")"
+    mkdir -p "$apps" "$cache"
+    stamp "$apps/.Zettel.app.built-sha" "$(head_sha "$root")"
     stamp_tree "$root" launcher
+    stamp "$cache/.Zettel.app.built-sha" "$(printf '%040d' 1)"
+    stamp "$cache/.Zettel.app.source-tree" "an-older-tree"
     run_report "$root"
     if report_says 'sysmap["launcher"]["ready"]' "True" \
                    'sysmap["launcher"]["deployed_sha"]' "$(head_sha "$root")"; then
-        pass "the launcher is reported from its .Zettel.app stamps"
+        pass "the launcher is reported from the installed app's stamps"
     else
-        fail "the launcher is reported from its .Zettel.app stamps" "rc=$RC out: $(cat "$OUT") err: $(cat "$root/err.txt")"
+        fail "the launcher is reported from the installed app's stamps" "rc=$RC out: $(cat "$OUT") err: $(cat "$root/err.txt")"
     fi
     rm -rf "$root"
+}
+
+# A running launcher is current when its report names the INSTALLED app's
+# executable.
+t_a_running_launcher_is_judged_by_the_installed_executable() {
+    if [ "$(uname)" != Darwin ]; then
+        pass "the launcher is reported only on macOS (skipped elsewhere)"
+        return
+    fi
+    local case build want_stale want_ready root apps exe
+    for case in installed older; do
+        root="$(new_root)"
+        apps="$root/home/Zettel Home/Applications"
+        exe="$apps/Zettel.app/Contents/MacOS/Zettel"
+        mkdir -p "${exe%/*}"
+        printf 'installed-v2' > "$exe"
+        stamp "$apps/.Zettel.app.built-sha" "$(head_sha "$root")"
+        stamp_tree "$root" launcher
+        if [ "$case" = installed ]; then
+            build="$(shasum -a 256 "$exe" | cut -d' ' -f1)" want_stale=False want_ready=True
+        else
+            build="$(printf 'installed-v1' | shasum -a 256 | cut -d' ' -f1)" want_stale=True want_ready=False
+        fi
+        write_service_report "$root/home/Zettel Home/run/launcher.build.json" "$$" "$build"
+        FAKE_PROC_MATCH="Zettel.app/Contents/MacOS/Zettel" FAKE_PROC_PID=557 run_report "$root"
+        if report_says 'sysmap["launcher"]["running"]["stale_binary"]' "$want_stale" \
+                       'sysmap["launcher"]["ready"]' "$want_ready"; then
+            pass "a running launcher reporting the $case build: stale_binary $want_stale"
+        else
+            fail "a running launcher reporting the $case build: stale_binary $want_stale" \
+                 "rc=$RC out: $(cat "$OUT") err: $(cat "$root/err.txt")"
+        fi
+        rm -rf "$root"
+    done
 }
 
 # --- 11. a live service reporting the installed build is not stale ---------
@@ -948,7 +994,7 @@ bounce_fixture() {
 # "fresh", stderr to $BOUNCE_DIR/err.
 needs_bounce() {
     if ZETTEL_LOCK_DIR="$BOUNCE_DIR/run" \
-           service_needs_bounce "$BOUNCE_BIN" shim-store 2>"$BOUNCE_DIR/err"; then
+           service_needs_bounce "$BOUNCE_BIN/shim-store" shim-store 2>"$BOUNCE_DIR/err"; then
         echo bounce
     else
         echo fresh
@@ -1059,6 +1105,83 @@ readiness_group_inputs() {
     t_proto_review_artifact_commit_stales_nothing
 }
 
+# --- a system of a feature that is off is not installed ---------------------
+t_a_system_of_a_feature_that_is_off_is_not_installed() {
+    local value root
+    for value in unset "" off; do
+        root="$(new_root)"
+        if [ "$value" = unset ]; then
+            ( unset ZETTEL_CHESSCOM; run_report "$root" )
+        else
+            ( ZETTEL_CHESSCOM="$value" run_report "$root" )
+        fi
+        OUT="$root/out.json"
+        if report_says 'sysmap["zettel-chessboard"]["installed"]' "False" \
+                       'sysmap["zettel-chessboard"]["ready"]' "None" \
+                       '"ZETTEL_CHESSCOM" in sysmap["zettel-chessboard"]["reason"]' "True" \
+                       '"error" in sysmap["zettel-chessboard"]' "False"; then
+            pass "ZETTEL_CHESSCOM '$value': the chess board service is not installed, not unready"
+        else
+            fail "ZETTEL_CHESSCOM '$value': the chess board service is not installed, not unready" \
+                 "out: $(cat "$OUT") err: $(cat "$root/err.txt")"
+        fi
+        rm -rf "$root"
+    done
+}
+
+# Exactly the reported services a manifest gates behind a feature are the ones
+# the report calls not installed with every feature off.
+t_the_not_installed_systems_are_the_manifests_gated_services() {
+    local root want; root="$(new_root)"
+    want="$(python3 -c '
+import json, sys
+m = json.load(open(sys.argv[1]))
+print(sorted("zettel-" + r["label"].removeprefix("com.zettel.").replace("-", "") for r in m["requirements"] if r.get("kind") == "service" and r.get("enabled_by")))
+' "$THIS_DIR/../daemon/requirements.json")"
+    ZETTEL_CHESSCOM=off run_report "$root"
+    if report_says 'sorted(s["name"] for s in d["systems"] if s.get("installed") is False)' "$want"; then
+        pass "the systems reported not installed are the manifest's feature-gated services"
+    else
+        fail "the systems reported not installed are the manifest's feature-gated services" \
+             "want: $want out: $(cat "$OUT") err: $(cat "$root/err.txt")"
+    fi
+    rm -rf "$root"
+}
+
+t_an_unreadable_feature_variable_is_an_error() {
+    local root; root="$(new_root)"
+    ZETTEL_CHESSCOM=yes run_report "$root"
+    if report_says 'sysmap["zettel-chessboard"]["ready"]' "False" \
+                   '"ZETTEL_CHESSCOM is \"yes\"" in sysmap["zettel-chessboard"]["error"]' "True" \
+                   '"installed" in sysmap["zettel-chessboard"]' "False"; then
+        pass "a feature variable that is neither on nor off is an error, never a guess"
+    else
+        fail "a feature variable that is neither on nor off is an error, never a guess" \
+             "rc=$RC out: $(cat "$OUT") err: $(cat "$root/err.txt")"
+    fi
+    rm -rf "$root"
+}
+
+t_requiring_a_system_that_is_not_installed_fails_the_gate() {
+    local root; root="$(new_root)"
+    ZETTEL_CHESSCOM=off run_required_report "$root" zettel-chessboard
+    if [ "$RC" -eq 3 ] && report_says 'd["gate"]["ready"]' "False" \
+                                      '"not installed" in d["gate"]["error"]' "True"; then
+        pass "the gate for a system that is not installed fails and says so"
+    else
+        fail "the gate for a system that is not installed fails and says so" \
+             "rc=$RC out: $(cat "$OUT") err: $(cat "$root/err.txt")"
+    fi
+    rm -rf "$root"
+}
+
+readiness_group_features() {
+    t_a_system_of_a_feature_that_is_off_is_not_installed
+    t_the_not_installed_systems_are_the_manifests_gated_services
+    t_an_unreadable_feature_variable_is_an_error
+    t_requiring_a_system_that_is_not_installed_fails_the_gate
+}
+
 readiness_group_processes() {
     t_daemon_binary_newer_than_process_is_stale
     t_daemon_started_after_binary_is_fresh
@@ -1069,6 +1192,7 @@ readiness_group_processes() {
     t_service_fingerprint_mismatch_is_stale
     t_service_fingerprint_match_is_fresh
     t_launcher_is_reported_on_macos_from_its_stamps
+    t_a_running_launcher_is_judged_by_the_installed_executable
     t_processless_systems_report_null_running
     t_elisp_is_not_reported
 }
@@ -1102,5 +1226,6 @@ test_split_run processes readiness_group_processes
 test_split_run cli readiness_group_cli
 test_split_run source-tree readiness_group_source_tree
 test_split_run bounce readiness_group_bounce
+test_split_run features readiness_group_features
 
 harness_finish
