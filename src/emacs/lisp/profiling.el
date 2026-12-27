@@ -84,7 +84,8 @@ Emacs is called rather than signaled, so it writes no marker of its own.")
 
 (defconst zettel-workspace-profiling-log-level-file "log-level"
   "The file in a session's directory naming a log level every runtime raises
-itself to while it profiles into the session (src/proto/vocab/profile-session.json).")
+itself to while it profiles into the session
+\(src/proto/vocab/profile-session.json).")
 
 (defvar zettel-workspace-profiling--level-open nil
   "Non-nil while this profile's session holds Emacs and the webhost at a raised
