@@ -12,7 +12,8 @@
  *     evicted one's word and re-enqueue control, its discard in the row's
  *     menu, drawn with its own family rather than in this space;
  *   - on the header, the merge glyph that pauses or resumes the queue, the
- *     paused look, and the head's word while the space is folded;
+ *     paused look, with its "paused" mark in the ring's top right corner, and
+ *     the head's word while the space is folded;
  *   - a drag of a waiting member, which reorders the real queue (A10), its
  *     places renumbered the instant it is dropped (`renumberWaiting`).
  */
@@ -70,6 +71,9 @@ export const QUEUE_WAITING_ATTRIBUTE = "data-queue-waiting";
 /** The attribute the merge queue's space carries while its queue is paused: `pause`, `hard`, or `check`. */
 export const QUEUE_PAUSED_ATTRIBUTE = "data-paused";
 
+/** The class naming the paused mark in the top right corner of the queue's ring. */
+export const QUEUE_PAUSED_MARK_CLASS = "sb-mq-paused";
+
 /** The class of the merge glyph on the queue's header, the control that pauses or resumes it. */
 export const QUEUE_GLYPH_CLASS = "sb-mq-glyph";
 
@@ -120,12 +124,12 @@ function drawQueueWord(text: string, path: string): HTMLElement {
 
 /**
  * A live merge's word on its row, its record's, grey while the queue does
- * nothing for it (IDLE), with the paused mark beside a held one's.
+ * nothing for it (IDLE). A held merge's row draws no paused mark: the queue's
+ * header draws the one mark for the whole queue (`decorateQueueHeader`).
  */
 export function drawRowMergeWord(merge: LiveMerge, idle: boolean, path: string): HTMLElement {
   const word = drawQueueWord(merge.word, `${path}.word`);
   if (idle) word.classList.add(QUEUE_IDLE_WORD_CLASS);
-  if (merge.paused) word.appendChild(drawPausedMark("sb-mq-paused", PAUSED_WORD));
   return word;
 }
 
@@ -310,7 +314,8 @@ export function queuePausedValue(u: RosterOpenRowSpaceMergeQueue, path: string):
  * Decorate the merge queue space's header, its label LABEL, in its box BOX,
  * with what the queue U (at PATH) carries: the glyph before the label,
  * whose click pauses or resumes the queue and never reaches the header's own
- * click; the paused look on the box; what the last deploy is at; and when the
+ * click; the paused look on the box, with its mark in the ring's top right
+ * corner; what the last deploy is at; and when the
  * last merge landed, with today's count of merges, whose click shows Recently
  * Merged (styles.css stands those words on their own line under the label).
  */
@@ -373,6 +378,17 @@ export function decorateQueueHeader(box: HTMLElement, label: HTMLElement, u: Ros
     requireMessage(u.escalation.release, `${path}.escalation.release`);
     last.after(drawEscalationRelease(repository, sc));
   }
+  // THE ONE PAUSED MARK OF THE QUEUE (owner request, 2026-12-27), last in the
+  // header: styles.css stands it at the right end of the name's line, the
+  // ring's top right corner.
+  if (paused !== null) requireHead(label, path).append(drawPausedMark(QUEUE_PAUSED_MARK_CLASS, PAUSED_WORD));
+}
+
+/** The header LABEL (at PATH) stands in. */
+function requireHead(label: HTMLElement, path: string): HTMLElement {
+  const head = label.parentElement;
+  if (head === null) throw new Error(`invariant: ${path}'s label stands in no header`);
+  return head;
 }
 
 /** The class of the header's "N today", whose click shows Recently Merged. */

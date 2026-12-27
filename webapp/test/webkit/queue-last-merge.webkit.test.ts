@@ -18,16 +18,20 @@ interface Shape {
   folded: boolean;
   lastMerge: boolean;
   extras: boolean;
+  paused?: boolean;
 }
 
 /** The queue's subsection holding one header of SHAPE. */
-function markup({ folded, lastMerge, extras }: Shape): string {
+function markup({ folded, lastMerge, extras, paused = false }: Shape): string {
+  const mark = paused
+    ? `<span class="merge-paused-mark sb-mq-paused"><span class="merge-paused-glyph" aria-hidden="true"></span><span class="merge-paused-word">paused</span></span>`
+    : "";
   const deploy = extras ? `<span class="sb-mq-deploy">deploying</span>` : "";
   const release = extras ? `<ar-button class="sb-mq-release">release</ar-button>` : "";
   const words = lastMerge
     ? `<span class="sb-mq-last-merge">last merge <span class="sb-mq-last-merge-age">5m 30s</span> ago - <span class="sb-mq-merges-today">3 today</span></span>`
     : "";
-  return `<div class="sb-subsection sb-space-ring${folded ? " folded" : ""}" data-space-kind="merge-queue"><div class="sb-subsection-head"><ar-button class="sb-mq-glyph">⇅</ar-button><span class="sb-subsection-label">Merge queue</span><span class="sb-space-count">(6)</span>${deploy}${words}${release}</div><div class="rows"></div></div>`;
+  return `<div class="sb-subsection sb-space-ring${folded ? " folded" : ""}" data-space-kind="merge-queue"${paused ? ' data-paused="pause"' : ""}><div class="sb-subsection-head"><ar-button class="sb-mq-glyph">⇅</ar-button><span class="sb-subsection-label">Merge queue</span><span class="sb-space-count">(6)</span>${deploy}${words}${release}${mark}</div><div class="rows"></div></div>`;
 }
 
 /** A drawn box's edges, in px. */
@@ -43,6 +47,7 @@ interface Measured {
   head: Box;
   label: Box;
   words: Box | null;
+  mark: Box | null;
   extras: Box[];
 }
 
@@ -57,6 +62,7 @@ async function measure(page: Page, shape: Shape): Promise<Measured> {
       if (el === null) throw new Error(`the header draws no ${selector}`);
       return el;
     };
+    const mark = host.querySelector(".sb-mq-paused");
     const words = host.querySelector(".sb-mq-last-merge");
     const range = document.createRange();
     if (words !== null) range.selectNodeContents(words);
@@ -64,6 +70,7 @@ async function measure(page: Page, shape: Shape): Promise<Measured> {
       head: box(one(".sb-subsection-head").getBoundingClientRect()),
       label: box(one(".sb-subsection-label").getBoundingClientRect()),
       words: words === null ? null : box(range.getBoundingClientRect()),
+      mark: mark === null ? null : box(mark.getBoundingClientRect()),
       extras: Array.from(host.querySelectorAll(".sb-mq-deploy, .sb-mq-release"), (el) => box(el.getBoundingClientRect())),
     };
   }, markup(shape));
@@ -119,6 +126,16 @@ describe("the merge queue header's last merge, in WebKit", () => {
     const m = await measure(page, { folded: false, lastMerge: true, extras: true });
     // ASSERT: both overlap the name vertically.
     expect(m.extras.map((b) => b.top < m.label.bottom && b.bottom > m.label.top)).toEqual([true, true]);
+  });
+
+  it.each(shapes)("stands the paused mark in the top right corner on %s", async (_name, shape) => {
+    // ARRANGE / ACT
+    const m = await measure(page, { ...shape, paused: true });
+    // ASSERT: on the name's line, inside the header and hard against its right and top edges.
+    const mark = m.mark as Box;
+    const right = m.head.right - mark.right;
+    const top = mark.top - m.head.top;
+    expect([right >= 0 && right < 14, top >= 0 && top < 8, mark.top < m.label.bottom]).toEqual([true, true, true]);
   });
 
   it("adds no line to a queue no merge ever landed on", async () => {
