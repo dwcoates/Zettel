@@ -278,7 +278,7 @@ func (s Staged) WifiApp() string {
 }
 
 // wifiSourceHash names a Wi-Fi helper app by the hash of the sources it was
-// built from, which wifi-helper/build.sh writes inside it. The sources, not
+// built from, which the helper's build.sh writes inside it. The sources, not
 // the bytes, are its identity: a rebuild re-signs the app, and macOS may
 // forget the Location Services permission it gave the last signature, so an
 // app built from the same sources is never replaced.

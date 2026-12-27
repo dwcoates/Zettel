@@ -264,7 +264,7 @@ func (h *linuxHost) RadioPower(ctx context.Context, _ string) (string, error) {
 // THE GUARD IS A READ BEFORE THE JOIN (onlyFrom): nmcli joins in one call
 // with no check of its own, so a network NetworkManager joins between the
 // read and the call is dropped. That is only UNLIKELY, where macOS's helper
-// checks in the process that associates (wifi-helper/hotspot.swift).
+// checks in the process that associates (src/services/wifi/helper/hotspot.swift).
 func (h *linuxHost) JoinHotspot(ctx context.Context, device, hotspot, from string) (hotspotJoin, error) {
 	ssid, note := hotspot, ""
 	saved, err := h.savedNetworks(ctx)

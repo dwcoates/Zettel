@@ -308,7 +308,7 @@ make_tree() {
 commit_tree() {
     local root="$1"
     # Mirror the real repo, where every build output is ignored
-    # (daemon/.gitignore, webapp/.gitignore, shim/.gitignore). Without this the
+    # (each system's own .gitignore). Without this the
     # artifact a build just produced would itself make the tree "dirty" and
     # every build would read as stale forever.
     printf 'bin/\nbuild/\nlib/\ndist/\nstore/\nstubs/\nhome/\nnode_modules/\nstaging/\n*.log\nout\nerr\n.source-tree\n.generators\ninstalled.json\n' > "$root/.gitignore"
@@ -811,43 +811,6 @@ t_gc_protects_symlink_target() {
         pass "gc: entry referenced only by a node_modules symlink is protected"
     else
         fail "gc: symlink target protected" "link ending in $bad" "$(cat "$root/gc.log")"
-    fi
-    scrap "$root"
-}
-
-# --- gc protects what a moved package's old place still names ----------------
-# The old place keeps only its untracked node_modules link (a running shim reads
-# through it), or, in a branch from before the move, its manifests too.
-t_gc_protects_retired_package_places() {
-    local root place entry bad=""; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
-    local store="$root/store"
-    make_fresh_tree "$root"
-    for place in agent-shim/claude/shim webapp; do
-        mkdir -p "$root/$place"
-        seed_entry "$store" "linked-${place##*/}" 64
-        ln -sfn "$store/linked-${place##*/}/node_modules" "$root/$place/node_modules"
-    done
-    age_entries "$store"
-
-    WORKTREE_ROOTS="$root" run_script "$root" gc >"$root/gc.log" 2>&1
-    for place in agent-shim/claude/shim webapp; do
-        [ -d "$store/linked-${place##*/}" ] || bad="$bad link:$place"
-        rm "$root/$place/node_modules"
-        echo '{"lockfileVersion":3,"packages":{"old":{}}}' > "$root/$place/package-lock.json"
-        seed_entry "$store" "${place##*/}-$(store_key_of "$root/$place/package-lock.json")" 64
-    done
-    age_entries "$store"
-
-    WORKTREE_ROOTS="$root" run_script "$root" gc >"$root/gc.log" 2>&1
-    for place in agent-shim/claude/shim webapp; do
-        entry="${place##*/}-$(store_key_of "$root/$place/package-lock.json")"
-        [ -d "$store/$entry" ] || bad="$bad manifest:$place"
-    done
-
-    if [ -z "$bad" ]; then
-        pass "gc: entries a moved package's old place names are protected"
-    else
-        fail "gc: retired package places protected" "lost:$bad" "$(cat "$root/gc.log")"
     fi
     scrap "$root"
 }
@@ -3944,7 +3907,6 @@ build_group_store_gc() {
     t_gc_collects_stranded_keeps_referenced
     t_gc_protects_symlink_target
     t_gc_protects_other_worktrees
-    t_gc_protects_retired_package_places
     t_gc_skips_when_lock_held
     t_gc_releases_lock
     t_gc_dry_run_deletes_nothing

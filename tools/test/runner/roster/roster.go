@@ -488,8 +488,7 @@ var Suites = []Suite{
 			"": {{Name: "the run's CPU clamp", Command: []string{"python3", "tools/test/cpu-clamp.py"}}},
 		}}},
 	{Name: "e2e-perf-harness", Kind: Script, Path: "tools/test/test-e2e-perf.sh", Harness: true, Reuse: scripts(moduleScripts)},
-	// Temporary for the reorganization: removed with the forwarders it tests.
-	{Name: "forwarders-harness", Kind: Script, Path: "tools/test/test-forwarders.sh", Harness: true, Reuse: scripts(moduleScripts, "bin/test-all.sh.accepts", "tools/test/test-all.sh.accepts")},
+	{Name: "old-directories-harness", Kind: Script, Path: "tools/install/test-remove-old-directories.sh", Harness: true, Reuse: scripts(moduleScripts)},
 	{Name: "cpu-load-harness", Kind: Script, Path: "tools/test/test-with-cpu-load.sh", Harness: true, Reuse: scripts(moduleScripts)},
 	{Name: "store-reset-harness", Kind: Script, Path: "tools/diagnose/test-store-reset.sh", Harness: true, Reuse: scripts(moduleScripts)},
 	{Name: "home-lib-harness", Kind: Script, Path: "tools/lib/test-lib-home.sh", Harness: true, Reuse: scripts(moduleScripts, "src/proto/vocab/home.json")},
@@ -511,12 +510,12 @@ var Suites = []Suite{
 	{Name: "build-launcher-harness", Kind: Script, Path: "tools/build/test-build-launcher.sh", Harness: true, Reuse: scripts(moduleScripts, "requirements.json", "src/launcher/Bundle/", "src/proto/vocab/staged-build.json", ".zettel/layout.json")},
 	{Name: "bounded-lib-harness", Kind: Script, Path: "tools/lib/test-lib-bounded.sh", Harness: true, Reuse: scripts(moduleScripts)},
 	{Name: "swift-store-harness", Kind: Script, Path: "tools/build/test-swift-store.sh", Harness: true, Reuse: scripts(moduleScripts)},
-	{Name: "signing-lib-harness", Kind: Script, Path: "tools/lib/test-lib-signing.sh", Harness: true, Reuse: scripts(moduleScripts, "requirements.json", "wifi-helper/", "src/services/wifi/helper/", ".zettel/layout.json")},
+	{Name: "signing-lib-harness", Kind: Script, Path: "tools/lib/test-lib-signing.sh", Harness: true, Reuse: scripts(moduleScripts, "requirements.json", "src/services/wifi/helper/", ".zettel/layout.json")},
 	{Name: "service-lib-harness", Kind: Script, Path: "tools/lib/test-lib-service.sh", Harness: true, Reuse: scripts(moduleScripts)},
 	{Name: "linux-vm-harness", Kind: Script, Path: "tools/install/test-linux-vm.sh", Harness: true, Reuse: scripts(moduleScripts)},
 	{Name: "worktrees-lib-harness", Kind: Script, Path: "tools/lib/test-lib-worktrees.sh", Harness: true, Reuse: scripts(fakeGitScripts)},
 	{Name: "fake-git-fixture-lib-harness", Kind: Script, Path: "tools/lib/test-lib-fake-git-fixture.sh", Harness: true, Reuse: scripts(fakeGitScripts)},
-	{Name: "wifi-helper-harness", Kind: Script, Path: "tools/test/test-wifi-helper.sh", Harness: true, Reuse: scripts(moduleScripts, "wifi-helper/", "src/services/wifi/helper/", "src/proto/vocab/staged-build.json")},
+	{Name: "wifi-helper-harness", Kind: Script, Path: "tools/test/test-wifi-helper.sh", Harness: true, Reuse: scripts(moduleScripts, "src/services/wifi/helper/", "src/proto/vocab/staged-build.json")},
 	{Name: "harness-report-lib-harness", Kind: Script, Path: "tools/lib/test-lib-harness-report.sh", Harness: true, Reuse: scripts(moduleScripts)},
 	{Name: "harness-stub-lib-harness", Kind: Script, Path: "tools/lib/test-lib-harness-stub.sh", Harness: true, Reuse: scripts(moduleScripts)},
 	{Name: "runtime-harness", Kind: Script, Path: "tools/deploy/test-zettel-runtime.sh", Harness: true, Reuse: scripts(moduleScripts, "bin/zettel", "src/emacs/lisp/elisp-build.el", ".zettel/layout.json")},
@@ -909,7 +908,7 @@ var Suites = []Suite{
 	{Name: "tree-sitter-tldr", Kind: Script, Path: "src/tree-sitter-tldr/test-tree-sitter-tldr.sh",
 		Reuse: &Reuse{Inputs: []string{"src/tree-sitter-tldr/", "tools/lib/", "tools/build/ensure-deps.sh", "tools/test/background.sh"}, Generated: []string{"src/tree-sitter-tldr/node_modules/"}}},
 	// THE LINT GATES, each failing on any warning so none lands to
-	// accumulate. The byte-compiler over src/emacs/lisp/'s and emacs/'s sources, each
+	// accumulate. The byte-compiler over src/emacs/lisp/'s and src/emacs/init/'s sources, each
 	// reused on what its own compile reads (reuse.elispCompileReads):
 	{Name: "byte-compile", Kind: SourceCheck, Path: "tools/lint/byte-compile.sh", Rules: true,
 		Sources: &Sources{Dirs: []string{"src/emacs/lisp/", "src/emacs/init/"}, Language: Elisp}, Reuse: &Reuse{}},
@@ -988,7 +987,7 @@ var Suites = []Suite{
 // ShellcheckRoots are the directories the shellcheck suite's script walks for
 // shell scripts: `tools/lint/shellcheck.sh --roots`, spelled as Suite.Path is.
 var ShellcheckRoots = []string{
-	"bin/", "tools/", "src/emacs/", "src/proto/scripts/", "skills/", "src/tree-sitter-tldr/", "wifi-helper/", "src/services/wifi/helper/",
+	"bin/", "tools/", "src/emacs/", "src/proto/scripts/", "skills/", "src/tree-sitter-tldr/", "src/services/wifi/helper/",
 	"src/shim/claude/test/integration-support/", ".githooks/", ".claude/",
 }
 
@@ -1378,9 +1377,6 @@ var ReadByNoSuite = []string{
 var NotSuites = map[string]string{
 	// The scheduler itself: it runs the roster, it is not in it.
 	"tools/test/test-all.sh": "the runner every suite runs under",
-	// The forwarder at the runner's old place, temporary for the
-	// reorganization, which forwarders-harness tests.
-	"bin/test-all.sh": "a forwarder to the runner",
 	// A container-free entry to the e2e Go suite, which the roster runs as
 	// the "e2e" suite directly (Kind E2E); rostering this would run it twice.
 	"tools/test/test-e2e.sh": "a manual entry to the e2e suite the roster already runs",

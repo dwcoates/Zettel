@@ -108,7 +108,7 @@ Prior art: `~/workspace/notertame` (a question-and-answer card app with
 ### Answering
 
 - Chat answers are billed to the Claude subscription, not an API key. They
-  run through Zettel's existing shim (`agent-shim/claude/shim`), which
+  run through Zettel's existing shim (`src/shim/claude`), which
   drives the Agent SDK (the renamed Claude Code SDK) under the same logins
   Zettel uses. One adapter knows the SDK, the topbar's model selection,
   token count and login already work off shim sessions, answers stream as
@@ -200,7 +200,7 @@ Prior art: `~/workspace/notertame` (a question-and-answer card app with
 - The webapp has no input box of its own. Input comes from Zettel's
   composer in Emacs, the same as for agent workspaces. The mobile app will
   need its own input later. The webapp already has a composer
-  (`webapp/src/composer/composer.ts`), drawn in production only inside
+  (`src/webapp/src/composer/composer.ts`), drawn in production only inside
   subagent bubbles, which a host without Emacs could turn on.
 
 ### Chat UX
@@ -208,7 +208,7 @@ Prior art: `~/workspace/notertame` (a question-and-answer card app with
 - The first implementation includes the chat, the principal contributor UI.
   It looks much like the ChatGPT and claude.ai chat interfaces, slick and
   professional, in Zettel's existing colors (the light and dark themes'
-  variables in `webapp/src/styles.css`).
+  variables in `src/webapp/src/styles.css`).
 - Design mock: `docs/plans/knowledge-graph/chat-mock.html` (open it directly in a
   browser). Its chat stream is the reference; its sidebar is not.
 - The sidebar's head stays exactly as it is (the purple search icon, the
@@ -455,7 +455,7 @@ What landed, by system. The contract decisions are in
   - not applicable: permission mode, bash, workflows, subagents, and every
     worktree, merge and deploy feature.
 - The shim hard-codes `settingSources: ["user", "project", "local"]`
-  (`agent-shim/claude/shim/src/sdk/real-query.ts`), which loads skills,
+  (`src/shim/claude/src/sdk/real-query.ts`), which loads skills,
   `CLAUDE.md` and memory from `~/.claude`. A chat must not inherit them.
   Resolved: a chat session's profile loads no settings and offers no tools.
 - The premise judge needs model calls, which the learn service would make

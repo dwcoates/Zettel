@@ -71,7 +71,7 @@ separate manual step that an orchestrating agent forgot in practice:
 - **What**: the origin the notice is submitted under, delivered deferred, and
   drawn as an ordinary prompt bubble.
 - **Why**: principle above; one origin per daemon submit site.
-- **Consequences**: `lisp/wire-common.el`'s
+- **Consequences**: `src/emacs/lisp/wire-common.el`'s
   `zettel-workspace-wire-shim-only-prompt-origins` lists it, since no client sends
   it.
 

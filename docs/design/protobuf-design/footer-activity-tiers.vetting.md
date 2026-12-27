@@ -80,7 +80,7 @@ has landed (see `footer-activity-tiers.md`).
   - Evidence (mocked-vendor and test code, not observed real-vendor
     behavior):
     - The fake vendor starts the resumed task under the `SendMessage` call's
-      `tool_use_id` (`agent-shim/claude/shim/src/fake/scenarios/subagents.ts:847`).
+      `tool_use_id` (`src/shim/claude/src/fake/scenarios/subagents.ts:847`).
     - The fold names detached work by that `tool_use_id`
       (`src/convert/detached.ts:389`, `:1057-1061`; `src/convert/ids.ts:176`).
     - The shim integration test asserts that the new work's agent is the

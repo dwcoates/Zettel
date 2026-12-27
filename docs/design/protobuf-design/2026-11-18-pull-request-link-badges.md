@@ -39,7 +39,7 @@ unchanged).
   - The resolver's `linkBadge` (`src/daemon/internal/resolve/topbar/resolver.go`)
     is the one mapping from the store's `wsm.PullRequestState` to the arm,
     and panics on a state it has no badge for.
-  - The client's `drawLinkBadge` (`webapp/src/topbar/link-badge.ts`) draws
+  - The client's `drawLinkBadge` (`src/webapp/src/topbar/link-badge.ts`) draws
     the arm's word and refuses an arm this build cannot draw, as the icon
     does.
 

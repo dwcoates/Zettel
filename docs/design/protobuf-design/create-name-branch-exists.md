@@ -58,6 +58,6 @@ One increment: the new `CreateWorkspaceError` arm and its message.
     landed workspace set is the sweep's kept branch, a fault the main
     worktree investigates; unset is a branch cut by hand, the caller's own
     input, reported to no one.
-  - The editor's decoder (`lisp/wire-verbs.el`) reads it as
+  - The editor's decoder (`src/emacs/lisp/wire-verbs.el`) reads it as
     `:landed-workspace`.
 - Obviated-declaration sweep: nothing found.

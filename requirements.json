@@ -407,7 +407,7 @@
     {
       "id": "wifi-helper",
       "kind": "app_build",
-      "why": "persistent wifi's failover reads the joined and visible Wi-Fi networks' names, which macOS gives only to an app allowed Location Services (wifi-helper/, src/services/wifi/internal/persistentwifi/scan.go)",
+      "why": "persistent wifi's failover reads the joined and visible Wi-Fi networks' names, which macOS gives only to an app allowed Location Services (src/services/wifi/helper/, src/services/wifi/internal/persistentwifi/scan.go)",
       "profile": "run",
       "platforms": [
         "darwin"

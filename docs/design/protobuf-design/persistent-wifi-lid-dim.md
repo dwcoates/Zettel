@@ -18,7 +18,7 @@ Design mode: AUTONOMOUS (owner pre-approved contract changes).
   echo both state the lid.
 - Systems: proto (zettel.v1, frontend.v1), daemon (persistentwifi, wsm,
   topbar resolver, composition root), webapp topbar chip, Emacs
-  `lisp/persistent-wifi.el`, the integration harness, the e2e Emacs world.
+  `src/emacs/lisp/persistent-wifi.el`, the integration harness, the e2e Emacs world.
 - Non-additive changes: the display step's two arms change meaning
   (`dimmed` is now "dimmed for a closed lid", `restored` is "restored to the
   pre-close level"); the fixed 0.0625 and 1.0 levels are retired.

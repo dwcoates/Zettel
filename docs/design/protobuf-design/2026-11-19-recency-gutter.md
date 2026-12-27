@@ -10,8 +10,8 @@ presses the closer to the full color.
 
 - The walk's order is Emacs's alone: its selection history filters visits by
   their dwell, which the daemon never sees. So Emacs computes the reach and the
-  daemon relays it. Evidence tier: existing code (`lisp/roster.el`
-  `zettel-workspace-roster-selection-recency-order`, `lisp/workspace.el`
+  daemon relays it. Evidence tier: existing code (`src/emacs/lisp/roster.el`
+  `zettel-workspace-roster-selection-recency-order`, `src/emacs/lisp/workspace.el`
   `zettel-workspace--selection-history`).
 - "At most 12 gutter entries, the 6 most reached in fewest keystrokes of
   either" is read as six per direction: the six tabs `s-[` reaches soonest and

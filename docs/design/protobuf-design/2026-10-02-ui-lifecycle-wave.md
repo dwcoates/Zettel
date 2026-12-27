@@ -35,13 +35,13 @@ what an implementer must know that the schema does not say.
 - CONSEQUENCES:
   - The tier model is three tiers (salient, transient, enduring). Every
     document that states four tiers is updated with the code:
-    `AGENTS.md`, `src/daemon/AGENTS.md`, `webapp/AGENTS.md`.
+    `AGENTS.md`, `src/daemon/AGENTS.md`, `src/webapp/AGENTS.md`.
   - Daemon: `src/daemon/internal/resolve/footer/quietstretch.go` and its test go
     away; the quiet-stretch plumbing in `activity.go`, `api.go`, `state.go`,
     `status.go`, `transient.go`, `src/daemon/internal/resolve/feed/api.go` and
     `src/daemon/internal/sessionwatcher/api.go` is removed, not stubbed.
-  - Webapp: `webapp/src/footer/quiet-hold.ts` and the paint-tracking it
-    needed in `webapp/src/feed/painted.ts` go away, unless `painted.ts` has
+  - Webapp: `src/webapp/src/footer/quiet-hold.ts` and the paint-tracking it
+    needed in `src/webapp/src/feed/painted.ts` go away, unless `painted.ts` has
     another consumer. `footer.ts` and `activity.ts` draw `unpinned` with the
     existing transient-over-enduring code path.
   - Tests referencing the deleted symbols are deleted, not adapted. The
@@ -97,7 +97,7 @@ what an implementer must know that the schema does not say.
   - The window size is the vendor's figure when the vendor states one, and
     1,000,000 tokens otherwise. The owner explicitly sanctioned that
     assumed figure; it is the only one.
-  - Webapp: `footerPercentColor` (`webapp/src/footer/activity.ts`) becomes a
+  - Webapp: `footerPercentColor` (`src/webapp/src/footer/activity.ts`) becomes a
     shared helper used by both the footer allowance percentage and the
     topbar chip, with a test asserting both call sites use it.
 
@@ -113,7 +113,7 @@ what an implementer must know that the schema does not say.
   than five. An unread `done` deliberately outranks `idle_async`, so the
   status alone cannot tell the editor that background work runs.
 - CONSEQUENCES:
-  - The dwell threshold stays the editor's own (`lisp/status.el`
+  - The dwell threshold stays the editor's own (`src/emacs/lisp/status.el`
     `zettel-workspace--tab-dwell-seconds`); the marker only states the fact it
     is chosen from. The daemon does not pick thresholds.
   - A completed `/clear` or compaction is marked read by the daemon itself

@@ -19,7 +19,7 @@ wrong labels). That needs one parse, in one place, that every program reads.
   drops `web-tree-sitter`, its wasm assets, and the boot-time grammar load. The
   daemon links the tree-sitter-tldr grammar through cgo.
 - **Reopens:** the earlier landing on this branch where the webapp parsed with the
-  grammar's wasm (`webapp/src/tree-parse.ts`, `tree-grammar.ts`).
+  grammar's wasm (`src/webapp/src/tree-parse.ts`, `tree-grammar.ts`).
 - **Does not claim:** that Emacs never parses. The composer may still parse the
   prompt being typed (tldr_prompt) for highlighting, because that text has not
   reached the daemon yet.
@@ -73,7 +73,7 @@ wrong labels). That needs one parse, in one place, that every program reads.
   nowhere to carry a parse; `said` stays the payload that resends and classifier
   forms read.
 - **Why:** these are the places the webapp drew text through the tree-aware
-  markdown path (`webapp/src/bubble/body.ts` `markdownSlot`). Texts drawn with plain
+  markdown path (`src/webapp/src/bubble/body.ts` `markdownSlot`). Texts drawn with plain
   `renderMarkdown` (skill documents, news digests, markdown tool output) never drew
   trees and stay strings.
 - **Decisions inside the shape:**
@@ -102,10 +102,10 @@ wrong labels). That needs one parse, in one place, that every program reads.
     as the picture rather than its path, and one the daemon cannot resolve arrives
     as an unsupported block, which the held card draws as nothing.
   - The webapp's tests draw trees from the daemon's own parse: the daemon's prose
-    suite writes `webapp/test/fixtures/parsed-prose.json` from
+    suite writes `src/webapp/test/fixtures/parsed-prose.json` from
     `prose-inputs.json` and fails while it is stale.
   - The golden answers recorded from the old webapp parser
-    (`tree-sitter-tldr/tldr/test/golden/golden.json`) move to the daemon: its reading
+    (`src/tree-sitter-tldr/tldr/test/golden/golden.json`) move to the daemon: its reading
     of the grammar's parse is held to them, below the structure and repair layers.
 
 ### 2. `ParsedProse.source`, and a root without a marker
@@ -146,7 +146,7 @@ wrong labels). That needs one parse, in one place, that every program reads.
     the queue accepts the entry.
   - An entry the EDITOR draws while no daemon is in reach (`EditorIngressEntry`) has
     no daemon to parse it, so the webapp draws its record: its words as the markdown
-    they were typed as (`webapp/src/bubble/body.ts` `unparsedProse`), a tree in them
+    they were typed as (`src/webapp/src/bubble/body.ts` `unparsedProse`), a tree in them
     drawn as markdown rather than as a tree. This is the one place the webapp draws
     text no daemon served, and it parses nothing there either.
 
@@ -160,7 +160,7 @@ wrong labels). That needs one parse, in one place, that every program reads.
   answered it. Both ends need the parse, which only the daemon does.
 - **Decisions inside the shape:**
   - Only a PROMPT's text is read for entries (the `tldr_prompt` grammar, linked into
-    the daemon through `tree-sitter-tldr/tldr_prompt/src`). A response's numbered
+    the daemon through `src/tree-sitter-tldr/tldr_prompt/src`). A response's numbered
     lines are its tree's.
   - A line opening on a label and a marker is a pasted tree's root, not an entry: the
     grammar's own heading rule, with the marker the deciding token.
@@ -251,11 +251,11 @@ wrong labels). That needs one parse, in one place, that every program reads.
   - **The highlight and the marks are state the daemon restates**, on a report, a
     selection change and any change to a response's tree, so a late page or a new
     response is never left with a stale highlight. Emacs reports one call at a time,
-    the latest owed (`lisp/core.el` `zettel-workspace-serial-send`).
+    the latest owed (`src/emacs/lisp/core.el` `zettel-workspace-serial-send`).
   - **The neighbor is asked for the line the key was pressed on**, so its answer can
     never belong to a different line.
   - **The webapp draws the highlight as one stylesheet rule** over the node's lines
-    (`webapp/src/feed/composer-entry.ts`), so a repaint of the response cannot drop it.
+    (`src/webapp/src/feed/composer-entry.ts`), so a repaint of the response cannot drop it.
 
 ### 7. Answering a response's branch from the feed
 
@@ -267,7 +267,7 @@ wrong labels). That needs one parse, in one place, that every program reads.
   - `feed.Resolver.ResponseNode` answers whether a response's tree holds a node.
 - **Why:** the owner's ask of 2026-10-24.
   - A response's branch is boxed while the pointer is on it, drawn as the composer's
-    box is (`webapp/src/feed/subtree-box.ts`).
+    box is (`src/webapp/src/feed/subtree-box.ts`).
   - A click on it opens a blank `LABEL - ` entry on a line of its own at the
     composer's end, and puts the keyboard there in insert state with point right
     after it.
@@ -304,7 +304,7 @@ wrong labels). That needs one parse, in one place, that every program reads.
     its prompt, so a collapsed response opens and the node is in view.
   - **The box is the selection's**: it stands while the selection naming the node
     does, and the next selection push takes it down
-    (`webapp/src/feed/revealed-node.ts`).
+    (`src/webapp/src/feed/revealed-node.ts`).
   - **The click asks nothing of Emacs.** RET on a selected prompt still resends the
     composer's words whole.
   - **The entry edit is retired with it** (owner ruling, 2026-10-24):

@@ -19,8 +19,8 @@ Design mode: autonomous. Landing: ONE landing, with no compatibility path
   holds the page's stream, and a workspace's data reaches the page from the
   daemon that serves the workspace, whichever daemons those are.
 - Systems: the daemon (`src/daemon/internal/server`, `src/daemon/cmd/zettel`,
-  `src/daemon/internal/resolve/feed`), the webapp (`webapp/src/rpc`), the test
-  fakes (`webapp/test`, `lisp/testsupport/fakedaemon`, `src/daemon/integration`).
+  `src/daemon/internal/resolve/feed`), the webapp (`src/webapp/src/rpc`), the test
+  fakes (`src/webapp/test`, `src/emacs/lisp/testsupport/fakedaemon`, `src/daemon/integration`).
 - Frontend: no drawn element changes. The page files nothing for the new
   planned outcomes.
 - Non-additive: `SubscribePageResponse` gains an outcome oneof, so an answer
@@ -123,7 +123,7 @@ Landed on the workspace's branch, in one landing:
   (`Zettel-Accepted`, `withAcceptHook`). `src/daemon/internal/resolve/feed`
   mints tokens under its instance. `src/daemon/cmd/zettel/sharedtake.go`
   resolves an instance's address (`instanceAddress`).
-- Webapp (`webapp/src/rpc`): `page-streams.ts`, `streams.ts`
+- Webapp (`src/webapp/src/rpc`): `page-streams.ts`, `streams.ts`
   (`StreamHandle.reopen`), `planned-reopen.ts`.
 - Tests beside each source file, the webapp's fake daemon, and the daemon
   integration pages.

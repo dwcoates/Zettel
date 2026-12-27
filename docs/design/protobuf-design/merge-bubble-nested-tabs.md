@@ -24,7 +24,7 @@ which commit each conflict stopped on.
 - `src/proto/src/frontend/v1/feed.proto` (the merge tab family).
 - The daemon's merge run (`src/daemon/internal/merge`): tab rounds, the progress
   record and its resume paths.
-- The webapp's merge body (`webapp/src/feed/merge/`).
+- The webapp's merge body (`src/webapp/src/feed/merge/`).
 
 ## Rulings
 

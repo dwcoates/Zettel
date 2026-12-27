@@ -56,6 +56,6 @@ The same switch by key moved the frame within about 10ms of the request.
     does.
   - Every rail click goes through the new RPC: a grouping row's click, and
     the select that follows a hidden or merged band's return.
-  - A merge-queue entry's jump (`webapp/src/feed/merge/jump.ts`) still calls
+  - A merge-queue entry's jump (`src/webapp/src/feed/merge/jump.ts`) still calls
     SelectWorkspace, because it carries `reveal`, which the editor's request
     has no spelling for.

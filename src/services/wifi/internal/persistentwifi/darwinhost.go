@@ -85,7 +85,7 @@ func parseBluetoothPower(out string) (string, error) {
 	}
 }
 
-// JoinHotspot is the helper's hotspot verb (runHelper; wifi-helper/
+// JoinHotspot is the helper's hotspot verb (runHelper; src/services/wifi/helper/
 // hotspot.swift): it asks the phone through sharingd to start its hotspot,
 // then joins the network sharingd names with the password it gives, which
 // never leaves the helper. An idle iPhone stops broadcasting its hotspot, so

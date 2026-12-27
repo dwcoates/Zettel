@@ -20,7 +20,7 @@ rides alongside. The producers are `claude-shim` (stream plane) and
   `state.v1.TokenUsageTotals` — into the canonical display shape. That is the
   daemon reading its own bookkeeping.
 - The daemon DOES re-encode them. The webapp imports `conversation.v1` in
-  exactly two files (`webapp/src/tokens.ts`, `webapp/src/agent-emission.ts`);
+  exactly two files (`src/webapp/src/tokens.ts`, `src/webapp/src/agent-emission.ts`);
   everything else arrives as `frontend.v1` re-encodings.
   `frontend.v1.Message`'s payload oneof has no arm that can carry a
   `conversation.v1.MessageEntry`, so the re-encoding is currently FORCED by the

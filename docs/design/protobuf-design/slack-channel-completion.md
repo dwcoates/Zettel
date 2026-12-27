@@ -12,7 +12,7 @@ and ruling below was settled by the orchestrator and is recorded for review.
 - **Objective**: typing `#gen` in the composer offers `#general` and every other
   channel the user is a member of.
 - **Source of truth**: the work Slack is reached through the GNS CLI, which is
-  already how Zettel touches Slack (`bin/hooks/slack-merged-reaction.sh`
+  already how Zettel touches Slack (`tools/deploy/hooks/slack-merged-reaction.sh`
   runs `gns slack react`; the chess board runs `gns cee`). `gns slack channel
   list-mine --all --json` answers every public and private channel the GNS
   login's user is a member of. Evidence tier: OBSERVED — run on 2026-11-19 it

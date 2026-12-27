@@ -11,7 +11,7 @@
 2. Read `docs/design/protobuf-design/digests/webapp.md` in full (876 lines) and
    grep-verified every candidate against `figma-to-idl-redesign.md`,
    `.deferred.md` and `.vetting.md` before calling it loss.
-3. Walked `webapp/src/` exhaustively — all 97 source modules, via three
+3. Walked `src/webapp/src/` exhaustively — all 97 source modules, via three
    parallel read-only enumeration passes (render/bubble family; shell:
    sidebar/topbar/footer/commands/main; state/transport/pagers) plus direct
    reads of the modules whose behavior was load-bearing for a finding.
@@ -45,10 +45,10 @@ listed in the closing coverage section.
   the daemon-side death cards (session deleted / superseded / shim died /
   resume failed) with their open → resolved → terminal lifecycle and
   reconnect-time retraction.
-- **Evidence**: `webapp/src/local-failure.ts:111-250` (six client-minted
-  cards), `webapp/src/failure-card.ts:50-166` (side→color, message + detail +
+- **Evidence**: `src/webapp/src/local-failure.ts:111-250` (six client-minted
+  cards), `src/webapp/src/failure-card.ts:50-166` (side→color, message + detail +
   `resolved at` stamp, connectivity cards vanish on reconnect rather than
-  settling), `webapp/src/render.ts:2400-2495` (card drawn in the feed with
+  settling), `src/webapp/src/render.ts:2400-2495` (card drawn in the feed with
   typed resume/query-termination evidence).
 - **What is missing**: `frontend/v1/failure.proto` declares `FailureKind` with
   all 17 arms including the six CLIENT-LOCAL ones, but **no component message
@@ -67,10 +67,10 @@ listed in the closing coverage section.
   plan / auto / manual / dontAsk), the held pick that survives until the daemon
   reports the mode in force, and the permanent "NO PERMISSION GATE —
   bypassPermissions: every tool call runs immediately" banner.
-- **Evidence**: `webapp/src/main.ts:842` (`mode-select`), `main.ts:2354-2361`
-  (pick held, applied by the next prompt), `webapp/src/pending-mode.ts:16-37`,
-  `webapp/src/ungated.ts:43,87-130` (banner + `.ungated` body class),
-  `webapp/src/status.ts:75` (`/status` prints the mode).
+- **Evidence**: `src/webapp/src/main.ts:842` (`mode-select`), `main.ts:2354-2361`
+  (pick held, applied by the next prompt), `src/webapp/src/pending-mode.ts:16-37`,
+  `src/webapp/src/ungated.ts:43,87-130` (banner + `.ungated` body class),
+  `src/webapp/src/status.ts:75` (`/status` prints the mode).
 - **What is missing**: `TopbarView` has title, session line, model selector,
   connectivity, warnings, token breakdown — no permission-mode element; the
   zettel service has `SetModel` but **no SetPermissionMode** (only
@@ -86,8 +86,8 @@ listed in the closing coverage section.
   out"), and its menu: `re-auth <email>`, and `switch to <root> (<who>)` for
   every other `CLAUDE_CONFIG_DIR`, which migrates the transcript and bounces
   the shim under the new root keeping the session id.
-- **Evidence**: `webapp/src/account.ts:15,51-64,104-129,140-197`,
-  `webapp/src/main.ts:2401-2413,2522-2580`, `webapp/src/status.ts:66-75`.
+- **Evidence**: `src/webapp/src/account.ts:15,51-64,104-129,140-197`,
+  `src/webapp/src/main.ts:2401-2413,2522-2580`, `src/webapp/src/status.ts:66-75`.
 - **What is missing**: nothing in `frontend.v1` carries an account, an email
   or a config root (`config_dir` exists only on
   `zettel.v1.HostVendorClaude`, inside Emacs's `WatchHostWorkspace`, which
@@ -101,10 +101,10 @@ listed in the closing coverage section.
 - **Feature**: the full-screen xterm.js login overlay — the daemon owns a pty
   running the vendor's OAuth TUI, the webapp renders its bytes and forwards
   keystrokes; closing it kills the child. Deliberately never scraped.
-- **Evidence**: `webapp/src/login.ts:1-23,26-47,64-100` (open/close,
+- **Evidence**: `src/webapp/src/login.ts:1-23,26-47,64-100` (open/close,
   "login terminal open" / "login failed to open" / "login closed"),
-  `webapp/src/login-terminal.ts:59-136` (raw byte in/out, resize),
-  `webapp/src/main.ts:2465-2492`.
+  `src/webapp/src/login-terminal.ts:59-136` (raw byte in/out, resize),
+  `src/webapp/src/main.ts:2465-2492`.
 - **What is missing**: no bidirectional byte stream and no login verb anywhere
   in `zettel.v1`; `frontend.v1` has no terminal component. The record
   classifies `/login` only as a NO-PANEL "act/flow command"
@@ -118,8 +118,8 @@ listed in the closing coverage section.
   spent — "this workspace is being merged — the merge is driving the session,
   so prompting is blocked until it finishes", with live merge progress appended
   to the notice and to the disabled Send tooltip.
-- **Evidence**: `webapp/src/merge-gate.ts:14-19,37-61,72-117`,
-  `webapp/src/main.ts:1183-1198,2303-2318` (draft preserved, notice re-asserted).
+- **Evidence**: `src/webapp/src/merge-gate.ts:14-19,37-61,72-117`,
+  `src/webapp/src/main.ts:1183-1198,2303-2318` (draft preserved, notice re-asserted).
 - **What is missing**: the composer gate exists only as
   `HostSessionLive.composer` (open | merging | draining | restarting |
   merge_parked) on **`WatchHostWorkspace`**, whose header says Emacs renders
@@ -135,8 +135,8 @@ listed in the closing coverage section.
   `I-search: q [3/12]` status line, case folding, matches revealed inside
   height-capped sections and `display:none` folds, "(3 unopened folds not
   searched)" honesty, and an Emacs host hook that echoes the status line.
-- **Evidence**: `webapp/src/search.ts:16-31,151-181,355-376,543-562,823-835`;
-  `webapp/src/lazy-item.ts:125-165` deliberately keeps a deferred item's text
+- **Evidence**: `src/webapp/src/search.ts:16-31,151-181,355-376,543-562,823-835`;
+  `src/webapp/src/lazy-item.ts:125-165` deliberately keeps a deferred item's text
   in its placeholder *so search still finds it*.
 - **What is missing**: search across a feed is now inherently server-side —
   rows arrive by page (`GetFeedPage`, no cursor, no page size), subagent and
@@ -151,10 +151,10 @@ listed in the closing coverage section.
 - **Feature**: in the Tasks view — create a task (`+ New task`), toggle a
   task's done checkbox, open the task's org notes, and add a workspace to a
   task; plus the per-section `(n)` counts and done styling.
-- **Evidence**: `webapp/src/sidebar.ts:584-613,681-687,963-1021` (POSTs
+- **Evidence**: `src/webapp/src/sidebar.ts:584-613,681-687,963-1021` (POSTs
   `task-create`, `task-toggle-done`, `task-open`, `task-add-workspace`),
   old wire arms `HostAction.taskCreate/taskToggleDone/taskOpen/taskAddWorkspace`
-  (`webapp/src/frontend-proto.ts:1664`).
+  (`src/webapp/src/frontend-proto.ts:1664`).
 - **What is missing**: `frontend/v1/sidebar.proto` *draws* the task grouping
   (`RosterTaskSection`, `RosterTaskSectionHeader`, `RosterTaskDone`) but the
   zettel service has no task verb at all — the sidebar section is
@@ -170,9 +170,9 @@ listed in the closing coverage section.
   when the daemon is redeployed underneath it, and rescues itself from the
   permanent "reconnecting" card via a stale-bundle path with a bounded reload
   ceiling and a loud card when reloading does not help.
-- **Evidence**: `webapp/src/version-skew.ts:179,237-261,280` (compares
+- **Evidence**: `src/webapp/src/version-skew.ts:179,237-261,280` (compares
   `DaemonBuild{version, binaryMtimeMs}` from the connect snapshot),
-  `webapp/src/main.ts:1528-1539`.
+  `src/webapp/src/main.ts:1528-1539`.
 - **What is missing**: the old `DaemonView{bootId, protocolVersion,
   daemonBinaryMtimeMs, daemonVersion}` (`frontend-proto.ts:735`) has no
   successor — `DaemonHealth` returns only healthy/unhealthy+faults, and
@@ -187,8 +187,8 @@ listed in the closing coverage section.
 - **Feature**: every `http(s)` anchor in the feed is intercepted at click time
   and handed to the daemon, which launches the external browser — because a
   navigation inside the WKWebView replaces the conversation with a web page.
-- **Evidence**: `webapp/src/external-link.ts:1-104`, installed at
-  `webapp/src/main.ts:181-184`.
+- **Evidence**: `src/webapp/src/external-link.ts:1-104`, installed at
+  `src/webapp/src/main.ts:181-184`.
 - **What is missing**: the new contract mandates "all URLs are clickable"
   (artifact URLs, tool-call input links, WebSearch link rows) but provides no
   verb to open one — there is no `OpenExternal`/browser rpc, and grep of the
@@ -202,8 +202,8 @@ listed in the closing coverage section.
   the feed renders the refusal with a button that asks the daemon to have Emacs
   open a workspace which builds the feature, with `Asking Emacs…` / `workspace
   requested` / `Asking failed: …` states.
-- **Evidence**: `webapp/src/unsupported.ts:33-77` (`POST
-  /sessions/<id>/add-support`), `webapp/src/render.ts:2005-2037`.
+- **Evidence**: `src/webapp/src/unsupported.ts:33-77` (`POST
+  /sessions/<id>/add-support`), `src/webapp/src/render.ts:2005-2037`.
 - **What is missing**: no verb, and no row kind for the refusal. The record
   drops `/doctor`, `/hooks`, `/release-notes`, `/export`, `/memory`,
   `/permissions` as panels — which *increases* the number of commands that
@@ -216,9 +216,9 @@ listed in the closing coverage section.
 - **Feature**: an interrupt that would stop live detached work returns a typed
   challenge ("interrupt needs confirmation: N live tasks"), and the second
   keystroke sends `confirmAgents: true`.
-- **Evidence**: `webapp/src/command-dispatch.ts:228-233,919-925`,
-  `webapp/src/frontend-command.ts:73-76`,
-  `webapp/src/frontend-proto.ts:1286` (`InterruptConfirmRequired{liveTasks}`).
+- **Evidence**: `src/webapp/src/command-dispatch.ts:228-233,919-925`,
+  `src/webapp/src/frontend-command.ts:73-76`,
+  `src/webapp/src/frontend-proto.ts:1286` (`InterruptConfirmRequired{liveTasks}`).
 - **What is missing**: `InterruptRequest` is `{ workspace; target turn |
   detached }` with no confirmation field, and `InterruptSuccess` has arms
   `interrupted_turn | interrupted_detached{count} | nothing_running` — no
@@ -233,7 +233,7 @@ listed in the closing coverage section.
   board inside the bubble (PGN / FEN / live engine session), with prose
   flowing around it, board state surviving re-renders, keyboard stepping from
   Emacs, and an actionable error when the widget is not installed.
-- **Evidence**: `webapp/src/chess-game.ts:23-59,155-156,203-218,317-434`
+- **Evidence**: `src/webapp/src/chess-game.ts:23-59,155-156,203-218,317-434`
   (payload fetched from `/sessions/{id}/chess-game`).
 - **What is missing**: `FeedResponse` carries `prose` markdown only; the new
   contract bans client-side derivation from prose ("the client DRAWS, never
@@ -249,8 +249,8 @@ listed in the closing coverage section.
   `sockets-listener` bridge from its Stop hook; that upkeep is folded into the
   final response above it, which thereby regains the answering-response
   border it would otherwise lose to the respawn.
-- **Evidence**: `webapp/src/gns.ts:1-42,122-215`,
-  `webapp/src/render.ts:1664-1675` (`📡 gns-sockets bridge · N steps · …`).
+- **Evidence**: `src/webapp/src/gns.ts:1-42,122-215`,
+  `src/webapp/src/render.ts:1664-1675` (`📡 gns-sockets bridge · N steps · …`).
 - **What is missing**: no way to mark a row as plumbing, and no nesting
   mechanism for it — `parent` is presentation nesting the *daemon* assigns,
   and a subagent bubble always draws as a bubble on its parent feed. The
@@ -265,7 +265,7 @@ listed in the closing coverage section.
   autonomous-execution preamble and a wrap-up gate to certain sends, bracketed
   with inert markers; the agent receives all of it, the reader sees only their
   own words.
-- **Evidence**: `webapp/src/meta.ts:1-43`, `webapp/src/turn.ts:22-33`.
+- **Evidence**: `src/webapp/src/meta.ts:1-43`, `src/webapp/src/turn.ts:22-33`.
 - **What is missing**: `FeedUserPrompt` is daemon-resolved blocks drawn
   verbatim, and `UserSaid` carries no provenance — tag 2 is RETIRED with
   "prompt provenance is deferred" (`conversation/v1/user.proto`). The deferral
@@ -280,8 +280,8 @@ listed in the closing coverage section.
   "Daemon bounce scheduled — <cause> · draining <elapsed>", the enumerated
   holds it is waiting on ("workspace — turn in flight, 2 live tasks"), and
   whether sessions survive the bounce.
-- **Evidence**: `webapp/src/drain.ts:52-131`,
-  `webapp/src/frontend-proto.ts:1802` (`ShutdownScheduleDraining{scheduleId,
+- **Evidence**: `src/webapp/src/drain.ts:52-131`,
+  `src/webapp/src/frontend-proto.ts:1802` (`ShutdownScheduleDraining{scheduleId,
   scheduledAtMs, cause, stopShims, holds[]}`).
 - **What is missing**: `UpdateShutdownSchedule` is inbound-only and its header
   states the consequences arrive on existing surfaces (tray + footer). Those
@@ -295,7 +295,7 @@ listed in the closing coverage section.
 
 - **Feature**: a bubble's hover timestamp ("5m 30s ago", live) and the turn
   stats stamp in the bubble corner ("5s · 63.5k in").
-- **Evidence**: `webapp/src/render.ts:414-433,2219-2244`.
+- **Evidence**: `src/webapp/src/render.ts:414-433,2219-2244`.
 - **What is missing**: no `FeedRow` and no row kind carries a creation instant
   — the only instants are `FeedTurnEnded.ended_at_ms`, bubble
   `started_at_ms`/`ended_at_ms` on subagent/shell, and answer-time stamps on

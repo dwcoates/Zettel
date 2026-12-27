@@ -33,14 +33,14 @@ scrolling.
 
 > **Superseded 2026-10-11:** the band no longer hides rows past what fits.
 > The Backlog and Recently Merged are now scrolling viewports sized by
-> `fitBands` (`webapp/src/sidebar/band-fit.ts`), their counts are the daemon's,
+> `fitBands` (`src/webapp/src/sidebar/band-fit.ts`), their counts are the daemon's,
 > and Recently Merged holds a week of merges (`sidebar.MergedWindow`).
 
 - **What changed:** nothing on the wire. The daemon already sends every merged
   workspace, most recently merged first, with no cap. The webapp's ten-row
   scroller is gone.
 - **Where "fits" is decided:** in the webapp, the only party that knows the
-  rail's height. `fitMergedSection` (`webapp/src/sidebar/merged-fit.ts`)
+  rail's height. `fitMergedSection` (`src/webapp/src/sidebar/merged-fit.ts`)
   computes N, the merges that fit below everything else the pane draws, and in
   the same pass hides every row past N and writes N into the count. Nothing
   else writes either, so the two cannot drift.

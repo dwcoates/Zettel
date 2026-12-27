@@ -59,7 +59,7 @@ agreement.
     navigation skip them by the existing machinery;
   - the daemon's `sidebar.TabOrder` and `rosterwalk.AllRows` walk the section
     too (a backlogged workspace still has a tab and a session to bring up);
-  - the Emacs roster decoder (`lisp/wire-roster.el`) refuses unknown fields, so
+  - the Emacs roster decoder (`src/emacs/lisp/wire-roster.el`) refuses unknown fields, so
     it learns the new field in the same change.
 
 ### `zettel.v1.SidebarViewFoldSection.backlog`

@@ -18,7 +18,7 @@ contract changes).
   returns, then retries once.
 - Built: a third way a pending retry is stated (waiting for the network), and
   the footer line's matching clause.
-- Frontend: yes, the footer's retrying line (`webapp/src/footer/activity.ts`).
+- Frontend: yes, the footer's retrying line (`src/webapp/src/footer/activity.ts`).
 - Systems: shim (producer of the retry statement), daemon footer resolver
   (consumer, producer of the footer line), webapp (renderer).
 - Non-additive: both retry messages had their exclusive states spelled as
@@ -44,7 +44,7 @@ line is resolved from), then the footer line.
   only by a comment.
 - CONSEQUENCES:
   - The shim's `vendorErrorRetryUpdate` builds the oneof
-    (`agent-shim/claude/shim/src/engine/vendor-error-retry.ts`).
+    (`src/shim/claude/src/engine/vendor-error-retry.ts`).
   - The daemon's Go getters (`GetScheduled`, `GetAttempting`) are unchanged
     by the oneof; `observeVendorRetry`
     (`src/daemon/internal/resolve/footer/vendorretry.go`) gains the network arm.
@@ -62,7 +62,7 @@ line is resolved from), then the footer line.
 - CONSEQUENCES:
   - `retryState.line()` (`src/daemon/internal/resolve/footer/resolver.go`) sets
     the arm; `drawFooterStatusActivityRetrying`
-    (`webapp/src/footer/activity.ts`) switches on it.
+    (`src/webapp/src/footer/activity.ts`) switches on it.
   - The renamed `now` changes wire type, accepted: daemon and webapp deploy
     together.
 

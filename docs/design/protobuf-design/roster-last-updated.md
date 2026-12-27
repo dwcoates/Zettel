@@ -41,7 +41,7 @@ for every row, and the editor only orders by it.
 
 ### The editor
 
-- `lisp/wire-roster.el` decodes it as `:last-updated`.
+- `src/emacs/lisp/wire-roster.el` decodes it as `:last-updated`.
 - `zettel-workspace--switch-by-recency` orders both `SPC p p` and `SPC p P` by it,
   newest first, keeping the roster's order between ties. A live local
   workspace no roster push carries yet ranks first: it is being registered

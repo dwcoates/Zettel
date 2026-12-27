@@ -79,7 +79,7 @@ ARCHITECTURAL CONSEQUENCES
   (`src/daemon/internal/resolve/feed/turnended.go:235-240`) AND on the daemon-built
   close path (`src/daemon/internal/resolve/feed/turnclosed.go:105`). Both paths
   must agree, live and rebuilt.
-- Webapp: `drawFeedTurnEnded` (`webapp/src/feed/rows/turn-ended.ts:120-128`)
+- Webapp: `drawFeedTurnEnded` (`src/webapp/src/feed/rows/turn-ended.ts:120-128`)
   draws nothing for `interjection`, the existing bubble for `direct` and for
   unset.
 - `stripJump` (`classify.go:332-358`) reverts a refused interjection: no kill

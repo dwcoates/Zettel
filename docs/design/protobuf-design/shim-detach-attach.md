@@ -2,14 +2,14 @@
 
 A shim whose build is stale is replaced today by ending its vendor child, so the
 daemon waits until the session has no turn and no detached work. With the vendor
-child held by `agent-shim/vendor-holder`, the child can outlive its shim. This
+child held by `src/shim/vendor-holder`, the child can outlive its shim. This
 change lets the daemon ask a stale shim to detach, and a fresh shim to attach to
 the same running child with the old shim's state.
 
 ## Assumptions (derived from the code and the request)
 
 - Objective: a stale shim is replaced without ending its turn or detached work.
-- No frontend component. Systems: `agent-shim/claude/shim`, `daemon`, the holder.
+- No frontend component. Systems: `src/shim/claude`, `daemon`, the holder.
 - Additive on the wire: one new verb and one new `StartSession` source arm.
 - A shim or daemon that predates the verb answers `unimplemented`, and the
   daemon then replaces that shim as it does today.

@@ -159,11 +159,6 @@ func TestSelectNarrowsByBlastRadius(t *testing.T) {
 			want:  []string{"shim", "sidecar", "e2e"},
 		},
 		{
-			name:  "the forwarders to harness/ select the repo scans alone",
-			paths: []string{"metaprompt.md", "prompts"},
-			want:  []string{"repo-scans"},
-		},
-		{
 			name:  "other Markdown at the module root selects the repo scans alone",
 			paths: []string{"README.md"},
 			want:  []string{"repo-scans"},

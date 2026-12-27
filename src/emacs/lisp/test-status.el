@@ -3654,7 +3654,7 @@ centered at its logical height, filled with the ink when there is one."
                          (cons label want))))))))
 
 (ert-deftest zettel-workspace-test-status-glyph-image-draws-the-named-picture ()
-  "A glyph image is NAME\='s SVG from images/glyphs/."
+  "A glyph image is NAME\='s SVG from assets/glyphs/."
   ;; Arrange
   (cl-letf (((symbol-function 'frame-scale-factor) (lambda (&rest _) 1.0)))
     ;; Act
@@ -3667,7 +3667,7 @@ centered at its logical height, filled with the ink when there is one."
 (ert-deftest zettel-workspace-test-status-every-glyph-name-has-a-character-and-a-picture ()
   "Every glyph name a tab can draw resolves through the one shared shape:
 a character in `zettel-workspace-status-glyph-chars' and a picture in
-images/glyphs/.  A table naming a glyph drawn some other way fails here."
+assets/glyphs/.  A table naming a glyph drawn some other way fails here."
   ;; Arrange
   (let ((names (delete-dups
                 (append (mapcar #'cdr zettel-workspace-status-gate-glyphs)
@@ -4372,7 +4372,7 @@ bracket-only paint, which is the blessed treatment."
                19))))
 
 (ert-deftest zettel-workspace-test-status-name-prefix-ships-every-levels-picture ()
-  "Every level the label table names has its picture in images/."
+  "Every level the label table names has its picture in assets/."
   (dolist (case zettel-workspace-status--priority-labels)
     (should (file-exists-p (zettel-workspace-status--priority-file (car case))))))
 

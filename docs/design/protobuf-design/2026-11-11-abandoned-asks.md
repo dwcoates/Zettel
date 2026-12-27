@@ -80,5 +80,5 @@ was routed to that dead ask, so the workspace could never be prompted again.
   - Two facts get two arms, and the client switches on the arm.
 - CONSEQUENCES:
   - Emacs's wire decoders list every arm they accept, so each of the three
-    decoders Emacs uses gains it (`lisp/wire-verbs.el`).
+    decoders Emacs uses gains it (`src/emacs/lisp/wire-verbs.el`).
   - The webapp's refusal texts gain it too.

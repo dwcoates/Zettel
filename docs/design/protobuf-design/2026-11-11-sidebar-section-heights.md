@@ -8,7 +8,7 @@ Queue taller.
 ## Core design principles
 
 - **Nothing about the sidebar's view is a page's own** (owner rulings,
-  2026-10-06; `webapp/src/sidebar/sidebar.ts`). A section's height is view
+  2026-10-06; `src/webapp/src/sidebar/sidebar.ts`). A section's height is view
   state like its fold, so it is daemon-held, durable across restarts, and
   every page draws it the same.
   - Consequence: the height travels as a new `UpdateSidebarView` arm and
@@ -20,7 +20,7 @@ Queue taller.
 ## Assumptions (autonomous design)
 
 - Heights are counted in LINES, not pixels: the band fit
-  (`webapp/src/sidebar/band-fit.ts`) never cuts a line except at the rail's
+  (`src/webapp/src/sidebar/band-fit.ts`) never cuts a line except at the rail's
   foot, so a drag snaps to whole lines, and lines mean the same on every page.
 - The Open section is never sized. It is the section that fills whatever the
   bands below it leave, so a sized band keeps its lines through a window

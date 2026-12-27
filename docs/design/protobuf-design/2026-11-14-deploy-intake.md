@@ -122,9 +122,9 @@ embeds another's new messages.
   view.
 - Selecting the intake shows a hidden workspace: the selection reveals it
   for that visit, as a click on any hidden workspace's link does.
-- CONSEQUENCES: `webapp/src/sidebar/merge-queue-view.ts`
+- CONSEQUENCES: `src/webapp/src/sidebar/merge-queue-view.ts`
   (`drawQueueMediationLabel`) draws `fixing reload` and makes the label a
-  click target; `lisp/wire-roster.el` decodes the new arm and the targets;
+  click target; `src/emacs/lisp/wire-roster.el` decodes the new arm and the targets;
   `src/daemon/internal/resolve/sidebar/sections.go` resolves them from
   `sidebar.QueueMediation`, which gains the stage and the workspaces.
 
@@ -168,7 +168,7 @@ embeds another's new messages.
   (`wsm.MediationRoleOf`), which the daemon records before the intake's
   first prompt brings its session up: a workspace made with no initial
   prompt starts no shim.
-- CONSEQUENCES: `agent-shim/claude/shim/src/metaprompt.ts` maps
+- CONSEQUENCES: `src/shim/claude/src/metaprompt.ts` maps
   `deploy_intake` to `metaprompt-deploy-intake.md`;
   `src/daemon/internal/workspace/sessions.go` (`sessionProfile`) chooses it.
 
@@ -253,6 +253,6 @@ queue for two days. The finish instead goes back to its mediator with the
 `deploy-remediation-failed` brief (the step, why it failed, and whether the
 gated commit is already on the main branch), counting a fixing round, and a
 send-back that fails ends the finish before the user (`abandonFinish`).
-`bin/land-direct.sh` completes an already merged branch's landing (its
+`tools/deploy/land-direct.sh` completes an already merged branch's landing (its
 changelog line, version tag and record) without merging it again, so the
 mediator's next finish lands it.

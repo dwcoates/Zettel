@@ -14,7 +14,7 @@ highlight sets up.
 - Chat threads already do exactly this for their own highlight through
   `zettel.v1.WatchHostWorkspaceResponse.chat_text_highlighted`, and Emacs
   handles both reply picks through one handler
-  (`lisp/host.el` `zettel-workspace-host--reply-target-picked`). Evidence tier:
+  (`src/emacs/lisp/host.el` `zettel-workspace-host--reply-target-picked`). Evidence tier:
   existing code.
 
 ## Iteration sequence
@@ -45,4 +45,4 @@ conventions are unchanged (the host watch stream already exists).
     window and is harmless.
   - The keyboard leaving the webview makes WebKit drop the page's selection.
     The webapp keeps the highlight painted and held regardless
-    (`webapp/src/feed/response-highlight.ts`), so the two land together.
+    (`src/webapp/src/feed/response-highlight.ts`), so the two land together.

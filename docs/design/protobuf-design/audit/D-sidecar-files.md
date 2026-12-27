@@ -4,10 +4,10 @@ Read-only audit. Inventory script: `inventory_sidecar_files.py` (beside this fil
 Tier: **observed** — every count below is from the real files under `~/.claude`, `~/.claude-chesscom`, `/tmp/claude-501` on 2026-08-22.
 
 Sources cited:
-- `agent-shim/claude/shim-sidecar/internal/discover/discover.go` (discover.go)
-- `agent-shim/claude/shim-sidecar/internal/handler/{shell,journal,agent,handler}.go`
-- `agent-shim/claude/shim-sidecar/internal/convert/{journal,detached}.go`
-- `agent-shim/claude/shim-sidecar/main.go`, `owner.go`, `internal/stale/stale.go`
+- `src/sidecar/claude/internal/discover/discover.go` (discover.go)
+- `src/sidecar/claude/internal/handler/{shell,journal,agent,handler}.go`
+- `src/sidecar/claude/internal/convert/{journal,detached}.go`
+- `src/sidecar/claude/main.go`, `owner.go`, `internal/stale/stale.go`
 - `src/proto/src/conversation/v1/{detached_work,workflow,agent,agent_activity}.proto`
 - `docs/design/protobuf-design/figma-to-idl-redesign.md` (the "record")
 

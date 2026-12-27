@@ -19,7 +19,7 @@ Design mode: autonomous.
 
 - ASSUMPTION: the involved systems are the daemon (store `wsm`, merge
   orchestrator's roster line, sidebar resolver), the webapp sidebar, and the
-  editor's roster decoder (`lisp/wire-roster.el`). Evidence: code (grep of
+  editor's roster decoder (`src/emacs/lisp/wire-roster.el`). Evidence: code (grep of
   every reader of `head_since_ms`, `queued_at_ms` and `since_ms`).
 - ASSUMPTION: "active" maps onto the store's standing as: the admitted head,
   the merge holding the fixing-tests slot, and every merge resolving

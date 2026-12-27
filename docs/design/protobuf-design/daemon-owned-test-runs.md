@@ -40,7 +40,7 @@ is the merge queue's to run.
   RunTestsResponse frame is a relayed testrun.v1.TestRunEvent or a
   RunTestsError (unknown workspace, no selection, runner failed).
 - WHY: the agent API is how agents reach the daemon; the daemon runs the
-  workspace's bin/test-all.sh with the selection, so the build, the git-state
+  workspace's tools/test/test-all.sh with the selection, so the build, the git-state
   net, the background priority, the run log and the shared core seats all
   apply unchanged.
 - The runner's events reach the daemon on an inherited pipe (a file
@@ -48,19 +48,19 @@ is the merge queue's to run.
 
 ## Every test run is the daemon's (2026-10-24)
 
-Owner ruling, 2026-10-24: `bin/background.sh` refuses every test run the daemon
+Owner ruling, 2026-10-24: `tools/test/background.sh` refuses every test run the daemon
 did not start, so nothing runs tests by hand. Every hand tool that ran tests
 becomes a daemon request instead.
 
 | Hand tool | Replaced by |
 |---|---|
-| `bin/test-all.sh` (whole roster) | `testrun.v1.TestSelection.every_suite` |
-| `bin/test-all.sh --suites a,b` | `testrun.v1.TestSelection.suite` |
-| `bin/test-all.sh --coverage`, `bin/report-nonlisp-coverage.sh`, `bin/e2e-coverage.sh`, every `make coverage` | `testrun.v1.TestRunRequest.coverage` over whole suites |
+| `tools/test/test-all.sh` (whole roster) | `testrun.v1.TestSelection.every_suite` |
+| `tools/test/test-all.sh --suites a,b` | `testrun.v1.TestSelection.suite` |
+| `tools/test/test-all.sh --coverage`, `bin/report-nonlisp-coverage.sh`, `bin/e2e-coverage.sh`, every `make coverage` | `testrun.v1.TestRunRequest.coverage` over whole suites |
 | `npm run coverage:verify` | coverage-only roster suites, run by every coverage run |
-| `bin/test-all.sh --record` | `testrun.v1.TestRunRequest.record` with `every_suite` |
+| `tools/test/test-all.sh --record` | `testrun.v1.TestRunRequest.record` with `every_suite` |
 | `bin/e2e-repeat.sh` | `zettel.v1.RunTestsRequest.runs` and `stop_at_first_failure`; each frame names its run (`zettel.v1.RunTestsResponse.run`) |
-| `bin/with-cpu-load.sh` by hand | `zettel.v1.RunTestsRequest.cpu_load`, refused unless `zettel.v1.RunTestsRequest.requester` is the user; the daemon runs the script itself |
+| `tools/test/with-cpu-load.sh` by hand | `zettel.v1.RunTestsRequest.cpu_load`, refused unless `zettel.v1.RunTestsRequest.requester` is the user; the daemon runs the script itself |
 | `testrun redundancy` | `zettel.v1.RunRedundancy` carrying `testrun.v1.RedundancyRequest`, followed across daemons with `zettel.v1.WatchRedundancy` (`measurement-outlives-deploys.md`) |
 
 Decisions:
@@ -83,4 +83,4 @@ Decisions:
   older than the daemon reads a newer request with unknown fields; it refuses
   instead of running a narrower run than was asked.
 - **`realtest.sh` is not a test suite.** It drives the live editor, so it
-  stops routing through `bin/background.sh` and sets its own priority.
+  stops routing through `tools/test/background.sh` and sets its own priority.

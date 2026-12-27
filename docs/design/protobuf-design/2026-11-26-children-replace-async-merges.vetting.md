@@ -12,7 +12,7 @@
   - Without it, a child landing a subagent's branch can only fork its
     spawning workspace, as the async merge's subagent maker did.
 - **How to verify**: in the shim's fork path
-  (`agent-shim/claude/shim`, its `ForkSession` endpoint), copy a subagent's
+  (`src/shim/claude`, its `ForkSession` endpoint), copy a subagent's
   side transcript into a new session file. Then resume it with the vendor
   SDK's resume option on the fake SDK and on one real Haiku call, and check
   that the resumed session sees the subagent's turns and none of its

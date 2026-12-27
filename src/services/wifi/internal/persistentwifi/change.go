@@ -41,7 +41,7 @@ func errNoHotspot() error {
 // together, the worst the failover has recorded (the associate alone 9.0s);
 // the bound is three times that. The best case, 2026-11-30 10:53:30-10:53:37,
 // was the ask 2.5s, the scan 3.9s and the associate 0.65s, 7.2s together. The
-// helper bounds each of its steps inside it (wifi-helper/hotspot.swift's
+// helper bounds each of its steps inside it (src/services/wifi/helper/hotspot.swift's
 // HotspotBounds).
 const hotspotJoinBound = 42 * time.Second
 

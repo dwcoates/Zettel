@@ -44,8 +44,8 @@ WHY THE ALTERNATIVES LOST
   would make "answer" mean two different kinds of unit.
 
 ARCHITECTURAL CONSEQUENCES
-- Producers: the live shim (`agent-shim/claude/shim/src/convert/`) and the
-  transcript sidecar (`agent-shim/claude/shim-sidecar/internal/convert/activity.go`)
+- Producers: the live shim (`src/shim/claude/src/convert/`) and the
+  transcript sidecar (`src/sidecar/claude/internal/convert/activity.go`)
   must both convert the `SubagentHandback` tool_use/tool_result pair to this
   arm, with identical output, so live and replay agree.
 - Consumer: the daemon feed resolver draws the report as the subagent's

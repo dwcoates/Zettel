@@ -27,7 +27,7 @@ read off the turns' `closed_at`.
 - Consequences:
   - The daemon's row resolver (`src/daemon/internal/resolve/sidebar/rows.go`)
     sets it from `rec.LastTurnEndedAt`, beside `lastSelected`.
-  - The editor's roster decode (`lisp/wire-roster.el`) carries it.
+  - The editor's roster decode (`src/emacs/lisp/wire-roster.el`) carries it.
   - The webapp ignores it; nothing draws it.
 - The contract deliberately does NOT promise that a turn-end arm implies the
   field is set. The arm comes from the daemon's live close state

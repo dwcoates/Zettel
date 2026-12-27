@@ -52,7 +52,7 @@ Findings are ordered most significant first.
   deferred vetting item 5)", and `sidecar.md`'s says "golden real captures …
   (rides item 5's capture harness)". No document assigns building it, and item
   5 is named nowhere else in `docs/archive/overhaul/`.
-- CLOSEST NEAR-MISS, AND THE TENSION IN IT. `prompts/PROJECTLEAD.md` §"The
+- CLOSEST NEAR-MISS, AND THE TENSION IN IT. `harness/prompts/PROJECTLEAD.md` §"The
   mocked vendor — a hard prerequisite" mandates a mock shim SDK before any e2e
   test or playtest, with "no test or playtest may ever make a real Claude call".
   That is the nearest thing to an owner, but it prescribes the OPPOSITE

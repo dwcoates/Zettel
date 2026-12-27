@@ -9,7 +9,7 @@ Designed autonomously (no co-design was asked for). The store's side of the desi
 - Objective: a resent batch is recognized whole, whatever its rows hold and however late it arrives.
 - Systems: the shim, which numbers its batches, and the store, which reads the number. The sidecar sends no number and is unchanged. The daemon and the webapp do not see `store.v1`.
 - The change is additive: no field or arm is changed or removed. A shim that states no number and a store that does not know the field both go on working as they did.
-- A shim sends one batch at a time and resends only the batch at the head of its queue (`agent-shim/claude/shim/src/store/writer.ts`), which is what makes a lower number always a finished batch.
+- A shim sends one batch at a time and resends only the batch at the head of its queue (`src/shim/claude/src/store/writer.ts`), which is what makes a lower number always a finished batch.
 
 ## Iteration sequence
 

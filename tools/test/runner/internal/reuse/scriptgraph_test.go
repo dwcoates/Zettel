@@ -54,7 +54,7 @@ func TestAScriptGraphPlacesEveryScriptItsScriptsName(t *testing.T) {
 	}
 }
 
-// tools/test/test-wifi-helper.sh runs wifi-helper/build.sh, which the roster declares
+// tools/test/test-wifi-helper.sh runs src/services/wifi/helper/build.sh, which the roster declares
 // and which sources tools/lib/lib-home.sh (2026-12-24).
 func TestAScriptGraphFollowsTheShellScriptsTheSuiteDeclares(t *testing.T) {
 	const sourcing = `. "$here/../bin/other.sh"`

@@ -52,7 +52,7 @@ this record is written without per-increment selections.
   so the link cannot be published.
 - Consequences: the topbar resolver keeps the link in its per-workspace state
   and composes it into `title()`. The webapp draws the title through the one
-  external-link component (`webapp/src/link.ts renderExternalLink` →
+  external-link component (`src/webapp/src/link.ts renderExternalLink` →
   `OpenExternal`), whose click handler already stops propagation, so the
   heading's session-line reveal does not also fire.
 

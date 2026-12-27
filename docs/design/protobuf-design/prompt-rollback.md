@@ -54,8 +54,8 @@ below is the lead's decision, recorded with its reasoning.
 - Why: the selection is one state with one owner, so its moves are one rpc.
   The left-view report names the row so a stale report (the user already
   stepped to another row) is ignored by construction rather than racing.
-- Consequences: Emacs (`lisp/input.el`, `lisp/wire-verbs.el`, `lisp/rpc.el`),
-  the webapp (`webapp/src/feed/background-click.ts`), the daemon
+- Consequences: Emacs (`src/emacs/lisp/input.el`, `src/emacs/lisp/wire-verbs.el`, `src/emacs/lisp/rpc.el`),
+  the webapp (`src/webapp/src/feed/background-click.ts`), the daemon
   (`internal/server/select_response.go`, `requestlog_server.go`,
   `validate.go`) move to the new rpc.
 

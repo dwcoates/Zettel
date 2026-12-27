@@ -128,7 +128,7 @@ clearance to decide.
 - Emacs is untouched. It does not mirror the hold tray (no release, drop or
   edit-begin there; `held-edit.el` only hosts an edit the webapp began), so per
   ruling 7 it gets no fold verb. Its Go test fake daemon
-  (`lisp/testsupport/fakedaemon`) implements the new rpc only because it mirrors
+  (`src/emacs/lisp/testsupport/fakedaemon`) implements the new rpc only because it mirrors
   the generated handler interface, one method per rpc.
 
 ## Open question for the owner

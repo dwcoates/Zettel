@@ -821,7 +821,7 @@ content } | skills { repeated { name; optional path; optional content } } }
 gains the loading family { memory | invoked | discovered | listing }
 (underscoreless per the user); FooterStatusActivity gains
 `context_injected` { composed text — the specific item }. A moment reads
-"loading · memory · webapp/CLAUDE.md", falling back on the next frame.
+"loading · memory · src/webapp/CLAUDE.md", falling back on the next frame.
 
 **Also dispatched**: the encompassing-message-with-path-comment sketch
 convention to the skill (one-shot), after the user's formatting correction.
@@ -4027,7 +4027,7 @@ shell output, that is a UI decision and a new element, not a field here.
   surface a wedge as the item's `failure` arm. That obligation is now
   load-bearing rather than incidental, and it is recorded here because nothing
   in the schema implies it.
-- `webapp/src/async-bubble.ts`'s offset-checked append handling and its spool
+- `src/webapp/src/async-bubble.ts`'s offset-checked append handling and its spool
   decoder stay RELEVANT for detached shells (the spool is still a delta stream
   on that surface) but its 3-tier identity ladder still goes, per the feed
   entry.
@@ -4205,7 +4205,7 @@ resync.
 asked whether truncated content can still be highlighted. Investigated: the
 webapp does NOT use tree-sitter — it uses HIGHLIGHT.JS core with twenty
 registered grammars, plus `languageForPath` and `highlightCode`
-(`webapp/src/highlight.ts`). Being a regex/state-machine highlighter rather than
+(`src/webapp/src/highlight.ts`). Being a regex/state-machine highlighter rather than
 a parser, it handles a head fragment fine. The user then ruled that the parser
 belongs in the daemon ("fast Go that can call out to a C parser"), so the daemon
 highlights and the client paints spans it is handed. CONSEQUENCES:
@@ -4773,7 +4773,7 @@ TYPE a prompt, and having one handled, are different facts.
 which method to use before any claim was made; the SDK's own type surface was
 chosen over web research or our shim's behavior, because it is authoritative
 for the exact version we run. In
-`agent-shim/claude/shim/node_modules/@anthropic-ai/claude-agent-sdk/sdk.d.ts`
+`src/shim/claude/node_modules/@anthropic-ai/claude-agent-sdk/sdk.d.ts`
 (version 0.3.220):
 
 - The vendor CLI holds a COMMAND QUEUE. A prompt submitted during a turn is
@@ -6621,8 +6621,8 @@ the two corrections above.
   (one per workspace) watches the same roster and the daemon's stream order
   is the only order. Recorded together with the rendering topology it rests
   on: one WKWebView xwidget per workspace, bound for life, in its own pinned
-  Emacs buffer (`lisp/frontend.el:847`), each with its own already-
-  workspace-scoped socket (`webapp/src/address.ts:71`); consolidation to one
+  Emacs buffer (`src/emacs/lisp/frontend.el:847`), each with its own already-
+  workspace-scoped socket (`src/webapp/src/address.ts:71`); consolidation to one
   webview was REFUSED (four objections in the discussion: buffer/xwidget
   binding, per-workspace socket, `SPC .` alignment, no cross-view sharing of
   process memory anyway), and endpoint-per-component ≠ connection-per-
@@ -7492,7 +7492,7 @@ from iteration:
   ┌────────────────────────────────────────────────┐
   │ ▐ Findings · 3 · high              (purple bg) │
   │ ▐ [CONFIRMED] [correctness]                    │
-  │ ▐   daemon/server.go:214        (jump target)  │
+  │ ▐   src/daemon/server.go:214        (jump target)  │
   │ ▐   The sweep drops held prompts on restart    │
   │ ▐   ▸ failure scenario          (folded)       │
   │ ▐ [PLAUSIBLE] [efficiency]  …                  │

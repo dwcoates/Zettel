@@ -48,7 +48,7 @@ name it. `WatchHostWorkspaceRequest`, `ReportPageStateRequest` and
 
 **Why reuse it.** It is the same fact: one Emacs process's identity, minted at
 startup and stable across reconnects and hot reloads
-(`zettel-workspace-editor-instance` in `lisp/rpc.el`). A second message for the same
+(`zettel-workspace-editor-instance` in `src/emacs/lisp/rpc.el`). A second message for the same
 identity would be a respelling. The first draft of this change declared a new
 `EditorInstance` with an `id` field, and protoc refused it as a duplicate. That
 is how the existing message was found.

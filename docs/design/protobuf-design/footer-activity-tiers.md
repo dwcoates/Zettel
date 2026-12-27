@@ -70,10 +70,10 @@ older entry in this file disagrees with it.
 6. **Cherry-pick every commit of the branch onto LOCAL `master`** (NOT the
    merge queue, which is suspended; NOT a merge commit).
 7. **Bounce all systems** so the owner's Emacs runs the new build: rebuild
-   and restart the daemon, shim and webapp (`bin/build-frontend.sh`), and
+   and restart the daemon, shim and webapp (`tools/build/build-frontend.sh`), and
    rebuild and kickstart `shim-store` and `shim-claude-sidecar` (see
    `AGENTS.md` for the deploy path); verify with
-   `bin/readiness-report.sh` and `scripts/agent-shim-doctor.sh`.
+   `tools/diagnose/readiness-report.sh` and `tools/diagnose/agent-shim-doctor.sh`.
 
 ### How the work runs
 
@@ -101,7 +101,7 @@ older entry in this file disagrees with it.
 - Nothing could retire them:
   - The sidecar never read their spools. It claims a spool only from the
     transcript sentence matched by `backgroundSentence`
-    (`agent-shim/claude/shim-sidecar/internal/convert/launch.go:83`,
+    (`src/sidecar/claude/internal/convert/launch.go:83`,
     `Command running in background with ID: X.`); a foreground Bash call the
     vendor moved to the background on its timeout is worded `Command did not
     complete within its 600s timeout and was moved to the background (ID: X).`
@@ -576,17 +576,17 @@ unchanged.
       resolver should rate-limit tail changes before publishing (for
       example, one tail per new line).
     - This is an implementation obligation, not a contract change.
-  - **Webapp (`webapp/src/footer/strip.ts`, `footer.ts`, `tones.ts`):**
+  - **Webapp (`src/webapp/src/footer/strip.ts`, `footer.ts`, `tones.ts`):**
     - The activity cell renders the tier container.
     - For `unpinned`, it compares the client clock to `expires_at_ms`,
       schedules a single re-render at that instant, then draws the enduring
       line.
     - This is the one clock decision the client is allowed.
   - **Elisp is unaffected.**
-    - No `lisp/*.el` source decodes `frontend.v1.FooterView`.
-    - The only mentions are prose comments in `lisp/host.el:30` and
-      `lisp/roster.el:852`.
-    - The check was a grep of `lisp/` for `FooterStatus` and `FooterView`.
+    - No `src/emacs/lisp/*.el` source decodes `frontend.v1.FooterView`.
+    - The only mentions are prose comments in `src/emacs/lisp/host.el:30` and
+      `src/emacs/lisp/roster.el:852`.
+    - The check was a grep of `src/emacs/lisp/` for `FooterStatus` and `FooterView`.
   - **Carried forward unchanged:** `merging_commit` and `authenticating`
     remain salient kinds whose daemon state is never set.
     - `mergingCommit` is declared at `state.go:507` and `authLine` at
@@ -659,7 +659,7 @@ unchanged.
   - *Standing set only, no outcome event:* a wait leaving the set cannot say
     whether it was resumed or given up, and the user wants to know which.
 - **Consequences:**
-  - **Shim** (`agent-shim/claude/shim/src/engine/network-resume.ts`):
+  - **Shim** (`src/shim/claude/src/engine/network-resume.ts`):
     - `NetworkResume` needs an emit seam for the set and the outcomes, fed
       at the same sites that write the `waiting`, `resumed`, `gave_up` and
       `abandoned` records.
@@ -679,7 +679,7 @@ unchanged.
     - Per the owner's visibility-only ruling (see Core design principles),
       a standing wait counts toward NO daemon rule: not the `background`
       status, not the close-quiet check, not the deploy's drain.
-  - **Webapp** (`webapp/src/footer/`): renders the row state, the chip
+  - **Webapp** (`src/webapp/src/footer/`): renders the row state, the chip
     glyph and the transient.
 
 ### 3. The combined model (2026-09-30)

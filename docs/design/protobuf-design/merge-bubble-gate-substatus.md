@@ -86,7 +86,7 @@ Two owner requests on the merge bubble's tests tab:
   their green and red.
 
 Where the numbers come from: the test runner (`testrun`, behind
-`bin/test-all.sh`) schedules each suite as units (a Go package, a chunk of
+`tools/test/test-all.sh`) schedules each suite as units (a Go package, a chunk of
 test files, a harness script) and prints one verdict line per unit. It now
 also prints, as a suite starts, how many units the suite runs. The merge gate
 counts each suite's unit verdicts against that total: "ok" is a pass,

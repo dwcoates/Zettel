@@ -8,13 +8,13 @@ cold-gated workspaces then costs the one web process no page per pass.
 ## Why the gate stands without the page
 
 The webhost already draws the shown workspace's cold gate itself
-(`webapp/src/host/gate.ts`), from the roster's `frontend.v1.RosterColdGate`,
+(`src/webapp/src/host/gate.ts`), from the roster's `frontend.v1.RosterColdGate`,
 whether or not the page is loaded. So holding the page back loses nothing the
 user must answer.
 
 ## Why the editor loads the page
 
-Emacs owns the host's desired state (`lisp/webhost.el`): which pages it holds,
+Emacs owns the host's desired state (`src/emacs/lisp/webhost.el`): which pages it holds,
 at which URL, and the replay to a host that loads. A page the webhost loaded on
 its own would be one Emacs does not know it holds. It would never be unloaded,
 never announced unloading to the daemon, and lost on the next replay. So the

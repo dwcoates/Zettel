@@ -15,9 +15,9 @@ who delegated it to this workspace; it was designed autonomously.
 - ASSUMPTION: the only frontends of the Open tree are the daemon's own
   readers (the resolver, `rosterwalk`, the roster mirror), the webapp's
   sidebar and Emacs's roster reader and tab bar. Verified by grep over
-  `daemon`, `webapp/src`, `lisp` and `testservice` for every retired message.
+  `daemon`, `src/webapp/src`, `lisp` and `testservice` for every retired message.
 - ASSUMPTION: Emacs sends no repository, subsection or children fold. Verified:
-  `lisp/wire-verbs.el` encodes only the backlog, open and recently merged arms.
+  `src/emacs/lisp/wire-verbs.el` encodes only the backlog, open and recently merged arms.
 - ASSUMPTION: no client calls `zettel.v1.FoldRepository` (its own file said
   so). Verified by grep.
 
@@ -211,7 +211,7 @@ sweep.
   decides every Emacs `WatchDaemon` stream as it connects
   (`deploy.Deployer.ElispVerdict`), and Emacs accepts a link on
   `elisp_current` only, reloading and dialing again on `reload_elisp`
-  (`AGENTS.md`, the deploy's elisp step; `lisp/daemon-link.el`). So no
+  (`AGENTS.md`, the deploy's elisp step; `src/emacs/lisp/daemon-link.el`). So no
   stream or call of Emacs reaches a daemon whose contract differs from its
   elisp. Root cause of the error: the analysis reasoned from where elisp is
   loaded (the checkout) and not from the link's verdict gate.

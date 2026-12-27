@@ -285,3 +285,12 @@ and `lisp/verbs.el`), and the standing prompts give agents
 stands until the next deploy. `bin/land-direct.sh` finds the remediation
 changelog by the pattern `*REMEDIATION-CHANGELOG.md`, so it follows a move. No
 document had to be left behind.
+
+## Closing note, 2026-12-27: the moves have landed
+
+Every move traced above has landed, and the forwarders and temporary blocks they
+needed are removed. The layout file the moves read arrived in `0.739.2`. The
+harness, the backends under `src/`, the Emacs directories, the webapp and shim,
+the scripts, and the daemon and protocol moved in the landings from `0.739.2` to
+`0.744.0`. `config.el`, `packages.el` and `doctor.el` stay at the root until the
+owner rules on them.

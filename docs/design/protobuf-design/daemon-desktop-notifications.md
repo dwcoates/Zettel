@@ -6,8 +6,8 @@ Desktop notifications for workspaces are posted by Emacs today. The daemon
 relays typed notifications (`zettel.v1.HostWorkspaceNotification`) over the
 host stream and Emacs decides whether to post a banner, blink a tab, or do
 nothing. Turn-end banners do not go through that path at all: Emacs derives
-them by diffing successive roster pushes (`lisp/roster.el`
-`zettel-workspace-roster--run-finish-edges`, `lisp/session.el`
+them by diffing successive roster pushes (`src/emacs/lisp/roster.el`
+`zettel-workspace-roster--run-finish-edges`, `src/emacs/lisp/session.el`
 `zettel-workspace--maybe-notify-finished`), so a turn that settles while Emacs is not
 watching produces no banner.
 
@@ -27,9 +27,9 @@ workspace's tab) and the tab blink.
   is Emacs's tab bar.
 - **Systems.** `proto` (`zettel.v1` host stream), `daemon` (banner
   decision, banner spawning, click read-back, turn-end firing), Emacs `lisp`
-  (click → tab selection, blink), test support (`lisp/testsupport/fakedaemon`,
+  (click → tab selection, blink), test support (`src/emacs/lisp/testsupport/fakedaemon`,
   `e2e`). Owner confirmed this list.
-- **Non-additive changes.** The banner backends leave `lisp/notifications.el`;
+- **Non-additive changes.** The banner backends leave `src/emacs/lisp/notifications.el`;
   the roster-diff turn-end banner (`zettel-workspace--maybe-notify-finished`, via
   `zettel-workspace-roster-finish-functions`) is removed; the host stream's
   notification arm stops asking Emacs to decide presentation; Emacs's focus
@@ -141,10 +141,10 @@ Accepted as proposed, no amendments:
   `HostNotificationQuestionAsked`. Nothing else in `src/proto/src` referenced them
   (grep).
 - **Why.** Its only consumer was Emacs's presentation policy
-  (`zettel-host--notify`, `lisp/host.el`): banner or tab blink. The daemon
+  (`zettel-host--notify`, `src/emacs/lisp/host.el`): banner or tab blink. The daemon
   now posts banners, and the tab blink is already drawn from the roster's
   attention marker (`zettel-workspace-status-sync-attention`,
-  `lisp/status.el:1145`), so the host-stream blink was a second trigger for
+  `src/emacs/lisp/status.el:1145`), so the host-stream blink was a second trigger for
   the same blink.
 - **Consequences.**
   - The daemon's internal `sessionwatcher.HostNotification` stops being a
@@ -153,7 +153,7 @@ Accepted as proposed, no amendments:
   - Permission, question and agent-push notifications move to the daemon's
     banner too, under the same focus rule.
   - Elisp removed: `zettel-host--notify` and its notification decoding,
-    the banner backends in `lisp/notifications.el`, and the roster-diff
+    the banner backends in `src/emacs/lisp/notifications.el`, and the roster-diff
     turn-end banner (`zettel-workspace--maybe-notify-finished` on
     `zettel-workspace-roster-finish-functions`).
 

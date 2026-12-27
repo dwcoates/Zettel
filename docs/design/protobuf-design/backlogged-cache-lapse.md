@@ -73,7 +73,7 @@ do them all yourselves").
 
 ## Implementation notes
 
-- Shim (`agent-shim/claude/shim/src/engine/keepalive.ts`).
+- Shim (`src/shim/claude/src/engine/keepalive.ts`).
   - `KeepaliveCadence.hold()` and `run()`; a held cadence projects the lapse
     on every hold and every anchor change.
   - The verdict is `engine/cold.ts`'s `sessionCacheLapse`, through the same

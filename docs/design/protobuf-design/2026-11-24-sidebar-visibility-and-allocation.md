@@ -27,7 +27,7 @@ server-driven UI).
     sync merge's active phases and keep-alive beats; one keep-alive tick after
     a backlog or close) are stated at the derivation.
   - Reopens: the run rule `wsm.Workspace.Runs` (every visible workspace runs)
-    and Emacs's own page-residency rules in `lisp/page-unload.el`.
+    and Emacs's own page-residency rules in `src/emacs/lisp/page-unload.el`.
   - Does not claim: that a shown workspace's shim runs, or that its page is
     loaded.
 - **The daemon is the one source of truth for "viewed".** The viewed mark, the
@@ -53,12 +53,12 @@ server-driven UI).
 - Why a oneof and not a second bool beside `surfaced`: `surfaced` without
   coverage was a meaningless state the two bools could express; the three arms
   are the three states there are.
-- Consequences: Emacs's strict decoder (`lisp/wire-roster.el`,
+- Consequences: Emacs's strict decoder (`src/emacs/lisp/wire-roster.el`,
   `zettel-workspace-wire-decode-roster-open-row`) must learn `foldCover` and drop
   `surfaced` in the same change, or every roster push is refused. The webapp's
-  fold rules in `webapp/src/styles.css` (the `.repo.folded .rows ...` block
+  fold rules in `src/webapp/src/styles.css` (the `.repo.folded .rows ...` block
   near line 1045 and the reduced-motion copy near line 5190) become rules
-  keyed on the row's own class. `webapp/src/sidebar/row.ts`,
+  keyed on the row's own class. `src/webapp/src/sidebar/row.ts`,
   `fold-fade.ts` and `open-count.ts` read the arm.
 
 ## Workspace resource allocation: the settled rules
@@ -145,7 +145,7 @@ them. Each clock is a product rule, not a bound on an operation.
 - WHY: the owner wants one source of truth for workspace resource
   allocation, with "not shown, so no page" structurally guaranteed. The editor
   used to weigh dormancy, visits and its own ten-second timer
-  (`lisp/page-unload.el`); the daemon now derives the verdict
+  (`src/emacs/lisp/page-unload.el`); the daemon now derives the verdict
   (`src/daemon/internal/resolve/sidebar/page.go`, `pageVerdict`), reading
   visibility first so a not-visible workspace can never be `loaded`, and arms
   one timer for the earliest clock so the verdict flips on time.

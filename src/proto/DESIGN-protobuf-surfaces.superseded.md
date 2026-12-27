@@ -202,7 +202,7 @@ from a page that lost a durable one, which is data loss reported as normal.
 ## Implementation and integration status
 
 **The proto tree is restructured onto the five surfaces; no consumer has been
-migrated.** `src/daemon/`, `src/webapp/` and `agent-shim/` are mid-rewrite and do not
+migrated.** `src/daemon/`, `src/webapp/` and `src/shim/` are mid-rewrite and do not
 build against it, which is the expected steady state until the gaps below are
 reconciled.
 

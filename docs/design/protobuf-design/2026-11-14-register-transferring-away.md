@@ -6,7 +6,7 @@
 
 During a handover the successor refuses a workspace it is still adopting with
 `not_yet_adopted`, naming the incumbent. Emacs then re-registers the workspace
-at the incumbent (`lisp/host.el` `zettel-workspace-host-view-where-served`), and the
+at the incumbent (`src/emacs/lisp/host.el` `zettel-workspace-host-view-where-served`), and the
 incumbent answered SUCCESS for a workspace it had already handed to the
 successor. `internal/workspace` `admit` had stopped claiming serving ownership
 back for it, but the registration still succeeded, so Emacs stayed attached

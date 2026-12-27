@@ -47,7 +47,7 @@ Work uninterrupted, no questions, in-session (no implementation subagents).
   `accounting_e2e_test.go`, `compaction_e2e_test.go`,
   `producerfaults_e2e_test.go`, `remainder_e2e_test.go`. `go vet ./` passes.
   NEXT: run the touched scenarios —
-  `cd e2e && TMPDIR=/tmp ../bin/background.sh go test ./ -count=1 -run 'TestRateLimit|TestAccountUsage|TestSampled|Compact|ContextTip|TokensReminder|QueryEof|QueryFail|Push' -timeout 30m`
+  `cd e2e && TMPDIR=/tmp ../tools/test/background.sh go test ./ -count=1 -run 'TestRateLimit|TestAccountUsage|TestSampled|Compact|ContextTip|TokensReminder|QueryEof|QueryFail|Push' -timeout 30m`
   — fix failures, then commit ("test(e2e): the footer scenarios read the
   combined model").
 
@@ -137,7 +137,7 @@ Work uninterrupted, no questions, in-session (no implementation subagents).
     owner's worked example in the daemon integration suite.
 4a. OWNER REQUESTS QUEUED 2026-09-30 (implement when convenient, before the
     docs and green pass so they land in the same cherry-pick):
-    - Response bubble's top-right token figure (`webapp/src/feed/cards/
+    - Response bubble's top-right token figure (`src/webapp/src/feed/cards/
       response.ts` `drawFeedResponseUsageStamp`, `.usage-stamp`) colored by
       the SAME subroutine/gradient spec the footer's token count uses
       (`footer/strip.ts` `footerTokensHeatColor`, `--token-heat-0..3`,
@@ -147,7 +147,7 @@ Work uninterrupted, no questions, in-session (no implementation subagents).
       daemon rule and one shared client color function, no re-derivation.
     - Scroll auto-collapse of an expanded feed item fires ONLY once no part
       of the item is visible in the feed viewport (today it fires earlier).
-      Find the auto-collapse-on-scroll owner in `webapp/src/feed/` /
+      Find the auto-collapse-on-scroll owner in `src/webapp/src/feed/` /
       `scroll.ts`; test with the item partly visible (stays open) and fully
       scrolled out (collapses), both directions.
 4b. SPLIT THE INTERRUPT VERDICT (owner, 2026-09-30; lands WITH the
@@ -197,7 +197,7 @@ Work uninterrupted, no questions, in-session (no implementation subagents).
 6. Green everywhere, CHECK EXIT CODES (`make test` hides a gofmt failure
    behind a 2-line output): daemon `make test`, `make integration`; shim
    typecheck/lint/test/test:integration (ZETTEL_FORBID_VENDOR_CALLS=1,
-   via bin/background.sh); webapp typecheck/lint/test/test:integration/
+   via tools/test/background.sh); webapp typecheck/lint/test/test:integration/
    test:webkit; proto `make validate`; the touched e2e scenarios.
 7. Consolidation sweep over `git diff master..HEAD`; extractions as their own
    behavior-preserving commits with tests.
@@ -207,10 +207,10 @@ Work uninterrupted, no questions, in-session (no implementation subagents).
    `.claude/skills/zettel-merge-queue/SKILL.md`), NOT by cherry-pick. Run the final
    consolidation sweep first. On a parked, failed or refused merge, report
    the reason and stop.
-9. Bounce all systems: `bin/build-frontend.sh` + restart zettel; build
+9. Bounce all systems: `tools/build/build-frontend.sh` + restart zettel; build
    shim-store and shim-claude-sidecar into `$ZETTEL_HOME/bin` and
-   `launchctl kickstart`; verify `bin/readiness-report.sh` and
-   `scripts/agent-shim-doctor.sh`; hot-load touched `.el` (lisp/panels.el) into
+   `launchctl kickstart`; verify `tools/diagnose/readiness-report.sh` and
+   `tools/diagnose/agent-shim-doctor.sh`; hot-load touched `.el` (src/emacs/lisp/panels.el) into
    the main Emacs (never test-*.el).
 
 ## Leftovers to mention in the final report (out of scope)

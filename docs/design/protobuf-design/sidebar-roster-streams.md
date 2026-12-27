@@ -170,9 +170,9 @@ cannot cover them. Instead:
   push therefore reaches every live subscription. A subscription that dies
   first resets the page's copy of every stream. The refetch is a separate
   wait and carries its own deadline, sized from the measured page latency
-  (`webapp/src/sidebar/merged-pages.ts`). CORRECTION (2026-11-16): an earlier
+  (`src/webapp/src/sidebar/merged-pages.ts`). CORRECTION (2026-11-16): an earlier
   revision of this paragraph said the webapp's request client bounds the
-  refetch; it does not (`webapp/src/rpc/unary.ts` `callUnary` sets no
+  refetch; it does not (`src/webapp/src/rpc/unary.ts` `callUnary` sets no
   deadline). The claim was asserted without checking that function. `sidebar.merged-pages.hold-released`
   records `held_ms`, the measurement a later bound would be sized from.
 - A failed refetch is logged through the page's canonical logger and the
@@ -214,9 +214,9 @@ group. Added `RosterMergedSection.merged_revision` (12; tags 10 and 11 are the s
 
 **Consequences.**
 
-- `webapp/src/sidebar/roster.ts` `mergedGroupFacts`, `drawMergedTodayCount`,
+- `src/webapp/src/sidebar/roster.ts` `mergedGroupFacts`, `drawMergedTodayCount`,
   `tickGroupHover` read the summary, not rows.
-- `webapp/src/sidebar/band-fit.ts` sizes what is drawn, the loaded rows,
+- `src/webapp/src/sidebar/band-fit.ts` sizes what is drawn, the loaded rows,
   never the summary.
 - `src/daemon/internal/resolve/sidebar/sections.go` `mergedSection` stops
   building rows; `merged_window.go` `recentMerges` serves the pages and the
@@ -246,7 +246,7 @@ durable instant, which no move changes, and the waiting line's clock ticks
 from it. Removing it would remove a drawn clock, a look-and-feel change the
 owner has not asked for. If the owner reads "identity and order only" as
 excluding it, that is a one-field removal plus the clock's removal from
-`webapp/src/sidebar/merge-queue-view.ts` `drawRosterMergeQueueWaiting`.
+`src/webapp/src/sidebar/merge-queue-view.ts` `drawRosterMergeQueueWaiting`.
 
 ### 5. `zettel.v1.ListMergedWorkspaces`
 
@@ -279,14 +279,14 @@ more { rows, omitted } } }` | `error { unknown_repository | not_ready }`.
 | `src/daemon/internal/rostermirror/mirror.go` | every row of each roster | holds the latest snapshot of each stream it is sent and reads open, backlogged and closed; merged workspaces are never served, so never mirrored |
 | `src/daemon/internal/server/workspace_mentions.go`, `src/daemon/cmd/zettel/agentcli.go` | `rosterwalk.OpenRows(roster)` | the workspaces stream |
 | `src/proto/helpers/go/rosterwalk` `MergedRows`, `AllRows` | merged rows of the roster | `MergedRows` removed; `AllRows` walks a push's streams |
-| Emacs `lisp/roster.el` `zettel-workspace-roster-walk` | merged band rows walked | not walked; the closed stream walked |
-| Emacs switcher `lisp/commands.el` (`SPC p p`, `SPC p P`) | merged rows off the roster | `ListMergedWorkspaces`, every repository, most recently merged: the first three pages for the 25 most recent, every page for `SPC p P` |
-| Emacs verbs name lookups (`lisp/verbs.el` `zettel-workspace-verbs--all-rows`) | every walked row, merged included | streams first, then the merged pages |
-| Emacs log retention (`lisp/core.el` `zettel-workspace--roster-workspace-dirs`) | every walked row's dir, merged included | streams' dirs plus every merged page's dirs |
+| Emacs `src/emacs/lisp/roster.el` `zettel-workspace-roster-walk` | merged band rows walked | not walked; the closed stream walked |
+| Emacs switcher `src/emacs/lisp/commands.el` (`SPC p p`, `SPC p P`) | merged rows off the roster | `ListMergedWorkspaces`, every repository, most recently merged: the first three pages for the 25 most recent, every page for `SPC p P` |
+| Emacs verbs name lookups (`src/emacs/lisp/verbs.el` `zettel-workspace-verbs--all-rows`) | every walked row, merged included | streams first, then the merged pages |
+| Emacs log retention (`src/emacs/lisp/core.el` `zettel-workspace--roster-workspace-dirs`) | every walked row's dir, merged included | streams' dirs plus every merged page's dirs |
 
 ### 7. The webapp's merged band loads and unloads for real
 
-Replaces `webapp/src/sidebar/deploys-more.ts`'s page-local hide/show:
+Replaces `src/webapp/src/sidebar/deploys-more.ts`'s page-local hide/show:
 
 - Folded section: no page is loaded; every loaded page is released at the
   fold.

@@ -17,7 +17,7 @@ Design ran autonomously (no co-design was asked for).
   the sampled account usage, across every system, leaving the rate-limit
   event as the footer's one source of allowance figures.
 - What is built: nothing new. The change is removal only.
-- Frontend: yes. The footer's enduring line (`webapp/src/footer`) draws
+- Frontend: yes. The footer's enduring line (`src/webapp/src/footer`) draws
   `frontend.v1.FooterActivityEnduring`; figma→idl governs, and the drawn
   boxes that lose their producer leave the contract with them.
 - Systems: proto (`conversation.v1`, `frontend.v1`), the daemon (footer
@@ -83,7 +83,7 @@ Walked top-down by containment, leaf package first:
   - The enduring line is now one of two arms: `usage` (some weekly or overage
     figure is on hand) or `unobserved`.
   - The webapp drops its seat-spend drawing, its session-allowance segment and
-    any sample handling (`webapp/src/footer/activity.ts`).
+    any sample handling (`src/webapp/src/footer/activity.ts`).
   - ACCEPTED COST: an enterprise per-seat account that the vendor never sends
     a rate-limit event for draws "unobserved" forever. That is the honest
     state of what is known: nothing measures the seat's spend any more.

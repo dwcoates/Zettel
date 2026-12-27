@@ -30,8 +30,8 @@ note must name that workspace as the one the cited issue corresponds to.
   (`harness/prompts/workspace-oneshot-context-preamble.md`), loaded from the daemon's
   own corpus like the fork-into-primary note, because it is the daemon's
   statement of fact about Zettel workspaces rather than repository policy.
-  Every client that decodes `CreateWorkspaceError` (`lisp/wire-verbs.el`,
-  `webapp/src/sidebar/create.ts`) learns the new arm.
+  Every client that decodes `CreateWorkspaceError` (`src/emacs/lisp/wire-verbs.el`,
+  `src/webapp/src/sidebar/create.ts`) learns the new arm.
 
 ### The context workspace's selected bubble (comment-only change, 2026-10-30)
 

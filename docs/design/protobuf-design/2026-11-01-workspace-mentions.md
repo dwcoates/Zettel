@@ -31,7 +31,7 @@ then the endpoint, then its view message.
   each target a name and the `workspace.v1.WorkspaceRef` a click selects.
 - **Why a daemon-served set and not the page's own roster**: in production the
   page holds no roster. The sidebar is a separate web view
-  (`webapp/src/host/sidebar-page.ts`) and every workspace page is an iframe at
+  (`src/webapp/src/host/sidebar-page.ts`) and every workspace page is an iframe at
   its own origin inside the host, so the roster would have to be relayed
   sidebar → BroadcastChannel → host → postMessage → page with a replay on every
   hello. Subscribing each page to the full roster instead would push the whole
@@ -87,6 +87,6 @@ then the endpoint, then its view message.
     leaves the set at the first publication after it ages out rather than at
     the exact instant. A click on a just-expired target still reopens it, which
     is the click's intent.
-  - The webapp's one click handler (`webapp/src/feed/workspace-mentions.ts`)
+  - The webapp's one click handler (`src/webapp/src/feed/workspace-mentions.ts`)
     switches on the arm: `jumpToWorkspace` for open,
     `openAndJumpToWorkspace` for closed.

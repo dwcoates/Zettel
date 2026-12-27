@@ -26,8 +26,8 @@ the protobufs together.
   gains a GraphQL call, the server's agent-API handlers, prompt-origin
   classification, the feed's author labels), state store `wsm` (one new event
   bit, two new tables), the `zettel` CLI (new verbs and the new event
-  name), Emacs (`lisp/wire-common.el`'s list of origins no client sends), the
-  fake daemon (`lisp/testsupport/fakedaemon`), harness (the
+  name), Emacs (`src/emacs/lisp/wire-common.el`'s list of origins no client sends), the
+  fake daemon (`src/emacs/lisp/testsupport/fakedaemon`), harness (the
   `/zettel-workspaces` skill, a new brief).
 - Non-additive changes: none to the wire. Every proto change is a new enum
   value, a new oneof arm, a new optional field, a new message or a new rpc.

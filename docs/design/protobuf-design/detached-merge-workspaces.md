@@ -163,7 +163,7 @@ increment.
   has nothing to switch to.
 - Consequences: the webapp draws the button in the bubble head and calls
   `SelectWorkspace` with the ref, as the merge queue tab's entries already
-  do (`webapp/src/feed/merge/queue.ts:160`). The daemon re-pushes the head
+  do (`src/webapp/src/feed/merge/queue.ts:160`). The daemon re-pushes the head
   when the cleanup removes the workspace.
 
 ### 4. The parent's feed marks where a merge handback reached it

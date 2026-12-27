@@ -190,10 +190,10 @@ Drawing, under the repository's Merge Queue group, below the queue:
 
 ### Webapp
 
-- `drawRosterMergeQueueOffQueue` (`webapp/src/sidebar/merge-queue-view.ts`)
+- `drawRosterMergeQueueOffQueue` (`src/webapp/src/sidebar/merge-queue-view.ts`)
   draws each row after the queue's own lines: name, cause label, `↺`
   (RequeueMerge at the back, as the user) and `✕` (DiscardMerge, as the user).
-  Refusal words live in `webapp/src/rpc/merge-queue-refusal.ts`.
+  Refusal words live in `src/webapp/src/rpc/merge-queue-refusal.ts`.
 
 ### Correction: a closed workspace's exit ends its request (2026-11-12)
 

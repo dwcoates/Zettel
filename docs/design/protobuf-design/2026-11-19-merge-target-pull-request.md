@@ -9,7 +9,7 @@ browser.
 ## Assumptions (autonomous design)
 
 - Frontend component: yes. The branch line is drawn by
-  `webapp/src/feed/merge/merge.ts`; figma→idl governs.
+  `src/webapp/src/feed/merge/merge.ts`; figma→idl governs.
 - Systems: proto, daemon (merge orchestrator, workspace link verbs, wsm layout
   step), webapp. No elisp consumer reads the head label.
 - Non-additive: `frontend.v1.FeedMergeHead.label` (tag 2) is retired, and

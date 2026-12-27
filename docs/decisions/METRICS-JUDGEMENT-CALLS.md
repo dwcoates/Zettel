@@ -21,14 +21,14 @@ Each entry says what was decided, why, and what it departs from.
 ## 2. The metrics root is opt-in by flag
 
 - `--metrics-root` (empty is off), passed by the production launchers
-  (`lisp/daemon.el`, the store and sidecar plists). Tests run without a
+  (`src/emacs/lisp/daemon.el`, the store and sidecar plists). Tests run without a
   listener unless they ask for one, so no test writes into the live
   targets directory.
 
 ## 3. The version is not stamped into binaries
 
 - Plan said: stamp the version in with `-ldflags -X`.
-- Conflict: `bin/build-frontend.sh` builds with `-buildvcs=false` because
+- Conflict: `tools/build/build-frontend.sh` builds with `-buildvcs=false` because
   the deploy decides staleness by each binary's CONTENT HASH. Stamping a
   version would change every binary's hash on every landing and bounce every
   service for nothing.
@@ -49,17 +49,17 @@ Each entry says what was decided, why, and what it departs from.
   - A version is a property of the deployed source tree, which is what a
     regression hunt groups by; the content hashes say which programs
     actually changed between two versions.
-- A first cut had `bin/build-frontend.sh` write a version file; it was
+- A first cut had `tools/build/build-frontend.sh` write a version file; it was
   dropped because the daemon's own deploy builds in staging and installs,
   so the daemon is the one place that knows when a version is deployed.
 
 ## 4. The shared package lives in the shared logging module
 
-- Plan said: a new module beside `agent-shim/logging/go`.
+- Plan said: a new module beside `src/logging/go`.
 - Decided: `zettel/logging/metrics`, a package inside that module.
-- Why: the deploy's staleness pathspecs (`bin/lib-deploy-stamp.sh`) and the
-  build's pre-flight (`bin/build-frontend.sh` `require_go_source_dirs`)
-  already cover `agent-shim/logging/` for every Go runtime, and the module
+- Why: the deploy's staleness pathspecs (`tools/lib/lib-deploy-stamp.sh`) and the
+  build's pre-flight (`tools/build/build-frontend.sh` `require_go_source_dirs`)
+  already cover `src/logging/` for every Go runtime, and the module
   already hosts the other runtime-wide packages (`profiling`,
   `buildreport`). A new module would need every one of those tables
   extended, and a table someone forgets reads as "fully deployed".
@@ -70,7 +70,7 @@ Each entry says what was decided, why, and what it departs from.
 
 - Installed by its own `program` entry (`brew install victoriametrics`) and
   run by a `launchd_service` whose program is that installed command
-  (`bin/requirements.sh` learned the `command` and `files` shapes for it).
+  (`tools/install/requirements.sh` learned the `command` and `files` shapes for it).
 - It listens on `127.0.0.1:8428`, the one fixed port in the design: no test
   ever starts it, so nothing can collide with it, and the skill needs one
   address to query.
@@ -87,14 +87,14 @@ Each entry says what was decided, why, and what it departs from.
   the target files' `program` label colliding with the build info's own
   (`exported_program`), so targets now carry `instance` alone.
 - Not done on the owner's machine: installing VictoriaMetrics and loading the
-  service. Both are outside the repository; `bin/requirements.sh install` (or
+  service. Both are outside the repository; `tools/install/requirements.sh install` (or
   `/install-zettel`) does them.
 
 ## 6. Vendor bytes are not counted yet: the owner's call
 
 - The plan (step 7) and the owner's ruling put network counting in the shim.
 - Verified: the vendor HTTP is made by the agent SDK's bundled `claude`
-  child process (`agent-shim/claude/shim/src/sdk/real-query.ts`,
+  child process (`src/shim/claude/src/sdk/real-query.ts`,
   `spawnClaudeCodeProcess`), not by the shim's Node process, so the shim has
   no bytes of its own to count.
 - The two ways to count them:
@@ -112,7 +112,7 @@ Each entry says what was decided, why, and what it departs from.
 ## 7. The profile tool keeps its own 2-second sampler
 
 - Plan said: the process collector replaces the `ps` sampler in
-  `bin/profile-zettel.sh`.
+  `tools/diagnose/profile-zettel.sh`.
 - Decided: both stay, each for its own question.
   - The profile session samples every 2 seconds for its 30-minute window
     and ranks individual processes, every WebKit process on the host
@@ -136,7 +136,7 @@ Each entry says what was decided, why, and what it departs from.
   is measured by the page from the instant Emacs hands it
   (`zettel-workspace-webhost-note-switch`), and Emacs's CPU and memory come from
   the daemon's process collector. So no Emacs encoder for the rpc was
-  written; the first Emacs-measured latency adds one to `lisp/rpc.el`.
+  written; the first Emacs-measured latency adds one to `src/emacs/lisp/rpc.el`.
 
 ## 9. Emacs's own restart is not timed
 

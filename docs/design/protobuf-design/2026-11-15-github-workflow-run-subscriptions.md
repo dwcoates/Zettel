@@ -23,8 +23,8 @@ autonomously: the owner did not ask to design the protobufs together.
 - Systems: daemon (`prwatch` watcher, `ghclient` leaf, the server's agent-API
   handlers, prompt-origin classification, the feed's author label), state
   store `wsm` (two new tables), the `zettel` CLI, Emacs
-  (`lisp/wire-common.el`'s list of origins no client sends), the fake daemon
-  (`lisp/testsupport/fakedaemon`), harness (the `/zettel-workspaces`
+  (`src/emacs/lisp/wire-common.el`'s list of origins no client sends), the fake daemon
+  (`src/emacs/lisp/testsupport/fakedaemon`), harness (the `/zettel-workspaces`
   skill, a new brief).
 - Non-additive changes: none. Every change is a new message, rpc, file or
   enum value.

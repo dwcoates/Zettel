@@ -5,7 +5,7 @@
 ## The defect
 
 A named ERT selection failed in the runner's reuse step (it read
-`lisp/test-wire-verbs.el/test-wire-verbs.el`). The runner logged the error
+`src/emacs/lisp/test-wire-verbs.el/test-wire-verbs.el`). The runner logged the error
 and exited 1 without writing any event, so the daemon could only answer
 `zettel.v1.RunTestsError.runner_failed` with the log's tail, and
 `zettel.v1` `RunTests`'s caller printed "the run did not report how it

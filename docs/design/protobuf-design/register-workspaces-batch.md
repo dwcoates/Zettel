@@ -21,8 +21,8 @@ Design mode: autonomous.
   the fake daemon's handler, and the Emacs codec and caller.
 - No frontend component.
 - Systems: daemon (`internal/server`, `internal/workspace`), Emacs
-  (`lisp/wire-host.el`, `lisp/rpc.el`, `lisp/host.el`), the ERT fake daemon
-  (`lisp/testsupport/fakedaemon`). The webapp and shim do not call it.
+  (`src/emacs/lisp/wire-host.el`, `src/emacs/lisp/rpc.el`, `src/emacs/lisp/host.el`), the ERT fake daemon
+  (`src/emacs/lisp/testsupport/fakedaemon`). The webapp and shim do not call it.
 - Non-additive: none. RegisterWorkspace stays for single registrations
   (onboarding, a lost stream, a dead connection, a handover's serving address).
 

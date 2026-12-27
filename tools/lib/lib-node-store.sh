@@ -72,14 +72,6 @@
 # shellcheck disable=SC2034 # read by the scripts that source this library
 NODE_STORE_PACKAGES=(src/shim/claude src/webapp src/tree-sitter-tldr)
 
-# NODE_STORE_RETIRED_PACKAGES — TEMPORARY, for the source reorganization: where
-# the shim and the webapp stood before src/. A checkout keeps the untracked
-# node_modules link it had there, a shim already running reads its dependencies
-# through it, and a branch from before the move still has its package there, so
-# the store's gc protects what they name. Nothing installs or links here.
-# shellcheck disable=SC2034 # read by the scripts that source this library
-NODE_STORE_RETIRED_PACKAGES=(agent-shim/claude/shim webapp)
-
 # NODE_STORE_INSTALL_SECS — the bound on one npm install of a package
 # (node_store_bounded). The slowest healthy install measured is
 # tree-sitter-tldr's `npm ci`, 17s under merge-gate load with its

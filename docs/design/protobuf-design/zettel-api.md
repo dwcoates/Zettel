@@ -268,7 +268,7 @@ request that the API and the workspace skill cover it).
 Consequences, accepted:
 
 - Every caller of CreateWorkspace and MergeWorkspace breaks: the editor
-  (`lisp/verbs.el`, `lisp/wire-verbs.el` and the fake daemon), the webapp
+  (`src/emacs/lisp/verbs.el`, `src/emacs/lisp/wire-verbs.el` and the fake daemon), the webapp
   (`sidebar/create.ts`, `sidebar/roster.ts`, `feed/bubble-more.ts`), the
   daemon's command-file ingress (being removed) and `zettel merge-queue`.
 - The daemon must locate a subagent's transcript under a workspace's session

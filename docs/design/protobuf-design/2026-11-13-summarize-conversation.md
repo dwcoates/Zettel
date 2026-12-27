@@ -14,7 +14,7 @@ the summary is its own operation with its own bound.
 - Objective: no `StartSession` ever runs a summarizer, so its bound covers only
   the vendor opening; the summarizer gets a bound sized from its own measured
   time.
-- Systems: `proto` (shim.v1), the shim (`agent-shim/claude/shim`), the daemon
+- Systems: `proto` (shim.v1), the shim (`src/shim/claude`), the daemon
   (`src/daemon/internal/workspace`, `src/daemon/internal/shimclient`) and the
   integration fakeshim. No frontend component: the compaction's phases already
   ride the session stream unchanged.

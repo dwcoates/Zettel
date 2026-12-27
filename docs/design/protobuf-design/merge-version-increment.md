@@ -19,7 +19,7 @@ lands the merge.
   the target's tip before the landing to the landed commit, never earlier from
   a stored guess, since a rebase can change what a merge brings. A batch asks
   it of each merge's own changes. The queue summary's "Will tag version" asks
-  it of the branch as it stands, and `bin/land-direct.sh` asks it through
+  it of the branch as it stands, and `tools/deploy/land-direct.sh` asks it through
   `zettel merge-queue next-version`. A git failure is a tagging fault, never a
   silent patch. It needs no lifecycle configuration beyond `version_tag`.
 

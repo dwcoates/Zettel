@@ -24,43 +24,57 @@ var approvedEntries = map[string][]string{
 		".claude", ".gitattributes", ".githooks", ".github", ".gitignore", ".zettel",
 		"AGENTS.md", "CLAUDE.md", "LICENSE", "README.md", "go.work", "go.work.sum", "requirements.json",
 		"assets", "bin", "docs", "harness", "skills", "src", "tests", "tools",
-		"wifi-helper",
-		// Loose files a later move takes elsewhere.
+		// What a Doom configuration of the user's own loads from the root.
 		"config.el", "doctor.el", "packages.el",
-		// Forwarders to harness/, for what a version already running names.
-		"metaprompt.md", "prompts",
 	},
+	"assets":  {"glyphs", "p05.png", "p1.png", "p2.png", "p3.png"},
+	"bin":     {"logs.sh", "zettel", "zettel-emacs", "zettel-emacs-refresh", "zettel-install", "zettel-runtime"},
 	"harness": {"metaprompt", "prompts"},
 	"tests":   {"e2e", "testdata"},
-	// The commands, and the temporary forwarders at the old places of scripts
-	// now in tools/ (docs/developer/checkout-layout.md, "Forwarders").
-	"bin": {
-		"logs.sh", "zettel", "zettel-emacs", "zettel-emacs-refresh", "zettel-install", "zettel-runtime",
-		"build-frontend.sh", "deploy-landing.sh", "hooks", "requirements.sh", "test-all.sh",
-		"test-all.sh.accepts", "with-cpu-load.sh",
-	},
-	"tools": {"AGENTS.md", "build", "deploy", "diagnose", "install", "lib", "lint", "test"},
+	"tools":   {"AGENTS.md", "build", "deploy", "diagnose", "install", "lib", "lint", "test"},
 	"tools/test": {
 		"background.sh", "coverage-honesty.mjs", "coverage-honesty.sh", "cpu-clamp.py", "e2e-perf.sh",
 		"ensure-e2e-deps.sh", "fake-git.go", "fake-git.sh", "require-background.mjs", "runner", "service",
 		"test-all.sh", "test-all.sh.accepts", "test-background.sh", "test-e2e-perf.sh", "test-e2e.sh",
-		"test-forwarders.sh", "test-test-all.sh", "test-wifi-helper.sh", "test-with-cpu-load.sh",
-		"test_time.csv", "with-cpu-load.sh",
+		"test-test-all.sh", "test-wifi-helper.sh", "test-with-cpu-load.sh", "test_time.csv",
+		"with-cpu-load.sh",
 	},
 	"docs": {
 		"archive", "decisions", "design", "developer", "investigations", "operations", "optimization", "plans",
 		"todo.md", "user",
 	},
-	"src": {"daemon", "emacs", "launcher", "logging", "metrics", "proto", "services", "shared", "shim", "sidecar", "sockethold", "store", "tree-sitter-tldr", "webapp"},
+	"src":       {"daemon", "emacs", "launcher", "logging", "metrics", "proto", "services", "shared", "shim", "sidecar", "sockethold", "store", "tree-sitter-tldr", "webapp"},
+	"src/emacs": {"doom", "init", "lisp", "prepare-commit-msg-emoji.sh"},
 	"src/services": {
 		".gitignore", "AGENTS.md", "chessboard", "learn", "login", "news-digest", "resources", "watcher", "wifi",
 	},
+	"src/shim": {"AGENTS.md", "claude", "lock", "vendor-holder"},
+}
+
+// approvedSubdirectories is every directory each tools/ group may hold. A
+// group's files are free, since each new script adds one.
+var approvedSubdirectories = map[string][]string{
+	"tools/build":    nil,
+	"tools/deploy":   {"hooks"},
+	"tools/diagnose": nil,
+	"tools/install":  {"second-install", "testdata"},
+	"tools/lib":      nil,
+	"tools/lint":     nil,
 }
 
 // strayEntries answers every entry, as its path from root, that a directory of
 // approved holds without listing it, sorted. An entry git ignores is none, nor
 // is a directory holding no file, which git does not track.
 func strayEntries(root string, approved map[string][]string) ([]string, error) {
+	return strays(root, approved, false)
+}
+
+// straySubdirectories is strayEntries of the directories alone.
+func straySubdirectories(root string, approved map[string][]string) ([]string, error) {
+	return strays(root, approved, true)
+}
+
+func strays(root string, approved map[string][]string, directoriesOnly bool) ([]string, error) {
 	var strays []string
 	for dir, names := range approved {
 		entries, err := repofiles.ReadDir(filepath.Join(root, filepath.FromSlash(dir)))
@@ -69,7 +83,7 @@ func strayEntries(root string, approved map[string][]string) ([]string, error) {
 		}
 		for _, e := range entries {
 			// .git is git's own: a directory, or a linked worktree's file.
-			if e.Name() == ".git" || slices.Contains(names, e.Name()) {
+			if e.Name() == ".git" || slices.Contains(names, e.Name()) || directoriesOnly && !e.IsDir() {
 				continue
 			}
 			if e.IsDir() {
@@ -110,14 +124,18 @@ func TestTheListedDirectoriesHoldOnlyApprovedEntries(t *testing.T) {
 	root := sourcescan.RepoRoot(t)
 
 	// Act.
-	strays, err := strayEntries(root, approvedEntries)
-
-	// Assert.
+	entries, err := strayEntries(root, approvedEntries)
 	if err != nil {
 		t.Fatalf("list the repository's directories: %v", err)
 	}
-	for _, stray := range strays {
-		t.Errorf("%s is not an approved entry: put it where %s says, or add it to approvedEntries in src/daemon/reposcans/layout_test.go if the rules give it that place", stray, layoutRules)
+	subdirectories, err := straySubdirectories(root, approvedSubdirectories)
+
+	// Assert.
+	if err != nil {
+		t.Fatalf("list the tools' groups: %v", err)
+	}
+	for _, stray := range slices.Concat(entries, subdirectories) {
+		t.Errorf("%s is not an approved entry: put it where %s says, or approve it in src/daemon/reposcans/layout_test.go if the rules give it that place", stray, layoutRules)
 	}
 }
 
@@ -170,6 +188,28 @@ func TestStrayEntries(t *testing.T) {
 				t.Fatalf("strayEntries = %v, want %v", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestStraySubdirectoriesNamesDirectoriesAlone(t *testing.T) {
+	// Arrange.
+	root := t.TempDir()
+	for _, rel := range []string{"tools/a.sh", "tools/hooks/h.sh", "tools/nested/n.sh"} {
+		full := filepath.Join(root, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte("x\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Act.
+	got, err := straySubdirectories(root, map[string][]string{"tools": {"hooks"}})
+
+	// Assert.
+	if err != nil || !slices.Equal(got, []string{"tools/nested"}) {
+		t.Fatalf("straySubdirectories = %v, %v; want tools/nested alone", got, err)
 	}
 }
 

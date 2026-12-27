@@ -5442,7 +5442,7 @@ The comment must explain *why*, not *what*. "Calls foo before bar" describes the
 
 ## Never commit build output
 
-Compiled binaries and other build artifacts are never tracked in git: they are platform-specific, large, and rebuilt from source. A bare `go build` inside a package directory drops a binary named after that directory right there, so it is easy to stage by accident; `daemon/.gitignore` lists the known spots. Before committing, check that `git status` shows no binary, and add any new build output location to the nearest `.gitignore` rather than committing it. (2026-10-01: three Mach-O binaries, the largest 42MB, had been committed under `src/daemon/` and were untracked.)
+Compiled binaries and other build artifacts are never tracked in git: they are platform-specific, large, and rebuilt from source. A bare `go build` inside a package directory drops a binary named after that directory right there, so it is easy to stage by accident; `src/daemon/.gitignore` lists the known spots. Before committing, check that `git status` shows no binary, and add any new build output location to the nearest `.gitignore` rather than committing it. (2026-10-01: three Mach-O binaries, the largest 42MB, had been committed under `src/daemon/` and were untracked.)
 
 ## Never commit personal or private data
 

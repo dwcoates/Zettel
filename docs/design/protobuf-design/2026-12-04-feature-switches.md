@@ -35,4 +35,4 @@ One increment: the two arms and their messages. No transport, endpoint or conven
 - WHY: with Slack off the daemon builds no channel directory; answering `listed` with no channels would state a falsehood (that the user is in no channel), and `pending` would promise a read that never comes.
 - It is an answer, not a failure, so it sits in the success arm per the outcome convention.
 - No Configuration Monitor report: a `#` in the composer is not a request for Slack (it also starts `#<number>` references), so telling the workspace about Slack every time would be noise.
-- Consequences: the daemon's off channel source answers it; Emacs's composer completion (`lisp/slack-channel-completion.el`) offers nothing on it, and the wire decoder (`lisp/wire-host.el`) and the fake daemon learn the arm. Sweep: nothing obviated.
+- Consequences: the daemon's off channel source answers it; Emacs's composer completion (`src/emacs/lisp/slack-channel-completion.el`) offers nothing on it, and the wire decoder (`src/emacs/lisp/wire-host.el`) and the fake daemon learn the arm. Sweep: nothing obviated.

@@ -36,7 +36,7 @@ how often Emacs collects" could not be answered from the metrics store.
 - Rejected: labeling allocation by unit. The unit is an unbounded set of
   function names; the per-unit breakdown stays in the shared log's minute
   record.
-- Consequences: `lisp/stall-culprit.el`'s minute record also queues the window
+- Consequences: `src/emacs/lisp/stall-culprit.el`'s minute record also queues the window
   (`zettel-workspace-latency-report-memory`); the daemon's `LatencyRecorder` gains
   `ObserveEditorMemory`; the request encoder now always spells `editorMemory`.
 - Sweep: nothing obviated.

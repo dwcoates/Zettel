@@ -38,6 +38,6 @@ restart.
     `KillWorkspace` are the user's, a command file's close is an agent's.
   - The daemon's row resolver (`src/daemon/internal/resolve/sidebar/rows.go`)
     sets it from `rec.Closure`.
-  - The editor's roster decode (`lisp/wire-roster.el`) carries it, and the
+  - The editor's roster decode (`src/emacs/lisp/wire-roster.el`) carries it, and the
     `SPC p p` switcher filters by it.
   - The webapp ignores it; nothing draws it.

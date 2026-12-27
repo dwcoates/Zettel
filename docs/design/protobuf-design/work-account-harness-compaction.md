@@ -21,7 +21,7 @@ contract changes needed to switch off the harness compaction per account.
 - A `compaction` oneof on `shim.v1.HibernateRequest` was proposed and briefly
   landed, then withdrawn before any consumer used it.
 - ROOT CAUSE of the error: the proposal trusted the stale header comments of
-  `shim/v1/endpoint_hibernate.proto` and `agent-shim/claude/shim/src/engine/compaction.ts`
+  `shim/v1/endpoint_hibernate.proto` and `src/shim/claude/src/engine/compaction.ts`
   (documentation tier), which still say hibernation compacts. The code
   (`session.ts` `hibernate()`) shows the owner ruled on 2026-09-20 that
   hibernation never compacts for any account; it only checks freeness and acks.

@@ -35,8 +35,8 @@ against it:
   since each runs from the commit it is part of.
 - A requirements manifest writes `{layout:NAME}` for a source.
 - `.zettel/lifecycle.yaml`'s script paths are not in the layout: they are
-  compiled into the daemon (`lifecycleconfig`, Pinned), so a script it names
-  moves behind a forwarder.
+  compiled into the daemon (`lifecycleconfig`, Pinned), so moving a script it
+  names takes a forwarder ("Moving a directory").
 
 ## Sources and built artifacts
 
@@ -83,35 +83,36 @@ old places, and the next deploy tries again.
   with `--prompts-dir`) has its definition applied again by every deploy, so a
   moved source reaches it.
 
-## Forwarders
+## Moving a directory
 
-A running process can hold a location it read before the landing: the Watcher
-and the news digest hold `--prompts-dir` until the deploy applies their
-definitions, and an Emacs older than the move holds the metaprompt's path until
-it restarts. The root's `prompts` and `metaprompt.md` are symbolic links into
-`harness/` for them, held to the layout by
-`src/daemon/reposcans/harnessforwarders_test.go`. A later landing removes them.
+The running version gates, builds and deploys the landing that moves something,
+so nothing it names may be missing afterwards. A move takes these steps.
 
-The scripts moved from `bin/` and `scripts/` into `tools/`. What a running or
-installed version names without reading the layout keeps a forwarder at its old
-place, which execs the new script with the same arguments and environment
-(`tools/test/test-forwarders.sh`). All are temporary for the reorganization,
-and one later landing removes them together:
+1. In the moving landing, change the layout entry that names the place. Add an
+   entry for a place a running component reads that the layout does not list
+   yet; a version deployed before that entry existed still holds the old path.
+2. In the same landing, leave a forwarder at the old place of every path that
+   is compiled into the daemon instead of read from the layout: the script
+   paths of `.zettel/lifecycle.yaml` and `lifecycleconfig`'s built-in hooks,
+   and what the daemon looks for beside them (`with-cpu-load.sh` and the
+   runner's `.accepts` file). A forwarder is a script that execs the new one,
+   or a relative link.
+3. Keep the staged paths under the build's `--out` and the installed paths in
+   Zettel's home as they are (`src/proto/vocab/staged-build.json`).
+4. Commit pure `git mv` renames apart from the edits that follow them.
+5. Remove the forwarders in a LATER landing, once the version that names the
+   new places is the one running.
 
-| Old place | Who names it |
-|---|---|
-| `bin/test-all.sh`, `bin/test-all.sh.accepts` | the merge gate of a daemon already running, and the flags it reads beside the runner |
-| `bin/with-cpu-load.sh` | a daemon already running, which looks for it beside the runner |
-| `bin/deploy-landing.sh` | the lifecycle a daemon already running compiled in |
-| `bin/hooks/slack-merged-reaction.sh` | the default hook a daemon already running compiled in |
-| `bin/build-frontend.sh`, `bin/requirements.sh` | installs older than the layout |
+git moves only tracked files, so build output stays at the old place of every
+checkout (`tools/install/remove-old-directories.sh` removes what the
+reorganization under `src/` and `tools/` left).
 
-The same later landing removes, with them:
+## Oldest version that can deploy this tree
 
-- the `/scripts/` block of the root `.gitignore`, which keeps a checkout clean
-  of what it still held untracked there;
-- `tools/test/test-forwarders.sh`, its roster entries, and the forwarders'
-  names in `src/daemon/reposcans/layout_test.go`.
+Version 0.739.2 is the oldest whose checkout holds the layout file, and so the
+oldest install that can pull this tree and run `zettel deploy`
+(`src/daemon/reposcans/oldestlayout_test.go` holds the entries it reads). An
+older install takes the route in `docs/user/USER-GUIDE.md`.
 
 ## Each runtime
 

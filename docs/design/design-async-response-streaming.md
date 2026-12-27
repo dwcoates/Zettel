@@ -3,14 +3,14 @@
 Status: **IMPLEMENTED.** The seam, the three renderers, and the fixes below
 all shipped. This document is kept as the record of WHY, and of what was
 deliberately left out (§1.4, §2.5).
-Scope: this repository (`agent-shim/claude/shim/`, `src/daemon/`,
-`webapp/`).
+Scope: this repository (`src/shim/claude/`, `src/daemon/`,
+`src/webapp/`).
 
 > **Citation note.** This document cites `shared/protocol.md`, the
 > pre-cutover NDJSON prose spec, which has since been **deleted**. The
 > live wire contracts are the protobuf schemas under `proto/agentshim/`
 > (see `src/proto/AGENTS.md`); the residual NDJSON stdio plane is defined by
-> its own declarations in `agent-shim/claude/shim/src/protocol.ts` and
+> its own declarations in `src/shim/claude/src/protocol.ts` and
 > `src/daemon/internal/protocol/`. Every `shared/protocol.md` reference below
 > is a historical citation, not a live pointer.
 
@@ -42,9 +42,9 @@ All `path:line` anchors are relative to the repository's root unless absolute.
 Grounding for the SDK surface: `@anthropic-ai/claude-agent-sdk@0.1.77`, read from the
 resolved install at
 `$ZETTEL_HOME/node-store/shim-d871d1a51d2fab56/node_modules/@anthropic-ai/claude-agent-sdk/`
-(the `agent-shim/claude/shim/` directory has no local `node_modules`;
-`agent-shim/claude/shim/package.json` declares `^0.1.0` and
-`agent-shim/claude/shim/package-lock.json` pins `0.1.77`). Transcript evidence is from ~60 real
+(the `src/shim/claude/` directory has no local `node_modules`;
+`src/shim/claude/package.json` declares `^0.1.0` and
+`src/shim/claude/package-lock.json` pins `0.1.77`). Transcript evidence is from ~60 real
 `~/.claude/projects/**/*.jsonl` files modified in the last 30 days.
 
 ---
@@ -52,7 +52,7 @@ resolved install at
 ## 0. The headline finding
 
 **`SDKUserMessage.tool_use_result` is dropped by the shim and referenced nowhere in the
-repository.** `grep -rl "tool_use_result\|toolUseResult" agent-shim/claude/shim/src src/daemon/internal webapp/src shared/`
+repository.** `grep -rl "tool_use_result\|toolUseResult" src/shim/claude/src src/daemon/internal src/webapp/src shared/`
 returns nothing.
 
 The SDK declares it at `coreTypes.d.ts:396-413`, and its own doc comment states the purpose
@@ -64,7 +64,7 @@ verbatim:
 > tool-dependent.
 
 That is precisely the field this project needs, and it is thrown away at
-`agent-shim/claude/shim/src/session.ts:497-532` (`mapUserMessage`), which walks `msg.message.content` for
+`src/shim/claude/src/session.ts:497-532` (`mapUserMessage`), which walks `msg.message.content` for
 `tool_result` blocks and `<task-notification>` text and never looks at the `tool_use_result`
 sibling on `msg` itself.
 
@@ -74,10 +74,10 @@ carries, per real transcripts:
 | Tool | `tool_use_result` keys observed | What the GUI does instead today |
 |---|---|---|
 | `Bash` | `stdout`, `stderr`, `interrupted`, `isImage`, `noOutputExpected`, `returnCodeInterpretation` | `renderHint` dumps the flattened text into `RenderHint.Stdout` (`src/daemon/internal/session/render.go:70`); `Stderr` and `ExitCode` (`layer2.go:211-212`) have **no producer anywhere** — dead wire fields that `render.ts:906` renders |
-| `Agent` (async spawn) | `isAsync`, `status:"async_launched"`, `agentId`, `outputFile`, `canReadOutputFile`, `description`, `prompt`, `resolvedModel` | `agentId`/`output_file` regex-scraped from English prose (`src/daemon/internal/session/tailer.go:53-54`, `replay.go:360`, `webapp/src/partition.ts:34`, `render.ts:696`) |
+| `Agent` (async spawn) | `isAsync`, `status:"async_launched"`, `agentId`, `outputFile`, `canReadOutputFile`, `description`, `prompt`, `resolvedModel` | `agentId`/`output_file` regex-scraped from English prose (`src/daemon/internal/session/tailer.go:53-54`, `replay.go:360`, `src/webapp/src/partition.ts:34`, `render.ts:696`) |
 | `Agent` (completed) | `agentId`, `agentType`, `status`, `resolvedModel`, `content`, `prompt`, `usage`, `totalTokens`, `totalDurationMs`, `totalToolUseCount`, `toolStats{readCount,searchCount,bashCount,editFileCount,linesAdded,linesRemoved,otherToolCount}` | truncated to a 200-byte string by `taskSummaryLimit` (`render.go:16,103`) |
 | `Edit` | `structuredPatch`, `filePath`, `oldString`, `newString`, `originalFile`, `replaceAll`, `userModified` | daemon recomputes a unified diff itself (`render.go:77-83`, `unifiedDiff` at `:209-235`) |
-| `TaskCreate`/`TaskUpdate` | `taskId`, `statusChange`, `updatedFields`, `success` | `taskIdFromCreateResult` regex-scrapes `#(\S+)` from prose (`webapp/src/tasks.ts:79-82`), with a comment admitting the coupling at `tasks.ts:13-18` |
+| `TaskCreate`/`TaskUpdate` | `taskId`, `statusChange`, `updatedFields`, `success` | `taskIdFromCreateResult` regex-scrapes `#(\S+)` from prose (`src/webapp/src/tasks.ts:79-82`), with a comment admitting the coupling at `tasks.ts:13-18` |
 | `Skill` | `commandName`, `success`, `allowedTools` | daemon reads `SKILL.md` off disk instead (`render.go:104-112`), which fails closed for plugin skills (`:125-127`) |
 | `Read` | `file`, `type` | flattened text |
 
@@ -92,7 +92,7 @@ unsupportable are not.
 
 This is the shape to generalize. Traced hop by hop:
 
-1. **SDK.** `realQueryOptions` sets `includePartialMessages: true` (`agent-shim/claude/shim/src/main.ts:128`). Every
+1. **SDK.** `realQueryOptions` sets `includePartialMessages: true` (`src/shim/claude/src/main.ts:128`). Every
    SDK message from inside a subagent carries `parent_tool_use_id = <spawning Agent call's
    tool_use_id>`; main-loop messages carry `null`. Present on exactly four SDK types:
    `SDKAssistantMessage`, `SDKUserMessage(Replay)`, `SDKPartialAssistantMessage`,
@@ -234,7 +234,7 @@ Surfaced during the inventory; each is a real defect, listed here rather than fi
    stdout/stderr split is in `tool_use_result`.
 4. **The shim's `slash_command` branch looks dead.** `session.ts:583` forwards
    `subtype === "slash_command"`; the SDK has no such subtype, and real transcripts show
-   `local_command`. `translate.go:819-824` and `webapp/src/protocol.ts:361` carry it through.
+   `local_command`. `translate.go:819-824` and `src/webapp/src/protocol.ts:361` carry it through.
    *(Unverified whether an older CLI emitted it — needs a git-history check before removal.)*
 5. **Silent unmarshal failures.** `compact_boundary` (`translate.go:833`) and `tool_use_progress`
    (`:889`) use `_ = json.Unmarshal` and still emit a **zero-valued frame** on failure.
@@ -344,11 +344,11 @@ Steps 1–4 are each independently shippable and independently valuable.
 
 Shipped, in order:
 
-1. `agent-shim/claude/shim/src/session.ts` forwards `tool_use_result` as §1.2 `structured`, and skips replayed
+1. `src/shim/claude/src/session.ts` forwards `tool_use_result` as §1.2 `structured`, and skips replayed
    user messages (`isReplay`) — §1.5.1.
 2. `src/daemon/internal/session/asyncsource.go` classifies it into the §2.6 `async-source` frame.
-3. `webapp/src/store.ts` carries `ToolItem.asyncSource`.
-4. `webapp/src/async-stream.ts` parses each `format`; `render.ts` folds it through one
+3. `src/webapp/src/store.ts` carries `ToolItem.asyncSource`.
+4. `src/webapp/src/async-stream.ts` parses each `format`; `render.ts` folds it through one
    `AsyncFold`. **Background agents render as nested bubbles.**
 5. `RenderHint.Stderr` gained a producer (§1.5.3); the 200-byte agent truncation is gone.
 

@@ -39,7 +39,7 @@ Designed autonomously (no co-design was asked for).
 
 ## An editor or a daemon of another build
 
-- An Emacs of an older build never receives the arm. A daemon's first frame to each connecting Emacs is its verdict on that Emacs's Lisp (`deploy.Deployer.ElispVerdict`); a stale one reloads and dials again before it opens any workspace's stream (`lisp/daemon-link.el`). Its decoder would otherwise drop the push and log an error for each one, so this order is what the change rests on, and no field asks an editor whether it knows the arm.
+- An Emacs of an older build never receives the arm. A daemon's first frame to each connecting Emacs is its verdict on that Emacs's Lisp (`deploy.Deployer.ElispVerdict`); a stale one reloads and dials again before it opens any workspace's stream (`src/emacs/lisp/daemon-link.el`). Its decoder would otherwise drop the push and log an error for each one, so this order is what the change rests on, and no field asks an editor whether it knows the arm.
 - An Emacs of this build on an older daemon receives no push, and writes its entries as before.
 - An older daemon does not read an entry that carries a reference: such an entry has a file name of its own, which the older ingress does not match, so it stays on disk for the daemon that can read it.
 

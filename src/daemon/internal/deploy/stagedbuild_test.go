@@ -18,17 +18,15 @@ import (
 const stagedBuildFile = "../../../proto/vocab/staged-build.json"
 
 type stagedBuild struct {
-	Comment            []string         `json:"_comment"`
-	Artifacts          []stagedArtifact `json:"artifacts"`
-	StampKinds         []string         `json:"stamp_kinds"`
-	OutcomeLine        string           `json:"outcome_line"`
-	Unstaged           []string         `json:"unstaged_targets"`
-	WebappEntry        string           `json:"webapp_entry"`
-	LauncherExecutable string           `json:"launcher_executable"`
-	WifiHelperCommand  string           `json:"wifi_helper_command"`
-	// WifiHelperRetired are commands a serving daemon has compiled in.
-	WifiHelperRetired    []string `json:"wifi_helper_retired_commands"`
-	WifiHelperSourceHash string   `json:"wifi_helper_source_hash"`
+	Comment              []string         `json:"_comment"`
+	Artifacts            []stagedArtifact `json:"artifacts"`
+	StampKinds           []string         `json:"stamp_kinds"`
+	OutcomeLine          string           `json:"outcome_line"`
+	Unstaged             []string         `json:"unstaged_targets"`
+	WebappEntry          string           `json:"webapp_entry"`
+	LauncherExecutable   string           `json:"launcher_executable"`
+	WifiHelperCommand    string           `json:"wifi_helper_command"`
+	WifiHelperSourceHash string           `json:"wifi_helper_source_hash"`
 }
 
 type stagedArtifact struct {
@@ -233,8 +231,11 @@ func TestTheDeployReadsTheVocabularysWifiHelperSourceHash(t *testing.T) {
 	}
 }
 
-// everPromised is every fact src/proto/vocab/staged-build.json has ever stated
-// that a serving daemon has compiled in. A LINE IS ONLY EVER ADDED HERE.
+// everPromised is every fact src/proto/vocab/staged-build.json has stated that
+// a daemon able to deploy this checkout has compiled in. A LINE IS ONLY EVER
+// ADDED HERE, while such a daemon can be serving. A daemon older than the
+// checkout layout cannot deploy this checkout at all, so what only it had
+// compiled in is gone.
 //
 // IN A DEPLOY THE OLDER DAEMON RUNS THE NEWER SCRIPT, so a fact dropped from
 // the script fails the very deploy that lands the drop (2026-11-26, the
@@ -266,7 +267,6 @@ var everPromised = []string{
 	"outcome line [build-frontend] outcome target={name} source_tree={source_tree} outcome={outcome}",
 	`webapp entry src="/assets/index-{hash}.js"`,
 	"launcher executable Contents/MacOS/Zettel",
-	"wifi helper command wifi-helper/build.sh {out} --reuse {installed}",
 	"wifi helper command src/services/wifi/helper/build.sh {out} --reuse {installed}",
 	"wifi helper source hash Contents/Resources/source-sha256",
 }
@@ -282,9 +282,6 @@ func (v stagedBuild) promises() []string {
 	}
 	for _, kind := range v.StampKinds {
 		out = append(out, "stamp "+kind)
-	}
-	for _, command := range v.WifiHelperRetired {
-		out = append(out, "wifi helper command "+command)
 	}
 	return append(out, "outcome line "+v.OutcomeLine, "webapp entry "+v.WebappEntry, "launcher executable "+v.LauncherExecutable,
 		"wifi helper command "+v.WifiHelperCommand, "wifi helper source hash "+v.WifiHelperSourceHash)

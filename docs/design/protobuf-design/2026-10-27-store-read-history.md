@@ -79,7 +79,7 @@ changes through and report after (2026-10-13):
 - **Accepted consequences.**
   - The store page to history page translation moves into the store, in Go.
     The shim keeps its own TypeScript translation of lines for its live
-    `WatchAgent` tail (`agent-shim/claude/shim/src/store/reader.ts`,
+    `WatchAgent` tail (`src/shim/claude/src/store/reader.ts`,
     `toHistoryEntryAt` and its callers), so the line mapping exists in both
     languages until the tail moves too. Pages and tail must map a stored line
     identically; a cross-language golden test guards the pair until one copy

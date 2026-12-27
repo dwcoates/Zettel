@@ -58,17 +58,17 @@ pre{white-space:pre-wrap;background:#0e0c0a;border:1px solid var(--line);border-
 /* EVERYTHING ON SCREEN IS DERIVED FROM ONE RECORD: the scenario's steps and the time. */
 const S=(name,tests,sec,fail)=>({name,tests,sec,fail:fail||[]});
 const FAIL={name:"ends an arriving bubble's line in an ellipsis",msg:"AssertionError: expected 'fold' to be 'ellipsis'\n\n  - Expected   ellipsis\n  + Received   fold\n\n  at rules/feed/cards/response.rules.test.ts:88:21"};
-const FAIL2={name:"keeps one opener for every fold",msg:"Error: expand.ts is not the only caller of openFold\n\n  found: webapp/src/feed/bubble.ts:351"};
+const FAIL2={name:"keeps one opener for every fold",msg:"Error: expand.ts is not the only caller of openFold\n\n  found: src/webapp/src/feed/bubble.ts:351"};
 const suites=(f)=>[S("webapp",340,34,f?[FAIL]:[]),S("webapp-rules",120,16,f?[FAIL2]:[]),S("e2e",68,38),S("repo-scans",113,22),{name:"daemon",reused:"passed 12:49 on go-service-name-keys"},{name:"shell-scripts",reused:"passed 16:21 on repo-layout-docs"}];
-const C=(sha,subject,files)=>({sha,subject,files:files||["webapp/src/feed/bubble.ts","webapp/test/feed/bubble.test.ts"]});
-const mine=[C("a1b2c3d","open thinking bubbles by default"),C("d4e5f6a","share one opener for every fold",["webapp/src/expand.ts"])];
+const C=(sha,subject,files)=>({sha,subject,files:files||["src/webapp/src/feed/bubble.ts","src/webapp/test/feed/bubble.test.ts"]});
+const mine=[C("a1b2c3d","open thinking bubbles by default"),C("d4e5f6a","share one opener for every fold",["src/webapp/src/expand.ts"])];
 const w=(d,ahead)=>({top:"waiting",sub:"waiting",d,ahead:ahead||["fix-footer"]});
 const reb=(d,by,x)=>({top:"updating",sub:"rebasing",d,by,...x});
 const run=(d,f)=>({top:"testing",sub:"running",d,suites:suites(f),end:f?"bad":"ok"});
 const fix=(d,x)=>({top:"testing",sub:"fixing",d,...x});
 const com=d=>({top:"landing",sub:"committing",d}),dep=d=>({top:"landing",sub:"deploying",d});
 const one={my:mine};
-const three={"merge-a":mine,"merge-b":[C("77aa88b","sidebar: one word per step",["src/daemon/internal/resolve/sidebar/status.go"])],"merge-c":[C("9f8e7d6","store: faster page reads",["agent-shim/shim-store/internal/db/pages.go"])]};
+const three={"merge-a":mine,"merge-b":[C("77aa88b","sidebar: one word per step",["src/daemon/internal/resolve/sidebar/status.go"])],"merge-c":[C("9f8e7d6","store: faster page reads",["src/store/internal/db/pages.go"])]};
 const solo={ws:["my-feature"],title:"my-feature"};
 const batch={ws:["mediator-12","merge-a","merge-b","merge-c"],title:"batch 12",batch:true};
 const M={"my-feature":mine};
@@ -144,7 +144,7 @@ function body(sub,v){
     return rs.map(({s,i,a})=>row(i,`${gl(a.state)}${esc(s.name)}${s.reused?'<span class="m">reused</span>':""}<span class="r n">${s.reused?"":`${a.failed?`<span class="bad">${a.failed} failed</span> · `:""}${a.done}/${s.tests} · ${fmt(a.el)}`}</span>`)).join("");
   }
   if(sub.kind==="fixing"){
-    const acts=["Reading the two failures","Editing webapp/src/feed/bubble.ts","Running the two failed tests",st.end==="bad"?"The tests still fail":"Both pass; committing the fix"];
+    const acts=["Reading the two failures","Editing src/webapp/src/feed/bubble.ts","Running the two failed tests",st.end==="bad"?"The tests still fail":"Both pass; committing the fix"];
     return `<p class="m">Given: ${esc(FAIL.name)}; ${esc(FAIL2.name)}</p>`+acts.map((a,i)=>sub.el>=st.d*i/acts.length?row(null,gl(sub.done&&st.end==="bad"&&i===3?"bad":sub.done||sub.el>=st.d*(i+1)/acts.length?"ok":"live")+esc(a)):"").join("");
   }
   if(sub.kind==="committing")return row(null,gl(sub.done?"ok":"live")+`<span class="m">3af91fc</span>merge(master): ${esc(sc.title)}`);

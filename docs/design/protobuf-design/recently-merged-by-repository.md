@@ -25,7 +25,7 @@ intent.
   workspaces everywhere, so a group has no toggle and follows its repository.
 - **Consequences.**
   - A collapsed repository's group still rides the wire, so every reader that
-    walks roster rows (`lisp/roster.el` `zettel-workspace-roster-walk`, the daemon's
+    walks roster rows (`src/emacs/lisp/roster.el` `zettel-workspace-roster-walk`, the daemon's
     `src/daemon/internal/resolve/sidebar/taborder.go` `TabOrder`,
     `src/proto/helpers/go/rosterwalk/rosterwalk.go` `AllRows`) still sees every
     merged workspace. Dropping the group from the wire instead was rejected:
@@ -38,7 +38,7 @@ intent.
     fold view key, so an in-flight fold gesture moves the group at once.
   - The Emacs tab bar walks a `repository_collapsed` group's rows as
     collapsed, exactly as it walks that repository's section rows.
-  - The webapp's fit (`webapp/src/sidebar/merged-fit.ts`) now spends group
+  - The webapp's fit (`src/webapp/src/sidebar/merged-fit.ts`) now spends group
     header height as well as row height, and picks the most recently merged
     rows across groups (by each row's merged instant, which the row already
     carries for its drawn time), hiding a group whose rows are all past the fit.

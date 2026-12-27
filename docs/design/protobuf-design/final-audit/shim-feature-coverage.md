@@ -1,11 +1,11 @@
 # Shim feature coverage against `docs/archive/overhaul/shim.md`
 
-Scope: every behavior-bearing feature in `agent-shim/claude/shim/src/` (4,628 lines,
+Scope: every behavior-bearing feature in `src/shim/claude/src/` (4,628 lines,
 16 files), checked against what `docs/archive/overhaul/shim.md` accounts for — as a port,
 a replacement, a ruled removal, or a deliberate ignore. Implicit coverage counts.
 A FINDING is a real existing feature with NO accounting of any of those kinds.
 
-Paths below are relative to `agent-shim/claude/shim/`.
+Paths below are relative to `src/shim/claude/`.
 
 ## Findings (most significant first)
 
@@ -73,7 +73,7 @@ Paths below are relative to `agent-shim/claude/shim/`.
 
 4. **Build identity (`SHIM_BUILD_SHA`) and the daemon's stale-shim bounce.**
    - Evidence: `src/build-identity.ts:17-19`, `build.mjs:46-62` (define-time
-     substitution; `dist/.built-sha` written by `bin/build-frontend.sh`), and the
+     substitution; `dist/.built-sha` written by `tools/build/build-frontend.sh`), and the
      comment naming its carrier — the deleted `protocol.v1` `ShimHello.build_sha`.
    - Why unaccounted: a shim outlives its daemon by design, so a survivor from
      before a deploy runs old code forever; the daemon compares the reported sha

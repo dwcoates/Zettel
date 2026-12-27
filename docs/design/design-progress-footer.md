@@ -10,7 +10,7 @@ frames or stranded with no frontend representation at all.
 - **Nuke, don't evolve.** The existing indicator code is removed wholesale and
   the footer is built from scratch:
   - the `thinking…` / `working…` / `retrying…` tail rows and `pulseTarget`
-    (`webapp/src/render.ts:283-346` and the render sites that consume them);
+    (`src/webapp/src/render.ts:283-346` and the render sites that consume them);
   - the duration and token widgets they orbit (exact file map produced at
     execution time, then recorded here).
 - **One frame.** A single `frontend.ProgressView` message carries the footer's
@@ -151,7 +151,7 @@ Sourcing notes:
 - **Idle:** the strip stays visible, with the clock and token cells both
   reading `--`. The concluded turn's duration and input tokens are STAMPED
   into the top-right corner of the final-response bubble that turn produced
-  (`resultMeta`, webapp/src/render.ts), in the footer's own two datapoint
+  (`resultMeta`, src/webapp/src/render.ts), in the footer's own two datapoint
   colors, and they persist and REPLAY with the conversation — which the
   footer's ephemeral view never could. Both halves come off the persisted
   result item: `duration_ms`, and `input_tokens + cache_creation_input_tokens`
@@ -224,7 +224,7 @@ by decision.
 The precise inventory of removed code, with line ranges as they stood at
 removal time (i.e. against the commit the nuke was applied to).
 
-### `webapp/src/render.ts` (3600 → 3238 lines)
+### `src/webapp/src/render.ts` (3600 → 3238 lines)
 
 Line ranges below are against `fc38125d~1` (the commit the nuke was applied to).
 
@@ -260,7 +260,7 @@ KEPT deliberately: `showsMonitoringRow` and `FeedRenderer.isMonitoring` /
 `monitoring`. They take booleans, never the pulse, and feed the SIDEBAR's amber
 dot — a different surface the footer does not replace.
 
-### `webapp/src/styles.css`
+### `src/webapp/src/styles.css`
 
 Removed rules: `.interrupting-pending`, `.interrupting-spinner`,
 `.working-pending`, `.retrying-pending`, `.retrying-spinner`,
@@ -277,25 +277,25 @@ ellipsis-gap cancel and the left-rail flush) lost their `working` / `retrying`
 / `interrupting` siblings. `.thinking-pending` and `.thinking-spinner` SURVIVE
 — `chess-game.ts` renders its own `processing…` row with them.
 
-### `webapp/index.html`
+### `src/webapp/index.html`
 
 `#tail-slot` replaced by `#progress-footer`, the footer's own slot in the same
 position (flex sibling between `#feed` and the composer).
 
-### `webapp/src/main.ts`
+### `src/webapp/src/main.ts`
 
 The `tailSlotEl` lookup and its constructor argument; the `TaskTimer` paint
 callback repointed from `feed.paintTurnTimer` to `footer.paintTurnTimer`.
 
 ### Tests removed with their subjects
 
-`webapp/test/render.test.ts` (6316 → 5368 lines): the `interruptingIndicatorHtml`,
+`src/webapp/test/render.test.ts` (6316 → 5368 lines): the `interruptingIndicatorHtml`,
 `workingRowHtml`, `thinkingRowHtml`, `retryingRowHtml`, `turnStatsRowHtml`,
 `isPulsed`, `tailStatusRow`, `tailLineHtml` describes; the three `pulseTarget`
 describes; `FeedRenderer: the tail line pins to the bottom slot, not the feed`;
 and `FeedRenderer: the working-frontier breath is a class, not HTML`.
 
-`webapp/test/styles.test.ts`: `the bubble pulse`, `live turn-stats row`,
+`src/webapp/test/styles.test.ts`: `the bubble pulse`, `live turn-stats row`,
 `bottom-pinned tail slot (#tail-slot)`, `combined tail line`,
 `tail status rows flush the response column's left rail`,
 `interrupting indicator`, `working indicator`, and the two
@@ -478,7 +478,7 @@ late for a live footer.
 A `ttft_ms` field on `core.ContentDelta` would have ridden into the webapp:
 `TypingDeltaFromContentDelta` embeds the delta UNCHANGED, and the webapp's
 `decodeTypingDelta` rejects any key outside `CONTENT_DELTA_KEYS`
-(`webapp/src/frontend-proto.ts`). Every stamped message would have thrown on
+(`src/webapp/src/frontend-proto.ts`). Every stamped message would have thrown on
 decode, breaking live typing, and fixing it would have meant editing the webapp
 to carry a field it has no use for. A separate payload keeps the ttft on the
 daemon-facing side of the wire entirely; the webapp sees it only where it

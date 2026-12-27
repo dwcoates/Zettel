@@ -155,7 +155,7 @@ The daemon is its only caller, over the unix socket a socket holder keeps
   names it when it acts on it. Neither arm says anything about the service's
   own API; both are the core vocabulary that names a deployable part.
 - Consequences: the elisp deploy decoder's vocabulary
-  (`zettel-workspace-wire-deploy-components`, `lisp/wire-verbs.el`) names the new
+  (`zettel-workspace-wire-deploy-components`, `src/emacs/lisp/wire-verbs.el`) names the new
   value, as its pinned-vocabulary test requires; the webapp renders the arm
   by its name with no code of its own; the daemon's `deploy.Component.Arm`
   and the footer resolver's `updateComponent` each gained their case.

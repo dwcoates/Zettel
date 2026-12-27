@@ -37,7 +37,6 @@ ROOTS=(
     src/proto/scripts/
     skills/
     src/tree-sitter-tldr/
-    wifi-helper/
     src/services/wifi/helper/
     src/shim/claude/test/integration-support/
     .githooks/
