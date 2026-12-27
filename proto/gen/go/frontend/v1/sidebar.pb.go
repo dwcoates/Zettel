@@ -6369,9 +6369,10 @@ func (*RosterVisibilitySelected) Descriptor() ([]byte, []int) {
 
 // The CONTEXT-HEAT marker: the color the row's duration takes from the
 // workspace's context size (owner request, 2026-11-21; every size since
-// 2026-12-27), the same color the topbar's context figure wears. Absent while
-// no context size is known, and the duration keeps its ordinary ink. Every
-// list draws it on a row that carries it.
+// 2026-12-27), the same color the topbar's context figure wears, except that
+// a GREEN size draws no color (owner request, 2026-12-27). Absent while no
+// context size is known. Without a color the duration keeps its ordinary ink.
+// Every list draws it on a row that carries it.
 type RosterRowContextHeat struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The context size's color. ALWAYS SET.

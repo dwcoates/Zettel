@@ -3434,6 +3434,22 @@ describe("the context-heat ink on the duration", () => {
     ]);
   });
 
+  it("leaves the duration's ordinary ink for a green size", () => {
+    // Arrange, Act.
+    const drawn = drawRosterRow(row({ id: "ws-1", contextHeat: TokenHeatBand.GREEN }), sidebarContext(), "R");
+
+    // Assert.
+    expect([durationOf(drawn).hasAttribute("data-context-heat"), durationOf(drawn).style.color]).toEqual([false, ""]);
+  });
+
+  it("leaves an open pull request's ink on a green size", () => {
+    // Arrange, Act.
+    const drawn = drawRosterRow(row({ id: "ws-1", contextHeat: TokenHeatBand.GREEN, openOwnedPullRequest: true }), sidebarContext(), "R");
+
+    // Assert.
+    expect([durationOf(drawn).hasAttribute("data-open-owned-pull-request"), durationOf(drawn).style.color]).toEqual([true, ""]);
+  });
+
   it("leaves the duration's ordinary ink when the marker is absent", () => {
     // Arrange, Act.
     const drawn = drawRosterRow(row({ id: "ws-1" }), sidebarContext(), "R");

@@ -1180,6 +1180,7 @@ The top bar's phone chip, on the left after the account and just left of the wif
   - The "DEPLOYS" heading is always purple.
 - **The time at the right of an open workspace's row is its running turn's duration.**
   - It reads the same number as the footer's turn clock.
+  - It takes the color of the workspace's context size once that size is past green: yellow, orange or red.
   - A workspace with no turn running reads `0s`.
   - A backlogged row reads the same, and a merged row counts from its merge, as a bare duration.
 - **Resting the pointer on a workspace's name for three seconds shows its branch panel.**
