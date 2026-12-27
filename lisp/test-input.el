@@ -847,7 +847,15 @@ held prompts in the order of that instant."
   "A user who keeps no rules of their own is pointed at Zettel's only."
   (let ((process-environment (cons "ZETTEL_HOME=/nonexistent/zettel" process-environment)))
     (should (equal (zettel-workspace--command-prefix-for "ws-one")
-                   zettel-workspace--command-prefix))))
+                   (zettel-workspace--command-prefix)))))
+
+(ert-deftest zettel-workspace-input-metaprompt-directive-follows-a-moved-metaprompt ()
+  "The directive names where the file stands now, not where it stood at load."
+  (let ((process-environment (cons "ZETTEL_HOME=/nonexistent/zettel" process-environment)))
+    (cl-letf (((symbol-function 'zettel-workspace-metaprompt-file)
+               (lambda () "/moved/base.md")))
+      (should (equal (zettel-workspace--command-prefix-for "ws-one")
+                     (format zettel-workspace-command-prefix-template "/moved/base.md"))))))
 
 (ert-deftest zettel-workspace-input-metaprompt-directive-names-the-users-rules-too ()
   "A user's own rules are re-read after Zettel's."
@@ -859,7 +867,7 @@ held prompts in the order of that instant."
           (make-directory (file-name-directory rules))
           (write-region "Commit often.\n" nil rules nil 'quiet)
           (should (equal (zettel-workspace--command-prefix-for "ws-one")
-                         (concat zettel-workspace--command-prefix " Then re-read my own rules at "
+                         (concat (zettel-workspace--command-prefix) " Then re-read my own rules at "
                                  rules " and follow them too."))))
       (delete-directory home t))))
 

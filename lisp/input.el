@@ -220,10 +220,10 @@ Nil disables the on-demand re-read entirely."
   "What the read-directive adds for a user who keeps rules of their own.
 %s is replaced with their path.")
 
-(defvar zettel-workspace--command-prefix
-  (format zettel-workspace-command-prefix-template (zettel-workspace-metaprompt-file))
+(defun zettel-workspace--command-prefix ()
   "The read-directive for the canonical metaprompt path.
-Pre-formatted once so the common case costs no formatting.")
+Formatted at each use: a landing can move the file under a running Emacs."
+  (format zettel-workspace-command-prefix-template (zettel-workspace-metaprompt-file)))
 
 (defcustom zettel-workspace-send-postfix "\n what do you think? do NOT code, just analyze."
   "String appended to input when sending via `zettel-workspace-send-with-postfix'."
@@ -1906,14 +1906,14 @@ rather than as anything injected into a prompt."
   "Read-directive string for WS: Zettel's own metaprompt, then the user's rules.
 Both are the files the shim composes the system prompt from.  The user's
 rules are named only when they keep some."
-  (let* ((rules (zettel-home zettel-workspace-user-rules-path))
+  (let* ((prefix (zettel-workspace--command-prefix))
+         (rules (zettel-home zettel-workspace-user-rules-path))
          (rules-p (file-exists-p rules)))
     (zettel-workspace--log ws "elisp.input.command-prefix user-rules={user_rules}"
                      :user_rules (and rules-p t))
     (if rules-p
-        (concat zettel-workspace--command-prefix
-                (format zettel-workspace-user-rules-prefix-template rules))
-      zettel-workspace--command-prefix)))
+        (concat prefix (format zettel-workspace-user-rules-prefix-template rules))
+      prefix)))
 
 (defun zettel-workspace--input-prefix (ws raw &optional force-metaprompt)
   "Return the text WS's submission of RAW is prefixed with, or \"\".
