@@ -172,7 +172,7 @@ go 1.24.0
 
 require zettel/logging v0.0.0
 
-replace zettel/logging => ../logging/go'
+replace zettel/logging => ../../logging/go'
     write "$root" src/shim/lock/main.go 'package main
 
 import "zettel/logging"
@@ -184,7 +184,7 @@ go 1.24.0
 
 require zettel/logging v0.0.0
 
-replace zettel/logging => ../logging/go'
+replace zettel/logging => ../../logging/go'
     write "$root" src/shim/vendor-holder/main.go 'package main
 
 import "zettel/logging"
@@ -298,7 +298,7 @@ test_go_files_are_the_packages_the_build_compiles() {
     local root files want
     root="$(new_go_fixture)"
     files="$(deploy_stamp_system_files shim-store "$root" "" | tr '\n' ' ')"
-    want="src/logging/go/go.mod src/logging/go/log.go src/store/data.txt src/store/go.mod src/store/go.sum src/store/main.go proto/gen/go/a/a.go proto/gen/go/go.mod "
+    want="proto/gen/go/a/a.go proto/gen/go/go.mod src/logging/go/go.mod src/logging/go/log.go src/store/data.txt src/store/go.mod src/store/go.sum src/store/main.go "
     if [ "$files" = "$want" ]; then
         pass "go: the files are the imported packages' sources, the embedded file, the modules' go.mod and the main go.sum"
     else
