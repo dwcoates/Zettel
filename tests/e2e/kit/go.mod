@@ -54,7 +54,7 @@ replace zettel/proto => ../../../proto/gen/go
 
 replace zettel/protohelpers => ../../../proto/helpers/go
 
-replace zettel/logging => ../../../agent-shim/logging/go
+replace zettel/logging => ../../../src/logging/go
 
 replace zettel/testrun => ../../../tools/test/runner
 

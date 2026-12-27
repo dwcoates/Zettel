@@ -29,7 +29,7 @@ require (
 
 replace zettel/proto => ../../../proto/gen/go
 
-replace zettel/logging => ../../../agent-shim/logging/go
+replace zettel/logging => ../../logging/go
 
 replace zettel/testrun => ../../../tools/test/runner
 

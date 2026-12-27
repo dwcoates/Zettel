@@ -233,7 +233,7 @@ export function hunksOf(structuredPatch: unknown): conversationv1.FilePatchHunk[
  * blank line is "a\n\n", which keeps its blank line here because only ONE
  * trailing empty element is dropped.
  *
- * The transcript plane's own `splitLines` (shim-sidecar/internal/convert/
+ * The transcript plane's own `splitLines` (src/sidecar/claude/internal/convert/
  * diff.go) reads a version exactly this way, because the two planes must mint
  * the identical patch for one write.
  */

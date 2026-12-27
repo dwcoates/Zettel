@@ -3,13 +3,13 @@
 A workspace app for Claude Code agents: an Emacs frontend (`lisp/*.el`), a resident Go daemon (`daemon/`), a
 per-session TypeScript shim driving the Claude SDK (`agent-shim/claude/shim/`), a
 browser GUI (`webapp/`), two OS-managed services carrying the file plane
-(`agent-shim/shim-store/`, `agent-shim/claude/shim-sidecar/`), and learn
+(`src/store/`, `src/sidecar/claude/`), and learn
 (`src/services/learn/`), the OS-managed knowledge-graph service behind chat threads.
 
 The shim and the sidecar write the record store; the daemon only reads it,
 through the store's read-only face (`storeread.v1`, on a socket of its own),
 and never writes it (owner ruling, 2026-10-27; enforced as described in
-`agent-shim/shim-store/AGENTS.md`). Every workspace's history is read from
+`src/store/AGENTS.md`). Every workspace's history is read from
 there, so showing a conversation never needs a shim up.
 
 The knowledge graph and chat have a glossary of their own, and every term in
@@ -965,7 +965,7 @@ alone, and never on the measurement alone: a reader decides each removal (see
     one tree never both hold: there a case goes only where every one that
     measured it says so.
   - No fault is laid out in another package's modules (the shared logger in
-    `agent-shim/logging/ts`), in CSS, HTML or JSON. Pin a case that alone checks
+    `src/logging/ts`), in CSS, HTML or JSON. Pin a case that alone checks
     one of those, which the report cannot show.
   - A test is named `<file> > <describe> > <test>`, and the rows of a table that
     share a name are one test.
@@ -2085,9 +2085,9 @@ like an improvement still needs that conversation. Code:
       each with `e2e`, and the shim also `sidecar`, whose
       mocked vendor is the shim's fake mode, and `e2e-kit`, whose scenario
       matrix reads the mocked vendor's scenarios;
-    - `agent-shim/shim-lock/`: `lock`, plus `shim`, whose integration tests
+    - `src/shim/lock/`: `lock`, plus `shim`, whose integration tests
       spawn the real lock helper, and `e2e`;
-    - `agent-shim/vendor-holder/`: `vendor-holder`, plus `shim`, whose
+    - `src/shim/vendor-holder/`: `vendor-holder`, plus `shim`, whose
       integration tests hold a child through the real binary;
     - `webapp/`: `webapp`, `webapp-rules`, `webapp-webkit`, `build-frontend-harness`,
       `e2e-kit` (whose scenario matrix reads the webapp layer's areas) and `e2e`;
@@ -2097,7 +2097,7 @@ like an improvement still needs that conversation. Code:
   - a change to something several systems share fans out to its consumers and
     the end-to-end suites:
     - `proto/` (the contract and its Go helpers): every suite;
-    - `agent-shim/logging/`: `logging`, `logging-density`, and every consumer
+    - `src/logging/`: `logging`, `logging-density`, and every consumer
       of its Go half (`daemon`, `store`, `sidecar`, `lock`) and its TS half
       (`shim`, the webapp's suites, `build-frontend-harness`), with `e2e-kit` and `e2e`;
     - `tests/e2e/`: `e2e` and `e2e-kit` (whose scans read the e2e package's
@@ -2552,7 +2552,7 @@ How the daemon puts each component into service:
    a REQUIRED field — Emacs on `WatchDaemon` (`elisp_build`), a webview on
    `WatchWebWorkspace` (`webapp_build`), a shim on every `SessionDiagnostics`
    frame (`shim_build`), and the store and sidecar in their build report
-   (`agent-shim/logging/go/buildreport`).
+   (`src/logging/go/buildreport`).
 3. It INSTALLS the staged artifacts atomically, then:
    - the STORE and SIDECAR restart at once when stale, in the recorded safe
      order: bootout the sidecar, kickstart the store, await `store.sock`,
@@ -3061,7 +3061,7 @@ manifest, and `bin/requirements.sh` is the one program that reads them.
   - The daemon reads the module root's `requirements.json` at boot (`paths.RequirementsManifest`): its `env` entries are the per-user settings every daemon it spawns refreshes from Emacs's env file (`internal/userenv`, which reads its path from `env-file` in the state root, where Emacs records it at every link), so a checkout without a readable one refuses the daemon's boot rather than its first deploy.
   - The same read names the configured Emacs app (`install.source.<platform>.app` of the `emacs` entry, `internal/emacsapp`), whose executables every merge gate's PATH names first (`gateEnv`; the test runner reads the same entry through the same parse, `tools/test/runner/emacsapp`, for the `PATH` its units run with): the daemon's own PATH is the one the env file held when Emacs started, and after the app's rename (2026-12-19) it named a directory that no longer existed, so every ERT gate failed on `execvp() of 'emacs'` (2026-12-21). A manifest naming no Emacs refuses the boot; a configured app with no executable is a `daemon.merge.gate_emacs` WARN.
   - Every daemon reader of a manifest reads it through `internal/reqmanifest.Read`, never its own `os.ReadFile` and `json.Unmarshal`.
-  - Each system keeps its own `requirements.json` beside its code (`lisp/`, `daemon/`, `webapp/`, `proto/`, `tests/e2e/`, `agent-shim/claude/shim/`, `agent-shim/shim-lock/`, `agent-shim/vendor-holder/`, `agent-shim/shim-store/`, `agent-shim/claude/shim-sidecar/`, `src/services/learn/`), and the root's `includes` names every one of them.
+  - Each system keeps its own `requirements.json` beside its code (`lisp/`, `daemon/`, `webapp/`, `proto/`, `tests/e2e/`, `agent-shim/claude/shim/`, `src/shim/lock/`, `src/shim/vendor-holder/`, `src/store/`, `src/sidecar/claude/`, `src/services/learn/`), and the root's `includes` names every one of them.
   - An id two systems share (a toolchain like `go` or `node`) is declared identically in each, and the runner refuses any difference.
 - **Packages come from the platform's own package manager.**
   - macOS uses Homebrew (`brew`, `brew_cask`).
@@ -3495,7 +3495,7 @@ It refuses unless `ZETTEL_STORE_RESET` is exactly `1`. `--keep-down`
 removes the files and leaves both services stopped. The sidecar stops first and
 starts last (its cursors live in the file being removed), and the store's socket
 is waited on in between — the same recorded safe order the daemon's deploy uses.
-The rest of the rules live in `agent-shim/shim-store/AGENTS.md`.
+The rest of the rules live in `src/store/AGENTS.md`.
 
 AFTER A RESET THE SIDECAR RE-READS THE WHOLE CORPUS from offset zero, which is
 hours of ingestion and a database that grows straight back. That is the cost of
@@ -4808,14 +4808,14 @@ the row readable.
 WHY IT IS BOUNDED: the row count grows with the number of shapes a vendor emits,
 not with traffic. Object keys that look like generated ids collapse to a single
 wildcard `*` so an id-keyed map cannot mint a shape per line — the exact rule,
-clause by clause, is in `agent-shim/claude/shim-sidecar/AGENTS.md` under "the
+clause by clause, is in `src/sidecar/claude/AGENTS.md` under "the
 residue shape catalog".
 
 HOW TO QUERY IT:
 
 ```
-make -C agent-shim/shim-store shapes
-make -C agent-shim/shim-store shapes ARGS="--kind unparsed --example --limit 20"
+make -C src/store shapes
+make -C src/store shapes ARGS="--kind unparsed --example --limit 20"
 ```
 
 It calls the store's `ListResidueShapes` rpc over the running store's socket.
@@ -4828,7 +4828,7 @@ For a SCHEMA CHANGE, `shim-store`'s SQLite database is DISPOSABLE and is to be
 regarded as EMPTY. The change deletes the file and recreates it; there are no
 migrations and no backfills, and existing rows go away with the database. NOTHING
 ELSE DELETES IT: a database that is damaged, foreign or of a newer build is set
-aside, and any other failure to open it moves nothing (`agent-shim/shim-store/AGENTS.md`).
+aside, and any other failure to open it moves nothing (`src/store/AGENTS.md`).
 
 THIS IS A DEVELOPMENT-STAGE POSTURE, not a permanent property of the store.
 The owner needs no retention across a schema change yet (ruling 2026-09-13), so
@@ -5449,7 +5449,7 @@ No conversation record, secret, account config, environment value or personal id
 
 ## Wire-protocol breaking changes require user approval
 
-The agent-shim protobuf protocol shared by the Zettel daemon and the shim ecosystem (the per-vendor agent-shim such as `claude/shim`, its `claude/shim-sidecar` JSONL reader, and the `shim-store`) may evolve freely in backward-compatible ways, but any BREAKING change to message shapes or semantics requires explicit user approval first — never break the contract silently, even though there are no external consumers.
+The agent-shim protobuf protocol shared by the Zettel daemon and the shim ecosystem (the per-vendor agent-shim such as `claude/shim`, its sidecar JSONL reader (`src/sidecar/claude/`), and the `shim-store`) may evolve freely in backward-compatible ways, but any BREAKING change to message shapes or semantics requires explicit user approval first — never break the contract silently, even though there are no external consumers.
 
 ## The `workspace` wire field is a CWD, never a display name
 
@@ -5467,7 +5467,7 @@ The `agentshim.data.v1` shapes were derived from the Claude harness, so the sche
 
 ## The shim ecosystem exclusively facilitates agent-backend interaction
 
-The agent-shim (per vendor: `claude/shim`, a future `codex/shim`, …), the `claude/shim-sidecar`, and the `shim-store` exist for exactly one purpose: facilitating interaction with the agent vendor's backend and surfacing it as agent-shim protobuf messages. Frontend serving, merge/workspace state, and render-state derivation never live in the shim ecosystem — those belong to the daemon.
+The agent-shim (per vendor: `claude/shim`, a future `codex/shim`, …), the sidecar (`src/sidecar/claude/`), and the `shim-store` exist for exactly one purpose: facilitating interaction with the agent vendor's backend and surfacing it as agent-shim protobuf messages. Frontend serving, merge/workspace state, and render-state derivation never live in the shim ecosystem — those belong to the daemon.
 
 ## GUI nomenclature: tail status rows
 

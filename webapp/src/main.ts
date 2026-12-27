@@ -80,7 +80,7 @@ import { installPullRequestOwnerClicks } from "./feed/pull-request-owner.js";
 import { bootFailed } from "./failure/sink.js";
 import { createLocalFailures, type LocalFailures } from "./failure/local.js";
 import { createLogger, logLevelSelection, renderMessage, type LogMessage } from "./log.js";
-import { LevelWindow, selectLevel } from "../../agent-shim/logging/ts/level-window.js";
+import { LevelWindow, selectLevel } from "../../src/logging/ts/level-window.js";
 import { installPagePresenceLog } from "./page-presence.js";
 import { installPageCensus } from "./page-census.js";
 import { installPageStallProbe } from "./page-stall-probe.js";

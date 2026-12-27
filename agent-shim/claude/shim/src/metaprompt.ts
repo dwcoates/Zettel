@@ -31,7 +31,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { inZettelHome } from "../../../logging/ts/home.js";
+import { inZettelHome } from "../../../../src/logging/ts/home.js";
 import { findRoot, layoutPath } from "./layout.js";
 import type { LeadSpace, WorkspaceLanding, WorkspaceStanding } from "./engine/profile.js";
 

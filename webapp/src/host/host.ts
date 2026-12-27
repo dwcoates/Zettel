@@ -39,7 +39,7 @@ import {
   type AppliedLevel,
   type LevelWindow,
   type WindowLevel,
-} from "../../../agent-shim/logging/ts/level-window.js";
+} from "../../../src/logging/ts/level-window.js";
 import { selectedText } from "../selection.js";
 import { emacsMessageHandler, HOST_CHANNEL } from "./protocol.js";
 import { isDaemonOrigin, type DaemonOrigin } from "../rpc/daemon-origin.js";

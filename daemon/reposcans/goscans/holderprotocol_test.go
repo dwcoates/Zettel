@@ -35,7 +35,7 @@ func speaksHolderProtocol(src []byte) bool {
 func TestOnlyTheSocketHolderPackageSpeaksItsProtocol(t *testing.T) {
 	// Arrange
 	root := sourcescan.RepoRoot(t)
-	home := filepath.Join(root, "agent-shim", "logging", "go", "sockethold")
+	home := filepath.Join(root, "src", "logging", "go", "sockethold")
 	scans := reposcansDir(root)
 	var offenders []string
 

@@ -1,8 +1,8 @@
 {
   "_comment": [
-    "THE cross-runtime profiling session contract. Go (agent-shim/logging/go/profiling,",
+    "THE cross-runtime profiling session contract. Go (src/logging/go/profiling,",
     "imported by the daemon, the store and the sidecar), TypeScript",
-    "(agent-shim/logging/ts/profile-session.ts, imported by the shim) and elisp",
+    "(src/logging/ts/profile-session.ts, imported by the shim) and elisp",
     "(profiling.el) each assert their own reading against this file, so every",
     "runtime writes into the one session the collector opened and none of them",
     "can be left profiling.",

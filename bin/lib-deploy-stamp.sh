@@ -19,7 +19,7 @@
 #
 #   2. SERVICE BUILD REPORTS (`<run dir>/<name>.build.json`) answer "is the
 #      RUNNING launchd service executing the installed binary". Written by the
-#      service ITSELF at boot (agent-shim/logging/go/buildreport): its pid and
+#      service ITSELF at boot (src/logging/go/buildreport): its pid and
 #      the sha256 of the binary it was exec'd from. They are the
 #      bounce-detection signal, and nothing here ever writes one — a report
 #      written by anyone but the running process could say it runs a build it
@@ -210,8 +210,8 @@ service_needs_bounce() {
 #   - The hand-listed set was NARROWER than the set the readiness report
 #     attributes to the same system. The shim scanned only `shim/src` plus a
 #     few manifests, while the report counted all of `shim/`, `proto/` and
-#     `agent-shim/logging/`. Twelve merges landed changes under `shim/test/`
-#     and `agent-shim/logging/go/`; the build saw nothing newer in its narrow
+#     `src/logging/`. Twelve merges landed changes under `shim/test/`
+#     and `src/logging/go/`; the build saw nothing newer in its narrow
 #     set and skipped, and the gate then reported the shim three commits
 #     behind — a state no un-forced rebuild could ever clear.
 #   - An mtime is wall-clock metadata, not content. A checkout, a rebase, a
@@ -394,11 +394,11 @@ deploy_stamp_go_target() {
     DEPLOY_STAMP_GO_PACKAGE=.
     case "$1" in
         daemon)              DEPLOY_STAMP_GO_DIR=daemon; DEPLOY_STAMP_GO_PACKAGE=./cmd/zettel ;;
-        shim-store)          DEPLOY_STAMP_GO_DIR=agent-shim/shim-store ;;
-        shim-claude-sidecar) DEPLOY_STAMP_GO_DIR=agent-shim/claude/shim-sidecar ;;
-        shim-lock)           DEPLOY_STAMP_GO_DIR=agent-shim/shim-lock ;;
-        vendor-holder)       DEPLOY_STAMP_GO_DIR=agent-shim/vendor-holder ;;
-        sockethold)          DEPLOY_STAMP_GO_DIR=agent-shim/sockethold ;;
+        shim-store)          DEPLOY_STAMP_GO_DIR=src/store ;;
+        shim-claude-sidecar) DEPLOY_STAMP_GO_DIR=src/sidecar/claude ;;
+        shim-lock)           DEPLOY_STAMP_GO_DIR=src/shim/lock ;;
+        vendor-holder)       DEPLOY_STAMP_GO_DIR=src/shim/vendor-holder ;;
+        sockethold)          DEPLOY_STAMP_GO_DIR=src/sockethold ;;
         learn)               DEPLOY_STAMP_GO_DIR=src/services/learn ;;
         zettel-tests)        DEPLOY_STAMP_GO_DIR=tools/test/service ;;
         zettel-wifi)         DEPLOY_STAMP_GO_DIR=src/services/wifi ;;

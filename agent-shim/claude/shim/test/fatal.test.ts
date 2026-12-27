@@ -8,7 +8,7 @@
  */
 import { writeSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { renderTemplate } from "../../../logging/ts/logsite.js";
+import { renderTemplate } from "../../../../src/logging/ts/logsite.js";
 import { logRecordsSince } from "./log-records.js";
 import { MAIN_FATAL_OPERATION, MAIN_LIFECYCLE_LOGGER, MAIN_LIFECYCLE_OPERATION, reportFatal } from "../src/fatal.js";
 

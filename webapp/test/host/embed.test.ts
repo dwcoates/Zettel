@@ -4,7 +4,7 @@ import { boxedOverlay, overlayDismissal } from "../../src/overlay/dismiss.js";
 import { createQuiet, type QuietSource } from "../../src/quiet.js";
 import { createEditorIngressView, type EditorIngressView } from "../../src/held/editor-ingress.js";
 import { createEditorNotices, type EditorNotices } from "../../src/footer/editor-notice.js";
-import { LevelWindow } from "../../../agent-shim/logging/ts/level-window.js";
+import { LevelWindow } from "../../../src/logging/ts/level-window.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { CONVERSATION_DRAWN_ATTRIBUTE } from "../../src/feed/conversation-drawn.js";

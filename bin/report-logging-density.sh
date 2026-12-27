@@ -23,9 +23,9 @@ ROOT="$(cd "$THIS_DIR/.." && pwd)"
 # info, which is the documented default for the store and sidecar APIs.
 COMPONENT_SPECS=(
     'daemon;go;daemon;\.(Debug|Info|Warn|Error)\(;\.Debug\(;\.Info\(;\.Warn\(;\.Error\(;@zero;required'
-    'sidecar;go;agent-shim/claude/shim-sidecar;\.(Log|LogVerbose)\(;\.LogVerbose\(;@remainder;Level:[[:space:]]*"warn";Level:[[:space:]]*"error";\.LogVerbose\(;required'
-    'store;go;agent-shim/shim-store;\.(Log|LogVerbose)\(;\.LogVerbose\(;@remainder;Level:[[:space:]]*"warn";Level:[[:space:]]*"error";\.LogVerbose\(;required'
-    'logging;go;agent-shim/logging/go;\.(Log|LogVerbose)\(;\.LogVerbose\(;@remainder;Level:[[:space:]]*"warn";Level:[[:space:]]*"error";\.LogVerbose\(;allowed-no-own-calls'
+    'sidecar;go;src/sidecar/claude;\.(Log|LogVerbose)\(;\.LogVerbose\(;@remainder;Level:[[:space:]]*"warn";Level:[[:space:]]*"error";\.LogVerbose\(;required'
+    'store;go;src/store;\.(Log|LogVerbose)\(;\.LogVerbose\(;@remainder;Level:[[:space:]]*"warn";Level:[[:space:]]*"error";\.LogVerbose\(;required'
+    'logging;go;src/logging/go;\.(Log|LogVerbose)\(;\.LogVerbose\(;@remainder;Level:[[:space:]]*"warn";Level:[[:space:]]*"error";\.LogVerbose\(;allowed-no-own-calls'
     'shim;typescript;agent-shim/claude/shim/src;\.(debug|info|warn|error|logVerbose)\(;\.(debug|logVerbose)\(;\.info\(;\.warn\(;\.error\(;\.logVerbose\(;required'
     'webapp;typescript;webapp/src;(^|[^.[:alnum:]_])log\.(debug|info|warn|error)\(;(^|[^.[:alnum:]_])log\.debug\(;(^|[^.[:alnum:]_])log\.info\(;(^|[^.[:alnum:]_])log\.warn\(;(^|[^.[:alnum:]_])log\.error\(;verbosity:[[:space:]]*"verbose";required'
     'emacs;elisp;lisp;\(zettel-workspace--(log|log-verbose|info|warn|warn-once|error|fatal)[[:space:]];\(zettel-workspace--(log|log-verbose)[[:space:]];\(zettel-workspace--info[[:space:]];\(zettel-workspace--(warn|warn-once)[[:space:]];\(zettel-workspace--(error|fatal)[[:space:]];\(zettel-workspace--log-verbose[[:space:]];required'

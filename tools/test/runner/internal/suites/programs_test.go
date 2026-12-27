@@ -164,7 +164,7 @@ func TestProgramBuildPutsExtraFlagsBeforeTheOutput(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []string{"go", "build", "-buildvcs=false", "-ldflags=-w", "-overlay", "/o.json", "-o", "/w/programs/shim-store", "."}
-	if !reflect.DeepEqual(argv, want) || dir != "/m/agent-shim/shim-store" {
+	if !reflect.DeepEqual(argv, want) || dir != "/m/src/store" {
 		t.Fatalf("ProgramBuild = %v in %s, want %v", argv, dir, want)
 	}
 }

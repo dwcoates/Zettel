@@ -17,22 +17,22 @@ func systemTree(t *testing.T) Layout {
 	t.Helper()
 	root := t.TempDir()
 	mods := map[string]string{
-		"daemon":                         "module zettel/daemon\n\ngo 1.24\n\nrequire (\n\tzettel/logging v0.0.0 // indirect\n\tzettel/proto v0.0.0\n)\n",
-		"agent-shim/claude/shim-sidecar": "module zettel/shim-claude-sidecar\n\nrequire zettel/shim-lock v0.0.0\n",
-		"agent-shim/shim-store":          "module zettel/shim-store\n",
-		"agent-shim/shim-lock":           "module zettel/shim-lock\n",
-		"agent-shim/vendor-holder":       "module zettel/vendor-holder\n",
-		"agent-shim/logging/go":          "module zettel/logging\n",
-		"proto/helpers/go":               "module zettel/protohelpers\n",
-		"src/services/learn":             "module zettel/services/learn\n",
-		"tools/test/service":             "module zettel/testservice\n",
-		"src/shared":                     "module zettel/shared\n",
-		"src/services/chessboard":        "module zettel/services/chessboard\n",
-		"src/services/login":             "module zettel/services/login\n",
-		"src/services/news-digest":       "module zettel/services/news-digest\n",
-		"src/services/resources":         "module zettel/services/resources\n",
-		"src/services/watcher":           "module zettel/services/watcher\n",
-		"src/services/wifi":              "module zettel/services/wifi\n",
+		"daemon":                   "module zettel/daemon\n\ngo 1.24\n\nrequire (\n\tzettel/logging v0.0.0 // indirect\n\tzettel/proto v0.0.0\n)\n",
+		"src/sidecar/claude":       "module zettel/shim-claude-sidecar\n\nrequire zettel/shim-lock v0.0.0\n",
+		"src/store":                "module zettel/shim-store\n",
+		"src/shim/lock":            "module zettel/shim-lock\n",
+		"src/shim/vendor-holder":   "module zettel/vendor-holder\n",
+		"src/logging/go":           "module zettel/logging\n",
+		"proto/helpers/go":         "module zettel/protohelpers\n",
+		"src/services/learn":       "module zettel/services/learn\n",
+		"tools/test/service":       "module zettel/testservice\n",
+		"src/shared":               "module zettel/shared\n",
+		"src/services/chessboard":  "module zettel/services/chessboard\n",
+		"src/services/login":       "module zettel/services/login\n",
+		"src/services/news-digest": "module zettel/services/news-digest\n",
+		"src/services/resources":   "module zettel/services/resources\n",
+		"src/services/watcher":     "module zettel/services/watcher\n",
+		"src/services/wifi":        "module zettel/services/wifi\n",
 	}
 	for dir, body := range mods {
 		if err := os.MkdirAll(filepath.Join(root, dir), 0o755); err != nil {

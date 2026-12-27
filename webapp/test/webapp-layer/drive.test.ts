@@ -30,7 +30,7 @@ import {
   send,
   settleUntil,
 } from "./drive";
-import { siteKey } from "../../../agent-shim/logging/ts/logsite.js";
+import { siteKey } from "../../../src/logging/ts/logsite.js";
 import { WEBAPP_LOG_RUNTIME } from "../../src/log.js";
 
 const HOST = '[data-component="composer"]';

@@ -48,6 +48,7 @@ const shimSummaryJSON = `{
  "/w/agent-shim/claude/shim/src/a.ts": {"statements": {"covered": 3, "total": 4}},
  "/w/agent-shim/claude/shim/src/b.ts": {"statements": {"covered": 0, "total": 4}},
  "/w/agent-shim/claude/shim/node_modules/x/index.js": {"statements": {"covered": 9, "total": 9}},
+ "/w/src/logging/ts/home.ts": {"statements": {"covered": 1, "total": 2}},
  "/w/elsewhere/c.ts": {"statements": {"covered": 5, "total": 5}}
 }`
 
@@ -63,8 +64,8 @@ func TestShimE2EReachRendersAndSumsTheShimsOwnSources(t *testing.T) {
 	lines, err := ShimE2EReach(f.run, c8, root, reports)
 
 	// Assert
-	if err != nil || len(lines) != 1 || !strings.HasPrefix(lines[0], "37.5% (3/8 statements over 2 files)") {
-		t.Fatalf("ShimE2EReach = %q, %v; want the shim's own 3 of 8 statements", lines, err)
+	if err != nil || len(lines) != 1 || !strings.HasPrefix(lines[0], "40.0% (4/10 statements over 3 files)") {
+		t.Fatalf("ShimE2EReach = %q, %v; want the shim's own 4 of 10 statements, its logging library's included", lines, err)
 	}
 	want := []string{filepath.Join(root, "e2e"), c8, "report", "--allowExternal", "--temp-directory=" + filepath.Join(root, "e2e", "shim"),
 		"--reports-dir=" + filepath.Join(reports, "0"), "--reporter=json-summary", "--reporter=html"}
@@ -101,7 +102,7 @@ func TestShimE2EReachRefuses(t *testing.T) {
 	}{
 		{name: "c8 not installed", c8: false, want: "c8 is not installed"},
 		{name: "c8 failed", c8: true, runErr: errors.New("exit 1"), want: "raw v8 profiles remain there"},
-		{name: "no shim source survived the remap", c8: true, summary: `{"total": {"statements": {"covered": 1, "total": 1}}}`, want: "no agent-shim source survived"},
+		{name: "no shim source survived the remap", c8: true, summary: `{"total": {"statements": {"covered": 1, "total": 1}}}`, want: "no shim source survived"},
 		{name: "a summary that is no JSON", c8: true, summary: "not json", want: "decode the shim's c8 summary"},
 	}
 	for _, tc := range cases {
@@ -137,5 +138,30 @@ func TestShimE2EReachOfARunWithNoCoverRootAnswersNone(t *testing.T) {
 	// Assert
 	if err != nil || lines != nil || ran {
 		t.Fatalf("lines %v, err %v, ran c8 %t; want none of them", lines, err, ran)
+	}
+}
+
+func TestShimOwnSource(t *testing.T) {
+	cases := []struct {
+		name string
+		file string
+		want bool
+	}{
+		{name: "the shim's tree", file: "/w/agent-shim/claude/shim/src/a.ts", want: true},
+		{name: "the logging library it compiles in", file: "/w/src/logging/ts/home.ts", want: true},
+		{name: "a dependency of the shim", file: "/w/agent-shim/claude/shim/node_modules/x/index.js"},
+		{name: "a dependency under the library", file: "/w/src/logging/ts/node_modules/x/index.js"},
+		{name: "another system under src", file: "/w/src/store/x.ts"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Act.
+			got := shimOwnSource(tc.file)
+
+			// Assert.
+			if got != tc.want {
+				t.Fatalf("shimOwnSource(%q) = %v, want %v", tc.file, got, tc.want)
+			}
+		})
 	}
 }

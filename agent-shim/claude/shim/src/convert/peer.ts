@@ -29,7 +29,7 @@ const LOGGER = bindLog("shim.convert.peer", { component: "shim-convert-peer", op
  * THE ADDRESS ZETTEL'S OWN PEER MESSAGES ARE SENT FROM: an agent's prompt
  * to another workspace is delivered as `zettel:<sending workspace>`
  * (engine/peer-send.ts). Shared with the sidecar by contract
- * (`shim-sidecar/internal/convert/user.go` zettelPeerPrefix).
+ * (`src/sidecar/claude/internal/convert/user.go` zettelPeerPrefix).
  */
 export const ZETTEL_PEER_PREFIX = "zettel:";
 
@@ -83,7 +83,7 @@ export function peerFacts(record: Record<string, unknown>, fallbackBody: string)
  * stated `origin.senderTaskId` is a message an agent of this same session sent
  * (the vendor stamps it from the sending loop, and it is absent for another
  * session's), and anything else is another session's message. The sidecar
- * reads the same fields the same way (`shim-sidecar/internal/convert/user.go`),
+ * reads the same fields the same way (`src/sidecar/claude/internal/convert/user.go`),
  * so both planes state one kind for one record.
  */
 function peerKindOf(record: Record<string, unknown>): conversationv1.PeerMessage["kind"] {
@@ -108,7 +108,7 @@ function peerKindOf(record: Record<string, unknown>): conversationv1.PeerMessage
 
 /**
  * WHAT THE VENDOR SAYS about who sent an inter-session message. Shared with the
- * sidecar by contract (`shim-sidecar/internal/convert/user.go`
+ * sidecar by contract (`src/sidecar/claude/internal/convert/user.go`
  * interSessionOf): the same two origin fields, read the same way, so both
  * planes state one record alike.
  *

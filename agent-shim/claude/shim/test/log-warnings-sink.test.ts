@@ -1,13 +1,13 @@
 /**
  * The owner suite for the shared TypeScript warnings-sink contract at
- * `agent-shim/logging/ts/warnings.ts`, asserted against
+ * `src/logging/ts/warnings.ts`, asserted against
  * `proto/vocab/log-warnings-sink.json`, the cross-language contract Go and
  * elisp answer too.
  */
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { isWarningsLevel, warningsPath, warningsSink, type RecordLevel } from "../../../logging/ts/warnings.js";
+import { isWarningsLevel, warningsPath, warningsSink, type RecordLevel } from "../../../../src/logging/ts/warnings.js";
 
 interface WarningsFixture {
   warnings_levels: RecordLevel[];

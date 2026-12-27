@@ -203,7 +203,7 @@ function toHistoryPlace(
  * One stored line, its pointer, its turn and its place.
  *
  * THE STORE'S READ-ONLY FACE RENDERS PAGES WITH THE SAME MAPPING in Go
- * (shim-store/internal/history, EntryAt): a page and this shim's tail must draw
+ * (src/store/internal/history, EntryAt): a page and this shim's tail must draw
  * one stored line identically, and both suites read the shared golden cases in
  * zettel/tests/testdata/history-golden.
  */

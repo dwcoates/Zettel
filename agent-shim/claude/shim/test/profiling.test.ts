@@ -14,7 +14,7 @@ import {
   type SyncInspectorPort,
 } from "../src/profiling.js";
 import { recordingLogMethod } from "./log-records.js";
-import { LevelWindow, WINDOW_SECONDS } from "../../../logging/ts/level-window.js";
+import { LevelWindow, WINDOW_SECONDS } from "../../../../src/logging/ts/level-window.js";
 
 interface Captured {
   level: "info" | "error";

@@ -68,7 +68,9 @@ unlisted entry to the root or directly to `docs/`, `src/` or `src/services/`.
 | `src/launcher/`, `src/metrics/` | the macOS app and the metrics store, one system each, with its tests |
 | `src/shared/` | the Go module the daemon and the services share |
 | `wifi-helper/` | only the forwarder an older daemon's deploy runs |
-| `agent-shim/` | the shim, the store, the sidecar and the processes beside them, one directory each |
+| `agent-shim/` | the shim (`claude/shim/`) |
+| `src/store/`, `src/sidecar/claude/`, `src/shim/lock/`, `src/shim/vendor-holder/`, `src/sockethold/` | the store, the sidecar and the processes beside the shim and the daemon, one Go module each |
+| `src/logging/` | the logging library every runtime records through (`go/`, `ts/`) |
 | `tests/e2e/`, `tests/testdata/` | the end-to-end suite, and the test data several systems share; one system's own test data goes beside that system |
 | `tools/test/` | the test runner (`runner/`), the test service (`service/`) and the timing history (`test_time.csv`) |
 | `bin/`, `scripts/` | commands and the build, deploy, install, diagnose and lint scripts, each script's test beside it |
@@ -99,7 +101,7 @@ moves need a version deployed first.
 
 | Target | Holds |
 |---|---|
-| `src/` | one directory per system (`src/services/`, `src/shared/`, `src/launcher/` and `src/metrics/` exist already): `daemon`, `shim/{claude,lock,vendor-holder}`, `sidecar/claude`, `store`, `webapp`, `emacs/{lisp,init,doom}`, `launcher`, `metrics`, `sockethold`, `proto`, `logging`, `tree-sitter-tldr` |
+| `src/` | one directory per system (`services`, `shared`, `launcher`, `metrics`, `store`, `sidecar`, `shim`, `sockethold` and `logging` exist already): `daemon`, `shim/{claude,lock,vendor-holder}`, `sidecar/claude`, `store`, `webapp`, `emacs/{lisp,init,doom}`, `launcher`, `metrics`, `sockethold`, `proto`, `logging`, `tree-sitter-tldr` |
 | `src/services/` | the auxiliary services behind the daemon: `chessboard`, `login`, `news-digest`, `resources`, `watcher`, `wifi` (with `wifi/helper`), `learn` |
 | `tests/` | `e2e`, and `testdata` that belongs to no single system |
 | `tools/` | `build`, `deploy`, `install`, `diagnose`, `lint`, `test`, `lib` |

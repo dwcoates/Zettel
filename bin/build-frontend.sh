@@ -85,7 +85,7 @@
 # It is NOT an mtime comparison any more. That rule shipped two ways to call a
 # stale artifact fresh and on 2026-09-09 a real deploy hit both: the hand-listed
 # source set was narrower than the readiness report's, so merges landing under
-# `shim/test/` and `agent-shim/logging/` were invisible to it, and an mtime is
+# `shim/test/` and `src/logging/` were invisible to it, and an mtime is
 # wall-clock metadata a checkout or a copy can set to anything. The full
 # reasoning is at "family 3" in lib-deploy-stamp.sh.
 #
@@ -261,11 +261,11 @@ ZETTEL_DIR="$(zettel_home)"
 SHIM_DIR="$ROOT/agent-shim/claude/shim"
 WEBAPP_DIR="$ROOT/webapp"
 DAEMON_DIR="$ROOT/daemon"
-STORE_DIR="$ROOT/agent-shim/shim-store"
-SIDECAR_DIR="$ROOT/agent-shim/claude/shim-sidecar"
-LOCK_DIR="$ROOT/agent-shim/shim-lock"
-VENDOR_HOLDER_DIR="$ROOT/agent-shim/vendor-holder"
-SOCKETHOLD_DIR="$ROOT/agent-shim/sockethold"
+STORE_DIR="$ROOT/src/store"
+SIDECAR_DIR="$ROOT/src/sidecar/claude"
+LOCK_DIR="$ROOT/src/shim/lock"
+VENDOR_HOLDER_DIR="$ROOT/src/shim/vendor-holder"
+SOCKETHOLD_DIR="$ROOT/src/sockethold"
 LEARN_DIR="$ROOT/src/services/learn"
 TESTS_DIR="$ROOT/tools/test/service"
 # The auxiliary services, each a module of its own (src/services).
@@ -275,7 +275,7 @@ LOGIN_DIR="$ROOT/src/services/login"
 CHESSBOARD_DIR="$ROOT/src/services/chessboard"
 NEWSDIGEST_DIR="$ROOT/src/services/news-digest"
 RESOURCES_DIR="$ROOT/src/services/resources"
-SHARED_LOGGING_DIR="$ROOT/agent-shim/logging/go"
+SHARED_LOGGING_DIR="$ROOT/src/logging/go"
 PROTO_DIR="$ROOT/proto"
 PROTO_GO_DIR="$ROOT/proto/gen/go"
 PROTO_HELPERS_DIR="$ROOT/proto/helpers/go"
@@ -585,7 +585,7 @@ looks_fresh() {
         # package, and the page the shared images and the JavaScript helpers
         # of bin/, some of which its configurations import.
         outputs+=(-o -name coverage -o -name .vite-cache -o -name .typecheck-cache)
-        sources+=("$PROTO_DIR/ts" "$PROTO_DIR/gen/ts" "$PROTO_DIR/vocab" "$ROOT/agent-shim/logging/ts")
+        sources+=("$PROTO_DIR/ts" "$PROTO_DIR/gen/ts" "$PROTO_DIR/vocab" "$ROOT/src/logging/ts")
         [ "$1" != webapp ] || sources+=("$ROOT/images" "$THIS_DIR"/*.mjs "$THIS_DIR"/*.mts)
     fi
     [ -e "$artifact" ] && [ -s "$stamp" ] || return 1

@@ -168,7 +168,7 @@ behind it".
 ## Codegen
 
 `make` generates Go (`gen/go`, consumed by `daemon/`,
-`agent-shim/shim-store/`, `agent-shim/claude/shim-sidecar/`) and TS
+`src/store/`, `src/sidecar/claude/`) and TS
 (`gen/ts`, consumed by `agent-shim/claude/shim/`, `webapp/`). `make lint`
 syntax-checks without emitting. The structural invariants protoc cannot see
 (below) are enforced by `codegen-gate`, a prerequisite of `go`, `ts`, and
@@ -272,7 +272,7 @@ type and no write request can reach the daemon through it, and it declares no
 write verb. `check-conversation-isolation.sh` enforces it in the same
 `codegen-gate` pass, with self-test rows for a `store.v1` import, any other
 import, and the package going missing. The store serves the package on a
-socket of its own from a handler that can only read (agent-shim/shim-store
+socket of its own from a handler that can only read (src/store
 AGENTS.md).
 
 New structural gates hang off `codegen-gate`, so they inherit that coverage

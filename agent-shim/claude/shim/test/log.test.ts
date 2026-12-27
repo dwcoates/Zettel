@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { logRecordsSince, logSinkMark } from "./log-records.js";
 import { containing } from "./expect-shapes.js";
 import { writeSync } from "node:fs";
-import { siteKey } from "../../../logging/ts/logsite.js";
+import { siteKey } from "../../../../src/logging/ts/logsite.js";
 
 const priorVerbose = process.env.ZETTEL_LOG_VERBOSE;
 const priorLevel = process.env.ZETTEL_LOG_LEVEL;

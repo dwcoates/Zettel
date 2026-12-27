@@ -1,7 +1,7 @@
 /**
- * agent-shim/logging/ts/logsite.ts, the site key and template every
+ * src/logging/ts/logsite.ts, the site key and template every
  * TypeScript runtime derives its records' sites with. Its key is pinned to
- * the value agent-shim/logging/go/logsite pins, so every runtime derives one.
+ * the value src/logging/go/logsite pins, so every runtime derives one.
  */
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
@@ -18,7 +18,7 @@ import {
   type Literal,
   type LogValuesArg,
   type Placeholders,
-} from "../../../logging/ts/logsite.js";
+} from "../../../../src/logging/ts/logsite.js";
 
 describe("siteKey", () => {
   it("is the value Go's logsite.Key pins for one input", () => {

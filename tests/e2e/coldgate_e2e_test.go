@@ -61,7 +61,7 @@
 // ROTATES the vendor session id, the shim keeps writing under the
 // conversation's ORIGINAL id and leaves a link file naming it
 // (engine/identity.ts), and the sidecar resolves the rotated transcript's
-// book through that file (shim-sidecar/internal/identity), or the store
+// book through that file (src/sidecar/claude/internal/identity), or the store
 // refuses the batch and its cursor never advances. `pay` and `compact` are
 // decided inside the shim and the daemon, whose own tests hold them.
 package e2e

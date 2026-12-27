@@ -63,7 +63,7 @@ import { createFakeQuery } from "../src/fake/index.js";
 import { createRealInference, createRealQuery, denyEveryTool, type RealInferenceSpec } from "../src/sdk/real-query.js";
 import type { InferenceSpec, QuerySpec, SessionEngine } from "../src/engine/session.js";
 import type { QueryLike, SdkMessage } from "../src/sdk/types.js";
-import { zettelStateDir } from "../../../logging/ts/home.js";
+import { zettelStateDir } from "../../../../src/logging/ts/home.js";
 
 // EVERY `main` TEST RE-IMPORTS `main.js` AFTER A MODULE RESET, so the generated
 // protobuf modules are pinned for the whole file rather than re-evaluated by

@@ -9,7 +9,7 @@ require (
 	zettel/proto v0.0.0
 )
 
-replace zettel/logging => ../../../agent-shim/logging/go
+replace zettel/logging => ../../../src/logging/go
 
 replace zettel/proto => ../../../proto/gen/go
 

@@ -36,7 +36,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { createClient, Code, ConnectError } from "@connectrpc/connect";
 import { createConnectTransport } from "@connectrpc/connect-node";
 import { create } from "@bufbuild/protobuf";
-import { warningsPath } from "../../../logging/ts/warnings.js";
+import { warningsPath } from "../../../../src/logging/ts/warnings.js";
 import { closeSync, mkdirSync, mkdtempSync, openSync, readFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";

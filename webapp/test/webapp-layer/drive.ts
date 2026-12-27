@@ -16,7 +16,7 @@ import { RESPONSE_PROSE_CLASS } from "../../src/feed/cards/response.js";
 import { TITLE_REVEALED_ATTRIBUTE } from "../../src/feed/title-reveal.js";
 import { expect } from "vitest";
 import type { JsonObject } from "@bufbuild/protobuf";
-import { siteKey } from "../../../agent-shim/logging/ts/logsite.js";
+import { siteKey } from "../../../src/logging/ts/logsite.js";
 import { WEBAPP_LOG_RUNTIME } from "../../src/log.js";
 
 import type { MountedApp } from "../integration/harness";

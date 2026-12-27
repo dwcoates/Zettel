@@ -20,14 +20,14 @@ import {
   LOCK_DIR_ENV,
   type LockRelease,
 } from "../src/locks.js";
-import { HOME_ENV } from "../../../logging/ts/home.js";
+import { HOME_ENV } from "../../../../src/logging/ts/home.js";
 
 // The lock replaces the uniqueness bind() used to give away for free: while
 // each shim listened on its own path, a second shim for one session could not
 // exist. Dialling out removes that, and two shims on one conversation means two
 // writers on one transcript.
 //
-// THE KERNEL LOCK ITSELF IS TAKEN BY A CHILD PROCESS (agent-shim/shim-lock),
+// THE KERNEL LOCK ITSELF IS TAKEN BY A CHILD PROCESS (src/shim/lock),
 // because Node cannot take a flock and `O_EXLOCK` is macOS/BSD only. What this
 // unit suite owns is therefore the PROTOCOL: spawn, wait for the ready line,
 // distinguish a refusal from a failure, release by closing the lock file. The

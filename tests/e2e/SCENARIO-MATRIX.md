@@ -73,7 +73,7 @@ Two further limits, stated rather than hidden:
     daemon's half, what its root feed draws from those same frames
     (`daemon/internal/scenariogolden`). `tree/` is what the scenario's vendor
     writes on disk, which the sidecar converts
-    (`agent-shim/claude/shim-sidecar/mockgoldens_test.go`). Each is a
+    (`src/sidecar/claude/mockgoldens_test.go`). Each is a
     byte-exact comparison, so a scenario covered by its halves reads
     `covered`.
   - The `Seam` column is the golden's `meta.json` seam: the family of
@@ -438,8 +438,8 @@ that retired it.
 ## Sidecar mock-scenario reconciliation (context only — not counted coverage)
 
 The sidecar's own table (then
-`agent-shim/claude/shim-sidecar/integration/mock_scenarios_test.go`,
-`mockScenarios`, 133 rows; now `shim-sidecar/mockgoldens_test.go`,
+`src/sidecar/claude/integration/mock_scenarios_test.go`,
+`mockScenarios`, 133 rows; now `src/sidecar/claude/mockgoldens_test.go`,
 `goldenScenarios`, one row per distinct on-disk shape over the shim's
 `tests/testdata/scenario-goldens`) is drawn from the SAME registry and is explicitly
 documented as restating AGENTS.md's table as data. Reconciling its 133
@@ -520,8 +520,8 @@ either, but none exists on this branch.
 proven in its own system, and the arm crosses as one enum value.
 
 - Which arm the sidecar concludes, and the windows it waits:
-  `agent-shim/claude/shim-sidecar/internal/stale` and `TestTheConfiguredLostWindowsReachTheTracker`
-  in `agent-shim/claude/shim-sidecar`.
+  `src/sidecar/claude/internal/stale` and `TestTheConfiguredLostWindowsReachTheTracker`
+  in `src/sidecar/claude`.
 - That the terminal keeps the output the run had produced:
   `internal/handler`'s `TestALostTerminalCarriesTheOutputTheRunHadProduced`.
 - That the daemon draws each arm by name, for a shell and for a subagent:

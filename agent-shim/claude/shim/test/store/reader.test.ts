@@ -4703,7 +4703,7 @@ describe("turn heads", () => {
 });
 
 // THE SHARED GOLDEN CASES: the store's read-only face renders pages in Go
-// (shim-store/internal/history) and this tail renders lines here, so both
+// (src/store/internal/history) and this tail renders lines here, so both
 // suites render every stored line in zettel/tests/testdata/history-golden and
 // must agree with the entry it names.
 describe("toHistoryEntryAt renders the shared golden cases", () => {

@@ -1,8 +1,8 @@
 {
   "_comment": [
-    "THE cross-language log level window contract. Go (agent-shim/logging/go,",
+    "THE cross-language log level window contract. Go (src/logging/go,",
     "imported by the daemon, the store and the sidecar), TypeScript",
-    "(agent-shim/logging/ts/level-window.ts, imported by the shim and the",
+    "(src/logging/ts/level-window.ts, imported by the shim and the",
     "webapp) and elisp (core.el) each assert their own selection against this",
     "file, so the six runtimes cannot disagree about whether a leftover",
     "setting is honored.",

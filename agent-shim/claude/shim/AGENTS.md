@@ -39,7 +39,7 @@ src/
   build-identity.ts    SHIM_BUILD_SHA + sdk/agent-binary versions (SessionRuntime)
   log.ts               THE canonical JSONL logging API
   locks.ts             the two kernel flocks (both taken inside StartSession,
-                       each taken by a short agent-shim/shim-lock child and held here)
+                       each taken by a short src/shim/lock child and held here)
   vendor-guard.ts      the ONLY dynamic import of the SDK; the FORBID_VENDOR_CALLS gate
   metaprompt.ts        the canonical metaprompt append
   replace-file.ts      the one atomic whole-file replacement (staged beside, renamed over)
@@ -49,7 +49,7 @@ src/
   sdk/
     types.ts           the SDK boundary, aliased off sdk.d.ts; the upgrade canary's surface
     real-query.ts      the real query() factory (preset prompt, setting sources, pre-mint)
-    held-child.ts      the vendor child held by agent-shim/vendor-holder: spawn, cut, attach
+    held-child.ts      the vendor child held by src/shim/vendor-holder: spawn, cut, attach
   service/
     server.ts          the UDS listener (h2c + HTTP/1.1 on one socket)
     ending-calls.ts    the calls that may end this shim, and which the exit still waits on
@@ -171,7 +171,7 @@ means the daemon and this build disagree about the contract.
   - `ZETTEL_SHIM_LOCK_BIN` (default `$ZETTEL_HOME/bin/shim-lock`) —
     the lock-holder binary. Node cannot take a `flock`, so a `shim-lock` CHILD
     PROCESS takes each kernel claim on a file this shim opened, and exits; see
-    `agent-shim/shim-lock/AGENTS.md`. Every suite that spawns a real shim
+    `src/shim/lock/AGENTS.md`. Every suite that spawns a real shim
     overrides it at the binary that suite built.
     - The shim's integration suite spawns a STAND-IN holder by default
       (`test/integration-support/shim-lock-stand-in.sh`): it speaks the
@@ -182,7 +182,7 @@ means the daemon and this build disagree about the contract.
       lock") spawn the real `shim-lock` built by `pretest:integration`.
   - `ZETTEL_VENDOR_HOLDER_BIN` (default
     `$ZETTEL_HOME/bin/vendor-holder`) — the process that holds the vendor
-    child (`agent-shim/vendor-holder/AGENTS.md`). A missing binary refuses the
+    child (`src/shim/vendor-holder/AGENTS.md`). A missing binary refuses the
     session.
   - `MallocSpaceEfficient=1` — macOS's allocator's own setting, which it reads
     as the process starts and which keeps an idle shim small ("Performance
@@ -525,8 +525,8 @@ is still a contract — but nothing has confirmed the vendor spells them this wa
 | `!ask-unanswered` | a question the user never answers: the gate's DENY becomes an error tool_result and the batch ends unanswered. `sdk.d.ts` declares NO question timeout, so an expiry is modeled as this same denial and the gap is recorded rather than invented | the tool_use line, the error tool_result line, the closing text line | AgentQuestionSuccess.outcome=unanswered |
 | `!rotate` | a `/clear` in the OBSERVED shape: ONE `conversation_reset` carrying the OLD `session_id` and a `new_conversation_id` nothing later uses, then a SECOND `system:init` whose `session_id` is the REAL new id (a third uuid), and the REST of the turn — its result included — belongs to that identity | a NEW `<new-session>.jsonl` opening with the harness's local-command trio — the `<local-command-caveat>` isMeta record, the `<command-name>/clear</command-name>` ENVELOPE (the clear's only file-plane record), and an empty `system:local_command` — and carrying everything after the reset; the OLD file simply STOPS, with no closing record of any kind | SessionIdentityRotated + AgentUpdate.context_cut(ContextCleared) |
 | `!slash` | a slash command the VENDOR answers itself: a `local_command_output` message, and the transcript's `system:local_command` record wrapping the output in `<local-command-stdout>` | a `system:local_command` line and a `command_permissions` attachment line | the vendor-answered slash-command family — no agent activity beyond the answer, and NO reasoning |
-| `!slash-shape-a [command]` | NOTHING on the stream — this is a FILE-PLANE-ONLY shape. It writes a "user"-typed `TranscriptLine` whose content is the CLI's own slash-command bookkeeping (`<command-message>{name}</command-message>\n` `<command-name>/{name}</command-name>\n<command-args></command-args>`), parameterized by command name | one `user` transcript line carrying a fresh `promptId`, then the ordinary prompt line and the turn record | none in this converter (nothing reaches the stream); the SIDECAR classifies the record on the file plane — a command the CLI answers itself is `user/slash_command` residue, never a prompt (shim-sidecar internal/convert/bookkeeping.go) |
-| `!slash-shape-a-unnamed` | NOTHING on the stream — the same FILE-PLANE-ONLY "user"-typed record, but the WITHHELD-UNNAMED shape: only `<local-command-stdout>...</local-command-stdout>`, with no `<command-name>` element at all | one `user` transcript line carrying a fresh `promptId`, then the ordinary prompt line and the turn record | none in this converter (nothing reaches the stream); the SIDECAR classifies the record on the file plane as `user/local_command_output` residue, never a prompt (shim-sidecar internal/convert/bookkeeping.go) |
+| `!slash-shape-a [command]` | NOTHING on the stream — this is a FILE-PLANE-ONLY shape. It writes a "user"-typed `TranscriptLine` whose content is the CLI's own slash-command bookkeeping (`<command-message>{name}</command-message>\n` `<command-name>/{name}</command-name>\n<command-args></command-args>`), parameterized by command name | one `user` transcript line carrying a fresh `promptId`, then the ordinary prompt line and the turn record | none in this converter (nothing reaches the stream); the SIDECAR classifies the record on the file plane — a command the CLI answers itself is `user/slash_command` residue, never a prompt (src/sidecar/claude internal/convert/bookkeeping.go) |
+| `!slash-shape-a-unnamed` | NOTHING on the stream — the same FILE-PLANE-ONLY "user"-typed record, but the WITHHELD-UNNAMED shape: only `<local-command-stdout>...</local-command-stdout>`, with no `<command-name>` element at all | one `user` transcript line carrying a fresh `promptId`, then the ordinary prompt line and the turn record | none in this converter (nothing reaches the stream); the SIDECAR classifies the record on the file plane as `user/local_command_output` residue, never a prompt (src/sidecar/claude internal/convert/bookkeeping.go) |
 | `!context-usage-drift` | prose only. It switches `getContextUsage()` to a GROWING answer, so the `context_usage` the shim pushes at this turn's end differs from the one it pushed at session start — total tokens, percentage, the message category and the whole `messageBreakdown` all move, and the answer stays a full `SDKControlGetContextUsageResponse`. CADENCE IS THE ENGINE'S: context_usage is pushed at session start, after every main-agent API response that carries usage, and at EVERY turn end regardless of scenario, so this one changes what is sampled and never when | the assistant line, the prompt line and the turn record | SessionContextUsage — the same arm twice with DIFFERENT figures, which is what a re-render tests |
 | `!model-fallback` | an UNSOLICITED model change: the declared `model_refusal_fallback` message with `direction: "retry"`, the `session_state_changed` beat, and then the answer from the FALLBACK model — whose `message.model` is the only evidence the swap happened. The swap STICKS, so a following turn answers on the fallback model too. Nothing called SetSessionModel, so no confirmation exists anywhere | a `system:model_refusal_fallback` line, the fallback-model assistant line, the prompt line and the turn record | SessionModelChanged with no SetSessionModel behind it — the vendor's own decision, not a confirmed request |
 | `!fast-on` | a turn whose `result` reports `fast_mode_state: "on"`. The state STICKS: every later result reports it, and so does the `init` a rotation emits — the two places `sdk.d.ts` carries fast mode at all | the assistant line, the prompt line and the turn record | SessionFastMode.state=on |
@@ -538,7 +538,7 @@ is still a contract — but nothing has confirmed the vendor spells them this wa
 | `!rate-limit-five-hour` | a `rate_limit_event` naming the `five_hour` window — `allowed_warning` with a utilization and a reset instant, the shape the FOOTER's window row joins against | the assistant line, the prompt line and the turn record | SessionRateLimitStatus.rate_limit_type=five_hour |
 | `!rate-limit-seven-day` | a `rate_limit_event` naming the `seven_day` window — `allowed_warning` with a utilization and a reset instant, the shape the FOOTER's window row joins against | the assistant line, the prompt line and the turn record | SessionRateLimitStatus.rate_limit_type=seven_day |
 | `!context-tip` | prose only, plus the vendor's `context_tip` ATTACHMENT — a GENERIC CLI TIP, which is what the one real capture of this record actually is. It is recorded as itself and never read as a context-budget warning: no footer line warns that the context is nearly full (owner ruling, 2026-10-06) | a `context_tip` attachment line | residue `attachment/context_tip` — the tip is recorded as itself, unconverted, and reaches no arm |
-| `!tokens-reminder` | prose only, plus the vendor's `total_tokens_reminder` ATTACHMENT — the ONE token-budget carrier any real capture holds (`artifact-publish-and-list`, once): a bare `text` field spelling `<total_tokens>N tokens left</total_tokens>` and nothing else. It is never read as a context-budget warning (owner ruling, 2026-10-06) | a `total_tokens_reminder` attachment line | NOTHING IS STORED for it: the sidecar reads and classifies the line and then drops it — `attachment/total_tokens_reminder` is on the never-persisted list (owner ruling 2026-09-13, shim-sidecar/internal/convert/neverpersist.go) |
+| `!tokens-reminder` | prose only, plus the vendor's `total_tokens_reminder` ATTACHMENT — the ONE token-budget carrier any real capture holds (`artifact-publish-and-list`, once): a bare `text` field spelling `<total_tokens>N tokens left</total_tokens>` and nothing else. It is never read as a context-budget warning (owner ruling, 2026-10-06) | a `total_tokens_reminder` attachment line | NOTHING IS STORED for it: the sidecar reads and classifies the line and then drops it — `attachment/total_tokens_reminder` is on the never-persisted list (owner ruling 2026-09-13, src/sidecar/claude/internal/convert/neverpersist.go) |
 | `!compact [summary]` | a compaction: `status{compacting}`, a `compact_boundary` carrying the full corpus `compact_metadata` (trigger, pre/post tokens, duration, the preserved segment AND the preserved-messages uuid list), then `status{compact_result:"success"}`. The summary is stated as the record right after the boundary — a synthetic main-stream `user` record whose uuid is the boundary's `anchor_uuid` — and `ContextCompacted.Summary` is read off it (`settleCompaction`), so a caller names its own distinctive summary as the prompt's argument instead of the fixed default | a `system:compact_boundary` line whose `logicalParentUuid` names the preserved TAIL, plus the `isCompactSummary` user line under the anchor's uuid | SessionCompacting + AgentUpdate.context_cut(ContextCompacted) with trigger=requested |
 | `!compact-auto` | an AUTOMATIC compaction — the same shapes with `trigger: "auto"`, which is the only discriminator | a `system:compact_boundary` line with `compactMetadata.trigger: "auto"` | AgentUpdate.context_cut(ContextCompacted) with trigger=automatic |
 | `!compact-failed` | a compaction that FAILS: `status{compacting}` then `status{compact_result:"failed", compact_error}` and NO boundary | nothing but the prompt line and the turn record — a failed compaction cut nothing | AgentUpdate.context_cut(ContextCompactionFailed) |
@@ -669,7 +669,7 @@ at build time and is not a vendor import site.
   or `error` and defaults to `info`. An invalid value aborts logger setup. A
   level other than `info` is a window: it holds only with an unexpired
   `ZETTEL_LOG_LEVEL_UNTIL` at most five minutes away and reverts to `info`
-  by itself (`agent-shim/logging/ts/level-window.ts`,
+  by itself (`src/logging/ts/level-window.ts`,
   `shim.logging.level-window`).
   `ZETTEL_LOG_VERBOSE=1` only permits verbose-class records to mirror to
   stderr after the level threshold admits them. It never changes persistence.
@@ -741,7 +741,7 @@ way a refusal does.
    (`writeDurableThenRead`, "The store writer"); a `tail_only` one is the empty
    page at the floor by contract, so the store is not asked. Two tests hold
    this: the store's `TestOpenAgentSessionMintsNoTokenForAPageOnlyRead`
-   (`shim-store/internal/server/server_test.go`), and the shim's
+   (`src/store/internal/server/server_test.go`), and the shim's
    `test/engine/session.test.ts`, whose teardown case reads the book's head
    with the head-only verb and opens no page.
 5. **A STANDING STREAM MAY END ONLY BECAUSE SOMEBODY ASKED IT TO, AND EVERY
@@ -1261,7 +1261,7 @@ The contract is `endpoint_start_turn.proto` (`StartTurnRequest.turn`) and
 
 ## A running session moves to the next shim, state and all (2026-12-21)
 
-The vendor child is not this shim's child: `agent-shim/vendor-holder` holds it,
+The vendor child is not this shim's child: `src/shim/vendor-holder` holds it,
 so a stale shim can let a RUNNING session go (`DetachSession`,
 `src/engine/detach.ts`) and a fresh one take it up (`StartSession`'s `attach`
 source). The procedure across the daemon and the reasons for the design are
@@ -1952,7 +1952,7 @@ through (`write`, `writeDurable`). Its invariants:
   or a subagent, and a tool's `progress` arm. Those ids are each the uuid of the
   one vendor message they were read from. An arm that stops being so must stop
   being progress in the store (`activityIsProgress`,
-  `agent-shim/shim-store/AGENTS.md`, "What the ledger holds"). A start said again
+  `src/store/AGENTS.md`, "What the ledger holds"). A start said again
   names the bytes it carries in its id (`activity.response.start@<bytes>`), so it
   is never absorbed as a resend of the empty one.
 - **A PAGE COMES BACK WITH THE ROWS, IN ONE CALL.** `writeDurableThenRead` is

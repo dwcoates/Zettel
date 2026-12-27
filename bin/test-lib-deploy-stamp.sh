@@ -102,11 +102,11 @@ assert_edit_effect() {
 go_fixture() {
     local root="$1"
     mkdir -p "$root"
-    write "$root" agent-shim/logging/go/go.mod 'module zettel/logging'
-    write "$root" agent-shim/logging/go/log.go 'package logging
+    write "$root" src/logging/go/go.mod 'module zettel/logging'
+    write "$root" src/logging/go/log.go 'package logging
 
 func Log() string { return "log" }'
-    write "$root" agent-shim/logging/go/unused/unused.go 'package unused'
+    write "$root" src/logging/go/unused/unused.go 'package unused'
     write "$root" proto/gen/go/go.mod 'module zettel/proto'
     write "$root" proto/gen/go/a/a.go 'package a
 
@@ -114,7 +114,7 @@ const A = "a"'
     write "$root" proto/gen/go/b/b.go 'package b
 
 const B = "b"'
-    write "$root" agent-shim/shim-store/go.mod 'module zettel/shim-store
+    write "$root" src/store/go.mod 'module zettel/shim-store
 
 go 1.24.0
 
@@ -126,9 +126,9 @@ require (
 replace zettel/proto => ../../proto/gen/go
 
 replace zettel/logging => ../logging/go'
-    write "$root" agent-shim/shim-store/go.sum ''
-    write "$root" agent-shim/shim-store/data.txt 'embedded'
-    write "$root" agent-shim/shim-store/main.go 'package main
+    write "$root" src/store/go.sum ''
+    write "$root" src/store/data.txt 'embedded'
+    write "$root" src/store/main.go 'package main
 
 import (
 	_ "embed"
@@ -141,7 +141,7 @@ import (
 var data string
 
 func main() { _ = logging.Log() + a.A + data }'
-    write "$root" agent-shim/shim-store/main_test.go 'package main
+    write "$root" src/store/main_test.go 'package main
 
 import "testing"
 
@@ -157,7 +157,7 @@ require (
 
 replace zettel/proto => ../../../proto/gen/go
 
-replace zettel/logging => ../../../agent-shim/logging/go'
+replace zettel/logging => ../../../src/logging/go'
     write "$root" src/services/learn/main.go 'package main
 
 import (
@@ -166,26 +166,26 @@ import (
 )
 
 func main() { _ = logging.Log() + b.B }'
-    write "$root" agent-shim/shim-lock/go.mod 'module zettel/shim-lock
+    write "$root" src/shim/lock/go.mod 'module zettel/shim-lock
 
 go 1.24.0
 
 require zettel/logging v0.0.0
 
-replace zettel/logging => ../logging/go'
-    write "$root" agent-shim/shim-lock/main.go 'package main
+replace zettel/logging => ../../logging/go'
+    write "$root" src/shim/lock/main.go 'package main
 
 import "zettel/logging"
 
 func main() { _ = logging.Log() }'
-    write "$root" agent-shim/vendor-holder/go.mod 'module zettel/vendor-holder
+    write "$root" src/shim/vendor-holder/go.mod 'module zettel/vendor-holder
 
 go 1.24.0
 
 require zettel/logging v0.0.0
 
-replace zettel/logging => ../logging/go'
-    write "$root" agent-shim/vendor-holder/main.go 'package main
+replace zettel/logging => ../../logging/go'
+    write "$root" src/shim/vendor-holder/main.go 'package main
 
 import "zettel/logging"
 
@@ -298,7 +298,7 @@ test_go_files_are_the_packages_the_build_compiles() {
     local root files want
     root="$(new_go_fixture)"
     files="$(deploy_stamp_system_files shim-store "$root" "" | tr '\n' ' ')"
-    want="agent-shim/logging/go/go.mod agent-shim/logging/go/log.go agent-shim/shim-store/data.txt agent-shim/shim-store/go.mod agent-shim/shim-store/go.sum agent-shim/shim-store/main.go proto/gen/go/a/a.go proto/gen/go/go.mod "
+    want="proto/gen/go/a/a.go proto/gen/go/go.mod src/logging/go/go.mod src/logging/go/log.go src/store/data.txt src/store/go.mod src/store/go.sum src/store/main.go "
     if [ "$files" = "$want" ]; then
         pass "go: the files are the imported packages' sources, the embedded file, the modules' go.mod and the main go.sum"
     else
@@ -317,8 +317,8 @@ test_go_files_are_the_same_in_a_workspace() {
     write "$root" go.work 'go 1.24.0
 
 use (
-	./agent-shim/logging/go
-	./agent-shim/shim-store
+	./src/logging/go
+	./src/store
 	./proto/gen/go
 )'
     within="$(unset GOWORK; GOFLAGS='' deploy_stamp_system_files shim-store "$root" "")"
@@ -334,34 +334,34 @@ test_go_change_in_a_package_the_target_does_not_import_keeps_the_id() {
     assert_edit_effect keeps "go: a change in a generated package the target does not import keeps its id" \
         "$root" learn proto/gen/go/a/a.go
     assert_edit_effect keeps "go: a change in an unimported package of an imported module keeps the id" \
-        "$root" learn agent-shim/logging/go/unused/unused.go
+        "$root" learn src/logging/go/unused/unused.go
     assert_edit_effect keeps "go: a change in a service the target does not build keeps the id" \
-        "$root" learn agent-shim/shim-lock/main.go
+        "$root" learn src/shim/lock/main.go
 }
 
 test_go_change_in_a_test_file_keeps_the_id() {
     local root; root="$(new_go_fixture)"
-    assert_edit_effect keeps "go: a change in a test file keeps the id" "$root" shim-store agent-shim/shim-store/main_test.go
+    assert_edit_effect keeps "go: a change in a test file keeps the id" "$root" shim-store src/store/main_test.go
 }
 
 test_go_change_in_an_imported_package_changes_the_id() {
     local root; root="$(new_go_fixture)"
     assert_edit_effect changes "go: a change in the target's own source changes the id" \
-        "$root" shim-store agent-shim/shim-store/main.go
+        "$root" shim-store src/store/main.go
     assert_edit_effect changes "go: a change in a generated package the target imports changes the id" \
         "$root" shim-store proto/gen/go/a/a.go
     assert_edit_effect changes "go: a change in the shared logging package changes the id" \
-        "$root" shim-lock agent-shim/logging/go/log.go
+        "$root" shim-lock src/logging/go/log.go
 }
 
 test_go_change_in_an_embedded_file_or_the_module_files_changes_the_id() {
     local root; root="$(new_go_fixture)"
     assert_edit_effect changes "go: a change in an embedded file changes the id" \
-        "$root" shim-store agent-shim/shim-store/data.txt
+        "$root" shim-store src/store/data.txt
     assert_edit_effect changes "go: a change in the main module's go.mod changes the id" \
-        "$root" shim-store agent-shim/shim-store/go.mod
+        "$root" shim-store src/store/go.mod
     assert_edit_effect changes "go: a change in the main module's go.sum changes the id" \
-        "$root" shim-store agent-shim/shim-store/go.sum
+        "$root" shim-store src/store/go.sum
     assert_edit_effect changes "go: a change in an imported module's go.mod changes the id" \
         "$root" shim-store proto/gen/go/go.mod
 }

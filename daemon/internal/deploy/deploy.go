@@ -114,11 +114,11 @@ type Services interface {
 }
 
 // HolderBinary is the socket holder's binary, which every holder runs
-// (agent-shim/sockethold).
+// (src/sockethold).
 const HolderBinary = "sockethold"
 
 // VendorHolderBinary is the binary the shim holds each vendor child with
-// (agent-shim/vendor-holder): build-frontend's target and the installed name.
+// (src/shim/vendor-holder): build-frontend's target and the installed name.
 const VendorHolderBinary = "vendor-holder"
 
 // Clock is the deploy's view of time.

@@ -33,7 +33,7 @@ failures=0
 # package, and echoes its path.
 newFixture() {
     local root="$TMP/$1"
-    mkdir -p "$root/daemon/internal/frontend" "$root/webapp/src" "$root/agent-shim/claude/shim-sidecar"
+    mkdir -p "$root/daemon/internal/frontend" "$root/webapp/src" "$root/src/sidecar/claude"
     cat >"$root/daemon/internal/frontend/translate.go" <<'EOF'
 package frontend
 
@@ -46,7 +46,7 @@ import type { ExternalEntry } from "../proto/shim/v1/external_pb.js";
 export const sid = (e: ExternalEntry): string => e.sessionId;
 EOF
     # The producer's import is legitimate and must NEVER be reported.
-    cat >"$root/agent-shim/claude/shim-sidecar/write.go" <<'EOF'
+    cat >"$root/src/sidecar/claude/write.go" <<'EOF'
 package sidecar
 
 import internalv1 "zettel/proto/store/v1"
@@ -222,7 +222,7 @@ root="$(newFixture candidates-from)"
 printf 'package frontend\nimport internalv1 "zettel/proto/store/v1"\n' >"$root/daemon/internal/frontend/odd name.go"
 mkdir -p "$root/webapp/node_modules/x"
 printf 'import "store/v1/entry_pb.js";\n' >"$root/webapp/node_modules/x/i.ts"
-printf 'webapp/src/store.ts\nagent-shim/claude/shim-sidecar/write.go\nwebapp/node_modules/x/i.ts\nwebapp/README.md\n' >"$TMP/clean.list"
+printf 'webapp/src/store.ts\nsrc/sidecar/claude/write.go\nwebapp/node_modules/x/i.ts\nwebapp/README.md\n' >"$TMP/clean.list"
 expect 0 "--candidates-from judges the listed daemon and webapp sources alone" "$root" --candidates-from "$TMP/clean.list"
 printf 'webapp/src/store.ts\ndaemon/internal/frontend/odd name.go\n' >"$TMP/leak.list"
 expect 1 "--candidates-from refuses a listed candidate importing the shim-side package" "$root" --candidates-from "$TMP/leak.list"

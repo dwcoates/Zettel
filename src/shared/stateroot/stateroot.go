@@ -132,7 +132,7 @@ func (l Layout) DeployDir() string { return filepath.Join(l.dir, "deploy") }
 func (l Layout) DeployStagingDir() string { return filepath.Join(l.DeployDir(), "staging") }
 
 // VendorHolderDir holds the sockets and files of the processes that hold each
-// session's vendor child (agent-shim/vendor-holder), named for the workspace.
+// session's vendor child (src/shim/vendor-holder), named for the workspace.
 // The shim makes it with the first child it starts.
 func (l Layout) VendorHolderDir() string { return filepath.Join(l.dir, "vh") }
 

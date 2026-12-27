@@ -220,8 +220,8 @@ var suiteRules = []suiteRule{
 	// The sidecar's mocked vendor IS the shim's fake mode, built from this tree,
 	// and e2e-kit's scenario matrix reads its scenarios and its AGENTS.md.
 	{Kind: matchSubtree, Path: "agent-shim/claude/shim/", Suites: []string{"shim", "sidecar", "e2e-kit", "e2e", repoScans, shellcheck, manifestsHarness, personalValuesHarness}},
-	{Kind: matchSubtree, Path: "agent-shim/claude/shim-sidecar/", Suites: []string{"sidecar", "e2e", repoScans, manifestsHarness}},
-	{Kind: matchSubtree, Path: "agent-shim/shim-store/", Suites: []string{"store", "e2e", repoScans, manifestsHarness}},
+	{Kind: matchSubtree, Path: "src/sidecar/claude/", Suites: []string{"sidecar", "e2e", repoScans, manifestsHarness}},
+	{Kind: matchSubtree, Path: "src/store/", Suites: []string{"store", "e2e", repoScans, manifestsHarness}},
 	// learn, the knowledge graph service: its own suite.
 	{Kind: matchSubtree, Path: "src/services/learn/", Suites: []string{"learn", repoScans, manifestsHarness}},
 	// THE PERSISTENT WI-FI HELPER APP, which its build script's harnesses
@@ -240,17 +240,17 @@ var suiteRules = []suiteRule{
 	{Kind: matchSubtree, Path: "tools/test/service/", Suites: []string{"testservice", repoScans, manifestsHarness}},
 	// The shim's integration files, and the sidecar's mocked vendor, spawn the
 	// real lock helper.
-	{Kind: matchSubtree, Path: "agent-shim/shim-lock/", Suites: []string{"lock", "shim", "sidecar", "e2e", repoScans, manifestsHarness}},
+	{Kind: matchSubtree, Path: "src/shim/lock/", Suites: []string{"lock", "shim", "sidecar", "e2e", repoScans, manifestsHarness}},
 	// So do they the real vendor holder; every world's vendor is the mocked
 	// one, which is no process to hold.
-	{Kind: matchSubtree, Path: "agent-shim/vendor-holder/", Suites: []string{"vendor-holder", "shim", repoScans, manifestsHarness}},
-	{Kind: matchSubtree, Path: "agent-shim/sockethold/", Suites: []string{"sockethold", "e2e", repoScans}},
+	{Kind: matchSubtree, Path: "src/shim/vendor-holder/", Suites: []string{"vendor-holder", "shim", repoScans, manifestsHarness}},
+	{Kind: matchSubtree, Path: "src/sockethold/", Suites: []string{"sockethold", "e2e", repoScans}},
 
 	// SHARED BY SEVERAL SYSTEMS: their consumers, plus the end-to-end suites.
 	// The logging module's Go half is replaced into the daemon, the store, the
 	// sidecar, the lock helper, the vendor holder, the test runner, learn and the test service; its TS half is imported by the shim and the
 	// webapp (whose build harness builds the webapp).
-	{Kind: matchSubtree, Path: "agent-shim/logging/", Suites: []string{
+	{Kind: matchSubtree, Path: "src/logging/", Suites: []string{
 		"logging", "logging-density", "daemon", "store", "sidecar", "lock", "vendor-holder", "sockethold", "learn", "shared", "chessboard", "login", "news-digest", "resources", "watcher", "wifi", "testservice", "shim", "webapp", "webapp-rules", "webapp-webkit", "build-frontend-harness", testrunSuite, "e2e-kit", "e2e", repoScans, personalValuesHarness}},
 	// The TLDR-tree grammars: their consumer, the daemon (which parses every
 	// drawn text with tldr through cgo, internal/prose, and holds its reading

@@ -110,7 +110,7 @@ memory-state dump. The store is Zettel's own durable event record, written
 independently of the vendor's transcript file, so it survives the transcript
 being missing, unwritten, or unreadable.
 
-The schema is documented in `agent-shim/shim-store/AGENTS.md`, "## The tables"
+The schema is documented in `src/store/AGENTS.md`, "## The tables"
 — read it before writing a new query, rather than trusting a stale copy here.
 The store keys conversation content by `book_agent_id` on `entry` (an agent
 lineage id — the vendor session or subagent that owns the book), never by a

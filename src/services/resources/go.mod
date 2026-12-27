@@ -45,7 +45,7 @@ replace zettel/proto => ../../../proto/gen/go
 
 replace zettel/protohelpers => ../../../proto/helpers/go
 
-replace zettel/logging => ../../../agent-shim/logging/go
+replace zettel/logging => ../../logging/go
 
 replace zettel/tldr => ../../../tree-sitter-tldr/tldr/src
 

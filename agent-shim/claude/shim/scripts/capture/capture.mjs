@@ -76,7 +76,7 @@ import {
   wipeSeededCredentials,
 } from "./auth.mjs";
 
-import { zettelStateDir } from "../../../../logging/ts/home.ts";
+import { zettelStateDir } from "../../../../../src/logging/ts/home.ts";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
@@ -1079,7 +1079,7 @@ export function childEnvFor(auth, world, env) {
 
 /**
  * The operator's live Zettel state root, resolved the way the daemon
- * resolves it: agent-shim/logging/ts/home.ts.
+ * resolves it: src/logging/ts/home.ts.
  */
 export function liveZettelStateDir(env, home = homedir()) {
   return zettelStateDir(env, process.platform, home);

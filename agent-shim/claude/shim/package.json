@@ -25,8 +25,8 @@
     "presmoke": "../../../bin/background.sh sh -c 'npm run build && npm run build:lock'",
     "smoke": "../../../bin/background.sh node scripts/run-smoke.mjs",
     "build:integration": "node test/integration-support/build-hosted-shim.mjs && npm run build:lock && npm run build:holder",
-    "build:lock": "cd ../../shim-lock && go build -o ../claude/shim/dist/shim-lock .",
-    "build:holder": "cd ../../vendor-holder && go build -o ../claude/shim/dist/vendor-holder ."
+    "build:lock": "cd ../../../src/shim/lock && go build -o ../../../agent-shim/claude/shim/dist/shim-lock .",
+    "build:holder": "cd ../../../src/shim/vendor-holder && go build -o ../../../agent-shim/claude/shim/dist/vendor-holder ."
   },
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "^0.3.354",

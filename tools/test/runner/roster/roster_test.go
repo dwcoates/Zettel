@@ -826,7 +826,7 @@ func TestTheShimDeclaresEachPathUnderTheFilesThatReadIt(t *testing.T) {
 	if !ok || s.Reuse == nil {
 		t.Fatal("the shim suite declares no Reuse")
 	}
-	const holder, lock, logging = "agent-shim/vendor-holder/", "agent-shim/shim-lock/", "agent-shim/logging/go/"
+	const holder, lock, logging = "src/shim/vendor-holder/", "src/shim/lock/", "src/logging/go/"
 	startsAShim := []string{"test/integration/detached.test.ts", "test/integration/gate.test.ts", "test/integration/hosted-shim.test.ts",
 		"test/integration/process.test.ts", "test/integration/record.test.ts", "test/integration/scenario-frames.test.ts",
 		"test/integration/session.test.ts", "test/integration/task-board.test.ts", "test/integration/transport.test.ts", "test/integration/turn.test.ts"}

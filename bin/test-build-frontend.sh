@@ -215,16 +215,16 @@ make_tree() {
     mkdir -p "$root/bin" \
              "$root/agent-shim/claude/shim/src" \
              "$root/agent-shim/claude/shim/dist" \
-             "$root/agent-shim/claude/shim-sidecar" \
-             "$root/agent-shim/shim-store" \
-             "$root/agent-shim/shim-lock" \
-             "$root/agent-shim/vendor-holder" \
-             "$root/agent-shim/sockethold" \
+             "$root/src/sidecar/claude" \
+             "$root/src/store" \
+             "$root/src/shim/lock" \
+             "$root/src/shim/vendor-holder" \
+             "$root/src/sockethold" \
              "$root/src/services/learn" "$root/src/services/wifi" "$root/src/services/watcher" "$root/src/services/login" \
              "$root/src/services/chessboard" "$root/src/services/news-digest" "$root/src/services/resources" "$root/src/shared" \
              "$root/tools/test/service" \
              "$root/tools/test/runner" \
-             "$root/agent-shim/logging/go" \
+             "$root/src/logging/go" \
              "$root/proto/gen/go" \
              "$root/proto/helpers/go" \
              "$root/webapp/src" "$root/webapp/dist" \
@@ -245,17 +245,17 @@ make_tree() {
     local svc
     for svc in wifi watcher login chessboard news-digest resources; do
         echo "package main" > "$root/src/services/$svc/main.go"
-        printf 'module %s\nreplace zettel/logging => ../../../agent-shim/logging/go\nreplace zettel/proto => ../../../proto/gen/go\n' "$svc" > "$root/src/services/$svc/go.mod"
+        printf 'module %s\nreplace zettel/logging => ../../../src/logging/go\nreplace zettel/proto => ../../../proto/gen/go\n' "$svc" > "$root/src/services/$svc/go.mod"
     done
-    echo "package main" > "$root/agent-shim/shim-store/main.go"
-    echo "package main" > "$root/agent-shim/claude/shim-sidecar/main.go"
-    echo "package main" > "$root/agent-shim/shim-lock/main.go"
-    echo "package main" > "$root/agent-shim/vendor-holder/main.go"
-    echo "package main" > "$root/agent-shim/sockethold/main.go"
+    echo "package main" > "$root/src/store/main.go"
+    echo "package main" > "$root/src/sidecar/claude/main.go"
+    echo "package main" > "$root/src/shim/lock/main.go"
+    echo "package main" > "$root/src/shim/vendor-holder/main.go"
+    echo "package main" > "$root/src/sockethold/main.go"
     echo "package main" > "$root/src/services/learn/main.go"
     echo "package main" > "$root/tools/test/service/main.go"
     echo "package main" > "$root/tools/test/runner/main.go"
-    echo "package logging" > "$root/agent-shim/logging/go/timestamp.go"
+    echo "package logging" > "$root/src/logging/go/timestamp.go"
     echo "package proto" > "$root/proto/gen/go/proto.go"
     mkdir -p "$root/proto/src/conversation/v1"
     echo 'syntax = "proto3";' > "$root/proto/src/conversation/v1/entry.proto"
@@ -266,15 +266,15 @@ make_tree() {
     # files do: a target's source set follows these `replace` lines (the go
     # stub's `list`), so a target is rebuilt for the code it imports and for
     # no other.
-    printf 'module x\nreplace zettel/proto => ../proto/gen/go\nreplace zettel/protohelpers => ../proto/helpers/go\nreplace zettel/logging => ../agent-shim/logging/go\n' > "$root/daemon/go.mod"
-    printf 'module store\nreplace zettel/proto => ../../proto/gen/go\nreplace zettel/logging => ../logging/go\n' > "$root/agent-shim/shim-store/go.mod"
-    printf 'module sidecar\nreplace zettel/proto => ../../../proto/gen/go\nreplace zettel/logging => ../../logging/go\n' > "$root/agent-shim/claude/shim-sidecar/go.mod"
-    printf 'module lock\nreplace zettel/logging => ../logging/go\n' > "$root/agent-shim/shim-lock/go.mod"
-    printf 'module vendorholder\nreplace zettel/logging => ../logging/go\n' > "$root/agent-shim/vendor-holder/go.mod"
-    printf 'module sockethold\nreplace zettel/logging => ../logging/go\n' > "$root/agent-shim/sockethold/go.mod"
-    printf 'module learn\nreplace zettel/logging => ../../../agent-shim/logging/go\n' > "$root/src/services/learn/go.mod"
-    printf 'module testservice\nreplace zettel/logging => ../../../agent-shim/logging/go\nreplace zettel/proto => ../../../proto/gen/go\n' > "$root/tools/test/service/go.mod"
-    echo "module logging" > "$root/agent-shim/logging/go/go.mod"
+    printf 'module x\nreplace zettel/proto => ../proto/gen/go\nreplace zettel/protohelpers => ../proto/helpers/go\nreplace zettel/logging => ../src/logging/go\n' > "$root/daemon/go.mod"
+    printf 'module store\nreplace zettel/proto => ../../proto/gen/go\nreplace zettel/logging => ../logging/go\n' > "$root/src/store/go.mod"
+    printf 'module sidecar\nreplace zettel/proto => ../../../proto/gen/go\nreplace zettel/logging => ../../logging/go\n' > "$root/src/sidecar/claude/go.mod"
+    printf 'module lock\nreplace zettel/logging => ../../logging/go\n' > "$root/src/shim/lock/go.mod"
+    printf 'module vendorholder\nreplace zettel/logging => ../../logging/go\n' > "$root/src/shim/vendor-holder/go.mod"
+    printf 'module sockethold\nreplace zettel/logging => ../logging/go\n' > "$root/src/sockethold/go.mod"
+    printf 'module learn\nreplace zettel/logging => ../../../src/logging/go\n' > "$root/src/services/learn/go.mod"
+    printf 'module testservice\nreplace zettel/logging => ../../../src/logging/go\nreplace zettel/proto => ../../../proto/gen/go\n' > "$root/tools/test/service/go.mod"
+    echo "module logging" > "$root/src/logging/go/go.mod"
     echo "module proto" > "$root/proto/gen/go/go.mod"
     echo "module protohelpers" > "$root/proto/helpers/go/go.mod"
 
@@ -1178,7 +1178,7 @@ t_services_shared_logging_edit_rebuilds_both() {
         rm -rf "$root"
         return
     fi
-    commit_change "$root" agent-shim/logging/go/timestamp.go "// rotated" "edit logging"
+    commit_change "$root" src/logging/go/timestamp.go "// rotated" "edit logging"
     run_script "$root" store sidecar >/dev/null
     if [ "$(grep -c '^go build' "$root/stub.log")" -eq 2 ]; then
         pass "services: shared logging edit rebuilds store and sidecar"
@@ -1351,7 +1351,7 @@ t_shim_helper_is_in_the_default_target_set() {
     local target="$1" name="$2" root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     make_fresh_tree "$root"
     : > "$root/stub.log"
-    commit_change "$root" "agent-shim/$name/main.go" "// tweak" "edit $name"
+    commit_change "$root" "src/shim/$target/main.go" "// tweak" "edit $name"
     run_script "$root" >/dev/null
     if grep -q "$name" "$root/stub.log"; then
         pass "$target: a default run rebuilds a stale $name"
@@ -1429,7 +1429,7 @@ t_committed_change_in_shared_logging_stales_the_daemon_not_the_webapp() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     make_fresh_tree "$root"
     : > "$root/stub.log"
-    commit_change "$root" agent-shim/logging/go/timestamp.go \
+    commit_change "$root" src/logging/go/timestamp.go \
                   "// size-capped with N generations" "feat(logging): rotate"
     run_script "$root" webapp daemon >/dev/null
     if grep -q "^go build" "$root/stub.log" && ! grep -q "npm run build" "$root/stub.log"; then
@@ -2097,7 +2097,7 @@ reuse_declines_case() {
     fi
     rm -rf "$root"
 }
-setup_dirty_tree() { echo "// edit" >> "$1/daemon/cmd/zettel/main.go"; echo "// edit" >> "$1/agent-shim/shim-store/main.go"; }
+setup_dirty_tree() { echo "// edit" >> "$1/daemon/cmd/zettel/main.go"; echo "// edit" >> "$1/src/store/main.go"; }
 setup_missing_stamp() { rm -f "$1/daemon/bin/.source-tree" "$1/home/Zettel Home/bin/.shim-store.source-tree"; }
 setup_mismatched_stamp() {
     printf 'deadbeef\n' > "$1/daemon/bin/.source-tree"
@@ -3745,7 +3745,7 @@ t_seal_an_old_entry_that_cannot_be_locked_fails_loudly() {
 looks_fresh_tree() {
     ROOT="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     make_tree "$ROOT" nogit; make_stubs "$ROOT/stubs"
-    mkdir -p "$ROOT/proto/ts" "$ROOT/proto/gen/ts" "$ROOT/proto/vocab" "$ROOT/agent-shim/logging/ts" "$ROOT/images/glyphs" "$ROOT/.zettel"
+    mkdir -p "$ROOT/proto/ts" "$ROOT/proto/gen/ts" "$ROOT/proto/vocab" "$ROOT/src/logging/ts" "$ROOT/images/glyphs" "$ROOT/.zettel"
     : > "$ROOT/bin/vite-server.mjs"; : > "$ROOT/bin/vite-server.d.mts"; : > "$ROOT/bin/require-background.mjs"
     : > "$ROOT/.zettel/lifecycle.yaml"
     make_fresh_artifacts_files "$ROOT"
@@ -3788,10 +3788,10 @@ no deploy configuration|0|rm "$ROOT/.zettel/lifecycle.yaml"
 a page test's coverage and caches|0|later "$ROOT/webapp/coverage/a.json" "$ROOT/webapp/.vite-cache/b" "$ROOT/webapp/node_modules/c"
 a daemon source|1|later "$ROOT/daemon/cmd/zettel/main.go"
 a module the daemon compiles in|1|later "$ROOT/proto/helpers/go/walk.go"
-a module the vendor holder compiles in|1|later "$ROOT/agent-shim/logging/go/timestamp.go"
+a module the vendor holder compiles in|1|later "$ROOT/src/logging/go/timestamp.go"
 a file no build reads|0|later "$ROOT/daemon/AGENTS.md"
 a program inside the daemon|0|later "$ROOT/daemon/bin/tool.go"
-a service outside the default targets|0|later "$ROOT/agent-shim/shim-store/main.go"
+a service outside the default targets|0|later "$ROOT/src/store/main.go"
 no artifact|1|rm "$ROOT/daemon/bin/zettel"
 no stamp|1|rm "$ROOT/daemon/bin/.source-tree"
 a source folder that is gone|1|rm -r "$ROOT/proto/gen/ts"
@@ -3802,7 +3802,7 @@ CASES
 t_looks_fresh_asks_about_the_named_targets() {
     local bad="" rc
     looks_fresh_tree
-    later "$ROOT/agent-shim/shim-store/main.go"
+    later "$ROOT/src/store/main.go"
     run_script "$ROOT" --looks-fresh daemon lock >/dev/null 2>&1 || bad="$bad [daemon and lock are fresh]"
     rc=0; run_script "$ROOT" --looks-fresh store >/dev/null 2>&1 || rc=$?
     [ "$rc" -eq 1 ] || bad="$bad [store: rc=$rc]"
