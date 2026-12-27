@@ -146,11 +146,11 @@ func (s *wsState) turnAgents() []turnAgent {
 func (s *wsState) turnRecordKey() string {
 	t := &s.tok
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s|%d|%t|%d|%t|%t|%t|%q|%d|%d",
+	b.WriteString(fmt.Sprintf("%s|%d|%t|%d|%t|%t|%t|%q|%d|%d",
 		s.turn.ID, t.ctx.held, t.ctx.heldKnown, t.ctx.baseline, t.ctx.baselineKnown, t.ctx.sinceCut,
-		t.firstToken != nil, t.alarmLine, len(t.carried), t.carriedRevision)
+		t.firstToken != nil, t.alarmLine, len(t.carried), t.carriedRevision))
 	for _, agent := range s.turnAgents() {
-		fmt.Fprintf(&b, "|%q %q", agent.ID, agent.Label)
+		b.WriteString(fmt.Sprintf("|%q %q", agent.ID, agent.Label))
 	}
 	return b.String()
 }
@@ -220,7 +220,7 @@ func (r *resolver) persistTurnRecord(ws ids.WorkspaceID) {
 		return
 	}
 	if err == nil {
-		ctx, cancel := context.WithTimeout(context.Background(), turnStoreBound)
+		ctx, cancel := r.opts.clock.WithTimeout(context.Background(), turnStoreBound)
 		defer cancel()
 		err = r.opts.turnRecords.SetFooterTurnRecord(ctx, ws, record)
 	}
@@ -252,7 +252,7 @@ func (r *resolver) loadTurnRecord(ws ids.WorkspaceID, turn ids.TurnID) *turnReco
 	}
 	log := r.log.Global()
 	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "turn_id": string(turn)}
-	ctx, cancel := context.WithTimeout(context.Background(), turnStoreBound)
+	ctx, cancel := r.opts.clock.WithTimeout(context.Background(), turnStoreBound)
 	defer cancel()
 	raw, err := r.opts.turnRecords.FooterTurnRecord(ctx, ws)
 	if err == nil && raw == "" {
@@ -401,7 +401,7 @@ func (r *resolver) readTurnBook(ws ids.WorkspaceID, turn ids.TurnID, startedAt t
 		return newestFirst
 	}
 	for {
-		ctx, cancel := context.WithTimeout(context.Background(), turnStoreBound)
+		ctx, cancel := r.opts.clock.WithTimeout(context.Background(), turnStoreBound)
 		page, err := r.opts.turnHistory.ReadHistory(ctx, ws, target, after)
 		cancel()
 		if err != nil {

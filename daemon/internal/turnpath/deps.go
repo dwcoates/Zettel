@@ -156,6 +156,8 @@ type Deps struct {
 type Clock interface {
 	clock.Clock
 	clock.Scheduler
+	// WithTimeout bounds a part's local call by this clock (footer.Clock).
+	WithTimeout(parent context.Context, d time.Duration) (context.Context, context.CancelFunc)
 }
 
 // RosterWrites is the roster's durable write sinks.
