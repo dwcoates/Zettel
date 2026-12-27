@@ -45,7 +45,7 @@
 
 set -euo pipefail
 # shellcheck source=/dev/null
-. "$(dirname "${BASH_SOURCE[0]}")/../bin/lib-grep-in.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/../tools/lib/lib-grep-in.sh"
 
 REPO_ROOT="$(git rev-parse --show-toplevel)"
 MODULE_DIR="$REPO_ROOT"
