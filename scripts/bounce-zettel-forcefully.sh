@@ -91,7 +91,8 @@ build() {
         return
     fi
     make -C "$ROOT/proto" all
-    bash "$ROOT/bin/build-frontend.sh" --force shim webapp daemon store sidecar lock vendor-holder
+    BUILD_SCRIPT="$(zettel_source "$ROOT" build_script)"
+    bash "$BUILD_SCRIPT" --force shim webapp daemon store sidecar lock vendor-holder
 }
 
 log "building every component in $ROOT ..."

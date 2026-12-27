@@ -65,13 +65,13 @@ set -euo pipefail
 
 MODULE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 
-BUILD="${ZETTEL_RUNTIME_BUILD:-$MODULE_DIR/bin/build-frontend.sh}"
-BYTE_COMPILE="${ZETTEL_RUNTIME_BYTE_COMPILE:-$MODULE_DIR/bin/byte-compile.sh}"
-BOUNCE="${ZETTEL_RUNTIME_BOUNCE:-$MODULE_DIR/scripts/bounce-zettel-forcefully.sh}"
-DOCTOR="${ZETTEL_RUNTIME_DOCTOR:-$MODULE_DIR/scripts/agent-shim-doctor.sh}"
-READINESS="${ZETTEL_RUNTIME_READINESS:-$MODULE_DIR/bin/readiness-report.sh}"
-CONTRACT_CHECK="${ZETTEL_RUNTIME_CONTRACT_CHECK:-$MODULE_DIR/bin/daemon-contract-current.sh}"
-LOGS="${ZETTEL_RUNTIME_LOGS:-$MODULE_DIR/bin/logs.sh}"
+BUILD="${ZETTEL_RUNTIME_BUILD:-}"
+BYTE_COMPILE="${ZETTEL_RUNTIME_BYTE_COMPILE:-}"
+BOUNCE="${ZETTEL_RUNTIME_BOUNCE:-}"
+DOCTOR="${ZETTEL_RUNTIME_DOCTOR:-}"
+READINESS="${ZETTEL_RUNTIME_READINESS:-}"
+CONTRACT_CHECK="${ZETTEL_RUNTIME_CONTRACT_CHECK:-}"
+LOGS="${ZETTEL_RUNTIME_LOGS:-}"
 ZETTELD="${ZETTEL_RUNTIME_ZETTELD:-}"
 EMACSCLIENT="${ZETTEL_RUNTIME_EMACSCLIENT:-/Applications/Zettel Emacs.app/Contents/MacOS/bin/emacsclient}"
 OPEN="${ZETTEL_RUNTIME_OPEN:-open}"
@@ -90,6 +90,16 @@ die() { printf '[zettel-runtime] ERROR: %s\n' "$*" >&2; exit 1; }
 . "$MODULE_DIR/bin/lib-poll.sh"
 
 usage() { sed -n '2,/^$/p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+
+# tool OVERRIDE NAME: the script a verb runs: OVERRIDE when the environment
+# names one, else where the layout names source NAME now.
+tool() {
+    if [ -n "$1" ]; then
+        printf '%s\n' "$1"
+        return
+    fi
+    zettel_source "$MODULE_DIR" "$2"
+}
 
 # daemon_bin leaves in ZETTELD the daemon binary to run: the installed one.
 daemon_bin() {
@@ -215,7 +225,8 @@ hard_bounce() {
         fi
     fi
     say "byte-compile: checking"
-    "$BYTE_COMPILE" || die "byte-compile reported warnings or errors; nothing was stopped"
+    byte_compile="$(tool "$BYTE_COMPILE" byte_compile_script)"
+    "$byte_compile" || die "byte-compile reported warnings or errors; nothing was stopped"
     # THE EARLY HOT LOAD NEEDS ONE CONTRACT ON BOTH ENDS. The outgoing Emacs
     # still decodes the outgoing daemon's last pushes; a decoder newer than that
     # daemon refuses them as contract breaches (2026-10-06). So when the wire
@@ -223,14 +234,16 @@ hard_bounce() {
     # its elisp, and the restarted Emacs loads the checkout's.
     if emacs_running; then
         local contract
-        if contract="$("$CONTRACT_CHECK")"; then
+        contract_check="$(tool "$CONTRACT_CHECK" contract_check_script)"
+        if contract="$("$contract_check")"; then
             reload_stale_elisp
         else
             say "emacs: keeps its elisp through the stand-down; ${contract:-the contract check failed}"
         fi
     fi
     say "bounce: rebuilding and restarting every backend"
-    "$BOUNCE" || die "the bounce failed; see its output above"
+    bounce="$(tool "$BOUNCE" bounce_script)"
+    "$bounce" || die "the bounce failed; see its output above"
     restart_emacs
     say "hard bounce done: Emacs, the daemon and every shim come up on the fresh build"
 }
@@ -239,8 +252,8 @@ verb="${1:-help}"
 [ $# -gt 0 ] && shift
 
 case "$verb" in
-    build)        exec "$BUILD" "$@" ;;
-    byte-compile) exec "$BYTE_COMPILE" "$@" ;;
+    build)        build="$(tool "$BUILD" build_script)"; exec "$build" "$@" ;;
+    byte-compile) byte_compile="$(tool "$BYTE_COMPILE" byte_compile_script)"; exec "$byte_compile" "$@" ;;
     bounce)
         if [ "${1:-}" = "--hard" ]; then
             shift
@@ -248,12 +261,12 @@ case "$verb" in
             hard_bounce
         else
             [ $# -eq 0 ] || die "bounce takes no arguments (did you mean --hard?): $*"
-            exec "$BOUNCE"
+            bounce="$(tool "$BOUNCE" bounce_script)"; exec "$bounce"
         fi
         ;;
-    doctor)       exec "$DOCTOR" "$@" ;;
-    readiness)    exec "$READINESS" "$@" ;;
-    logs)         exec "$LOGS" "$@" ;;
+    doctor)       doctor="$(tool "$DOCTOR" shim_doctor_script)"; exec "$doctor" "$@" ;;
+    readiness)    readiness="$(tool "$READINESS" readiness_script)"; exec "$readiness" "$@" ;;
+    logs)         logs="$(tool "$LOGS" logs_script)"; exec "$logs" "$@" ;;
     call)
         daemon_bin
         exec "$ZETTELD" call "$@"

@@ -166,7 +166,7 @@ THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 MODULE_DIR="${ZETTEL_REQUIREMENTS_ROOT:-$(cd "$THIS_DIR/.." && pwd -P)}"
 ROOT_MANIFEST="$MODULE_DIR/requirements.json"
 SYSTEM_OPENSSL="${ZETTEL_REQUIREMENTS_OPENSSL:-/usr/bin/openssl}"
-BUILD_FRONTEND="${ZETTEL_REQUIREMENTS_BUILD:-$MODULE_DIR/bin/build-frontend.sh}"
+BUILD_FRONTEND="${ZETTEL_REQUIREMENTS_BUILD:-}"
 # DEFAULT_CONFIG_ROOT is the Claude config root every session runs under unless
 # its workspace is routed to the work account's (claude_config_roots).
 # ZETTEL_DEFAULT_CONFIG_DIR names another, for an install whose sessions run
@@ -365,6 +365,14 @@ packages() {
 . "$THIS_DIR/lib-layout.sh"
 # shellcheck source=lib-emacs.sh
 . "$THIS_DIR/lib-emacs.sh"
+
+# build_frontend TARGET...: run the build, where the layout names it now unless
+# the environment names another.
+build_frontend() {
+  local script="$BUILD_FRONTEND"
+  [ -n "$script" ] || script="$(zettel_source "$MODULE_DIR" build_script)" || return 1
+  "$script" "$@"
+}
 SERVICE_PLATFORM="$THIS_PLATFORM"
 
 # The repository's MAIN worktree. A skill link must never point into a linked
@@ -1878,7 +1886,7 @@ install_socket_holder() {
   fi
   # launchd and systemd create the held sockets, never the directory they sit in.
   mkdir -p "$ZETTEL_DIR/bin" "$ZETTEL_DIR/log" "$ZETTEL_DIR/sock"
-  "$BUILD_FRONTEND" sockethold
+  build_frontend sockethold
   while IFS=$'\t' read -r path name; do
     mkdir -p "$(dirname "$path")"
     holder_render "$e" "$name" >"$path"
@@ -2773,7 +2781,7 @@ cmd_ensure_service() {
       say "ensure-service: $binary is installed; nothing was built"
     else
       mkdir -p "$ZETTEL_DIR/bin"
-      "$BUILD_FRONTEND" "$(field "$e" .build_target)" || { err "ensure-service: $(field "$e" .id): building $(field "$e" .build_target) failed"; return 1; }
+      build_frontend "$(field "$e" .build_target)" || { err "ensure-service: $(field "$e" .id): building $(field "$e" .build_target) failed"; return 1; }
       say "ensure-service: built $(field "$e" .build_target) into $binary"
     fi
   fi
@@ -2825,7 +2833,7 @@ install_service() {
     fi
   else
     mkdir -p "$ZETTEL_DIR/bin"
-    "$BUILD_FRONTEND" "$(field "$e" .build_target)"
+    build_frontend "$(field "$e" .build_target)"
   fi
   write_service_definition "$e"
   # The service manager reads the definition just written, keeps the service
