@@ -23,7 +23,8 @@ import {
   type SpawnChild,
   type VendorChildExit,
 } from "../../src/sdk/real-query.js";
-import { LANDING_REL_PATHS, LEAD_PRESCRIPTION_REL_PATH, metapromptPath, readLandingSection, standingSection, workspaceSection, type MetapromptSource } from "../../src/metaprompt.js";
+import { LANDING_ENTRIES, LEAD_PRESCRIPTION_ENTRY, METAPROMPT_ENTRY, readLandingSection, rulesPath, standingSection, workspaceSection, type MetapromptSource } from "../../src/metaprompt.js";
+import { writeRulesLayout } from "../rules-checkout.js";
 import { holderPlace } from "../../src/sdk/held-child.js";
 import { zettelHooks } from "../../src/sdk/zettel-hooks.js";
 import { VendorCallsForbiddenError } from "../../src/vendor-guard.js";
@@ -31,13 +32,14 @@ import { VendorCallsForbiddenError } from "../../src/vendor-guard.js";
 /** The servers argument of a test that is not about Zettel's own MCP server. */
 const NO_SERVERS = {};
 
-/** A throwaway module whose own rules are TEXT, and no user's rules. */
+/** A throwaway checkout whose own rules are TEXT, and no user's rules. */
 function sourceWithMetaprompt(text: string): MetapromptSource {
-  const module = mkdtempSync(path.join(os.tmpdir(), "shim-real-query-"));
-  const source = { module, userRules: path.join(module, "no-user-rules.md") };
-  writeFileSync(metapromptPath(source), text, "utf8");
-  for (const rel of [...Object.values(LANDING_REL_PATHS), LEAD_PRESCRIPTION_REL_PATH]) {
-    writeFileSync(path.join(module, rel), `section ${rel}`, "utf8");
+  const root = mkdtempSync(path.join(os.tmpdir(), "shim-real-query-"));
+  const source = { root, userRules: path.join(root, "no-user-rules.md") };
+  writeRulesLayout(root);
+  writeFileSync(rulesPath(METAPROMPT_ENTRY, source), text, "utf8");
+  for (const entry of [...Object.values(LANDING_ENTRIES), LEAD_PRESCRIPTION_ENTRY]) {
+    writeFileSync(rulesPath(entry, source), `section ${entry}`, "utf8");
   }
   return source;
 }

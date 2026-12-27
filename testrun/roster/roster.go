@@ -1165,6 +1165,8 @@ var shimUnitInputs = func() map[string][]string {
 	out["test/engine/vendor-spend.test.ts"] = []string{captures + "write-created-and-updated/stream.jsonl"}
 	// The metaprompts, by the test that reads the committed files back.
 	out["test/metaprompt.test.ts"] = metapromptFiles
+	// The resolver's contract test resolves this checkout's own layout file.
+	out["test/layout.test.ts"] = []string{".zettel/layout.json"}
 	// The integration files that start a shim, which composes each session's
 	// metaprompt from the files and takes its lock through the helper's stand-in.
 	for _, f := range []string{"test/integration/detached.test.ts", "test/integration/process.test.ts", "test/integration/record.test.ts",
@@ -1300,10 +1302,10 @@ var e2eInputs = append([]string{
 }, metapromptFiles...)
 
 // metapromptFiles are every metaprompt file the shim composes a session's
-// metaprompt from (agent-shim/claude/shim/src/metaprompt.ts): a test reads each
-// back, so each is an input of the shim's files that read them
+// metaprompt from (agent-shim/claude/shim/src/metaprompt.ts), and the layout
+// file that says where each stands: a test reads each back, so each is an input of the shim's files that read them
 // (shimUnitInputs) and a region every run reads.
-var metapromptFiles = []string{"metaprompt.md", "metaprompt-merge-queue.md", "metaprompt-queue-bypass.md", "metaprompt-lead.md"}
+var metapromptFiles = []string{"metaprompt.md", "metaprompt-merge-queue.md", "metaprompt-queue-bypass.md", "metaprompt-lead.md", ".zettel/layout.json"}
 
 // AlwaysRunRegions are the parts of the repository placed as a whole rather
 // than by a keyed suite's input set: chiefly what the never-reused suites
