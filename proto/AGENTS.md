@@ -247,7 +247,9 @@ the comments of the code that must not use it is how the invariant is taught, an
 a gate that punished the documentation would be deleted in a week.
 The `proto` suite runs the script with `--contract-only` (I8 alone), so that no
 daemon or webapp change reruns it, and `daemon/reposcans/checkoutscans` runs I7
-with `--sources-from`, over the sources git holds.
+over the sources git holds: the scan reads them itself for the strings
+`--print-packages` prints, and hands the script those that hold one with
+`--candidates-from`.
 `test-check-conversation-isolation.sh` (run by `make validate`) drives the real
 script against fixture trees in both directions — a gate nobody has watched fail
 is not a gate.
