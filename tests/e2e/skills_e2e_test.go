@@ -1,9 +1,9 @@
 // skills_e2e_test.go — the `skill-invocation` golden
-// (agent-shim/claude/shim/testdata/captures/MANIFEST.md), end to end, as the
+// (src/shim/claude/testdata/captures/MANIFEST.md), end to end, as the
 // step in which both planes write one card into one real store.
 //
 // The document asserted below is the REAL shim's `skillDocument` template
-// (agent-shim/claude/shim/src/fake/scenarios/skills.ts), reproduced only as
+// (src/shim/claude/src/fake/scenarios/skills.ts), reproduced only as
 // the expected value and never written to a transcript or a store by the test.
 // "A skill IS a markdown document, so it is carried and rendered as one"
 // (proto/src/conversation/v1/agent_activity.proto, AgentSkillDocument), so it
@@ -26,7 +26,7 @@ import (
 
 // expectedSkillDocument reproduces, byte for byte, the DOCUMENT body the real
 // shim's fake vendor writes for a given skill name
-// (agent-shim/claude/shim/src/fake/scenarios/skills.ts's own skillDocument
+// (src/shim/claude/src/fake/scenarios/skills.ts's own skillDocument
 // function, reproduced here as a Go literal template so this test asserts
 // against the real fake-SDK's own distinctive body rather than a fabricated
 // one).

@@ -28,8 +28,8 @@ to decide for itself does not.
     timer. A test waiting on a socket or a commit follows the log of the
     service that records it (`awaittest.Log`). No Go test polls or sleeps, but
     for the files `daemon/reposcans`' `TestNoTestPolls` lists with why.
-- `ts/` — plain sources compiled by both `agent-shim/claude/shim/` and
-  `webapp/` through a relative import. There is deliberately no package of its
+- `ts/` — plain sources compiled by both `src/shim/claude/` and
+  `src/webapp/` through a relative import. There is deliberately no package of its
   own: the two consumers already span `zettel/` in their build programs,
   and a third npm install surface would buy nothing.
 
@@ -44,10 +44,10 @@ does the same for the log level window (`go/window.go`, `ts/level-window.ts`
 and `zettel-workspace--log-level-window` in `core.el`): a level other than info holds
 only inside an unexpired window of at most five minutes, so a leftover setting
 never outlives it. Go asserts from `go/window_test.go`, TypeScript from
-`agent-shim/claude/shim/test/log-level-window.test.ts`, and elisp from
+`src/shim/claude/test/log-level-window.test.ts`, and elisp from
 `test-core.el`. Go asserts against it from
 `go/timestamp_test.go`, TypeScript from
-`agent-shim/claude/shim/test/log-timestamp.test.ts`, and elisp from
+`src/shim/claude/test/log-timestamp.test.ts`, and elisp from
 `test-log-timestamp.el`. This mirrors `proto/vocab/render-colors.json`, which
 does the same job for the six-color contract.
 
@@ -56,7 +56,7 @@ does the same job for the six-color contract.
 root, the `active` file naming the open session, the `armed/` marker of each
 signaled runtime, SIGWINCH, and the 30-minute window after which a runtime
 stops by itself. Go asserts from `go/profiling/profiling_test.go`,
-TypeScript from `agent-shim/claude/shim/test/profile-session.test.ts`, and
+TypeScript from `src/shim/claude/test/profile-session.test.ts`, and
 elisp from `test-profiling.el`; `bin/profile-zettel.sh` is the collector.
 
 `proto/vocab/log-repeats.json` does the same for counting repeated records

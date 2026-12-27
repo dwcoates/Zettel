@@ -44,7 +44,7 @@ export GOFLAGS=-mod=mod GOPROXY=off GOTOOLCHAIN=local GOWORK=off
 # packages link to as the real ones link into the shared store. The test runner
 # installs them before this harness starts (the roster's NpmDeps), because its
 # confinement lets this harness write no dependency store.
-NODE_MODULES="$MODULE_DIR/agent-shim/claude/shim/node_modules"
+NODE_MODULES="$MODULE_DIR/src/shim/claude/node_modules"
 if [ ! -d "$NODE_MODULES/esbuild" ]; then
     echo "test-lib-deploy-stamp.sh: $NODE_MODULES holds no esbuild; run bin/ensure-deps.sh on the shim first" >&2
     exit 2
@@ -481,7 +481,7 @@ js_fixture() {
     mkdir -p "$root"
     write "$root" proto/gen/ts/used_pb.ts 'export const used = 1;'
     write "$root" proto/gen/ts/unused_pb.ts 'export const unused = 1;'
-    for pkg in agent-shim/claude/shim webapp; do
+    for pkg in src/shim/claude src/webapp; do
         write "$root" "$pkg/package.json" '{"name":"fixture","type":"module"}'
         write "$root" "$pkg/package-lock.json" '{"lockfileVersion":3}'
         write "$root" "$pkg/tsconfig.json" '{"compilerOptions":{}}'
@@ -491,12 +491,12 @@ js_fixture() {
         mkdir -p "$root/$pkg"
         ln -s "$NODE_MODULES" "$root/$pkg/node_modules"
     done
-    write "$root" agent-shim/claude/shim/build.mjs 'export const built = true;'
-    write "$root" agent-shim/claude/shim/src/main.ts 'import { dep } from "./dep"; import { used } from "../../../../proto/gen/ts/used_pb"; export const m = dep + used;'
-    write "$root" webapp/index.html '<!doctype html><script type="module" src="/src/main.ts"></script>'
-    write "$root" webapp/vite.config.ts 'export default {};'
-    write "$root" webapp/vitest.config.ts 'export default {};'
-    write "$root" webapp/src/main.ts 'import { dep } from "./dep"; import { used } from "../../proto/gen/ts/used_pb"; export const m = dep + used;'
+    write "$root" src/shim/claude/build.mjs 'export const built = true;'
+    write "$root" src/shim/claude/src/main.ts 'import { dep } from "./dep"; import { used } from "../../../../proto/gen/ts/used_pb"; export const m = dep + used;'
+    write "$root" src/webapp/index.html '<!doctype html><script type="module" src="/src/main.ts"></script>'
+    write "$root" src/webapp/vite.config.ts 'export default {};'
+    write "$root" src/webapp/vitest.config.ts 'export default {};'
+    write "$root" src/webapp/src/main.ts 'import { dep } from "./dep"; import { used } from "../../../proto/gen/ts/used_pb"; export const m = dep + used;'
     printf '.fakegit\nnode_modules\n' > "$root/.gitignore"
     git -C "$root" init -q
     commit "$root" seed
@@ -511,25 +511,25 @@ new_js_fixture() {
 test_shim_change_outside_the_bundle_graph_keeps_the_id() {
     local root; root="$(new_js_fixture)"
     assert_edit_effect keeps "shim: a change in a source file the bundle does not import keeps the id" \
-        "$root" shim agent-shim/claude/shim/src/orphan.ts
+        "$root" shim src/shim/claude/src/orphan.ts
     assert_edit_effect keeps "shim: a change in the shim's tests keeps the id" \
-        "$root" shim agent-shim/claude/shim/test/dep.test.ts
+        "$root" shim src/shim/claude/test/dep.test.ts
     assert_edit_effect keeps "shim: a change in a generated binding the bundle does not import keeps the id" \
         "$root" shim proto/gen/ts/unused_pb.ts
     assert_edit_effect keeps "shim: a change in the webapp keeps the id" \
-        "$root" shim webapp/src/main.ts
+        "$root" shim src/webapp/src/main.ts
 }
 
 test_shim_change_inside_the_bundle_graph_changes_the_id() {
     local root; root="$(new_js_fixture)"
     assert_edit_effect changes "shim: a change in an imported source file changes the id" \
-        "$root" shim agent-shim/claude/shim/src/dep.ts
+        "$root" shim src/shim/claude/src/dep.ts
     assert_edit_effect changes "shim: a change in a generated binding the bundle imports changes the id" \
         "$root" shim proto/gen/ts/used_pb.ts
     assert_edit_effect changes "shim: a change in the lockfile changes the id" \
-        "$root" shim agent-shim/claude/shim/package-lock.json
+        "$root" shim src/shim/claude/package-lock.json
     assert_edit_effect changes "shim: a change in the build script changes the id" \
-        "$root" shim agent-shim/claude/shim/build.mjs
+        "$root" shim src/shim/claude/build.mjs
 }
 
 test_webapp_change_outside_its_graph_keeps_the_id() {
@@ -537,32 +537,32 @@ test_webapp_change_outside_its_graph_keeps_the_id() {
     assert_edit_effect keeps "webapp: a change in a generated binding it does not import keeps the id" \
         "$root" webapp proto/gen/ts/unused_pb.ts
     assert_edit_effect keeps "webapp: a change in the vitest config keeps the id" \
-        "$root" webapp webapp/vitest.config.ts
+        "$root" webapp src/webapp/vitest.config.ts
     assert_edit_effect keeps "webapp: a change in the shim keeps the id" \
-        "$root" webapp agent-shim/claude/shim/src/main.ts
+        "$root" webapp src/shim/claude/src/main.ts
 }
 
 test_webapp_change_inside_its_graph_changes_the_id() {
     local root; root="$(new_js_fixture)"
     assert_edit_effect changes "webapp: a change in an imported source file changes the id" \
-        "$root" webapp webapp/src/dep.ts
+        "$root" webapp src/webapp/src/dep.ts
     assert_edit_effect changes "webapp: a change in a source file nothing imports changes the id (the build typechecks it)" \
-        "$root" webapp webapp/src/orphan.ts
+        "$root" webapp src/webapp/src/orphan.ts
     assert_edit_effect changes "webapp: a change in a test changes the id (the build typechecks it)" \
-        "$root" webapp webapp/test/dep.test.ts
+        "$root" webapp src/webapp/test/dep.test.ts
     assert_edit_effect changes "webapp: a change in a generated binding it imports changes the id" \
         "$root" webapp proto/gen/ts/used_pb.ts
     assert_edit_effect changes "webapp: a change in the lockfile changes the id" \
-        "$root" webapp webapp/package-lock.json
+        "$root" webapp src/webapp/package-lock.json
     assert_edit_effect changes "webapp: a change in the Vite config changes the id" \
-        "$root" webapp webapp/vite.config.ts
+        "$root" webapp src/webapp/vite.config.ts
     assert_edit_effect changes "webapp: a change in index.html changes the id" \
-        "$root" webapp webapp/index.html
+        "$root" webapp src/webapp/index.html
 }
 
 test_js_import_that_does_not_resolve_has_no_source_set() {
     local root; root="$(new_js_fixture)"
-    printf 'import { gone } from "./gone"; export const m = gone;\n' > "$root/agent-shim/claude/shim/src/main.ts"
+    printf 'import { gone } from "./gone"; export const m = gone;\n' > "$root/src/shim/claude/src/main.ts"
     if deploy_stamp_system_files shim "$root" "" >/dev/null 2>&1; then
         fail "shim: an import that does not resolve has no source set (the caller treats it as stale)"
     else

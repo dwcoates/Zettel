@@ -1,6 +1,6 @@
 /**
  * tree-sitter-tldr -- THE PARSER of the metaprompt's TLDR tree, a one-to-one
- * port of the webapp's (webapp/src/metaprompt-tree.ts before it moved here).
+ * port of the webapp's (src/webapp/src/metaprompt-tree.ts before it moved here).
  *
  * The scanner (src/scanner.c) does all of the line-level parsing: it reads
  * each line whole and tells the grammar its CLASS (connector, root, header,

@@ -478,7 +478,7 @@ var Suites = []Suite{
 	{Name: "logging-density-harness", Kind: Script, Path: "bin/test-report-logging-density.sh", Harness: true, Reuse: scripts(moduleScripts)},
 	{Name: "build-frontend-harness", Kind: SplitScript, Path: "bin/test-build-frontend.sh", Harness: true, MinUnits: 4,
 		Reuse: scripts(moduleScripts, "daemon/internal/checkout/checkout.go", "daemon/internal/builtconfig/", "proto/vocab/staged-build.json", "tools/test/runner/internal/reuse/testdata/npm-records.json", ".zettel/layout.json",
-			"webapp/vite-cache.ts", "agent-shim/claude/shim/vite-cache.ts")},
+			"src/webapp/vite-cache.ts", "src/shim/claude/vite-cache.ts")},
 	// The cases of bin/background.sh itself. That every test entry point runs
 	// through it is a scan of the checkout, repo-scans' checkoutscans. One case
 	// asserts that the priority the harness runs at is not clamped, which the
@@ -503,7 +503,7 @@ var Suites = []Suite{
 	{Name: "push-release-harness", Kind: Script, Path: "bin/test-push-release.sh", Harness: true, Reuse: scripts(fakeGitScripts)},
 	{Name: "land-direct-harness", Kind: Script, Path: "bin/test-land-direct.sh", Harness: true, Reuse: scripts(fakeGitScripts)},
 	{Name: "slack-merged-reaction-harness", Kind: Script, Path: "bin/test-slack-merged-reaction.sh", Harness: true, Reuse: scripts(moduleScripts)},
-	{Name: "deploy-stamp-lib-harness", Kind: Script, Path: "bin/test-lib-deploy-stamp.sh", Harness: true, NpmDeps: "agent-shim/claude/shim", Reuse: scripts(fakeGitScripts)},
+	{Name: "deploy-stamp-lib-harness", Kind: Script, Path: "bin/test-lib-deploy-stamp.sh", Harness: true, NpmDeps: "src/shim/claude", Reuse: scripts(fakeGitScripts)},
 	{Name: "poll-lib-harness", Kind: Script, Path: "bin/test-lib-poll.sh", Harness: true, Reuse: scripts(moduleScripts)},
 	{Name: "stat-lib-harness", Kind: Script, Path: "bin/test-lib-stat.sh", Harness: true, Reuse: scripts(moduleScripts)},
 	{Name: "build-launcher-harness", Kind: Script, Path: "bin/test-build-launcher.sh", Harness: true, Reuse: scripts(moduleScripts, "requirements.json", "src/launcher/Bundle/", "proto/vocab/staged-build.json", ".zettel/layout.json")},
@@ -595,10 +595,10 @@ var Suites = []Suite{
 			// Their tests list the runner's ERT driver directory, the
 			// daemon's and the webapp's trees, and the module's root.
 			"gofunc":                            {"tests/e2e/"},
-			"internal/redundancy/vitestmeasure": {"webapp"},
+			"internal/redundancy/vitestmeasure": {"src/webapp"},
 			// Its tests read every typechecked package's script and ignores,
 			// and the lint's script and config.
-			"internal/typecheck": {"webapp/package.json", "webapp/.gitignore", "webapp/bin/lint.mjs", "webapp/eslint.config.js", "agent-shim/claude/shim/package.json", "agent-shim/claude/shim/.gitignore"},
+			"internal/typecheck": {"src/webapp/package.json", "src/webapp/.gitignore", "src/webapp/bin/lint.mjs", "src/webapp/eslint.config.js", "src/shim/claude/package.json", "src/shim/claude/.gitignore"},
 		},
 		Never: map[string]string{
 			"internal/confine":          "its tests apply seatbelt profiles themselves, and the kernel refuses a sandbox inside another",
@@ -645,7 +645,7 @@ var Suites = []Suite{
 			"tests/testdata/scenario-goldens/",
 			// internal/recorded holds its home-token rule to the shim's capture
 			// tooling's own vectors and script.
-			"agent-shim/claude/shim/scripts/capture/",
+			"src/shim/claude/scripts/capture/",
 			// internal/convert holds its notice reading to the one the shim's
 			// stream gives the same notices.
 			"tests/testdata/vendor-notices/",
@@ -728,7 +728,7 @@ var Suites = []Suite{
 				"src/services/chessboard/go.mod", "src/services/learn/go.mod", "src/services/login/go.mod", "src/services/news-digest/go.mod",
 				"src/services/resources/go.mod", "src/services/watcher/go.mod", "src/services/wifi/go.mod",
 				"src/emacs/lisp/testsupport/fakedaemon/go.mod", "proto/helpers/go/go.mod", "tools/test/runner/go.mod", "tools/test/service/go.mod",
-				"webapp/src/", "webapp/test/", "agent-shim/claude/shim/src/", "agent-shim/claude/shim/test/", "src/emacs/lisp/",
+				"src/webapp/src/", "src/webapp/test/", "src/shim/claude/src/", "src/shim/claude/test/", "src/emacs/lisp/",
 				"daemon/integration/", "src/sidecar/claude/integration/", "src/store/integration/",
 			}, ShellcheckRoots...),
 			// The files that restate one fact, each held to the others.
@@ -765,7 +765,7 @@ var Suites = []Suite{
 	// batches, since a change to a module many files import touches a file of
 	// each, and a process whose files' tests took 52ms still cost 2.9 CPU-seconds
 	// (2026-12-24).
-	{Name: "webapp", Kind: Vitest, Path: "webapp", IntegrationConfig: "vitest.integration.config.ts",
+	{Name: "webapp", Kind: Vitest, Path: "src/webapp", IntegrationConfig: "vitest.integration.config.ts",
 		Batch: &Batching{Max: 72, Min: 24},
 		// What a file imports, or names by a URL, from inside the package or out,
 		// is its import graph: the vocabulary's files and the glyph pictures
@@ -776,38 +776,38 @@ var Suites = []Suite{
 			// that rebuilt a stale dist after keying the suite refused to
 			// record its green pass ("its inputs changed while it ran",
 			// 2026-10-16).
-			Generated: []string{"webapp/node_modules/", "webapp/.vite-cache/", "webapp/dist/", "webapp/.typecheck-cache/"},
+			Generated: []string{"src/webapp/node_modules/", "src/webapp/.vite-cache/", "src/webapp/dist/", "src/webapp/.typecheck-cache/"},
 			Units:     webappUnitInputs}},
 	// THE WEBAPP'S RULE TESTS: every test that reads the webapp's own source
 	// (src/, its stylesheets, the page shell, its test code) to hold it to a
 	// structural rule ("no source calls X but Y", "the one maker"). Their own
 	// suite, so the merge gate runs them first (Rules) without the whole
-	// webapp suite; webapp/rules/source-reads.test.ts fails
+	// webapp suite; src/webapp/rules/source-reads.test.ts fails
 	// a source-reading test anywhere else. They run under their own config
 	// over rules/ alone, and read the package's sources, tests, rules and page
 	// shell as data.
-	{Name: "webapp-rules", Kind: Vitest, Path: "webapp", VitestConfig: "vitest.rules.config.ts", VitestDir: "rules/", Rules: true, Lint: true,
+	{Name: "webapp-rules", Kind: Vitest, Path: "src/webapp", VitestConfig: "vitest.rules.config.ts", VitestDir: "rules/", Rules: true, Lint: true,
 		// One batch: every file reads what the suite declares below, so any webapp
 		// edit reruns them all and cutting them by area saves no rerun.
 		Batch: &Batching{Max: 400, Min: 400},
 		Reuse: &Reuse{Inputs: []string{
-			"webapp/src/", "webapp/test/", "webapp/rules/", "webapp/index.html", "webapp/app-layers.ts",
+			"src/webapp/src/", "src/webapp/test/", "src/webapp/rules/", "src/webapp/index.html", "src/webapp/app-layers.ts",
 			// The vocabulary and the glyph pictures the rules and the tests they
 			// scan read as data. The
 			// vocabulary stays whole here: the lint takes an import it may not
 			// read for one of type any, and says nothing.
 			"proto/vocab/", "assets/",
-			// The lint (webapp-rules:lint, webapp/bin/lint.mjs) covers the whole
+			// The lint (webapp-rules:lint, src/webapp/bin/lint.mjs) covers the whole
 			// package under its flat config and typed program: the config,
 			// the tsconfig, the package files, the root-level scripts and
 			// configs it lints, and the generated protobuf code and shared
 			// logging package the program imports.
-			"webapp/eslint.config.js", "webapp/tsconfig.json", "webapp/package.json", "webapp/package-lock.json",
-			"webapp/bin/", "webapp/knip.json", "webapp/vite-cache.ts", "webapp/protobuf-runtime-aliases.ts", "webapp/vite.config.ts",
-			"webapp/vitest.config.ts", "webapp/vitest.integration.config.ts", "webapp/vitest.rules.config.ts",
-			"webapp/vitest.webapp-layer.config.ts", "webapp/vitest.webkit.config.ts",
+			"src/webapp/eslint.config.js", "src/webapp/tsconfig.json", "src/webapp/package.json", "src/webapp/package-lock.json",
+			"src/webapp/bin/", "src/webapp/knip.json", "src/webapp/vite-cache.ts", "src/webapp/protobuf-runtime-aliases.ts", "src/webapp/vite.config.ts",
+			"src/webapp/vitest.config.ts", "src/webapp/vitest.integration.config.ts", "src/webapp/vitest.rules.config.ts",
+			"src/webapp/vitest.webapp-layer.config.ts", "src/webapp/vitest.webkit.config.ts",
 			"proto/gen/ts/", "proto/ts/", "src/logging/ts/",
-		}, Generated: []string{"webapp/node_modules/", "webapp/.vite-cache/", "webapp/dist/", "webapp/.lint-cache/"},
+		}, Generated: []string{"src/webapp/node_modules/", "src/webapp/.vite-cache/", "src/webapp/dist/", "src/webapp/.lint-cache/"},
 			// The scripts the lint's npm hook runs. A declared file's directory is
 			// listed, so declared for every file they reran them all for any
 			// script added to bin/.
@@ -820,13 +820,13 @@ var Suites = []Suite{
 	// the stylesheets it lays out over and the pictures it reads through
 	// `new URL(..., import.meta.url)`, so its import graph holds everything it
 	// draws (ImportGraph), and an edit to a source it does not draw reruns
-	// nothing. Until 2026-12-24 each declared the whole of webapp/src/ and
-	// webapp/test/, and all 44 reran on any change to either. Its files are one
+	// nothing. Until 2026-12-24 each declared the whole of src/webapp/src/ and
+	// src/webapp/test/, and all 44 reran on any change to either. Its files are one
 	// batch: each process launches a WebKit and bundles the pages its files
 	// share, and reuse is per file whatever the batch.
-	{Name: "webapp-webkit", Kind: Vitest, Path: "webapp", VitestConfig: "vitest.webkit.config.ts", VitestDir: "test/webkit/",
+	{Name: "webapp-webkit", Kind: Vitest, Path: "src/webapp", VitestConfig: "vitest.webkit.config.ts", VitestDir: "test/webkit/",
 		Batch: &Batching{Max: 200, Min: 200},
-		Reuse: &Reuse{Generated: []string{"webapp/node_modules/", "webapp/.vite-cache/", "webapp/dist/"}}},
+		Reuse: &Reuse{Generated: []string{"src/webapp/node_modules/", "src/webapp/.vite-cache/", "src/webapp/dist/"}}},
 	// The shim's integration files spawn its bundle, its lock helper and its
 	// vendor holder (dist/main.js, dist/shim-lock, dist/vendor-holder):
 	// `build:integration` builds all three, as
@@ -835,7 +835,7 @@ var Suites = []Suite{
 	// graphs (IntegrationEntries), and build.mjs reads the carry's shape
 	// through scripts/carry-shape.mjs; each helper is an input of the one
 	// file that runs it (shimUnitInputs).
-	{Name: "shim", Kind: Vitest, Path: "agent-shim/claude/shim", IntegrationConfig: "vitest.integration.config.ts",
+	{Name: "shim", Kind: Vitest, Path: "src/shim/claude", IntegrationConfig: "vitest.integration.config.ts",
 		// Without the deps' check of `pretest:integration`: the runner made
 		// them satisfy the lockfile when it listed the suite's files.
 		IntegrationBuild:   []string{"npm", "run", "build:integration"},
@@ -849,14 +849,14 @@ var Suites = []Suite{
 		// and the helpers the integration build compiles, are declared under the
 		// files that read them, so the build, which reads them all, is confined
 		// to every file's (SuiteInputs).
-		Reuse: &Reuse{Generated: []string{"agent-shim/claude/shim/node_modules/", "agent-shim/claude/shim/.vite-cache/", "agent-shim/claude/shim/dist/", "agent-shim/claude/shim/.typecheck-cache/"},
+		Reuse: &Reuse{Generated: []string{"src/shim/claude/node_modules/", "src/shim/claude/.vite-cache/", "src/shim/claude/dist/", "src/shim/claude/.typecheck-cache/"},
 			// knip takes package.json's "main", dist/main.js, back to its source
 			// by the tsconfig's outDir and rootDir. The rootDir is the checkout,
 			// so it looks for that source at the checkout's root.
 			// The last two are the layout resolver's, which looks for its file
 			// upward from the module that asks and finds it at the root.
 			Lookups: []string{"main.js", "main.mjs", "main.cjs", "main.jsx", "main.ts", "main.tsx", "main.mts", "main.cts",
-				"agent-shim/claude/shim/src/.zettel/layout.json", "agent-shim/claude/shim/test/.zettel/layout.json"},
+				"src/shim/claude/src/.zettel/layout.json", "src/shim/claude/test/.zettel/layout.json"},
 			Units: shimUnitInputs}},
 	// Its check-generated runs the host's one protoc-gen-swift
 	// (bin/swift-store.sh), which stands outside every checkout and is built
@@ -883,8 +883,8 @@ var Suites = []Suite{
 	// The istanbul honesty probes (bin/coverage-honesty.mjs): whether each
 	// package's per-file coverage numbers are still a measurement. They run
 	// only in a coverage run, the one place those numbers are produced.
-	{Name: "webapp-coverage-honesty", Kind: Script, Path: "bin/coverage-honesty.sh", Args: []string{"webapp"}, Runs: RunsInCoverage, NeverReused: onlyInCoverage},
-	{Name: "shim-coverage-honesty", Kind: Script, Path: "bin/coverage-honesty.sh", Args: []string{"agent-shim/claude/shim"}, Runs: RunsInCoverage, NeverReused: onlyInCoverage},
+	{Name: "webapp-coverage-honesty", Kind: Script, Path: "bin/coverage-honesty.sh", Args: []string{"src/webapp"}, Runs: RunsInCoverage, NeverReused: onlyInCoverage},
+	{Name: "shim-coverage-honesty", Kind: Script, Path: "bin/coverage-honesty.sh", Args: []string{"src/shim/claude"}, Runs: RunsInCoverage, NeverReused: onlyInCoverage},
 	// The e2e perf phase (tests/e2e/PERF-SPEC.md section D4): a latency
 	// measurement that needs its own run, so each mode runs only when named.
 	{Name: "e2e-perf", Kind: Script, Path: "bin/e2e-perf.sh", Args: []string{"report"}, Runs: RunsWhenNamed, NeverReused: perfMeasurement},
@@ -933,12 +933,12 @@ var Suites = []Suite{
 		Reuse: &Reuse{Units: map[string][]string{
 			// The webapp layer's boot budget is held to its driver's, and its
 			// coverage report to the one the layer's config writes.
-			".": {"webapp/test/webapp-layer/drive.ts", "webapp/vitest.webapp-layer.config.ts"},
+			".": {"src/webapp/test/webapp-layer/drive.ts", "src/webapp/vitest.webapp-layer.config.ts"},
 			// The world's layout is the e2e package's, and it checks each
 			// system's tree is where it says (a file in each stands for its
 			// directory).
 			// The World its helpers' tests share boots a daemon.
-			"stack": append([]string{"tests/e2e/", "agent-shim/claude/shim/package.json", "src/store/go.mod",
+			"stack": append([]string{"tests/e2e/", "src/shim/claude/package.json", "src/store/go.mod",
 				"src/sidecar/claude/go.mod", "daemon/go.mod"}, bootedDaemonInputs...),
 			// The scans read the e2e package's sources, and the scenario matrix
 			// the mocked vendor's scenarios, their goldens and the webapp
@@ -946,10 +946,10 @@ var Suites = []Suite{
 			// Its retired steps' and seam families' pins name tests of the shim's,
 			// the daemon's and the sidecar's, which it checks exist, in whichever
 			// package proves each.
-			"scans": {"tests/e2e/", "tests/testdata/scenario-goldens/", "agent-shim/claude/shim/src/fake/",
-				"agent-shim/claude/shim/AGENTS.md", "webapp/test/webapp-layer/",
+			"scans": {"tests/e2e/", "tests/testdata/scenario-goldens/", "src/shim/claude/src/fake/",
+				"src/shim/claude/AGENTS.md", "src/webapp/test/webapp-layer/",
 				"daemon/cmd/zettel/", "daemon/integration/", "daemon/internal/", "src/services/", "src/shared/",
-				"src/sidecar/claude/internal/", "agent-shim/claude/shim/test/",
+				"src/sidecar/claude/internal/", "src/shim/claude/test/",
 				"tests/e2e/SCENARIO-MATRIX.md"},
 		}, Markdown: map[string][]string{"stack": {"harness/prompts/"}}}},
 	{Name: "e2e", Kind: E2E, Path: "tests/e2e", TestParallel: map[string]Parallel{".": {Tests: 8, Slots: 2}}, VetTags: []string{"perf"},
@@ -963,9 +963,9 @@ var Suites = []Suite{
 			// The scripts and configs the suite hands to node, by what each
 			// imports: the shim's bundle build, the webapp's own config, and
 			// the webapp layer's vitest run with its tests and setup.
-			Imports: []string{"agent-shim/claude/shim/build.mjs", "webapp/vite.config.ts", "webapp/vitest.webapp-layer.config.ts",
-				"webapp/test/webapp-layer/", "webapp/test/setup-shared-integration.ts"}, Generated: []string{
-				"agent-shim/claude/shim/node_modules/", "webapp/node_modules/", "webapp/.vite-cache/",
+			Imports: []string{"src/shim/claude/build.mjs", "src/webapp/vite.config.ts", "src/webapp/vitest.webapp-layer.config.ts",
+				"src/webapp/test/webapp-layer/", "src/webapp/test/setup-shared-integration.ts"}, Generated: []string{
+				"src/shim/claude/node_modules/", "src/webapp/node_modules/", "src/webapp/.vite-cache/",
 			},
 			// The briefs a booted daemon reads.
 			Markdown: map[string][]string{"": {"harness/prompts/"}}}},
@@ -975,7 +975,7 @@ var Suites = []Suite{
 // shell scripts: `bin/shellcheck.sh --roots`, spelled as Suite.Path is.
 var ShellcheckRoots = []string{
 	"bin/", "scripts/", "src/emacs/", "proto/scripts/", "skills/", "src/tree-sitter-tldr/", "wifi-helper/", "src/services/wifi/helper/",
-	"agent-shim/claude/shim/test/integration-support/", ".githooks/", ".claude/",
+	"src/shim/claude/test/integration-support/", ".githooks/", ".claude/",
 }
 
 // GoTrees are the directories that hold every Go file of the repository, which
@@ -1004,10 +1004,10 @@ var moduleScripts = []string{"bin/"}
 // install, the user guide's setup table and Doom's package pins.
 var manifestInputs = []string{
 	"requirements.json", ".zettel/layout.json",
-	"proto/requirements.json", "daemon/requirements.json", "agent-shim/claude/shim/requirements.json",
+	"proto/requirements.json", "daemon/requirements.json", "src/shim/claude/requirements.json",
 	"src/shim/lock/requirements.json", "src/shim/vendor-holder/requirements.json",
 	"src/store/requirements.json", "src/sidecar/claude/requirements.json",
-	"src/services/learn/requirements.json", "tools/test/service/requirements.json", "webapp/requirements.json", "tests/e2e/requirements.json",
+	"src/services/learn/requirements.json", "tools/test/service/requirements.json", "src/webapp/requirements.json", "tests/e2e/requirements.json",
 	"src/emacs/lisp/requirements.json", "src/metrics/requirements.json", "src/launcher/requirements.json",
 	"docs/user/USER-GUIDE.md", ".githooks/", "skills/", "skills/zettel-install/SKILL.md", "src/emacs/init/packages.json", "src/emacs/doom/app/zettel/packages.el",
 }
@@ -1021,7 +1021,7 @@ var fakeGitScripts = []string{"bin/", "scripts/", ".githooks/", ".claude/"}
 // loggingDensityInputs are the trees the logging-density report scans: every
 // system's logging calls.
 var loggingDensityInputs = []string{"daemon/", "src/services/", "src/shared/", "src/sidecar/claude/", "src/store/", "src/logging/go/",
-	"agent-shim/claude/shim/src/", "webapp/src/", "src/emacs/lisp/"}
+	"src/shim/claude/src/", "src/webapp/src/", "src/emacs/lisp/"}
 
 // The reasons shared by several suites that are never reused.
 const (
@@ -1034,32 +1034,32 @@ const (
 // white space one space, with why that is no file of the checkout the graph
 // misses. reuse.ImportGraph refuses any other.
 var ComputedImports = map[string]map[string]string{
-	"webapp/src/feed/cards/chess-widget-loader.ts": {
+	"src/webapp/src/feed/cards/chess-widget-loader.ts": {
 		"import(/* @vite-ignore */ url)": "it loads the chess widget from a URL the daemon serves",
 	},
-	"webapp/test/main-boot-logger.test.ts": {
+	"src/webapp/test/main-boot-logger.test.ts": {
 		"import(/* @vite-ignore */ fileURLToPath(new URL(specifier, import.meta.url)))": "it loads what src/main.ts imports, which the file imports too",
 	},
-	"webapp/rules/source-reads.ts": {
+	"src/webapp/rules/source-reads.ts": {
 		"import.meta.glob(${balanced(text, (glob.index ?? 0) + glob[0].length - 1)})": "it is the text of a report on such a call, not a call",
 	},
-	"webapp/test/switch-bench/spare.test.ts": {
+	"src/webapp/test/switch-bench/spare.test.ts": {
 		`from "/bench/spare.ts"`: "it is the text the test expects written into a page's source, not an import",
 	},
-	"agent-shim/claude/shim/scripts/run-smoke.mjs": {
+	"src/shim/claude/scripts/run-smoke.mjs": {
 		"import(pathToFileURL(outfile).href)": "it loads the bundle it has just written to dist/, and the test that holds the script only reads its text",
 	},
-	"agent-shim/claude/shim/test/build-identity.test.ts": {
+	"src/shim/claude/test/build-identity.test.ts": {
 		"import( `${require.resolve(\"@anthropic-ai/claude-agent-sdk\").replace(/[^/]+$/, \"\")}package.json`, { with: { type: \"json\" } } )": "it loads an installed package's manifest",
 		"real(id)": "it hands on what the module under test asks for, which only resolves a package",
 	},
-	"agent-shim/claude/shim/test/build-options.test.ts": {
+	"src/shim/claude/test/build-options.test.ts": {
 		"import(outfile)": "it loads a bundle it wrote to a temporary directory",
 	},
-	"agent-shim/claude/shim/test/worker-hygiene.test.ts": {
+	"src/shim/claude/test/worker-hygiene.test.ts": {
 		"import(otherGraph)": "it loads again a module it imports by name",
 	},
-	"agent-shim/claude/shim/test/integration-support/hosted-shim.ts": {
+	"src/shim/claude/test/integration-support/hosted-shim.ts": {
 		"nodeRequire(path.join(HOSTED, \"shared.cjs\"))": "it loads what the integration build compiled, whose entries every integration file is keyed on",
 		"nodeRequire(id)": "it loads node's built-in modules alone",
 	},
@@ -1093,16 +1093,16 @@ var webappUnitInputs = func() map[string][]string {
 		"test/integration/streams.integration.test.ts", "test/integration/topbar.integration.test.ts",
 		"test/main.test.ts",
 	} {
-		out[f] = []string{"webapp/index.html"}
+		out[f] = []string{"src/webapp/index.html"}
 	}
 	// The vite config's own check builds from the page, as does the
 	// integration harness's self check.
 	for _, f := range []string{"test/vite-config.test.ts", "test/integration/harness.self.test.ts"} {
-		out[f] = append(out[f], "webapp/index.html")
+		out[f] = append(out[f], "src/webapp/index.html")
 	}
 	// The vite config's check builds the app from the page's entry, with the
 	// vocabulary and the pictures the app's sources import.
-	out["test/vite-config.test.ts"] = append(out["test/vite-config.test.ts"], "webapp/src/", "assets/", "proto/vocab/", "proto/gen/ts/", "proto/ts/", "src/logging/ts/")
+	out["test/vite-config.test.ts"] = append(out["test/vite-config.test.ts"], "src/webapp/src/", "assets/", "proto/vocab/", "proto/gen/ts/", "proto/ts/", "src/logging/ts/")
 	return out
 }()
 
@@ -1110,7 +1110,7 @@ var webappUnitInputs = func() map[string][]string {
 // found by running every file confined to its graph (2026-11-11) and
 // declaring each read it was refused.
 var shimUnitInputs = func() map[string][]string {
-	const shim = "agent-shim/claude/shim/"
+	const shim = "src/shim/claude/"
 	src, captures, tests := shim+"src/", shim+"testdata/captures/", shim+"test/"
 	standIn := shim + "test/integration-support/shim-lock-stand-in.sh"
 	out := map[string][]string{
@@ -1263,7 +1263,7 @@ var daemonUnitInputs = map[string][]string{
 		"src/services/watcher/go.mod", "src/services/wifi/go.mod"},
 	// prose holds the daemon's parse to the old webapp parser's golden
 	// answers, and to the webapp's parsed-prose fixture.
-	"internal/prose": {"src/tree-sitter-tldr/tldr/test/golden/golden.json", "webapp/test/fixtures/"},
+	"internal/prose": {"src/tree-sitter-tldr/tldr/test/golden/golden.json", "src/webapp/test/fixtures/"},
 	// The integration pass's sources are the files its test binary and its
 	// programs are compiled from (reuse.AddGoCompiled), so no other daemon
 	// file is an input of it. It boots daemons, and the daemon half of every
@@ -1290,12 +1290,12 @@ var bootedDaemonInputs = []string{
 var e2eInputs = append([]string{
 	"tests/e2e/",
 	// The shim the worlds spawn, bundled from its sources.
-	"agent-shim/claude/shim/src/",
-	"agent-shim/claude/shim/protobuf-runtime-aliases.ts", "agent-shim/claude/shim/package.json",
-	"agent-shim/claude/shim/package-lock.json", "agent-shim/claude/shim/tsconfig.json",
+	"src/shim/claude/src/",
+	"src/shim/claude/protobuf-runtime-aliases.ts", "src/shim/claude/package.json",
+	"src/shim/claude/package-lock.json", "src/shim/claude/tsconfig.json",
 	// The webapp layer: the real app under its own vitest config.
-	"webapp/src/", "webapp/test/webapp-layer/", "webapp/test/setup-shared-integration.ts", "webapp/index.html",
-	"webapp/package.json", "webapp/package-lock.json", "webapp/tsconfig.json",
+	"src/webapp/src/", "src/webapp/test/webapp-layer/", "src/webapp/test/setup-shared-integration.ts", "src/webapp/index.html",
+	"src/webapp/package.json", "src/webapp/package-lock.json", "src/webapp/tsconfig.json",
 	"proto/gen/ts/", "proto/ts/", "src/logging/ts/", "proto/vocab/", "assets/",
 	// What a booted daemon and its sessions read: the briefs, the skills, the
 	// vocabulary, the manifest and the repository's lifecycle and hooks.
@@ -1307,7 +1307,7 @@ var e2eInputs = append([]string{
 }, metapromptFiles...)
 
 // metapromptFiles are every metaprompt file the shim composes a session's
-// metaprompt from (agent-shim/claude/shim/src/metaprompt.ts): a test reads each
+// metaprompt from (src/shim/claude/src/metaprompt.ts): a test reads each
 // back, so each is an input of the shim's files that read them (shimUnitInputs)
 // and a region every run reads.
 var metapromptFiles = []string{"harness/metaprompt/base.md", "harness/metaprompt/merge-queue.md", "harness/metaprompt/queue-bypass.md", "harness/metaprompt/lead.md"}
@@ -1349,7 +1349,7 @@ var AlwaysRunRegions = append([]string{
 // enough to take in code a suite should test.
 var ReadByNoSuite = []string{
 	// The module's prose.
-	"docs/", "AGENTS.md", "agent-shim/AGENTS.md", ".gitattributes", ".gitignore",
+	"docs/", "AGENTS.md", "src/shim/AGENTS.md", ".gitattributes", ".gitignore",
 	"CLAUDE.md", "README.md", "LICENSE", ".github/",
 }
 

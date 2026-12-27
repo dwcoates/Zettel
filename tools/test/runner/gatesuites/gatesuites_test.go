@@ -20,7 +20,7 @@ func TestSelectNarrowsByBlastRadius(t *testing.T) {
 	}{
 		{
 			name:  "a webapp change selects the webapp suite, the build harness and the end-to-end suites",
-			paths: []string{"webapp/src/App.tsx"},
+			paths: []string{"src/webapp/src/App.tsx"},
 			want:  []string{"build-frontend-harness", "webapp", "webapp-rules", "webapp-webkit", "e2e-kit", "e2e", "repo-scans", "requirements-manifests-harness"},
 		},
 		{
@@ -90,7 +90,7 @@ func TestSelectNarrowsByBlastRadius(t *testing.T) {
 		},
 		{
 			name:  "several regions union their selections",
-			paths: []string{"webapp/src/App.tsx", "daemon/main.go"},
+			paths: []string{"src/webapp/src/App.tsx", "daemon/main.go"},
 			want:  []string{"build-frontend-harness", "requirements-manifests-harness", "daemon", "resources", "watcher", "webapp", "webapp-rules", "webapp-webkit", "e2e-kit", "e2e", "repo-scans"},
 		},
 		{
@@ -105,7 +105,7 @@ func TestSelectNarrowsByBlastRadius(t *testing.T) {
 		},
 		{
 			name:  "a shim change selects the shim suite, the sidecar's mocked vendor and the end-to-end suites",
-			paths: []string{"agent-shim/claude/shim/src/main.ts"},
+			paths: []string{"src/shim/claude/src/main.ts"},
 			want:  []string{"shim", "sidecar", "e2e-kit", "e2e", "repo-scans", "shellcheck", "requirements-manifests-harness", "personal-values-harness"},
 		},
 		{
@@ -267,7 +267,7 @@ func TestSelectTheDaemonsBuiltConfigKeepsEveryDaemonSuite(t *testing.T) {
 func TestEveryInputOfAHarnessSelectsIt(t *testing.T) {
 	// What the personal-value check imports, through its own imports.
 	imported := map[string][]string{"personal-values-harness": {
-		"agent-shim/claude/shim/scripts/capture/anonymize.mjs", "agent-shim/claude/shim/scripts/capture/capture.mjs", "src/logging/ts/home.ts",
+		"src/shim/claude/scripts/capture/anonymize.mjs", "src/shim/claude/scripts/capture/capture.mjs", "src/logging/ts/home.ts",
 	}}
 	for _, name := range []string{"requirements-manifests-harness", "requirements-harness", "personal-values-harness", "home-lib-harness", "background-harness", "proto", "launcher"} {
 		suite, ok := roster.Lookup(name)
@@ -327,7 +327,7 @@ func TestAScriptSelectsEverySuiteWhoseScriptsComeFromItsDirectory(t *testing.T) 
 // rule: one unmapped path widens the whole selection.
 func TestSelectUnknownPathSelectsEverything(t *testing.T) {
 	// Arrange: a mapped path alongside one that matches no rule.
-	paths := []string{"webapp/src/App.tsx", "newthing/main.go"}
+	paths := []string{"src/webapp/src/App.tsx", "newthing/main.go"}
 
 	// Act.
 	got := Select(paths)
@@ -433,7 +433,7 @@ func TestSelectMapsTheGrammarToItsConsumers(t *testing.T) {
 // that draws from it, and the scans.
 func TestSelectMapsTheProseFixtureToItsWriterAndReader(t *testing.T) {
 	// Act.
-	got := Select([]string{"webapp/test/fixtures/parsed-prose.json"})
+	got := Select([]string{"src/webapp/test/fixtures/parsed-prose.json"})
 
 	// Assert.
 	if got.Full || strings.Join(got.Suites, ",") != "daemon,repo-scans,webapp,webapp-rules,webapp-webkit" {
@@ -599,7 +599,7 @@ func TestFullRunSuitesAreTheRosterLessTheConditionalSuites(t *testing.T) {
 func TestSelectReportsInRosterOrder(t *testing.T) {
 	// Arrange: paths given in the reverse of the roster's order.
 	paths := []string{
-		"webapp/src/App.tsx",
+		"src/webapp/src/App.tsx",
 		"src/emacs/lisp/core.el",
 	}
 

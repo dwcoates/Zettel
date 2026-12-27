@@ -39,7 +39,7 @@ ROOTS=(
     src/tree-sitter-tldr/
     wifi-helper/
     src/services/wifi/helper/
-    agent-shim/claude/shim/test/integration-support/
+    src/shim/claude/test/integration-support/
     .githooks/
     .claude/
 )

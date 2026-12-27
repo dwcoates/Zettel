@@ -15,7 +15,7 @@ package scans
 // WHAT IS DERIVED, and from what:
 //
 //   - The canonical scenario list comes from the mocked vendor's own source
-//     (`agent-shim/claude/shim/src/fake/scenarios/*.ts`), cross-checked
+//     (`src/shim/claude/src/fake/scenarios/*.ts`), cross-checked
 //     against the registry-GENERATED prompt table in the shim's AGENTS.md.
 //     Two independent readings of one registry: a scenario added, renamed or
 //     deleted there fails this test until the document follows.
@@ -801,7 +801,7 @@ func goStringOf(expr ast.Expr) (string, bool) {
 
 // tsBareDriveHelpers are the webapp layer's equivalents of
 // driveScenarioToCompletion: they take a bare scenario name and prefix the
-// `!` themselves (`webapp/test/webapp-layer/drive.ts`). Every other prompt
+// `!` themselves (`src/webapp/test/webapp-layer/drive.ts`). Every other prompt
 // the layer submits is a literal, which the `!`-literal sweep reads directly.
 var tsBareDriveHelpers = []string{"driveTurn", "driveScenario", "driveScenarioRow"}
 
@@ -958,7 +958,7 @@ const layerFileSuffix = ".layer.test.ts"
 // starts runs in no suite, so it covers nothing.
 func deriveWebappCoverage(t *testing.T, r registry, c coverage) {
 	t.Helper()
-	dir := filepath.Join(repo.repoDir, "webapp", "test", "webapp-layer")
+	dir := filepath.Join(repo.repoDir, "src", "webapp", "test", "webapp-layer")
 	driven := drivenLayerFiles(t, repo.e2eDir)
 	if len(driven) == 0 {
 		t.Fatalf("no Go test of the e2e package names a %s file, so the webapp column would read empty whatever the layer drives", layerFileSuffix)
@@ -1180,7 +1180,7 @@ func tsCallArgs(text string) []tsArgSpan {
 // are goldens in the module's shared testdata, one directory per scenario:
 //
 //   - frames.json, what the shim's fold produces for the scenario
-//     (agent-shim/claude/shim/test/fake/goldens.test.ts keeps it fresh);
+//     (src/shim/claude/test/fake/goldens.test.ts keeps it fresh);
 //   - tree/, what the scenario's vendor writes on disk, which the sidecar
 //     converts (its own golden test keeps the rows fresh);
 //   - feed.json, what the daemon's root feed draws from those frames

@@ -12,7 +12,7 @@ import (
 // IT IS THE SHIM'S OWN SINGLE-STAGE LAST RESORT PLUS A MARGIN, not a round
 // number and not a guess. The shim's SIGTERM stand-down runs the teardown
 // whose per-stage bound is `WATCHER_CONCLUSION_BUDGET_MS` (1s,
-// agent-shim/claude/shim/src/engine/session.ts), so a grace at or below 1s
+// src/shim/claude/src/engine/session.ts), so a grace at or below 1s
 // would SIGKILL a shim that was still legitimately concluding one tail; 250ms
 // on top of that is the margin. Against the measurement above, 1250ms is ~187x
 // the Node shim's observed maximum and ~1760x the fake shim's, so nothing

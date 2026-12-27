@@ -3,7 +3,7 @@
  * arranges the lines this scanner classifies.
  *
  * THIS IS A ONE-TO-ONE PORT of the webapp's line parsing
- * (webapp/src/metaprompt-tree.ts before it moved here): each function below
+ * (src/webapp/src/metaprompt-tree.ts before it moved here): each function below
  * carries the name of the TypeScript function it ports, and answers what that
  * function answered for every line (test/golden/golden.json holds those
  * answers). Nothing here wraps; wrapping stays in the webapp.

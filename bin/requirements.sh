@@ -15,7 +15,7 @@
 #
 # THE MANIFESTS ARE THE ONE RECORD. `requirements.json` at the module root
 # names Zettel's own requirements and `includes` each system's manifest
-# (daemon/, webapp/, agent-shim/..., proto/, tests/e2e/), which sits beside the code
+# (daemon/, src/..., proto/, tests/e2e/), which sits beside the code
 # that needs it. Nothing here names a requirement: this script only knows the
 # KINDS an entry may be, and checks and installs each kind one way. A new
 # dependency is a manifest entry, never an edit here. The Requirements section

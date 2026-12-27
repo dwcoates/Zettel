@@ -20,7 +20,7 @@
 // that module is not seen. Nor is the loading of a module, which vitest's main
 // process does, nor what a child process reads: a helper that has one read for a
 // test file looks each of those files up itself, for every file it serves
-// (webapp/test/webkit/bundle.ts).
+// (src/webapp/test/webkit/bundle.ts).
 import fs from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import path from "node:path";

@@ -19,7 +19,7 @@ type logSink struct {
 	f  *os.File
 	// workspaceID is THE DAEMON'S MINTED 16-hex workspace id, read off the
 	// --listen socket basename exactly as the real shim reads it
-	// (agent-shim/claude/shim/src/main.ts workspaceIdFromListenSocket). Every
+	// (src/shim/claude/src/main.ts workspaceIdFromListenSocket). Every
 	// record carries it so a workspace's shim records group with its daemon
 	// records under one workspace_id.
 	workspaceID  string

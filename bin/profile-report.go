@@ -618,7 +618,7 @@ func shownBy(records []record, i int) (record, bool) {
 }
 
 // tookSpare answers whether the switch at index i was given the spare page: its
-// page's own timing then says when it was assigned (webapp/src/boot-timing.ts).
+// page's own timing then says when it was assigned (src/webapp/src/boot-timing.ts).
 func tookSpare(records []record, i int) bool {
 	sw := records[i]
 	timing, ok := nextFor(records, i+1, sw.WorkspaceID, sw.at, ofSwitch(sw, isBootTiming))

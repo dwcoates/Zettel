@@ -1065,7 +1065,7 @@ func TestARosterRepublishFailureStillReportsTheHibernation(t *testing.T) {
 // The reason they must be told at all is that the last event either one is
 // handed during a stand-down is the shim link going dead, and the footer's
 // disconnected step reads that as `disconnected · dead` — the word the
-// webapp's composer gate closes on (webapp/src/main.ts).
+// webapp's composer gate closes on (src/webapp/src/main.ts).
 func TestTheSweepsParkTellsTheSessionScopedViewsAfterTheTerminalRecord(t *testing.T) {
 	// Arrange
 	var terminalsAtPark []string

@@ -7,7 +7,7 @@ package cover
 // hands it NODE_V8_COVERAGE) into a ShimReachDir directory beside the Go
 // counters; the bundle it ran stays where the e2e suite staged it. c8 remaps
 // the bundle's coverage through its source map, so the report carries one
-// entry per original file: ours under agent-shim/**/src and src/logging/ts, and
+// entry per original file: ours under src/shim/claude/src and src/logging/ts, and
 // every dependency esbuild inlined. Only ours is summed.
 //
 // IT IS REPORTED, NOT MERGED. c8's statements are derived from v8's ranges,
@@ -65,7 +65,7 @@ func ShimE2EReach(run Exec, c8, coverRoot, reportRoot string) ([]string, error) 
 		return nil, nil
 	}
 	if _, err := os.Stat(c8); err != nil {
-		return nil, fmt.Errorf("cover: the shim's c8 is not installed at %s (npm ci in agent-shim/claude/shim): %w", c8, err)
+		return nil, fmt.Errorf("cover: the shim's c8 is not installed at %s (npm ci in src/shim/claude): %w", c8, err)
 	}
 	var lines []string
 	for i, dir := range dirs {
@@ -96,7 +96,7 @@ func shimOwnSource(file string) bool {
 	if strings.Contains(file, "/node_modules/") {
 		return false
 	}
-	return strings.Contains(file, "/agent-shim/") || strings.Contains(file, "/src/logging/ts/")
+	return strings.Contains(file, "/src/shim/claude/") || strings.Contains(file, "/src/logging/ts/")
 }
 
 // shimProfileDirs is every ShimReachDir under root holding a v8 profile.

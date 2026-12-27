@@ -2136,7 +2136,7 @@ func TestARemediationsFailingGateNamesAMultiLineVitestTitleWhole(t *testing.T) {
 	if err != nil {
 		t.Fatalf("FinishRemediation: %v", err)
 	}
-	want := testcases.VitestFile("webapp/test/bar.test.ts", "the cells leaves .a,\n.b to the group")
+	want := testcases.VitestFile("src/webapp/test/bar.test.ts", "the cells leaves .a,\n.b to the group")
 	got := h.db.testCases["ws-fixer"]
 	if len(got) != 1 || testcases.Key(got[0]) != testcases.Key(want) {
 		t.Fatalf("recorded %v, want %v", got, want)

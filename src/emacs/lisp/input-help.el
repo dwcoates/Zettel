@@ -344,7 +344,7 @@ of the dark `--card' over `--sidebar-base', plus 4.4% white (#303030); a button
 sits between
 that and the bar's ground, so it reads as a quieter cousin of the
 selection.  test-input-help.el checks it stays between the two, and
-webapp/test/styles.test.ts pins the selected row's color.")
+src/webapp/test/styles.test.ts pins the selected row's color.")
 
 (zettel-workspace-defface 'zettel-workspace-input-help-button
   `((t :foreground "#8b8e91" :background ,zettel-workspace-input-help-button-background

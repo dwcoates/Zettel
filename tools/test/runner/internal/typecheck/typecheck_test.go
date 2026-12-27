@@ -341,7 +341,7 @@ func TestEveryTypecheckKeepsItsStateWhereSeedReadsIt(t *testing.T) {
 	// The webapp's program reaches the bindings beside it, so its root is
 	// named for the declarations to land under CacheDir; the shim's
 	// tsconfig.json names its own.
-	for pkg, root := range map[string]string{"webapp": " --rootDir ..", "agent-shim/claude/shim": ""} {
+	for pkg, root := range map[string]string{"src/webapp": " --rootDir ../..", "src/shim/claude": ""} {
 		// Arrange
 		want := fmt.Sprintf(want, root)
 		dir := filepath.Join("..", "..", "..", "..", "..", pkg)
@@ -375,7 +375,7 @@ func TestTheWebappBuildStartsWithItsIncrementalTypecheck(t *testing.T) {
 	}
 
 	// Act
-	err := json.Unmarshal([]byte(readFile(t, filepath.Join("..", "..", "..", "..", "..", "webapp", "package.json"))), &manifest)
+	err := json.Unmarshal([]byte(readFile(t, filepath.Join("..", "..", "..", "..", "..", "src", "webapp", "package.json"))), &manifest)
 
 	// Assert
 	if err != nil {
@@ -390,7 +390,7 @@ func TestTheWebappBuildStartsWithItsIncrementalTypecheck(t *testing.T) {
 // writes its state at Lint's path, and that git and eslint ignore its directory.
 func TestTheLintKeepsItsStateWhereSeedReadsIt(t *testing.T) {
 	// Arrange
-	webapp := filepath.Join("..", "..", "..", "..", "..", "webapp")
+	webapp := filepath.Join("..", "..", "..", "..", "..", "src", "webapp")
 	tests := []struct{ file, want string }{
 		{"bin/lint.mjs", `export const STATE_FILE = "` + Lint.State + `";`},
 		{"package.json", `"lint": "node bin/lint.mjs"`},

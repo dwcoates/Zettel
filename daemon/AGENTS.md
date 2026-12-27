@@ -496,9 +496,9 @@ environment. Every flag is optional.
 | `--fake` | force the shim's offline scripted SDK (`--fake`) onto every session, and the `-fake` classifier | off |
 | `--joining <addr>` | start as the blue-green SUCCESSOR of the incumbent at `<addr>`: bind a fresh port, own no workspace, write `daemon.addr` only once every workspace is adopted | absent = incumbent |
 | `--store-socket <uds>` | the store socket passed to every shim | `$ZETTEL_STORE_SOCKET`, else `$ZETTEL_HOME/sock/store.sock` |
-| `--shim-main <path>` | the shim entry (`agent-shim/claude/shim/dist/main.js`) | resolved from the checkout the binary was deployed from |
+| `--shim-main <path>` | the shim entry (`src/shim/claude/dist/main.js`) | resolved from the checkout the binary was deployed from |
 | `--node <bin>` | the node binary that runs the shim | `node` on PATH |
-| `--webapp-dist <dir>` | the webapp's built assets to serve at `/` | `webapp/dist` in the checkout |
+| `--webapp-dist <dir>` | the webapp's built assets to serve at `/` | `src/webapp/dist` in the checkout |
 | `--prompts-dir <dir>` | the prompts directory | `$ZETTEL_PROMPTS_DIR`, else `prompts` in the checkout |
 | `--default-config-dir <dir>` | the default account root | the CLI's default (`~/.claude`) |
 | `--multi-repo-config-dir <dir>` | the account root for workspaces under `$MULTI_REPO_ROOT` | unset = the default root |
@@ -698,7 +698,7 @@ over 2x the measured worst live spawn), and only then does the bring-up dial.
 The dial ladder remains for ADOPTION alone, whose survivor is already
 listening. A pipe closed without the byte by a shim still alive at the bound is
 ERROR `daemon.shimclient.ready` and a failed bring-up. The contract's one home
-is `agent-shim/claude/shim/AGENTS.md` "The spawn contract".
+is `src/shim/claude/AGENTS.md` "The spawn contract".
 
 A predecessor's shim is not this daemon's own spawn, so
 `refuseAdoptingOurOwnSpawn` does not fire on it: the supervisor's `SpawnedFor`
@@ -767,7 +767,7 @@ visibility (`workspacestate.Workspace.Visibility`) calls visible, widened by a q
 merge, the merge queue lead and a fold's spared one-shots (`workspacestate.Workspace.Runs`).
 What visible means is `frontend.v1.RosterRowVisibility`'s alone: an open
 workspace that gets a number in the sidebar's Open section, its one
-definition in `webapp/src/sidebar/AGENTS.md` ("Visibility"). A fold that makes a workspace not visible
+definition in `src/webapp/src/sidebar/AGENTS.md` ("Visibility"). A fold that makes a workspace not visible
 stands the session down through the idle sweep's own gate and park (`drain/withheld.go`);
 a turn in flight defers it to the free edge that turn's end raises, and a
 workspace expanded again meanwhile is not stood down. A fold never stands down
@@ -775,7 +775,7 @@ a one-shot or a workspace with a merge pending (`workspacestate.Workspace.FoldSp
 it hides them and changes no status. A BACKLOG interrupts the running turn,
 and its cache gets one last keep-alive beat before it lapses; the rules of
 which workspaces hold a page and a running shim live in
-`webapp/src/sidebar/AGENTS.md` ("Workspace resource allocation"). The keeper
+`src/webapp/src/sidebar/AGENTS.md` ("Workspace resource allocation"). The keeper
 records the lapse the held shim projects on the row (the backlog counts down
 to it), and stands the session down through the same withheld path when it
 comes. Records: `daemon.cachelapse.cadence` (INFO per hold or run),
@@ -1603,8 +1603,7 @@ one runs is covered by ONE follow-up deploy. Every decision is a record under
 `daemon.deploy.run` / `daemon.deploy.decide` / `daemon.deploy.install` /
 `daemon.deploy.services` / `daemon.deploy.build` / `daemon.deploy.landing`.
 `bin/build-frontend.sh` without `--out` stays Emacs's cold-start build (a
-daemon must exist before it can deploy anything). `agent-shim/wire` is
-DELETED: nothing in the rebuilt daemon imports it.
+daemon must exist before it can deploy anything).
 
 ## A merge runs in the workspace that asked for it, and nothing parks
 

@@ -26,7 +26,7 @@ import (
 // rendezvous, the `transferred` push the page waits on, and vitest's exit.
 //
 // THE PAGE HAS NO BOUND OF ITS OWN FOR IT (DRIVEN_TEST_MS in
-// `webapp/test/webapp-layer/drive.ts`): it waits on the attach alone, and what
+// `src/webapp/test/webapp-layer/drive.ts`): it waits on the attach alone, and what
 // ends a wait that never comes is the Go side, which bounds each step of the
 // handover on `harness.HandoverChainTimeout` and then the child's exit on this,
 // both in granted time. The page's own 15s counted wall time over the same
@@ -87,7 +87,7 @@ func WlRequireNPM(t *testing.T) string {
 // `test:webapp-layer` script deliberately has no such hook.)
 func WlRequireWebappDeps(t *testing.T) string {
 	t.Helper()
-	webappDir := filepath.Join(Repo.repoDir, "webapp")
+	webappDir := filepath.Join(Repo.repoDir, "src", "webapp")
 	if _, err := os.Stat(webappDir); err != nil {
 		requireDependency(t, "tests/e2e/webapp-layer: webapp not found at %s: %v", webappDir, err)
 	}
@@ -103,7 +103,7 @@ func WlRequireWebappDeps(t *testing.T) string {
 // is built, when the vitest child could not write what it must write.
 //
 // WHY THIS EXISTS, and it is a defect this suite already paid for once. The
-// e2e sandbox (removed 2026-11-13) linked `webapp/node_modules` at a
+// e2e sandbox (removed 2026-11-13) linked `src/webapp/node_modules` at a
 // READ-ONLY image layer (the trees were baked once and shared, because
 // materializing them per run cost ~730 MiB of tmpfs and OOM-killed concurrent
 // sandboxes). Vite's default `cacheDir` is `node_modules/.vite`, so
@@ -112,7 +112,7 @@ func WlRequireWebappDeps(t *testing.T) string {
 // each naming the symptom and none the cause.
 //
 // The cache now lives in the webapp package directory instead
-// (webapp/vite-cache.ts; webapp/test/vite-cache.test.ts holds every config to
+// (src/webapp/vite-cache.ts; src/webapp/test/vite-cache.test.ts holds every config to
 // it). That directory being writable is what the whole layer rests on, so it
 // is CHECKED HERE rather than assumed: if it stops being writable — a
 // read-only mount, a staging change, a checkout that links the package
@@ -127,7 +127,7 @@ func wlRequireWebappWritable(t *testing.T, webappDir string) {
 	if err := kit.WlWebappWritable(webappDir); err != nil {
 		t.Fatalf("tests/e2e/webapp-layer: THE WEBAPP LAYER CANNOT RUN HERE.\n"+
 			"  %v\n"+
-			"  vite and vitest keep their cache in that directory (webapp/vite-cache.ts),\n"+
+			"  vite and vitest keep their cache in that directory (src/webapp/vite-cache.ts),\n"+
 			"  so the vitest child cannot start and nothing of this layer would be exercised.\n"+
 			"  A read-only working copy looks like this: check the permissions on the checkout.", err)
 	}

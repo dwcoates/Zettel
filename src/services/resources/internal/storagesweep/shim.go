@@ -39,7 +39,7 @@ const (
 	KeepNoBackups      KeepReason = "no_backups"
 )
 
-// The shim's own layout (agent-shim/claude/shim/src/engine/backup.ts).
+// The shim's own layout (src/shim/claude/src/engine/backup.ts).
 const backupsDir = "backups"
 
 // scope is how much of a shim directory a verdict deletes.

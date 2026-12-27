@@ -31,7 +31,7 @@ type SupersededPages interface {
 }
 
 // webhostStallOperation is a webhost document's record of one main-thread
-// stall of its own web content process (webapp/src/host/load-census.ts).
+// stall of its own web content process (src/webapp/src/host/load-census.ts).
 const webhostStallOperation = "webhost.stall"
 
 // observeWebhostStall hands a webhost's stall record to the beat detector. A
@@ -52,7 +52,7 @@ func (s *server) observeWebhostStall(record *zettelv1.ClientLogRecord) {
 }
 
 // pageStallOperation is a workspace page's record of one main-thread stall of
-// its own web content process (webapp/src/page-stall-probe.ts).
+// its own web content process (src/webapp/src/page-stall-probe.ts).
 const pageStallOperation = "page.stall"
 
 // observePageStall hands WS's page stall record to the beat detector, as that
@@ -73,8 +73,8 @@ func (s *server) observePageStall(log dlog.Logger, ws ids.WorkspaceID, record *z
 }
 
 // pageCensusOperation is a workspace page's statement of its size
-// (webapp/src/page-census.ts), and webhostCensusOperation a webhost
-// document's (webapp/src/host/load-census.ts).
+// (src/webapp/src/page-census.ts), and webhostCensusOperation a webhost
+// document's (src/webapp/src/host/load-census.ts).
 const (
 	pageCensusOperation    = "page.census"
 	webhostCensusOperation = "webhost.census"

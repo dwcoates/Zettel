@@ -1478,7 +1478,7 @@ func TestTheContextCutClearsCompacting(t *testing.T) {
 // Measured in a headless run of the real editor (05-tab-arms-lifecycle/
 // 15-arm-hibernated): the strip read `disconnected · dead` after the idle
 // sweep parked a settled session, and because the webapp's composer gate IS
-// that word (webapp/src/main.ts — a `disconnected` status closes the composer)
+// that word (src/webapp/src/main.ts — a `disconnected` status closes the composer)
 // the page could not submit the prompt that revives the session.
 func TestAParkedSessionWithADeadLinkIsIdleAndNeverDisconnected(t *testing.T) {
 	// Arrange: a session that served, then the sweep's stand-down — the link

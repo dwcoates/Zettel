@@ -35,7 +35,7 @@ func Standard() Entries {
 			"bounce_script":         "scripts/bounce-zettel-forcefully.sh", "shim_doctor_script": "scripts/agent-shim-doctor.sh",
 		},
 		Artifacts: map[string]string{
-			"daemon": "daemon/bin/zettel", "shim": "agent-shim/claude/shim/dist/main.js", "webapp": "webapp/dist",
+			"daemon": "daemon/bin/zettel", "shim": "src/shim/claude/dist/main.js", "webapp": "src/webapp/dist",
 		},
 	}
 }

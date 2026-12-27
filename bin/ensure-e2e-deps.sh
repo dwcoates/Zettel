@@ -24,8 +24,8 @@ ROOT="$(cd "$THIS_DIR/.." && pwd)"
 
 # The npm packages the e2e suite consumes, relative to the repository.
 E2E_NPM_PACKAGES=(
-    agent-shim/claude/shim
-    webapp
+    src/shim/claude
+    src/webapp
 )
 
 for package in "${E2E_NPM_PACKAGES[@]}"; do

@@ -268,7 +268,7 @@ change of the ground takes effect."
 
 (defcustom zettel-workspace-input-background "#1a1713"
   "The input buffer's background, a #rrggbb hex string.
-The webapp's dark `--sidebar-ground' (webapp/src/styles.css), the one
+The webapp's dark `--sidebar-ground' (src/webapp/src/styles.css), the one
 ground the sidebar, the footer and the composer share: the input window
 is the host-native composer, so it wears that color too (owner request,
 2026-11-02).  The token is `color-mix(in srgb, #1d1a16 88%, #000000)',
@@ -666,7 +666,7 @@ Run once the composer's history is restored.  Returns `restored',
 ;; THE NOTICE IS THE PAGE'S TO DRAW.  The composer has no mode line, so a
 ;; notice is handed to the workspace's page through its web view, and its
 ;; footer draws it over its activity line for five seconds
-;; (webapp/src/footer/editor-notice.ts).  It travels through Emacs, never the
+;; (src/webapp/src/footer/editor-notice.ts).  It travels through Emacs, never the
 ;; daemon, because most notices are raised exactly when the daemon cannot be
 ;; reached.  Emacs keeps no copy and runs no timer: the page lets it lapse.
 ;;
@@ -1738,7 +1738,7 @@ keyboard, so the key never reaches the page.  SO DOES SENDING A PROMPT
 EVERY `RET' (owner request, 2026-11-27;
 `zettel-workspace--input-return-dismisses').  The page closes the digest, an
 image opened large, a bubble expanded and every popup over its feed
-\(webapp/src/overlay/dismiss.ts).  Fire-and-forget (webhost.el); a page
+\(src/webapp/src/overlay/dismiss.ts).  Fire-and-forget (webhost.el); a page
 with none standing does nothing, and records that it had none.  Within one
 command it asks each page once (`zettel-workspace--input-overlays-dismissed')."
   (when ws
@@ -2667,7 +2667,7 @@ value Emacs constructs from a path."
                       :origin origin :workspace ref)
                 (when delivery (list :delivery delivery))
                 ;; THE PERSON'S SEND IS TIMED TO ITS ECHO on the page
-                ;; (webapp/src/prompt-echo.ts); a retry's wait is not.
+                ;; (src/webapp/src/prompt-echo.ts); a retry's wait is not.
                 (when (and first-attempt submitted-at)
                   (list :submitted-at-unix-ms submitted-at)))
         :on-response

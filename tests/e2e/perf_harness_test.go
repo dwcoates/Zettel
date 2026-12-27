@@ -393,7 +393,7 @@ func perfWriteBaseline(t *testing.T, name string, n int, p50, p95 time.Duration)
 // so only DURATIONS computed page-side mean anything and no page instant can
 // be subtracted from a daemon one. The page therefore computes its own
 // percentiles with the identical nearest-rank rule
-// (`webapp/test/webapp-layer/perf.ts`) and ships them in ONE ClientLog record;
+// (`src/webapp/test/webapp-layer/perf.ts`) and ships them in ONE ClientLog record;
 // this is where they meet their budget, their baseline and the summary.
 type PerfShipped struct {
 	Name string

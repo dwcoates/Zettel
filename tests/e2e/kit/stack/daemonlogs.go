@@ -10,7 +10,7 @@ import (
 
 // conclusionBudgetSpent is what the shim logs, at ERROR, when its teardown
 // waited a tail's whole conclusion budget (`WATCHER_CONCLUSION_BUDGET_MS`, 1s)
-// instead of ending it (agent-shim/claude/shim/src/engine/session.ts).
+// instead of ending it (src/shim/claude/src/engine/session.ts).
 //
 // THE STALL IS ASSERTED BY ITS OWN RECORD, NOT BY THE STOP'S WALL TIME. The
 // shim's teardown concludes every open `WatchAgent` tail through its book's

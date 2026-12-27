@@ -70,7 +70,7 @@ func layoutScanned(rel string) bool {
 	case ".el":
 		return !strings.HasPrefix(name, "test-") && !strings.HasPrefix(rel, "bin/")
 	case ".ts":
-		return strings.HasPrefix(rel, "agent-shim/claude/shim/src/")
+		return strings.HasPrefix(rel, "src/shim/claude/src/")
 	}
 	return false
 }

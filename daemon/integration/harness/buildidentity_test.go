@@ -55,7 +55,7 @@ func TestCheckBuildIdentityAgrees(t *testing.T) {
 		},
 		{
 			name:    "the shim build stamp is refused",
-			stamp:   filepath.Join("agent-shim", "claude", "shim", "dist", ".built-sha"),
+			stamp:   filepath.Join("src", "shim", "claude", "dist", ".built-sha"),
 			wantErr: true,
 		},
 		{
@@ -100,7 +100,7 @@ func TestNewPinnedCheckoutCarriesNoBuildStamp(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(repo, "proto", "vocab"), 0o755); err != nil {
 		t.Fatalf("lay out the stand-in repository: %v", err)
 	}
-	stamp := filepath.Join(repo, "agent-shim", "claude", "shim", "dist", ".built-sha")
+	stamp := filepath.Join(repo, "src", "shim", "claude", "dist", ".built-sha")
 	if err := os.MkdirAll(filepath.Dir(stamp), 0o755); err != nil {
 		t.Fatalf("lay out the stand-in shim dist: %v", err)
 	}
@@ -221,7 +221,7 @@ func TestEveryDaemonLaysItsOwnCheckout(t *testing.T) {
 		{name: "the requirements manifest", rel: "requirements.json", present: true},
 		{name: "the render vocabulary link", rel: "proto", present: true},
 		{name: "no deploy stamp", rel: filepath.Join("daemon", "bin", ".built-sha"), present: false},
-		{name: "no shim stamp", rel: filepath.Join("agent-shim", "claude", "shim", "dist", ".built-sha"), present: false},
+		{name: "no shim stamp", rel: filepath.Join("src", "shim", "claude", "dist", ".built-sha"), present: false},
 	}
 	for _, checkout := range []string{first, second} {
 		for _, tc := range tests {

@@ -7,7 +7,7 @@ package convert
 // the conversation as a user-role record (`origin.kind: "task-notification"`),
 // because that is how the model is told. No person typed it. The STREAM plane
 // sees the same fact as the task stream's `system/task_notification` and
-// settles the spawn from it (agent-shim/claude/shim/src/convert/detached.ts,
+// settles the spawn from it (src/shim/claude/src/convert/detached.ts,
 // subagentTerminalEntries): `completed` → AgentSubagentSuccess carrying the
 // summary as its report and the token total as `total_only`, `failed` →
 // AgentSubagentFailure carrying the summary as its error content, `stopped` →

@@ -354,7 +354,7 @@ func runPinned(m *testing.M, module, parent string) int {
 // which runPinned self-checks, and each daemon's own (newDaemonCheckout), which
 // that daemon deploys from, installs into and resolves its build stamps from.
 // Each is a directory that carries NEITHER
-// agent-shim/claude/shim/dist/.built-sha nor daemon/bin/.built-sha, so the
+// src/shim/claude/dist/.built-sha nor daemon/bin/.built-sha, so the
 // harness's SHIM_BUILD_SHA and ZETTEL_DEPLOY_STAMP are the only answers
 // and no host build can be read as this suite's deployed build. The shared
 // render vocabulary is the one asset beneath the checkout that has no flag
@@ -450,7 +450,7 @@ func checkBuildIdentityAgrees(checkout string) error {
 		return fmt.Errorf("the pinned checkout is %q, but the daemon would resolve %q", checkout, root)
 	}
 	for _, stamp := range []string{
-		filepath.Join(checkout, "agent-shim", "claude", "shim", "dist", ".built-sha"),
+		filepath.Join(checkout, "src", "shim", "claude", "dist", ".built-sha"),
 		filepath.Join(checkout, "daemon", "bin", ".built-sha"),
 	} {
 		if _, err := os.Stat(stamp); err == nil {

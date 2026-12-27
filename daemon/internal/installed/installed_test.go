@@ -161,7 +161,7 @@ func TestTheInstalledShimGetsItsModuleMarker(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
 			root := checkoutRoot(t)
-			dist := filepath.Join(root, "agent-shim", "claude", "shim", "dist")
+			dist := filepath.Join(root, "src", "shim", "claude", "dist")
 			if tc.bundle {
 				put(t, filepath.Join(dist, "main.js"), "bundle")
 			}

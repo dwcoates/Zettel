@@ -82,7 +82,7 @@ func (Lister) VitestNames(module, dir, config string, files []string) (map[strin
 // Vitest 5's `list` reads titles from the source text by default
 // (--staticParse), which answers a computed title as its unexpanded template,
 // so a rerun would drop a test the tree still holds (2026-12-22: 14 such
-// cases of webapp/test/login/login.test.ts). It is turned off.
+// cases of src/webapp/test/login/login.test.ts). It is turned off.
 func vitestListFlags(dir string) ([]string, error) {
 	path := filepath.Join(dir, "node_modules", "vitest", "package.json")
 	data, err := os.ReadFile(path)

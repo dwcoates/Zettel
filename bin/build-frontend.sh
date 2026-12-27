@@ -29,8 +29,8 @@
 #
 # Twelve outputs are managed, each independently:
 #   1. shim    — TypeScript, built with `npm run build` ->
-#               agent-shim/claude/shim/dist/main.js
-#   2. webapp  — TypeScript + Vite, built with `npm run build` -> webapp/dist/index.html
+#               src/shim/claude/dist/main.js
+#   2. webapp  — TypeScript + Vite, built with `npm run build` -> src/webapp/dist/index.html
 #   3. daemon  — Go, built with `go build` -> daemon/bin/zettel, with the
 #               repository's own deploy config embedded (daemon_config_flags)
 #   4. store   — Go, built with `go build` -> $ZETTEL_HOME/bin/shim-store
@@ -259,8 +259,8 @@ ROOT="$(cd "$THIS_DIR/.." && pwd -P)"
 . "$THIS_DIR/lib-layout.sh"
 ZETTEL_DIR="$(zettel_home)"
 
-SHIM_DIR="$ROOT/agent-shim/claude/shim"
-WEBAPP_DIR="$ROOT/webapp"
+SHIM_DIR="$ROOT/src/shim/claude"
+WEBAPP_DIR="$ROOT/src/webapp"
 DAEMON_DIR="$ROOT/daemon"
 STORE_DIR="$ROOT/src/store"
 SIDECAR_DIR="$ROOT/src/sidecar/claude"
@@ -848,7 +848,7 @@ protected_keys() {
     local wt dir package manifest target
     while read -r wt; do
         [ -n "$wt" ] || continue
-        for package in "${NODE_STORE_PACKAGES[@]}"; do
+        for package in "${NODE_STORE_PACKAGES[@]}" "${NODE_STORE_RETIRED_PACKAGES[@]}"; do
             dir="$wt/${REL_ROOT:+$REL_ROOT/}$package"
             [ -d "$dir" ] || continue
             manifest="$dir/package-lock.json"

@@ -10,7 +10,7 @@
  * tooling. This check is what keeps a value from creeping back in.
  *
  * WHAT IS LOOKED FOR. The values the capture scrub uses, with the same
- * matching (agent-shim/claude/shim/scripts/capture/anonymize.mjs's
+ * matching (src/shim/claude/scripts/capture/anonymize.mjs's
  * scrubPersonal): the home directory and its vendor project slug, every
  * account email signed in under the usual account roots plus
  * $CAPTURE_PERSONAL_EMAILS, the account and organization UUIDs of those
@@ -54,11 +54,11 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { base64Runs, pathSlug, scrubPersonal } from "../agent-shim/claude/shim/scripts/capture/anonymize.mjs";
-import { envList, personalValuesFromHost } from "../agent-shim/claude/shim/scripts/capture/capture.mjs";
+import { base64Runs, pathSlug, scrubPersonal } from "../src/shim/claude/scripts/capture/anonymize.mjs";
+import { envList, personalValuesFromHost } from "../src/shim/claude/scripts/capture/capture.mjs";
 
 // Build output, never written by hand: vite's and vitest's caches
-// (webapp/vite-cache.ts) and the incremental typecheck's and lint's state
+// (src/webapp/vite-cache.ts) and the incremental typecheck's and lint's state
 // (tools/test/runner/internal/typecheck), which record the paths they were built at.
 const SKIPPED_DIRS = new Set(["node_modules", "dist", "coverage", ".vite-cache", ".typecheck-cache", ".lint-cache", ".build"]);
 
@@ -245,7 +245,7 @@ function main(argv, env) {
       `[check-personal-values] ${found.length} personal value(s) under ${root}:\n` +
         found.map((f) => `  ${f}\n`).join("") +
         "[check-personal-values] make the value configuration (docs/user/USER-GUIDE.md, Setup), or for a recording run " +
-        "agent-shim/claude/shim/scripts/capture/scrub-recordings.mjs over it\n",
+        "src/shim/claude/scripts/capture/scrub-recordings.mjs over it\n",
     );
     return 1;
   }

@@ -10,7 +10,7 @@
   - THE SETTING IS PER WORKSPACE, because remote control is: one workspace is
     read on a phone while another is read at the desk.
   - IT NARROWS NOTHING IN THE VIEWER. The webapp still wraps each tree to the
-    bubble's own measured width (`webapp/src/bubble/body.ts`); the width reaches
+    bubble's own measured width (`src/webapp/src/bubble/body.ts`); the width reaches
     only the agent, through the note below.
   - THE AGENT IS TOLD. While a width is set, every prompt that carries a
     workspace note opens with a note stating it (`harness/prompts/tree-wrap-width.md`),

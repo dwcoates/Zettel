@@ -2,7 +2,7 @@
 // without ever taking that lock itself.
 //
 // WHY THE LOCK IS THE AUTHORITY FOR "ACTIVE". The shim takes
-// `<lock dir>/workspace-<key>.lock` (agent-shim/claude/shim/src/locks.ts) inside
+// `<lock dir>/workspace-<key>.lock` (src/shim/claude/src/locks.ts) inside
 // StartSession and holds it for the rest of its life; the kernel drops it when
 // the process dies, however it dies. An inert shim with no session holds none.
 // So "the lock is held" is exactly "a live shim session owns this workspace's

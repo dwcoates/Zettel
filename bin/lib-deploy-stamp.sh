@@ -435,10 +435,10 @@ deploy_stamp_system_files() {
         return
     fi
     case "$name" in
-        shim)                deploy_stamp_js_files "$repo" "$mod/agent-shim/claude/shim" \
+        shim)                deploy_stamp_js_files "$repo" "$mod/src/shim/claude" \
                                  --entry src/main.ts --entry build.mjs \
                                  --extra package.json --extra package-lock.json --extra tsconfig.json ;;
-        webapp)              deploy_stamp_js_files "$repo" "$mod/webapp" \
+        webapp)              deploy_stamp_js_files "$repo" "$mod/src/webapp" \
                                  --html index.html --entry vite.config.ts --entry-dir src --entry-dir test \
                                  --extra index.html --extra package.json --extra package-lock.json --extra tsconfig.json ;;
         # Its build script and bundle plist belong to it; the bindings it

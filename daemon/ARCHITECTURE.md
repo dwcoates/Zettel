@@ -21,12 +21,9 @@ reference only: `internal/workspace/merge/` (git edge cases),
   `github.com/google/uuid`, `github.com/creack/pty` (login pty),
   `google.golang.org/protobuf`. Replace directives stay:
   `zettel/proto => ../proto/gen/go`, `zettel/logging =>
-  ../src/logging/go`, `zettel/wire => ../agent-shim/wire`.
+  ../src/logging/go`.
 - `proto/gen/go/go.mod` requires `connectrpc.com/connect v1.17.0` (landed by
   the project lead); the daemon pins the same version.
-- `agent-shim/wire` is NOT imported by the rebuild; once nothing in the
-  daemon imports it, the daemon lead deletes `agent-shim/wire` and its
-  `bin/test-all.sh` roster entry (the store lead drops its dependency).
 - store.v1 is never imported (the codegen gate enforces it).
 - Build: `cd daemon && go build ./... && go vet ./... && go test ./...`.
 
@@ -224,7 +221,7 @@ read as free.
 
 ## Shim spawn (the common contract, verbatim)
 
-`node --max-semi-space-size=1 <module>/agent-shim/claude/shim/dist/main.js --listen <uds> --store-socket <store uds> --log-fd 3 --warnings-fd 6 [--spawn-gate-fd 4] [--ready-fd 5] [--fake]`
+`node --max-semi-space-size=1 <module>/src/shim/claude/dist/main.js --listen <uds> --store-socket <store uds> --log-fd 3 --warnings-fd 6 [--spawn-gate-fd 4] [--ready-fd 5] [--fake]`
 (the store socket is ALWAYS passed explicitly: `-store-socket` flag beats
 env `ZETTEL_STORE_SOCKET` beats the default
 `$ZETTEL_HOME/sock/store.sock`),
@@ -692,7 +689,7 @@ transaction of every write to a table the roster is read from
 (`internal/wsm/registryrevision.go`), so `internal/registryfollow` reads it on
 every commit and, when it moved by another daemon's commit,
 `workspace.Verbs.FollowStoredRegistry` publishes the stored registry. Asset origin:
-`server` serves `webapp/dist` with the entry point re-stat'd per request
+`server` serves `src/webapp/dist` with the entry point re-stat'd per request
 and `Cache-Control: no-store` on it only. Image origin (`internal/imageorigin`,
 mounted at `/feed-images/`): a prompt's `ImageBlock{path}` names a file on
 THIS host, so the feed resolver registers the path and draws the origin's URL
@@ -915,8 +912,6 @@ generated arms when the landing merges (one place each):
   "Deploy").
 - `build-frontend.sh` without `--out` builds `daemon/bin/zettel` from
   `./cmd/zettel` for Emacs's cold start.
-- `agent-shim/wire` is deleted with the rewrite (nothing in the daemon
-  imports it) and its `bin/test-all.sh` roster entry dropped.
 
 ## Standing-stream mechanics (connect-go v1.17.0, system-wide rule)
 

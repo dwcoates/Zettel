@@ -41,7 +41,7 @@ func TestShortStateRootKeepsTheLockDirectoryOffTheSharedTempRoot(t *testing.T) {
 // The layer went red in eleven places at once, in the e2e sandbox only (the
 // sandbox was removed 2026-11-13), because vite's default cache directory sat
 // inside a read-only `node_modules`. The cache moved out
-// (webapp/vite-cache.ts); kit.WlWebappWritable is what makes the NEXT such
+// (src/webapp/vite-cache.ts); kit.WlWebappWritable is what makes the NEXT such
 // move say so once, by name, instead of eleven times in a node process. These two tests are its guarantee and its violation.
 
 func TestWebappWritableRejectsADirectoryItCannotCreateTheCacheIn(t *testing.T) {

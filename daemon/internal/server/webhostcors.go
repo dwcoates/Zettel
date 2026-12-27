@@ -6,7 +6,7 @@ import (
 )
 
 // THE WEB VIEW HOST OUTLIVES THE DAEMON THAT SERVED IT. Emacs keeps one web
-// view at the host page (webapp/src/host), loaded from whichever daemon was
+// view at the host page (src/webapp/src/host), loaded from whichever daemon was
 // serving when it last loaded, and a handover no longer reloads it: the
 // host's sidebar dials the successor from the origin it was loaded on, which
 // names the earlier daemon's port. That is a cross-origin call, so the

@@ -310,7 +310,7 @@ func (s *supervisor) Spawn(ctx context.Context, spec Spec) (Client, error) {
 	// verbs at all. It FORCES fake mode instead, which is strictly stronger
 	// than the refusal was: the process that comes up cannot reach the vendor
 	// no matter what the caller asked for, and the shim's own guard
-	// (agent-shim/claude/shim/src/vendor-guard.ts) still throws if anything in
+	// (src/shim/claude/src/vendor-guard.ts) still throws if anything in
 	// it ever tries.
 	spec.Fake = fakeMode(spec, contracts)
 
@@ -691,7 +691,7 @@ const shimYoungSpaceFlag = "--max-semi-space-size=1"
 // than keep them dirty: 80% of an idle shim's 20MB of native memory was free
 // pages left by loading its bundle (measured 2026-12-23). Other platforms
 // ignore it. The shim takes it off its own environment at startup
-// (agent-shim/claude/shim/src/main.ts), so nothing it starts inherits it.
+// (src/shim/claude/src/main.ts), so nothing it starts inherits it.
 const EnvMallocSpaceEfficient = "MallocSpaceEfficient"
 
 // EnvNodeCompileCache names the directory node keeps its compiled code in, so

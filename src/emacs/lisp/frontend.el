@@ -1277,7 +1277,7 @@ panels — the extra-windows-on-first-switch bug."
           ;; A STANDING GATE HIDES THE INPUT WINDOW: its answer replaces
           ;; the composer, and the webview, filling the input's space,
           ;; draws the gate at the bottom at the input's height, as just
-          ;; admitted (webapp/src/host/gate.ts).  The view is where
+          ;; admitted (src/webapp/src/host/gate.ts).  The view is where
           ;; the user lands.
           (progn
             (select-window win)

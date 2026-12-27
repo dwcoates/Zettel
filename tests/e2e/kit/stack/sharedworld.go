@@ -71,7 +71,7 @@ func (s *sharedWorld) viewFor(t testing.TB, build func() *World) *World {
 }
 
 // detachGateEnv names the fake vendor's detach gate
-// (agent-shim/claude/shim/src/fake/index.ts's DETACH_GATE_PATH_ENV): once set,
+// (src/shim/claude/src/fake/index.ts's DETACH_GATE_PATH_ENV): once set,
 // a `!bash-detach` run appends its first spool line and parks until the named
 // path exists.
 const detachGateEnv = "ZETTEL_FAKE_DETACH_GATE"

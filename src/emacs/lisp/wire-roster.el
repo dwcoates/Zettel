@@ -2356,7 +2356,7 @@ interacted with first."
 (defun zettel-workspace-wire-decode-roster-cold-gate (value)
   "Decode VALUE as `RosterColdGate'.
 Returns `(:workspace REF :row ID)'.  THE CARD IS THE WEBHOST\='S TO DRAW
-\(webapp/src/host/gate.ts): Emacs hides the input from the host view\='s
+\(src/webapp/src/host/gate.ts): Emacs hides the input from the host view\='s
 gate, never from this one, so the card is checked to be a message and not
 read further."
   (let ((object (zettel-workspace-wire--object "RosterColdGate" value)))

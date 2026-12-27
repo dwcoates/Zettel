@@ -68,8 +68,8 @@ func pinSystem(p retiredPin) string {
 
 // The suites most pins sit in.
 const (
-	shimSessionTests = "agent-shim/claude/shim/test/engine/session.test.ts"
-	shimUpdateTests  = "agent-shim/claude/shim/test/convert/session-updates.test.ts"
+	shimSessionTests = "src/shim/claude/test/engine/session.test.ts"
+	shimUpdateTests  = "src/shim/claude/test/convert/session-updates.test.ts"
 	daemonFooter     = "daemon/internal/resolve/footer"
 	daemonTopbar     = "daemon/internal/resolve/topbar"
 )
@@ -96,11 +96,11 @@ var seamFamilies = map[string]familyJoin{
 	// scenario nobody cancels.
 	"fan-cancel": {pinned: []retiredPin{
 		{"-go", "daemon/internal/workspace", "TestInterruptAllAgentsStopsEveryLiveDetachedItem"},
-		{"-vitest", "agent-shim/claude/shim/test/integration/detached.test.ts", "a fan-wide cancel !cancel-all concludes every live item"},
+		{"-vitest", "src/shim/claude/test/integration/detached.test.ts", "a fan-wide cancel !cancel-all concludes every live item"},
 	}},
 	// Each side holds the marker against the one vocabulary file.
 	"keepalive-marker": {pinned: []retiredPin{
-		{"-vitest", "agent-shim/claude/shim/test/engine/keepalive.test.ts", "the keep-alive prompt is exactly the marker and the prompt the sidecar is held to"},
+		{"-vitest", "src/shim/claude/test/engine/keepalive.test.ts", "the keep-alive prompt is exactly the marker and the prompt the sidecar is held to"},
 		{"-go", "src/sidecar/claude/internal/convert", "TestTheShimsKeepalivePromptIsWithheld"},
 	}},
 	// A session fact is drawn in the footer or the topbar, or in neither.
@@ -219,9 +219,9 @@ func TestCheckSeamFamiliesNamesEachBrokenJoin(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	write("agent-shim/claude/shim/test/marker.test.ts", `describe("the marker", () => { it("is written", () => {}); });`)
+	write("src/shim/claude/test/marker.test.ts", `describe("the marker", () => { it("is written", () => {}); });`)
 	write("src/sidecar/claude/marker_test.go", "package sidecar\n\nimport \"testing\"\n\nfunc TestTheMarkerIsRead(t *testing.T) {}\n")
-	shim := retiredPin{"-vitest", "agent-shim/claude/shim/test/marker.test.ts", "the marker is written"}
+	shim := retiredPin{"-vitest", "src/shim/claude/test/marker.test.ts", "the marker is written"}
 	sidecar := retiredPin{"-go", "src/sidecar/claude", "TestTheMarkerIsRead"}
 	good := func() (map[string]familyJoin, halvesByScenario, map[string][]string) {
 		return map[string]familyJoin{"spool": {crosses: "a file"}, "card": {projected: "frames"}, "marker": {pinned: []retiredPin{shim, sidecar}}},

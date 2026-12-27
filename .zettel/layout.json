@@ -42,7 +42,7 @@
   },
   "artifacts": {
     "daemon": "daemon/bin/zettel",
-    "shim": "agent-shim/claude/shim/dist/main.js",
-    "webapp": "webapp/dist"
+    "shim": "src/shim/claude/dist/main.js",
+    "webapp": "src/webapp/dist"
   }
 }

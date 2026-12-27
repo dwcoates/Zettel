@@ -9,12 +9,12 @@ import (
 	"time"
 )
 
-// WlBootBudget mirrors BOOT_BUDGET_MS in `webapp/test/webapp-layer/drive.ts`:
+// WlBootBudget mirrors BOOT_BUDGET_MS in `src/webapp/test/webapp-layer/drive.ts`:
 // the child's own budget for its page's mount once vitest has collected it.
 const WlBootBudget = 5 * time.Second
 
 // WlViteCacheDir is where vite and vitest keep their cache in the webapp's
-// package directory (viteCacheDir in `webapp/vite-cache.ts`).
+// package directory (viteCacheDir in `src/webapp/vite-cache.ts`).
 const WlViteCacheDir = ".vite-cache"
 
 // WlWebappWritable answers whether the webapp package directory can hold the
@@ -68,11 +68,11 @@ func WlParseLiveGroupMembers(out string, pgid int) ([]int, error) {
 }
 
 // WebappLayerCoverageEnv names the directory the webapp layer's vitest child
-// writes its istanbul report into (webapp/vitest.webapp-layer.config.ts).
+// writes its istanbul report into (src/webapp/vitest.webapp-layer.config.ts).
 const WebappLayerCoverageEnv = "ZETTEL_WEBAPP_LAYER_COVERAGE"
 
 // webappLayerReport is the report's file name in that directory, the config's
-// own (webapp/vitest.webapp-layer.config.ts).
+// own (src/webapp/vitest.webapp-layer.config.ts).
 const webappLayerReport = "run-1.json"
 
 // DriverCoverageEnv answers the assignment handing one layer child a

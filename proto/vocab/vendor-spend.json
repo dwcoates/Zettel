@@ -3,7 +3,7 @@
     "THE cross-runtime vendor spend vocabulary (conversation.v1",
     "vendor_spend.proto). Readers, each of which asserts its own table",
     "against this file:",
-    "  - the shim (agent-shim/claude/shim/src/engine/vendor-spend.ts) buckets",
+    "  - the shim (src/shim/claude/src/engine/vendor-spend.ts) buckets",
     "    each call's context and judges its cache outcome;",
     "  - the daemon (daemon/internal/vendorspend) does the same for its own",
     "    headless runs, validates every reported bucket, and publishes the",

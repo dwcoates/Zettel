@@ -32,7 +32,7 @@ func TestTheE2ESuitesNpmDepsAreMadeReadyWhilePlanning(t *testing.T) {
 			asked := filepath.Join(repo, "asked")
 			write(t, filepath.Join(repo, "bin", "ensure-deps.sh"), "#!/bin/sh\necho \"$1\" >> '"+asked+"'\n"+tt.exit+"\n", 0o755)
 			s := roster.Suite{Name: "e2e", Kind: roster.E2E, Path: ".",
-				Reuse: &roster.Reuse{Generated: []string{"shim/node_modules/", "webapp/node_modules/", "webapp/.vite-cache/"}}}
+				Reuse: &roster.Reuse{Generated: []string{"shim/node_modules/", "src/webapp/node_modules/", "src/webapp/.vite-cache/"}}}
 
 			// Act
 			u, err := e2eUnits(Layout{Repo: repo, Work: t.TempDir(), Self: "/testrun"}, s)
@@ -47,7 +47,7 @@ func TestTheE2ESuitesNpmDepsAreMadeReadyWhilePlanning(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			want := filepath.Join(repo, "shim") + "\n" + filepath.Join(repo, "webapp") + "\n"
+			want := filepath.Join(repo, "shim") + "\n" + filepath.Join(repo, "src", "webapp") + "\n"
 			if got, readErr := os.ReadFile(asked); readErr != nil || string(got) != want {
 				t.Errorf("ensured %q (%v), want %q", got, readErr, want)
 			}
@@ -71,7 +71,7 @@ func TestReadyCoversTheNpmPackagesTheE2ESuiteRuns(t *testing.T) {
 	got := npmPackages("/r", []roster.Suite{s})
 
 	// Assert
-	if want := []string{"/r/agent-shim/claude/shim", "/r/webapp"}; !slices.Equal(got, want) {
+	if want := []string{"/r/src/shim/claude", "/r/src/webapp"}; !slices.Equal(got, want) {
 		t.Fatalf("npmPackages() = %v, want %v", got, want)
 	}
 }

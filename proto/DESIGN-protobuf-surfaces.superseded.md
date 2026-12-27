@@ -202,7 +202,7 @@ from a page that lost a durable one, which is data loss reported as normal.
 ## Implementation and integration status
 
 **The proto tree is restructured onto the five surfaces; no consumer has been
-migrated.** `daemon/`, `webapp/` and `agent-shim/` are mid-rewrite and do not
+migrated.** `daemon/`, `src/webapp/` and `agent-shim/` are mid-rewrite and do not
 build against it, which is the expected steady state until the gaps below are
 reconciled.
 
@@ -388,7 +388,7 @@ recorded the contradiction.
 
 Applied rather than batched with the other gaps because it is not an open
 question: the routing test gives one answer, and the evidence confirmed the move
-costs nothing. No `daemon/` or `webapp/` source references any of the four, and
+costs nothing. No `daemon/` or `src/webapp/` source references any of the four, and
 the sole cross-package proto reference is `agentshim`'s own `EntryBatch`, so the
 move REMOVES an import rather than inverting one.
 
@@ -973,7 +973,7 @@ and `frontend.v1.Message.durability` — with `MessageDurable` and
 contiguously, as everywhere in this tree.
 
 **`RosterNotice` was dead outright.** No field in any proto carried it, and no
-source in `daemon/` or `webapp/` named it. The only matches were stale compiled
+source in `daemon/` or `src/webapp/` named it. The only matches were stale compiled
 binaries. The rail's notice line was designed and never wired; nothing regresses
 because nothing ever consumed one.
 
@@ -1072,8 +1072,8 @@ the webapp, which the architecture forbids. A producer that emits partial vendor
 JSON has not converted at the boundary; it has moved the boundary.
 
 **The second parser was not hypothetical — it shipped.**
-`webapp/src/streaming.ts:352` accumulates `item.inputJson += delta.delta`, and
-`webapp/src/catalogue.ts:148` re-stringifies the settled input to match it. That
+`src/webapp/src/streaming.ts:352` accumulates `item.inputJson += delta.delta`, and
+`src/webapp/src/catalogue.ts:148` re-stringifies the settled input to match it. That
 is precisely the defect `ToolCallBlock`'s own comment names, built twice in one
 client.
 
@@ -1369,8 +1369,8 @@ refusing a display name where a key belongs. The lane keying at
 serialization domain and needs the same treatment. The reader identity at
 `commands.go:351` moves from connection context to `client_id`.
 
-**Webapp.** `webapp/src/frontend-command.ts:395-498` — the exhaustive
-`encodeBody` switch — and `webapp/src/proto-names.ts:131-152`, the arm-name
+**Webapp.** `src/webapp/src/frontend-command.ts:395-498` — the exhaustive
+`encodeBody` switch — and `src/webapp/src/proto-names.ts:131-152`, the arm-name
 table checked at compile time against the generated descriptor, are both
 replaced by generated method stubs. `command-dispatch.ts`'s pending-request map
 and `onAck` correlation stay, because the effect-on-the-stream correlation they

@@ -192,7 +192,7 @@ test_elisp_change_runs_the_lint() {
 test_typescript_change_runs_the_lint() {
   local repo
   repo="$(mkrepo)"
-  stage_module_file "$repo" "webapp/src/dummy.ts"
+  stage_module_file "$repo" "src/webapp/src/dummy.ts"
   run_commit "$repo"
   assert_gated "TypeScript change runs the boundary lint"
   rm -rf "$repo"
@@ -219,7 +219,7 @@ test_proto_change_runs_the_lint() {
 test_package_manifest_runs_the_lint() {
   local repo
   repo="$(mkrepo)"
-  stage_module_file "$repo" "webapp/package.json"
+  stage_module_file "$repo" "src/webapp/package.json"
   run_commit "$repo"
   assert_gated "TypeScript package manifest runs the boundary lint"
   rm -rf "$repo"
@@ -386,7 +386,7 @@ test_hooks_whose_repository_cannot_be_named_refuse() {
 test_lint_failure_blocks_commit() {
   local repo
   repo="$(mkrepo)"
-  stage_module_file "$repo" "webapp/src/failing.ts"
+  stage_module_file "$repo" "src/webapp/src/failing.ts"
   run_commit "$repo" 7
 
   if [ "$RUN_RC" -ne 0 ] &&

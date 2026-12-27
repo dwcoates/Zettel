@@ -358,12 +358,12 @@ func TestACutMeasurementLeavesNothingRunning(t *testing.T) {
 	// pipe, then hangs. It is not one of the processes the fence runs, so no
 	// sandbox starts inside this test's own.
 	root := t.TempDir()
-	for _, dir := range []string{"tools/test/runner/roster", "webapp/src", "bin"} {
+	for _, dir := range []string{"tools/test/runner/roster", "src/webapp/src", "bin"} {
 		if err := os.MkdirAll(filepath.Join(root, dir), 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
-	for _, file := range []string{"tools/test/runner/roster/roster.go", "webapp/src/a.ts"} {
+	for _, file := range []string{"tools/test/runner/roster/roster.go", "src/webapp/src/a.ts"} {
 		if err := os.WriteFile(filepath.Join(root, file), nil, 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -377,7 +377,7 @@ func TestACutMeasurementLeavesNothingRunning(t *testing.T) {
 		t.Fatal(err)
 	}
 	runLog := filepath.Join(root, "run.log")
-	cmd := exec.Command(os.Args[0], "redundancy", "vitest", "-package", filepath.Join(root, "webapp"), "-mutate", "src/a.ts",
+	cmd := exec.Command(os.Args[0], "redundancy", "vitest", "-package", filepath.Join(root, "src", "webapp"), "-mutate", "src/a.ts",
 		"-out", filepath.Join(root, "out"), "-max-load", "100000")
 	// This test's unit holds one of the host's seats, so a measurement would
 	// refuse to wait for another: this one shares a pool of its own.

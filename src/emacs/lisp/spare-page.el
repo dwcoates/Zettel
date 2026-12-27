@@ -11,7 +11,7 @@
 ;; WHERE IT STANDS.  `zettel-workspace--webhost-spare', a page view in none of
 ;; webhost.el's tables, at `http://page-<n>.localhost:<port>/?spare=1'.  Taken,
 ;; it is an ordinary page view: it goes in the table under the workspace's id,
-;; and its page gives itself the workspace's query (webapp/src/host/spare.ts).
+;; and its page gives itself the workspace's query (src/webapp/src/host/spare.ts).
 ;;
 ;; WHO MAY TAKE IT.  A page the user is looking at the place of
 ;; (`zettel-workspace--webhost-watched-reasons'), of a workspace the daemon

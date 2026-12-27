@@ -17,8 +17,8 @@
  * comes out of the descriptor protoc-gen-es emitted, so a schema edit reaches
  * TypeScript with no TypeScript edit.
  *
- * WHY IT LIVES BESIDE `gen/`, NOT IN A PACKAGE. Both `webapp/src` and
- * `agent-shim/claude/shim/src` must read the same answers, and they already
+ * WHY IT LIVES BESIDE `gen/`, NOT IN A PACKAGE. Both `src/webapp/src` and
+ * `src/shim/claude/src` must read the same answers, and they already
  * share exactly one thing this way: the committed stubs under `proto/gen/ts`,
  * imported relatively by both. A copy in either package would recreate the
  * divergence the options were added to end.

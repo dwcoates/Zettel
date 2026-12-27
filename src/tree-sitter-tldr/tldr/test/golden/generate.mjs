@@ -1,20 +1,20 @@
 // generate.mjs -- records the webapp's tree parsing as golden data, so the
 // tree-sitter port can be held to EXACTLY the same answers.
 //
-// It ran ONCE, against the webapp's own parser (webapp/src/metaprompt-tree.ts
+// It ran ONCE, against the webapp's own parser (src/webapp/src/metaprompt-tree.ts
 // at the commit named in golden.json's `source`), before that parser was
 // replaced by this grammar. It cannot run again after the replacement: the
 // golden data is the frozen behavior every consumer's adapter is tested
 // against, not something to regenerate.
 //
 // Run from this directory:   node generate.mjs
-import { build } from "../../../../../webapp/node_modules/esbuild/lib/main.js";
+import { build } from "../../../../webapp/node_modules/esbuild/lib/main.js";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
-const webapp = path.resolve("../../../../../webapp");
+const webapp = path.resolve("../../../../webapp");
 const source = path.join(webapp, "src/metaprompt-tree.ts");
 const out = path.resolve(".bundle.mjs");
 
@@ -208,5 +208,5 @@ for (const { text } of cases) {
 }
 
 const commit = execFileSync("git", ["log", "-1", "--format=%H", "--", source], { encoding: "utf8" }).trim();
-fs.writeFileSync("golden.json", JSON.stringify({ source: `webapp/src/metaprompt-tree.ts@${commit}`, cases, lines }) + "\n");
+fs.writeFileSync("golden.json", JSON.stringify({ source: `src/webapp/src/metaprompt-tree.ts@${commit}`, cases, lines }) + "\n");
 console.log(`${cases.length} cases, ${cases.filter((c) => c.region).length} with a tree region, ${Object.keys(lines).length} distinct lines`);

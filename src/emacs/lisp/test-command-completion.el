@@ -829,7 +829,7 @@ does."
 ;;;; ---- The cross-language slash word ----
 
 ;; The webapp marks the known commands of a drawn user prompt by the same rule
-;; (webapp/src/feed/rows/known-commands.ts), read from
+;; (src/webapp/src/feed/rows/known-commands.ts), read from
 ;; proto/vocab/slash-word.json.  This is the composer's corner of that
 ;; contract: its punctuation sets are the file's, and it marks every case of
 ;; the file as the file says.

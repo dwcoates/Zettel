@@ -180,7 +180,7 @@ func TemporaryRegistrationRootEnv(root string) string {
 //   - ZETTEL_CHECKOUT pins the checkout the daemon resolves its stamps
 //     from to a harness-owned tree that carries neither stamp file. Left
 //     unpinned, the daemon walks up from its temp binary to the compiled-in
-//     source root and reads the HOST's agent-shim/claude/shim/dist/.built-sha
+//     source root and reads the HOST's src/shim/claude/dist/.built-sha
 //     — a real git sha written by whatever frontend build ran last — as the
 //     shim build it exports, because that file beats SHIM_BUILD_SHA.
 //   - SHIM_BUILD_SHA is the identity every shim spawn is stamped with. With

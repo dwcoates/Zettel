@@ -147,7 +147,7 @@ func (p *Phase) Record(row Row) {
 // END: they report the samples and assert nothing (§D2). That works when the
 // samples are already in hand. It does not work for an area whose samples are
 // produced by a CHILD PROCESS under its own wall-clock bound: on the box that
-// declined, `webapp/test/webapp-layer/perf.layer.test.ts` drives 80 real chain
+// declined, `src/webapp/test/webapp-layer/perf.layer.test.ts` drives 80 real chain
 // traversals, and the run that produced this helper spent its whole
 // `WebappLayerPerfTimeout` doing so and then FAILED on the bound — a red
 // reported by a phase that had already decided it would assert nothing.

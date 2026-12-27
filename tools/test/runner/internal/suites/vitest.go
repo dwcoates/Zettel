@@ -208,7 +208,7 @@ func vitestIntegrationSplits(l Layout, s roster.Suite, dir string, batches []Fil
 				// --isolate as `npm run coverage` passes it: istanbul resets a
 				// module's counters after each file, and un-isolated a module
 				// shared across files reports nothing for the later ones
-				// (webapp/vitest.config.ts's coverage note).
+				// (src/webapp/vitest.config.ts's coverage note).
 				"--isolate",
 				"--coverage.enabled", "--coverage.provider=istanbul", "--coverage.reporter=json",
 				"--coverage.reportsDirectory="+filepath.Join(cover.VitestIntegrationCoverage(l.Work, s.Name), tag),

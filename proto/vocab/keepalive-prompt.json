@@ -10,7 +10,7 @@
     "fails a suite, instead of storing keep-alives from the other plane.",
     "",
     "The shim's is `KEEPALIVE_PROMPT_MARKER`, and its prompt",
-    "`keepalivePromptText(1)` (agent-shim/claude/shim/src/engine/keepalive.ts);",
+    "`keepalivePromptText(1)` (src/shim/claude/src/engine/keepalive.ts);",
     "the sidecar's is `KeepaliveMarker`",
     "(src/sidecar/claude/internal/convert/keepalive.go)."
   ],

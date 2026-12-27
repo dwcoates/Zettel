@@ -94,7 +94,7 @@ type options struct {
 	metricsRoot string
 	// webapp is the webapp dist directory served on the daemon's one origin.
 	webapp string
-	// shim is agent-shim/claude/shim/dist/main.js.
+	// shim is src/shim/claude/dist/main.js.
 	shim string
 	// node is the node binary that runs the shim.
 	node string

@@ -207,9 +207,9 @@ var suiteRules = []suiteRule{
 	// THE WEBAPP'S PARSED-PROSE FIXTURE IS THE DAEMON'S ANSWER: the daemon's
 	// prose suite writes it from its inputs and fails while it is stale, and
 	// the webapp's tests draw from it.
-	{Kind: matchSubtree, Path: "webapp/test/fixtures/", Suites: []string{"daemon", "webapp", "webapp-rules", "webapp-webkit", repoScans}},
+	{Kind: matchSubtree, Path: "src/webapp/test/fixtures/", Suites: []string{"daemon", "webapp", "webapp-rules", "webapp-webkit", repoScans}},
 	// e2e-kit reads the webapp layer's areas (its scenario matrix) and its driver's boot budget.
-	{Kind: matchSubtree, Path: "webapp/", Suites: []string{"webapp", "webapp-rules", "webapp-webkit", "build-frontend-harness", "e2e-kit", "e2e", repoScans, manifestsHarness}},
+	{Kind: matchSubtree, Path: "src/webapp/", Suites: []string{"webapp", "webapp-rules", "webapp-webkit", "build-frontend-harness", "e2e-kit", "e2e", repoScans, manifestsHarness}},
 	// The whole-module scans are their own suite; nothing else reads them.
 	{Kind: matchSubtree, Path: "daemon/reposcans/", Suites: []string{repoScans}},
 	// THE DEPLOY CONFIG THE DAEMON'S BINARY CARRIES, AND THE CHECKOUT IT NAMES:
@@ -219,7 +219,7 @@ var suiteRules = []suiteRule{
 	{Kind: matchSubtree, Path: "daemon/", Suites: daemonSuites},
 	// The sidecar's mocked vendor IS the shim's fake mode, built from this tree,
 	// and e2e-kit's scenario matrix reads its scenarios and its AGENTS.md.
-	{Kind: matchSubtree, Path: "agent-shim/claude/shim/", Suites: []string{"shim", "sidecar", "e2e-kit", "e2e", repoScans, shellcheck, manifestsHarness, personalValuesHarness}},
+	{Kind: matchSubtree, Path: "src/shim/claude/", Suites: []string{"shim", "sidecar", "e2e-kit", "e2e", repoScans, shellcheck, manifestsHarness, personalValuesHarness}},
 	{Kind: matchSubtree, Path: "src/sidecar/claude/", Suites: []string{"sidecar", "e2e", repoScans, manifestsHarness}},
 	{Kind: matchSubtree, Path: "src/store/", Suites: []string{"store", "e2e", repoScans, manifestsHarness}},
 	// learn, the knowledge graph service: its own suite.

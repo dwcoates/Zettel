@@ -33,7 +33,7 @@ failures=0
 # package, and echoes its path.
 newFixture() {
     local root="$TMP/$1"
-    mkdir -p "$root/daemon/internal/frontend" "$root/webapp/src" "$root/src/sidecar/claude"
+    mkdir -p "$root/daemon/internal/frontend" "$root/src/webapp/src" "$root/src/sidecar/claude"
     cat >"$root/daemon/internal/frontend/translate.go" <<'EOF'
 package frontend
 
@@ -41,7 +41,7 @@ import shimv1 "zettel/proto/shim/v1"
 
 func Render(e *shimv1.ExternalEntry) string { return e.GetSessionId() }
 EOF
-    cat >"$root/webapp/src/store.ts" <<'EOF'
+    cat >"$root/src/webapp/src/store.ts" <<'EOF'
 import type { ExternalEntry } from "../proto/shim/v1/external_pb.js";
 export const sid = (e: ExternalEntry): string => e.sessionId;
 EOF
@@ -106,7 +106,7 @@ EOF
 expect 1 "a daemon Go file importing the store's write validation is refused" "$root"
 
 root="$(newFixture ts-import)"
-cat >>"$root/webapp/src/plane.ts" <<'EOF'
+cat >>"$root/src/webapp/src/plane.ts" <<'EOF'
 import type { Entry } from "../proto/store/v1/entry_pb.js";
 export const plane = (e: Entry): unknown => e.internal?.plane;
 EOF
@@ -220,11 +220,11 @@ expect 1 "--contract-only still refuses a storeread proto importing the storage 
 
 root="$(newFixture candidates-from)"
 printf 'package frontend\nimport internalv1 "zettel/proto/store/v1"\n' >"$root/daemon/internal/frontend/odd name.go"
-mkdir -p "$root/webapp/node_modules/x"
-printf 'import "store/v1/entry_pb.js";\n' >"$root/webapp/node_modules/x/i.ts"
-printf 'webapp/src/store.ts\nsrc/sidecar/claude/write.go\nwebapp/node_modules/x/i.ts\nwebapp/README.md\n' >"$TMP/clean.list"
+mkdir -p "$root/src/webapp/node_modules/x"
+printf 'import "store/v1/entry_pb.js";\n' >"$root/src/webapp/node_modules/x/i.ts"
+printf 'src/webapp/src/store.ts\nsrc/sidecar/claude/write.go\nsrc/webapp/node_modules/x/i.ts\nsrc/webapp/README.md\n' >"$TMP/clean.list"
 expect 0 "--candidates-from judges the listed daemon and webapp sources alone" "$root" --candidates-from "$TMP/clean.list"
-printf 'webapp/src/store.ts\ndaemon/internal/frontend/odd name.go\n' >"$TMP/leak.list"
+printf 'src/webapp/src/store.ts\ndaemon/internal/frontend/odd name.go\n' >"$TMP/leak.list"
 expect 1 "--candidates-from refuses a listed candidate importing the shim-side package" "$root" --candidates-from "$TMP/leak.list"
 : >"$TMP/empty.list"
 expect 0 "--candidates-from a list naming no source holds no violation" "$root" --candidates-from "$TMP/empty.list"

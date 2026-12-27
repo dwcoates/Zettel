@@ -55,7 +55,7 @@ func heldWith(item string, rows ...*frontendv1.FeedRow) Publication {
 	}}
 }
 
-// pageReader applies publications as a page does (webapp/src/feed/feed-view.ts):
+// pageReader applies publications as a page does (src/webapp/src/feed/feed-view.ts):
 // a row it holds is replaced where it stands, or moved once when it leaves the
 // feed's bottom; a row it never held goes in at its key, unless that is above
 // everything it holds while older pages remain, which is history it has not

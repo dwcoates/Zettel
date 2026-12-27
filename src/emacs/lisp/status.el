@@ -1238,7 +1238,7 @@ says only that the one-shot is working (owner ruling, 2026-10-13)."
 ;; THE PICTURES ARE assets/glyphs/<NAME>.svg, one per render-colors.json glyph
 ;; NAME, each cropped so its picture fills the file's full height: drawn at one
 ;; height, every glyph is that tall on screen.  The webapp sidebar draws the
-;; same files (webapp/src/sidebar/glyph-images.ts), so both surfaces match.
+;; same files (src/webapp/src/sidebar/glyph-images.ts), so both surfaces match.
 ;; `dot', `merge' and `exchange' are drawn in `currentColor', which Emacs fills with the
 ;; image's `:foreground': the arm's ink (`zettel-workspace-status-glyph-inks') when
 ;; it declares one, else the tab's own foreground.

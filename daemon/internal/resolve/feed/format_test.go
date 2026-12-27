@@ -82,7 +82,7 @@ func TestLangFromPath(t *testing.T) {
 		want string
 	}{
 		{name: "go", path: "internal/feed/row.go", want: "go"},
-		{name: "typescript", path: "webapp/src/render.tsx", want: "typescript"},
+		{name: "typescript", path: "src/webapp/src/render.tsx", want: "typescript"},
 		{name: "elisp", path: "lisp/status.el", want: "elisp"},
 		{name: "proto", path: "proto/src/frontend/v1/feed.proto", want: "proto"},
 		{name: "an unknown extension picks no grammar", path: "notes.xyz", want: ""},

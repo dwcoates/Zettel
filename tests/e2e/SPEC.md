@@ -212,7 +212,7 @@ value.
 |---|---|---|---|---|
 | `zettel` | `harness.MainAt` (via seam 1) | `daemon/cmd/zettel` | `go` on PATH (else the whole run fails hard — the daemon is not optional) |
 | fake `git` | `harness.MainAt` | `daemon/integration/fakegit/git` | same |
-| real shim bundle | new `e2e` build helper, modeled on the deleted `daemon/e2e`'s `buildShim` | `agent-shim/claude/shim`, `node build.mjs` | `node` on PATH; `agent-shim/claude/shim/node_modules` present — **loud `requireDependency` FAILURE, never an implicit `npm ci`** (a skip only under `ZETTEL_E2E_ALLOW_MISSING_DEPS=1`; see `kit/stack/precondition.go`) |
+| real shim bundle | new `e2e` build helper, modeled on the deleted `daemon/e2e`'s `buildShim` | `src/shim/claude`, `node build.mjs` | `node` on PATH; `src/shim/claude/node_modules` present — **loud `requireDependency` FAILURE, never an implicit `npm ci`** (a skip only under `ZETTEL_E2E_ALLOW_MISSING_DEPS=1`; see `kit/stack/precondition.go`) |
 | `shim-store` | new `e2e` build helper, modeled on the deleted `daemon/e2e`'s `buildShimStore` and on `src/sidecar/claude/integration/helpers_test.go`'s `storeBinary` | `src/store` (`go build -o <bin> .`) | `go` on PATH (already required) |
 | `shim-sidecar` | same pattern | `src/sidecar/claude` (`go build -o <bin> .`) | same |
 
@@ -388,7 +388,7 @@ left e2e, see "Refusal arms" below), not that the run is retried.
 ### Loud skips
 
 Exactly the deleted `daemon/e2e`'s three: no `node` on `PATH` → skip; no
-`agent-shim/claude/shim/node_modules` → skip naming the exact `npm ci`
+`src/shim/claude/node_modules` → skip naming the exact `npm ci`
 command and directory; no `go` on `PATH` → skip (this one is unlikely to
 ever fire since building `zettel` itself already needs `go`, so it is
 really the same precondition, checked defensively at the shim-store/sidecar
@@ -658,7 +658,7 @@ it. The profiles stay in the run's work directory, named in its log.
 
 Reporting: `testrun coverage-baseline` merges every binary's counters, every
 tier together, into each Go system's statement coverage; the shim's v8
-profiles are rendered by `c8` and summed over `agent-shim/**` sources
+profiles are rendered by `c8` and summed over `src/shim/claude/**` sources
 (`tools/test/runner/internal/cover/shime2e.go`), reported beside the baseline and never
 merged into it, since c8's statements are not istanbul's.
 
@@ -688,7 +688,7 @@ install SIGTERM handlers and exit through their own `main`, so:
   its coverage belongs to the webapp suite's coverage run (`-suite webapp
   -coverage`).
 
-**One production touch, stated plainly:** `agent-shim/claude/shim/build.mjs`
+**One production touch, stated plainly:** `src/shim/claude/build.mjs`
 emits an external source map under `SHIM_BUILD_SOURCEMAP=1`, which ONLY the
 coverage build sets. Every other build — the deploy path included — is
 byte-for-byte what it was, so the bundle's build identity is unchanged.
@@ -700,10 +700,10 @@ byte-for-byte what it was, so the bundle's build identity is unchanged.
 | `zettel` | **54.5%** |
 | `shim-store` | **60.2%** |
 | `shim-claude-sidecar` | **63.7%** |
-| shim TypeScript (`agent-shim/**` sources, 94 files) | **82.6%** (24926/30182) |
+| shim TypeScript (`src/shim/claude/**` sources, 94 files) | **82.6%** (24926/30182) |
 
 The run: 138 `PASS` records, 59 `SKIP` (Emacs scenarios skip on a host with
-no batch Emacs; the webapp-layer tests skip without `webapp/node_modules`),
+no batch Emacs; the webapp-layer tests skip without `src/webapp/node_modules`),
 `TestDaemonLifecycle/ColdGate/Clear` failing as it is known to.
 
 A CONTROL run of the same suite WITHOUT coverage recorded the identical
@@ -724,7 +724,7 @@ SPEC APPROVED. Dispositions, binding on every writer:
 
 1. **Fan-wide-cancel `EXIT=` terminator — CLOSED, not a defect.** Already
    fixed; the regression test pinning it is
-   `agent-shim/claude/shim/test/fake/scenarios/subagents.test.ts:299`
+   `src/shim/claude/test/fake/scenarios/subagents.test.ts:299`
    ("writes NO EXIT line into a stopped AGENT's spool"). Test #43 is a
    normal green test.
 
@@ -752,7 +752,7 @@ SPEC APPROVED. Dispositions, binding on every writer:
      not to a turn", so no scenario prompt can reach them). A `start-once`
      variant refuses only the FIRST StartSession, for retry recovery.
      Existing shim coverage:
-     `agent-shim/claude/shim/test/integration/session.test.ts:1530-1536`.
+     `src/shim/claude/test/integration/session.test.ts:1530-1536`.
    - A whole-process lever is SAFE here because section B brings up one
      daemon + store + sidecar PER TEST: the blast radius is one test's
      world.
@@ -791,7 +791,7 @@ git history keeps.
   builds `FeedResponse.error`, yet the row the feed finally publishes for
   that block does not carry the error arm. `TestMaxTokens` therefore asserts
   the response-level fact the contract states in words — "the text is kept,
-  the answer is incomplete" (`agent-shim/claude/shim/AGENTS.md:335`) — by
+  the answer is incomplete" (`src/shim/claude/AGENTS.md:335`) — by
   the KEPT PROSE, and accepts either settled arm. Whether the last upsert of
   the block restates it as settled-success, or the failure never reaches the
   resolver, is the daemon's to determine.

@@ -111,7 +111,7 @@ func SessionKey(arm, recordUUID string) string { return "session:" + arm + ":" +
 // PromptKey names one served prompt row by its turn id, IN THE SAME SPELLING THE
 // STREAM PLANE MINTS.
 //
-// THE SHIM OWNS THIS KEY SPACE. `agent-shim/claude/shim/src/store/keys.ts`
+// THE SHIM OWNS THIS KEY SPACE. `src/shim/claude/src/store/keys.ts`
 // spells a stream-plane prompt `prompt:<turn.value>`; a file-plane prompt this
 // reader emits (an ADOPTED external transcript's, whose turn id is derived from
 // the record uuid) uses the identical spelling so the two planes would collapse
@@ -122,7 +122,7 @@ func PromptKey(turn string) string { return "prompt:" + turn }
 
 // PeerKey keys a PEER MESSAGE by the vendor record uuid.
 //
-// THE SHIM OWNS THIS KEY SPACE TOO. `agent-shim/claude/shim/src/store/keys.ts`
+// THE SHIM OWNS THIS KEY SPACE TOO. `src/shim/claude/src/store/keys.ts`
 // spells a stream-plane peer message `peer:<uuid>`; this file plane spells the
 // identical key for the SAME vendor record, so the two planes' rows collapse
 // onto one exactly as they must — a peer message the vendor both streams and

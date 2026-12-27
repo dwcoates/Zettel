@@ -6,7 +6,7 @@ assertion it belongs to was allowed to fail a run.
 
 > **PHASE 1 IS BUILT AND MEASURED (2026-09-04).** Ten assertions — the Go and
 > webapp halves of rows 1a/1b, 2, 3a, 5, 8a, 11a/11c, 14 and 17b — are live in
-> `tests/e2e/perf_*_test.go` and `webapp/test/webapp-layer/perf.layer.test.ts`, with
+> `tests/e2e/perf_*_test.go` and `src/webapp/test/webapp-layer/perf.layer.test.ts`, with
 > their measurements, their final budgets and the defects the measurement found
 > in **section I**. The Emacs-layer halves (rows 1a, 2a/2b, 8b, 11a/11b, 14b,
 > 17a — every row whose stamps are `float-time` inside Emacs, §A3) are phase 2.
@@ -115,7 +115,7 @@ resolution with the emacsclient round trip entirely outside the measurement.
 ### A4. The webapp: two clocks, and they are not the same
 
 `WEBAPP-LAYER-SPEC.md` §G finding 7 already records this; it is decisive
-here. `webapp/test/integration/harness.ts:mountApp` runs
+here. `src/webapp/test/integration/harness.ts:mountApp` runs
 `vi.useFakeTimers({ shouldAdvanceTime: true, now: HARNESS_EPOCH_MS })` with
 `HARNESS_EPOCH_MS = 10_000`.
 
@@ -128,9 +128,9 @@ Consequences, all of them binding:
 2. `shouldAdvanceTime: true` makes the fake clock track real time, so a
    page-side `Date.now()` DELTA is approximately real — but only across a
    window in which no test called `app.tick(ms)`, which jumps the clock.
-3. `performance.now()` appears nowhere in `webapp/src`. The only mention is a
-   docstring in `webapp/src/smooth.ts:61`; the reveal actually injects
-   `rc.ctx.ticker.now()`, and `webapp/src/clock.ts:createTicker.now` returns
+3. `performance.now()` appears nowhere in `src/webapp/src`. The only mention is a
+   docstring in `src/webapp/src/smooth.ts:61`; the reveal actually injects
+   `rc.ctx.ticker.now()`, and `src/webapp/src/clock.ts:createTicker.now` returns
    `Date.now()`.
 4. `settle()` (`harness.ts` ~551) returns only after
    `SETTLE_STABLE_ROUNDS = 4` consecutive quiet drain rounds. A measurement
@@ -140,11 +140,11 @@ Consequences, all of them binding:
 The instrument that works: capture the real clock BEFORE the fake timers are
 installed, exactly as `mountApp` already captures the real `setImmediate` for
 `yieldToIo` ("the real one is taken now"), and stamp with that. This is a
-change to `webapp/test/**`, not to `webapp/src/**` — no production touch.
+change to `src/webapp/test/**`, not to `src/webapp/src/**` — no production touch.
 
 ### A5. The apply chokepoint the webapp already has
 
-`webapp/src/rpc/streams.ts:watchStream` → its inner `consume(response)`
+`src/webapp/src/rpc/streams.ts:watchStream` → its inner `consume(response)`
 closure is the ONE place every frame from all seven server-streaming rpcs
 passes through:
 
@@ -156,13 +156,13 @@ assertNoUnknownFields(...) → ctx.notePush?.() → opts.onPush(response)
 There is no virtual DOM, no diff, no batching, no microtask coalescing and no
 rAF scheduler anywhere in the apply path. So `consume` is simultaneously the
 receive stamp and the apply-complete stamp: **wrapping one function yields
-frame→DOM latency for every surface.** `ctx.notePush` (`webapp/src/rpc/context.ts`)
+frame→DOM latency for every surface.** `ctx.notePush` (`src/webapp/src/rpc/context.ts`)
 already exists as a page-wide push observer, but it fires BEFORE the draw and
 so cannot close the interval on its own.
 
 Per-surface apply sites are named in section C. Each already logs (`feed.row-appended`,
-`feed.row-replaced`, `feed.apply-page`, …) via `webapp/src/log.ts:log`, but
-records pass through `webapp/src/clientlog-throttle.ts` (`DEFAULT_INTERVAL_MS
+`feed.row-replaced`, `feed.apply-page`, …) via `src/webapp/src/log.ts:log`, but
+records pass through `src/webapp/src/clientlog-throttle.ts` (`DEFAULT_INTERVAL_MS
 = 2000`), so a naive per-token log would be throttled away. Perf samples
 travel as ONE aggregated record at the end of a scenario, never one per event.
 
@@ -199,7 +199,7 @@ if a reader assumes otherwise. All three are grounded in
 | layer | file pattern | what it can time | what it cannot |
 |---|---|---|---|
 | Go | `tests/e2e/*_e2e_test.go` | rpc→frame (A2), any pair of structured-log records (A1) | any client's drawing |
-| webapp | `webapp/test/webapp-layer/*.layer.test.ts`, driven by `webapplayer_e2e_test.go` | frame→DOM, click→DOM, page-side durations only (A4) | anything correlated to a daemon instant |
+| webapp | `src/webapp/test/webapp-layer/*.layer.test.ts`, driven by `webapplayer_e2e_test.go` | frame→DOM, click→DOM, page-side durations only (A4) | anything correlated to a daemon instant |
 | Emacs | `tests/e2e/emacs_*_e2e_test.go` + in-Emacs observers (A3) | any pair of in-Emacs edges; Emacs edge→daemon log via `workspace_id` | anything inside the xwidget webview |
 
 **No single layer can host an assertion whose two endpoints are in different
@@ -234,7 +234,7 @@ conversation protos carry `SessionUpdate.fast_mode` / `SessionFastMode`
 (`proto/gen/go/conversation/v1/session.pb.go:907`) and
 `ModelCapabilities.supports_fast_mode`, and a future reader will find them and
 assume a surface exists. It does not: the only mention anywhere in a client is
-`webapp/src/topbar/model.ts:195`, which appends a static `fast` **capability**
+`src/webapp/src/topbar/model.ts:195`, which appends a static `fast` **capability**
 tag to a model offer, and never reflects fast-mode STATE. There is no elisp
 mention at all. No perf assertion may be written against fast mode.
 
@@ -265,14 +265,14 @@ is removed.
 | rpc | `zettel-workspace-rpc-submit-prompt` (`src/emacs/lisp/rpc.el:283`, `defverb` macro) → `SubmitPrompt` (`proto/src/zettel/v1/service.proto:68`, `endpoint_submit_prompt.proto`) |
 | daemon | `daemon/internal/server/prompt.go:(*server).SubmitPrompt` → `prompthandler/handler.go:(*handler).Submit` → `promptqueue/submit.go:(*queue).Submit`; operations `daemon.server.submit_prompt`, `daemon.prompthandler.submit`, `daemon.promptqueue.submit`, `.deliver`, `.accept` |
 | push | `WatchFeed`, via the ONE feed write path: `promptqueue/deliver.go:(*queue).mirrorAccepted` → `resolve/feed/resolver.go:(*resolver).upsert` → `resolve/feed/tail.go:(*tailSub).enqueue` → `server/feed.go:(*server).WatchFeed`. Also `WatchFooter` (`daemon.footer.set_turn`) and `WatchWorkspaceRoster` (`daemon.sidebar.set_turn`) |
-| webapp receive | `webapp/src/rpc/streams.ts:watchStream.consume` |
-| webapp handler | `webapp/src/feed/feed.ts:mountFeed.openWatch` `onPush` |
+| webapp receive | `src/webapp/src/rpc/streams.ts:watchStream.consume` |
+| webapp handler | `src/webapp/src/feed/feed.ts:mountFeed.openWatch` `onPush` |
 | webapp apply | `feed-view.ts:upsert` (logs `feed.row-appended`) → `adopt` → `announce` → `feed/rows/user-prompt.ts:drawFeedUserPrompt` |
 | DOM | `article.feed-item[data-row-kind="userPrompt"][data-mine="true"] .bubble.user > .bubble-body` |
 
 **Why SPLIT:** the origin is in Emacs and the terminus is in a webapp DOM no
 layer can read from where the origin lives (§B). The prompt bubble is **not
-optimistic** — `webapp/src/composer/composer.ts:send1` only remembers the
+optimistic** — `src/webapp/src/composer/composer.ts:send1` only remembers the
 `TurnId` via `own-turns.ts:rememberOwnTurn`; the bubble arrives on the server
 round trip — so the webapp half is a genuine round-trip measurement in its
 own right.
@@ -320,13 +320,13 @@ scrape human text where a variable exists".
 
 The chain exists: `consume` → `feed.ts` `onPush` → `feed-view.ts:drawRowBody`
 case `"activity"` → `drawActivity` case `"response"` →
-`webapp/src/feed/cards/response.ts:drawFeedResponse` → `drawFeedResponseUpdate`.
+`src/webapp/src/feed/cards/response.ts:drawFeedResponse` → `drawFeedResponseUpdate`.
 DOM: `[data-row-kind="activity"][data-unit="response"]` with body
 `div.bubble.assistant.md[data-state="update"]` and `span.response-arriving`.
 
 **"Visible" must be restated, because visibility is deliberately paced.**
 `response.ts:animate` reveals characters through
-`webapp/src/smooth.ts:SmoothReveal` with `DEFAULT_REVEAL_OPTIONS = { minCps:
+`src/webapp/src/smooth.ts:SmoothReveal` with `DEFAULT_REVEAL_OPTIONS = { minCps:
 200, catchupSeconds: 0.3 }` — a designed type-out, not a latency. The
 assertion is therefore on **the first response element entering the DOM**
 (which `animate` does synchronously via its initial `paint(resumed)` before
@@ -339,13 +339,13 @@ BUILD, webapp layer, N=20, budget PROVISIONAL 20/50 ms.
 The hop is real and is the cleanest thing in the webapp: apply is synchronous
 inside `consume`, with no batching and no scheduler (A5). What is NOT real is
 any claim about the reveal: `animate` self-schedules on
-`requestAnimationFrame` and is the only rAF in `webapp/src`. The two are
+`requestAnimationFrame` and is the only rAF in `src/webapp/src`. The two are
 decoupled by design.
 
 - Assert: `consume` entry → `consume` return, per response frame, over 200
   frames. This measures decode + `replaceChildren` and nothing else.
 - Do NOT assert on revealed character count; that is `smooth.ts`'s tuning and
-  belongs to `webapp/test/` unit coverage, which already owns it.
+  belongs to `src/webapp/test/` unit coverage, which already owns it.
 - **The instrument is marginal at this budget.** Even on the captured real
   clock, jsdom under vitest gives millisecond granularity in practice; a 5 ms
   p50 sits at ~5 quanta. The budget must be re-derived from the measurement
@@ -391,9 +391,9 @@ exception to N=20). Budget PROVISIONAL 5/15 ms.
   a settled arm, on the same roster-push chain as 2b. BUILD, Emacs layer,
   same budget.
 - **Defect found, not fixed here:** `FINAL_ANSWER_CLASS = "final-response"`
-  (`webapp/src/feed/cards/response.ts:64`) is exported and styled
-  (`webapp/src/styles.css:1362`) but **applied by no TypeScript in
-  `webapp/src`**. Any 4a assertion written against the final-answer border
+  (`src/webapp/src/feed/cards/response.ts:64`) is exported and styled
+  (`src/webapp/src/styles.css:1362`) but **applied by no TypeScript in
+  `src/webapp/src`**. Any 4a assertion written against the final-answer border
   would assert a class that never appears. Reported to the owner; 4a asserts
   on `[data-state="success"]` instead.
 
@@ -408,7 +408,7 @@ occurrence of the word is the decoded roster arm `:interrupted`
 different operation. **There is no interrupt keypress in Emacs to time.**
 
 **RESTATE, webapp:** the origin is a click on
-`webapp/src/footer/stop.ts:interruptControl` → `rpc/unary.ts:callUnary("Interrupt")`
+`src/webapp/src/footer/stop.ts:interruptControl` → `rpc/unary.ts:callUnary("Interrupt")`
 → daemon `daemon.server.interrupt` / `daemon.workspace.interrupt` → roster and
 footer pushes → `sidebar/sidebar.ts:mountSidebar` `onPush` →
 `sidebar/roster.ts:drawWorkspaceRoster` → `sidebar/row.ts:drawRosterRow`, and
@@ -433,7 +433,7 @@ BUILD, webapp layer, N=20, budget PROVISIONAL 30/80 ms.
 
 ### 6. Cancel detached shell / subagent → bubble stopped — BUILD
 
-Apply sites: `webapp/src/feed/cards/shell.ts:drawFeedShell` and
+Apply sites: `src/webapp/src/feed/cards/shell.ts:drawFeedShell` and
 `feed/rows/subagent.ts:drawFeedSubagent` / `drawFeedDetachedSubagent`. The
 subagent head is drawn as a bubble head (`feed.ts:bubbleFor` →
 `feed/bubble.ts:mountBubble`), so it applies through
@@ -565,9 +565,9 @@ and `:1123 zettel-workspace-simple` (`SPC o c`) dispatch through
 ### 13. Create/register → roster row in both clients; close → tab gone — SPLIT, webapp-tab half STRUCK
 
 **STRUCK: "tab gone" in the webapp.** There are no workspace tabs in the
-webapp. It is one page per workspace (`webapp/src/rpc/page-address.ts`); the
+webapp. It is one page per workspace (`src/webapp/src/rpc/page-address.ts`); the
 tab bar is Emacs's, and the webapp's own comments say so
-(`webapp/src/sidebar/attention.ts:8`, `webapp/src/vocab.ts:9`). The only tabs
+(`src/webapp/src/sidebar/attention.ts:8`, `src/webapp/src/vocab.ts:9`). The only tabs
 in the webapp are **merge bubble tabs** (`feed/merge/merge-body.ts`,
 `feed/merge/tab-strip.ts`), which are a different feature.
 
@@ -583,8 +583,8 @@ in the webapp are **merge bubble tabs** (`feed/merge/merge-body.ts`,
 ### 14. Daemon loss → footer disconnected + Emacs modeline — SPLIT, both BUILD
 
 - **14a webapp.** Link death is detected in
-  `webapp/src/rpc/streams.ts:watchStream` → `reportUnreachable` →
-  `webapp/src/failure/sink.ts:daemonUnreachable`; the footer's own
+  `src/webapp/src/rpc/streams.ts:watchStream` → `reportUnreachable` →
+  `src/webapp/src/failure/sink.ts:daemonUnreachable`; the footer's own
   `disconnected` arm arrives on its stream. DOM: footer
   `[data-arm="disconnected"]`; the page records the `daemonUnreachable`
   failure at ERROR (`failure.report`).
@@ -616,7 +616,7 @@ in the webapp are **merge bubble tabs** (`feed/merge/merge-body.ts`,
 
 - **"No duplicate tabs" in the webapp is STRUCK** — no tabs (see 13). The
   real anti-duplication mechanism is that
-  `webapp/src/feed/feed.ts:openAndTail` re-issues `OpenFeed` on **every**
+  `src/webapp/src/feed/feed.ts:openAndTail` re-issues `OpenFeed` on **every**
   reopen and calls `feed-view.ts:applyPage(page, "replace")`, which runs
   `clearRows()` before re-adopting. The assertion that matters is that the
   row set is REPLACED, not appended — a correctness invariant, and it belongs
@@ -717,7 +717,7 @@ Go layer, N=20, budget PROVISIONAL 500/1500 ms, reusing
 ### 18. Subagent spawn → bubble; nested rows land while parent streams — BUILD
 
 Nested rows arrive on a **per-bubble** `WatchFeed`:
-`webapp/src/feed/bubble.ts:mountBubble.openWatch` `onPush` →
+`src/webapp/src/feed/bubble.ts:mountBubble.openWatch` `onPush` →
 `child.upsert(...)`, laid out by `feed/renderers.ts:defaultBubbleBody` →
 `arrangeSubfeedRows` (plus `nestSlot` for intra-feed `parent` nesting). DOM:
 outer `[data-row-kind="detachedSubagent"]` or `[data-unit="subagent"]`,
@@ -753,7 +753,7 @@ Go layer, N=20, budget PROVISIONAL 60/150 ms for the detached-shell case.
 
 **"500 rows" is STRUCK: the page size is 50**, set daemon-side at
 `daemon/internal/resolve/feed/api.go:200 DefaultPageSize = 50`. Nothing in
-`webapp/src` names a page size at all. A 500-row page is not a thing the
+`src/webapp/src` names a page size at all. A 500-row page is not a thing the
 system produces.
 
 BUILD, restated as: `OpenFeed` → `feed-view.ts:applyPage(page, "replace")`
@@ -769,7 +769,7 @@ Webapp layer, N=20, budget PROVISIONAL 200/500 ms for a 50-row page.
 ### 21. Roster of 10+, one status change propagates, cost flat in N — RESTATE
 
 **"Cost flat in N" is STRUCK: the implementation is O(N) by construction.**
-`webapp/src/sidebar/sidebar.ts:mountSidebar`'s `onPush` calls
+`src/webapp/src/sidebar/sidebar.ts:mountSidebar`'s `onPush` calls
 `sidebar/roster.ts:drawWorkspaceRoster` and then `body.replaceChildren(drawn)`
 — **the whole rail is rebuilt on every push**, and the topbar does the same
 (`topbar/topbar.ts:drawTopbarView` + `strip.replaceChildren(...)`). A row
@@ -855,7 +855,7 @@ Rules, each with its reason:
   samples FAILS rather than reporting a percentile over a short sample. The
   one exception is row 3b, whose N is 200 frames and which says so.
 - **The webapp-layer recorder is a TypeScript twin** in
-  `webapp/test/webapp-layer/perf.ts`, with the identical percentile rule, and
+  `src/webapp/test/webapp-layer/perf.ts`, with the identical percentile rule, and
   it ships its finished p50/p95 to Go as ONE `ClientLog` record (A6) so the
   Go failure output names the number. One aggregated record, never one per
   sample — `clientlog-throttle.ts` would drop the latter.
@@ -983,11 +983,11 @@ and they are cheap, deterministic, and immune to machine load.
 | daemon | `daemon/internal/server/api.go:504` | `announcementFlush` | 2 s |
 | sidecar | `src/sidecar/claude/loop.go` | `lookInterval` | 1 s — what raises no kernel event (locks, refused paths); a watched file's change is reported, never polled for |
 | sidecar | `src/sidecar/claude/main.go:71` | `DefaultRescanInterval` | **30 s compiled-in default**; `tests/e2e/kit/stack/world.go:811` overrides to 200 ms |
-| webapp | `webapp/src/clock.ts` | `DEFAULT_TICK_MS` | 1000 ms — ONE shared page ticker; `sidebar/row.ts:19`, `lifecycle/lifecycle.ts:37`, `feed/ticking.ts:7`, `rpc/context.ts:36` all declare the invariant that components subscribe to it and never call `setInterval` |
-| webapp | `webapp/src/rpc/streams.ts:210` | reconnect backoff | 250 ms → 5000 ms |
-| webapp | `webapp/src/lifecycle/lifecycle.ts:568` | adopt retry | 250 ms → 5000 ms, 60 s budget |
-| webapp | `webapp/src/sidebar/attention.ts:144` | `ATTENTION_PHASE_MS` | 500 ms per blink phase |
-| webapp | `webapp/src/clientlog-throttle.ts:70` | `DEFAULT_INTERVAL_MS` | 2000 ms log flush |
+| webapp | `src/webapp/src/clock.ts` | `DEFAULT_TICK_MS` | 1000 ms — ONE shared page ticker; `sidebar/row.ts:19`, `lifecycle/lifecycle.ts:37`, `feed/ticking.ts:7`, `rpc/context.ts:36` all declare the invariant that components subscribe to it and never call `setInterval` |
+| webapp | `src/webapp/src/rpc/streams.ts:210` | reconnect backoff | 250 ms → 5000 ms |
+| webapp | `src/webapp/src/lifecycle/lifecycle.ts:568` | adopt retry | 250 ms → 5000 ms, 60 s budget |
+| webapp | `src/webapp/src/sidebar/attention.ts:144` | `ATTENTION_PHASE_MS` | 500 ms per blink phase |
+| webapp | `src/webapp/src/clientlog-throttle.ts:70` | `DEFAULT_INTERVAL_MS` | 2000 ms log flush |
 | Emacs | `src/emacs/lisp/daemon.el:789` | `zettel-workspace-daemon-boot-poll-interval-seconds` | 250 ms (boot poll, 30 s cap) |
 | Emacs | `src/emacs/lisp/daemon-link.el:415` | reconnect backoff | 1.0 s → 5.0 s |
 | Emacs | `src/emacs/lisp/status.el:2313` | `zettel-workspace-ready-view-fade-delay` | 2.0 s (the repeating state-poll timer; comments calling it a "1 Hz heartbeat" are wrong about the period) |
@@ -1005,7 +1005,7 @@ and they are cheap, deterministic, and immune to machine load.
    `daemon.commandfile.run`'s logged `interval_ms`
    (`commandfile/ingress.go:57` already logs it) equals `DefaultInterval`, and
    that no row in §C routes through it.
-3. **One page ticker.** Assert `setInterval` appears in `webapp/src` only in
+3. **One page ticker.** Assert `setInterval` appears in `src/webapp/src` only in
    `clock.ts` — the invariant four files already declare in prose, never
    enforced. This is the assertion that keeps row 23a true over time.
 4. **Every declared timer is registered.** Emacs routes keyed timers through
@@ -1097,7 +1097,7 @@ Rows 1a and 1b measure the two halves honestly and their sum is the answer.
 **P2 — a real-clock escape in the webapp integration harness.** Capture
 `Date.now` (or `performance.now`) before `vi.useFakeTimers` and expose it on
 `MountedApp`, exactly as `yieldToIo` already captures the real
-`setImmediate`. This is `webapp/test/**` only, no production touch, and F3/F5/F8
+`setImmediate`. This is `src/webapp/test/**` only, no production touch, and F3/F5/F8
 depend on it. Recommendation: **accept** — it is the same seam, for the same
 reason, in the same function.
 
@@ -1119,9 +1119,9 @@ operation vocabulary is checked. Recommendation: **accept**, as part of F3.
 
 ## H. Findings this work surfaced, reported not fixed
 
-1. `webapp/src/feed/cards/response.ts:64 FINAL_ANSWER_CLASS` is exported and
-   styled (`webapp/src/styles.css:1362`) but applied by no TypeScript in
-   `webapp/src` — the final-answer border does not exist at runtime.
+1. `src/webapp/src/feed/cards/response.ts:64 FINAL_ANSWER_CLASS` is exported and
+   styled (`src/webapp/src/styles.css:1362`) but applied by no TypeScript in
+   `src/webapp/src` — the final-answer border does not exist at runtime.
 
 2. FIXED, and since retired: one bound served every area of the webapp layer.
    Each wait on the layer's child now has its own (`WEBAPP-LAYER-SPEC.md` §E).
@@ -1369,7 +1369,7 @@ reuse.
     Because `opts.onPush` writes the DOM synchronously with no batching and no
     rAF, a microtask queued at `notePush` time runs after that apply has
     returned, which IS `consume`'s return. The instrument is therefore entirely
-    test-side (`webapp/test/webapp-layer/perf.ts`), per frame rather than per
+    test-side (`src/webapp/test/webapp-layer/perf.ts`), per frame rather than per
     MutationObserver batch, and §G proposal P2's real-clock escape is the only
     harness change it needed — taken exactly where `mountApp` already takes it
     for `yieldToIo`.

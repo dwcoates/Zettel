@@ -117,7 +117,7 @@ func TestHomePathSites(t *testing.T) {
 		{name: "the rename's tooling", file: "scripts/rename/a.mjs", body: cache},
 		{name: "an investigation", file: "docs/investigations/a.md", body: cache},
 		{name: "the changelog", file: "docs/operations/REMEDIATION-CHANGELOG.md", body: cache},
-		{name: "built output", file: "webapp/dist/a.json", body: cache},
+		{name: "built output", file: "src/webapp/dist/a.json", body: cache},
 		{name: "a dot-directory", file: "webapp/.x/a.json", body: cache},
 	}
 	for _, tt := range tests {

@@ -36,7 +36,7 @@
 // node_modules before it says nothing of what will write the state.
 //
 // THE LINT IS SEEDED THE SAME WAY (Lint): the webapp's lint skips the files no
-// change since its last pass can reach (webapp/bin/lint.mjs), and its state
+// change since its last pass can reach (src/webapp/bin/lint.mjs), and its state
 // carries over between worktrees because it names every file relative to the
 // package and tells it by the hash of its text. Its seed's name carries no
 // version: the state itself records the node version and the lockfile it was
@@ -73,7 +73,7 @@ const CompilerPackage = "typescript-native"
 const SeedsEnv = "ZETTEL_TYPECHECK_SEEDS"
 
 // LintCacheDir and LintStateFile are where a package's lint keeps its state
-// (webapp/bin/lint.mjs, STATE_FILE), under the package's directory; git
+// (src/webapp/bin/lint.mjs, STATE_FILE), under the package's directory; git
 // ignores it.
 const (
 	LintCacheDir  = ".lint-cache"

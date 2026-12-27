@@ -18,7 +18,7 @@
 ;; only: its one native view is re-parented into whichever window displayed
 ;; it last (src/nsxwidget.m).  So the sidebar cannot be part of the host,
 ;; which shows in the feed's window: it is the webapp's own bundle at
-;; `?sidebar=1' (webapp/src/host/sidebar-page.ts), in a web view of its own.
+;; `?sidebar=1' (src/webapp/src/host/sidebar-page.ts), in a web view of its own.
 ;; It is always on screen while the panels are, so WebKit never suspends it.
 ;;
 ;; A SIDE WINDOW.  The sidebar is the same for every workspace, so it is one
@@ -417,7 +417,7 @@ the frame."
 (defun zettel-workspace-sidebar-view-tell-offset (&rest _)
   "Tell the host how far below its window the sidebar's window starts.
 The host draws the sidebar's row panels at the row's height plus this
-\(webapp/src/host/sidebar-popups.ts), so a row and its panel share a line
+\(src/webapp/src/host/sidebar-popups.ts), so a row and its panel share a line
 whatever stands above either window.  Measured from the sidebar's window and
 the current workspace's view window, when both are on the selected frame; run
 from `window-size-change-functions' too, so a layout change is told at once."

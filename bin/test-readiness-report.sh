@@ -94,8 +94,8 @@ system_source_file() {
     case "$1" in
         proto)                       printf 'proto/gen/go/proto.go' ;;
         daemon)                      printf 'daemon/cmd/zettel/main.go' ;;
-        webapp)                      printf 'webapp/src/main.ts' ;;
-        agent-shim/claude/shim)      printf 'agent-shim/claude/shim/src/main.ts' ;;
+        webapp)                      printf 'src/webapp/src/main.ts' ;;
+        src/shim/claude)      printf 'src/shim/claude/src/main.ts' ;;
         launcher)                    printf 'src/launcher/Sources/Zettel/main.swift' ;;
         src/sidecar/claude|src/store|src/shim/lock|src/shim/vendor-holder|src/services/*)
                                      printf '%s/main.go' "$1" ;;
@@ -124,10 +124,10 @@ make_repo() {
     local root="$1" n=0 d
     mkdir -p "$root/bin" "$root/daemon/bin" "$root/proto" \
              "$root/src/store" \
-             "$root/agent-shim/claude/shim/dist" \
+             "$root/src/shim/claude/dist" \
              "$root/src/sidecar/claude" \
              "$root/src/shim/lock" "$root/src/shim/vendor-holder" "$root/src/services/learn" "$root/src/launcher" \
-             "$root/webapp/dist" "$root/home/Zettel Home/bin"
+             "$root/src/webapp/dist" "$root/home/Zettel Home/bin"
     cp "$SCRIPT_UNDER_TEST" "$root/bin/readiness-report.sh"
     cp "$LIB_UNDER_TEST" "$root/bin/lib-deploy-stamp.sh"
     cp "$THIS_DIR/lib-stat.sh" "$THIS_DIR/lib-home.sh" "$THIS_DIR/lib-layout.sh" "$root/bin/"
@@ -144,7 +144,7 @@ make_repo() {
     # file touch_system edits) and, for a Go system, the go.mod whose
     # `replace` lines say which modules it compiles from, as the real ones do.
     for d in proto src/store \
-             agent-shim/claude/shim src/sidecar/claude \
+             src/shim/claude src/sidecar/claude \
              src/shim/lock src/shim/vendor-holder src/services/learn src/services/chessboard src/services/login src/services/news-digest \
              src/services/resources src/services/watcher src/services/wifi launcher webapp daemon; do
         f="$(system_source_file "$d")"
@@ -285,8 +285,8 @@ stamp() { # FILE VALUE
 tree_stamp_path() {
     case "$2" in
         daemon)  printf '%s' "$1/daemon/bin/.source-tree" ;;
-        shim)    printf '%s' "$1/agent-shim/claude/shim/dist/.source-tree" ;;
-        webapp)  printf '%s' "$1/webapp/dist/.source-tree" ;;
+        shim)    printf '%s' "$1/src/shim/claude/dist/.source-tree" ;;
+        webapp)  printf '%s' "$1/src/webapp/dist/.source-tree" ;;
         # The launcher's stamps are named for its bundle, Zettel.app.
         launcher) printf '%s' "$1/home/Zettel Home/Applications/.Zettel.app.source-tree" ;;
         *)       printf '%s' "$1/home/Zettel Home/bin/.$2.source-tree" ;;
@@ -366,10 +366,16 @@ t_every_artifact_is_read_from_its_listed_stamps() {
         stamp "${at}source-tree" "tree-of-$name"
         want+="$name $(printf '%040d' "$n") tree-of-$name"$'\n'
     done < <(python3 -c '
-import json, sys
+import json, posixpath, sys
+# The staged paths are an interface of their own. An installed daemon, shim or
+# webapp stamps beside where the layout installs it.
+installed = json.load(open(sys.argv[2]))["artifacts"]
 for a in json.load(open(sys.argv[1]))["artifacts"]:
-    print(a["name"], a["stamp"], sep="\t")
-' "$THIS_DIR/../proto/vocab/staged-build.json")
+    stamp, path = a["stamp"], installed.get(a["name"])
+    if path:
+        stamp = (path if a["name"] == "webapp" else posixpath.dirname(path)) + "/."
+    print(a["name"], stamp, sep="\t")
+' "$THIS_DIR/../proto/vocab/staged-build.json" "$THIS_DIR/../.zettel/layout.json")
     run_report "$root"
     want="$(LC_ALL=C sort <<<"${want%$'\n'}")"
     if [ "$RC" -eq 0 ] && [ "$n" -gt 0 ] \
@@ -385,8 +391,8 @@ for a in json.load(open(sys.argv[1]))["artifacts"]:
 # --- 2. a stamp at the system's newest commit is ready ----------------------
 t_current_stamp_is_ready() {
     local root; root="$(new_root)"
-    stamp "$root/webapp/dist/.built-sha" \
-          "$(git_c "$root" log -1 --format=%H -- webapp proto)"
+    stamp "$root/src/webapp/dist/.built-sha" \
+          "$(git_c "$root" log -1 --format=%H -- src/webapp proto)"
     stamp_tree "$root" webapp
     run_report "$root"
     if report_says 'sysmap["webapp"]["commits_behind"]' "0" \
@@ -403,8 +409,8 @@ t_current_stamp_is_ready() {
 # --- 3. commits behind are counted with the pathspec applied ----------------
 t_commits_behind_counts_only_own_system() {
     local root behind; root="$(new_root)"
-    behind="$(git_c "$root" log -1 --format=%H -- webapp proto)"
-    stamp "$root/webapp/dist/.built-sha" "$behind"
+    behind="$(git_c "$root" log -1 --format=%H -- src/webapp proto)"
+    stamp "$root/src/webapp/dist/.built-sha" "$behind"
     touch_system "$root" webapp "webapp change one"
     touch_system "$root" webapp "webapp change two"
     touch_system "$root" daemon "unrelated daemon change"
@@ -422,8 +428,8 @@ t_commits_behind_counts_only_own_system() {
 # --- 4. minutes behind is the commit-timestamp delta ------------------------
 t_minutes_behind_is_timestamp_delta() {
     local root; root="$(new_root)"
-    stamp "$root/webapp/dist/.built-sha" \
-          "$(git_c "$root" log -1 --format=%H -- webapp proto)"
+    stamp "$root/src/webapp/dist/.built-sha" \
+          "$(git_c "$root" log -1 --format=%H -- src/webapp proto)"
     touch_system "$root" webapp "webapp change"
     run_report "$root"
     # The webapp seed is the last but one and the seeds are an hour apart, so
@@ -440,8 +446,8 @@ t_minutes_behind_is_timestamp_delta() {
 # --- 5. a dirty stamp measures against its own sha and says so --------------
 t_dirty_stamp_flagged_and_still_measured() {
     local root behind; root="$(new_root)"
-    behind="$(git_c "$root" log -1 --format=%H -- webapp proto)"
-    stamp "$root/webapp/dist/.built-sha" "$behind-dirty"
+    behind="$(git_c "$root" log -1 --format=%H -- src/webapp proto)"
+    stamp "$root/src/webapp/dist/.built-sha" "$behind-dirty"
     touch_system "$root" webapp "webapp change"
     run_report "$root"
     if report_says 'sysmap["webapp"]["deployed_dirty"]' "True" \
@@ -459,7 +465,7 @@ t_unknown_deployed_revision_errors_per_system() {
     local root systems=15; root="$(new_root)"
     # The launcher is reported on macOS alone.
     [ "$(uname)" != Darwin ] || systems=16
-    stamp "$root/webapp/dist/.built-sha" "0123456789012345678901234567890123456789"
+    stamp "$root/src/webapp/dist/.built-sha" "0123456789012345678901234567890123456789"
     run_report "$root"
     if [ "$RC" -eq 0 ] \
        && report_says 'sysmap["webapp"]["commits_behind"]' "None" \
@@ -842,8 +848,8 @@ t_unknown_argument_exits_two() {
 # --- 16. the gate passes with source/deployed identities in JSON ------------
 t_required_ready_gate_passes_with_revisions() {
     local root sha; root="$(new_root)"
-    sha="$(git_c "$root" log -1 --format=%H -- webapp proto)"
-    stamp "$root/webapp/dist/.built-sha" "$sha"
+    sha="$(git_c "$root" log -1 --format=%H -- src/webapp proto)"
+    stamp "$root/src/webapp/dist/.built-sha" "$sha"
     stamp_tree "$root" webapp
     run_required_report "$root" webapp
     if [ "$RC" -eq 0 ] \
@@ -861,8 +867,8 @@ t_required_ready_gate_passes_with_revisions() {
 # --- 17. the gate keeps JSON but fails loudly on revision drift -------------
 t_required_ready_gate_fails_with_revisions_on_drift() {
     local root deployed source; root="$(new_root)"
-    deployed="$(git_c "$root" log -1 --format=%H -- webapp proto)"
-    stamp "$root/webapp/dist/.built-sha" "$deployed"
+    deployed="$(git_c "$root" log -1 --format=%H -- src/webapp proto)"
+    stamp "$root/src/webapp/dist/.built-sha" "$deployed"
     stamp_tree "$root" webapp
     touch_system "$root" webapp "webapp gate drift"
     source="$(head_sha "$root")"
@@ -893,7 +899,7 @@ t_required_ready_gate_fails_with_revisions_on_drift() {
 # the state is actionable from the JSON alone.
 t_source_tree_drift_is_not_ready() {
     local root; root="$(new_root)"
-    stamp "$root/webapp/dist/.built-sha" "$(head_sha "$root")"
+    stamp "$root/src/webapp/dist/.built-sha" "$(head_sha "$root")"
     stamp_tree "$root" webapp
     touch_system "$root" webapp "webapp source moved on"
     run_report "$root"
@@ -921,7 +927,7 @@ t_reverted_change_is_ready_though_commits_behind() {
     git_c "$root" revert --no-edit HEAD >/dev/null
     # Stamped from the state the artifact was built at, which the revert has
     # restored: same content, two commits later.
-    stamp "$root/webapp/dist/.built-sha" "$deployed"
+    stamp "$root/src/webapp/dist/.built-sha" "$deployed"
     stamp_tree "$root" webapp
     run_report "$root"
     if report_says 'sysmap["webapp"]["commits_behind"]' "2" \
@@ -940,9 +946,9 @@ t_reverted_change_is_ready_though_commits_behind() {
 # tree, and no rebuild could clear that either.
 t_dirty_tree_is_flagged_but_still_ready() {
     local root; root="$(new_root)"
-    stamp "$root/webapp/dist/.built-sha" "$(head_sha "$root")"
+    stamp "$root/src/webapp/dist/.built-sha" "$(head_sha "$root")"
     stamp_tree "$root" webapp
-    echo "uncommitted" >> "$root/webapp/src/main.ts"
+    echo "uncommitted" >> "$root/src/webapp/src/main.ts"
     run_report "$root"
     if report_says 'sysmap["webapp"]["source_dirty"]' "True" \
                    'sysmap["webapp"]["ready"]' "True"; then
@@ -958,7 +964,7 @@ t_dirty_tree_is_flagged_but_still_ready() {
 # predates the stamp, and nothing can say what it was built from.
 t_missing_source_tree_stamp_is_not_ready() {
     local root; root="$(new_root)"
-    stamp "$root/webapp/dist/.built-sha" "$(head_sha "$root")"
+    stamp "$root/src/webapp/dist/.built-sha" "$(head_sha "$root")"
     run_report "$root"
     if report_says 'sysmap["webapp"]["built_tree"]' "None" \
                    'sysmap["webapp"]["ready"]' "False" \

@@ -355,7 +355,7 @@ func TestUnitRecordName(t *testing.T) {
 func TestSpecGroup(t *testing.T) {
 	tests := []struct{ id, want string }{
 		{"daemon:internal/merge#03", "daemon:internal/merge"},
-		{"webapp/test/a.test.ts#00", "webapp/test/a.test.ts"},
+		{"src/webapp/test/a.test.ts#00", "src/webapp/test/a.test.ts"},
 		{"lock:vet", "lock:vet"},
 	}
 	for _, tt := range tests {

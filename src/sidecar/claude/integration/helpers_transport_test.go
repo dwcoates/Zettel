@@ -23,7 +23,7 @@ import (
 //
 // It does not. `Do` returns when the response HEAD arrives, and this package's
 // peer — the SHIM — writes a streaming response's head THE MOMENT IT ACCEPTS
-// THE STREAM (`agent-shim/claude/shim/src/service/server.ts`, `flushStreamHead`),
+// THE STREAM (`src/shim/claude/src/service/server.ts`, `flushStreamHead`),
 // because a Go client cannot otherwise tell an accepted-but-quiet stream from a
 // refused one. So the head routinely beats the body write, the release wins the
 // race, and the transport reads EOF at offset zero on a request that already

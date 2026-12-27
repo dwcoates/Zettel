@@ -1,8 +1,8 @@
 # Zettel
 
 A workspace app for Claude Code agents: an Emacs frontend (`src/emacs/lisp/*.el`), a resident Go daemon (`daemon/`), a
-per-session TypeScript shim driving the Claude SDK (`agent-shim/claude/shim/`), a
-browser GUI (`webapp/`), two OS-managed services carrying the file plane
+per-session TypeScript shim driving the Claude SDK (`src/shim/claude/`), a
+browser GUI (`src/webapp/`), two OS-managed services carrying the file plane
 (`src/store/`, `src/sidecar/claude/`), and learn
 (`src/services/learn/`), the OS-managed knowledge-graph service behind chat threads.
 
@@ -155,7 +155,7 @@ the Doom adapter in `src/emacs/doom/app/zettel/` sets it (`adapter-ui.el` sets t
 for the dashboard, popups, the terminal, escape and the environment file).
 `M-x zettel-doctor` (`src/emacs/lisp/doctor.el`) runs the checks `doom doctor` reports.
 
-Sources resolve module-root siblings (`assets/`, `bin/`, `skills/`, `webapp/`)
+Sources resolve module-root siblings (`assets/`, `bin/`, `skills/`, `src/webapp/`)
 by climbing from `src/emacs/lisp/` to the root; the metaprompts and briefs under
 `harness/` are found through `.zettel/layout.json`.
 
@@ -494,7 +494,7 @@ unit".
   reads, or what a module an earlier file of the same worker loaded read as it
   loaded. A helper whose child process reads for a test file therefore looks
   each of those files up itself, for every file it serves: the WebKit pages'
-  bundler does (`webapp/test/webkit/bundle.ts`), and is the one place a webkit
+  bundler does (`src/webapp/test/webkit/bundle.ts`), and is the one place a webkit
   test may run esbuild. An Emacs batch has no such check, so an ERT file that
   declares inputs of its own (`Reuse.Units`) runs in a batch of its own
   (`suites.ertRunsAlone`), and no other file's sandbox holds them.
@@ -568,7 +568,7 @@ unit".
   ends with its own tally, `reuse: <n> units, <r> reused, <k> run (...)`.
 - **A suite that reads sources alone never reads ignored files.** A GoModule
   suite with `Reuse.SourcesOnly` (`repo-scans`) is refused every path git
-  ignores, so build output (`webapp/dist/`, `node_modules/`) can neither be
+  ignores, so build output (`src/webapp/dist/`, `node_modules/`) can neither be
   read nor change a verdict. The runner writes what git ignores to a file its
   chunks are named (`testenv.IgnoredFile`), and every enumeration of its scans
   goes through `daemon/reposcans/internal/repofiles`, which leaves those paths
@@ -1018,7 +1018,7 @@ Every temp file a test makes lives under a root its runner owns and removes.
   points `temporary-file-directory` and `TMPDIR` at it, and removes it on
   `kill-emacs-hook`, so a direct `emacs -batch` run leaks nothing either.
 - The shim's vitest runs keep their own `/tmp/sv-*` root
-  (`agent-shim/claude/shim/test/run-tmp-root.ts`).
+  (`src/shim/claude/test/run-tmp-root.ts`).
 - MACOS'S `mktemp` IGNORES `TMPDIR` without a template (and with `-t`): it
   writes to the user temp directory whatever the root says. Every script names
   its parent, `mktemp -d "${TMPDIR:-/tmp}/name.XXXXXX"`, and
@@ -1328,7 +1328,7 @@ The rules:
 
 ### The metaprompt is Zettel's rules, then the user's
 
-Code: `agent-shim/claude/shim/src/metaprompt.ts`.
+Code: `src/shim/claude/src/metaprompt.ts`.
 
 - `harness/metaprompt/base.md` and its companions (`harness/metaprompt/*.md`) hold ZETTEL'S rules:
   how a workspace works with the daemon, the queue and other workspaces, and how
@@ -1595,9 +1595,9 @@ Owner rulings, 2026-10-14 and 2026-11-20. An integration test tests the API cont
 - **Mutation evidence first.** Merging existing tests under this section lands only with `testrun redundancy`'s evidence that no killed mutant is lost.
 - **Wait bounds are measured under sharing.** A shared process is busier than a fresh one, so a bound is sized from the healthy time measured with its siblings running, per "Every timeout is sized deliberately".
 - **Each suite states its own mechanics in its AGENTS.md:**
-  - The shim's: `agent-shim/claude/shim/AGENTS.md`, "Integration cases share the canonical shim".
+  - The shim's: `src/shim/claude/AGENTS.md`, "Integration cases share the canonical shim".
   - The daemon's: `daemon/AGENTS.md`, "The integration suite's canonical daemon".
-  - The webapp's: `webapp/AGENTS.md`, "Integration cases share one mounted app".
+  - The webapp's: `src/webapp/AGENTS.md`, "Integration cases share one mounted app".
   - The ERT integration suite's: this file's "ONE fake daemon serves a whole suite run".
   - The e2e suite's: `tests/e2e/AGENTS.md`, "Scenario steps share one World per precondition".
 - Why: the 2026-10-14 shared-setup audit (workspace `test-shared-setup`) measured an e2e test's `World` at about 2.7s of its 3.4s solo cost, while a fresh workspace in a running `World` costs 0.3-0.4s; the 2026-11-20 gate metrics (workspace `test-suite-duration-metrics`) put per-case daemons at 69% of the daemon suite's CPU.
@@ -1697,14 +1697,14 @@ beneath them.
 
 ## SIGUSR2 to a shim resets its keep-alives (a backdoor, not a wire verb)
 
-Each shim (`agent-shim/claude/shim/src/main.ts`) answers SIGTERM (graceful
+Each shim (`src/shim/claude/src/main.ts`) answers SIGTERM (graceful
 shutdown) and SIGINT (refused, to protect a live turn under an attached
 terminal). It also answers **SIGUSR2**: sent to a live shim process, it
 collapses every outstanding keep-alive turn for that shim's session back to
 the last real record, reclaiming the context and the store bookkeeping those
 turns hold — precisely the rollback the shim's own per-cycle keep-alive
 rewind already performs before every beat and every real prompt (the shared
-`resetKeepalives` subroutine in `agent-shim/claude/shim/src/engine/session.ts`;
+`resetKeepalives` subroutine in `src/shim/claude/src/engine/session.ts`;
 see `engine/keepalive.ts` for the cadence and the rewind it reuses). It never
 rewrites the vendor's transcript file. A shim with nothing outstanding, no
 session bound yet, or a main agent that is not idle treats the signal as a safe
@@ -1813,7 +1813,7 @@ subsection.
   lead drawn as its header, its members its children, a subsection's lead
   drawn as the subsection's header (`frontend.v1.RosterOpenRow.space`,
   `resolve/sidebar/taborder.go`'s `openTree`); every reader walks it through
-  one helper per language (`rosterwalk`, `webapp/src/sidebar/entries.ts`,
+  one helper per language (`rosterwalk`, `src/webapp/src/sidebar/entries.ts`,
   `zettel-workspace-roster-spaces`).
 - A subsection's point in the walk is its lead's place in the workspaces'
   place space, so a row leaving moves no subsection and a landing that shifts
@@ -2046,7 +2046,7 @@ like an improvement still needs that conversation. Code:
   - EVERY RULE TEST LIVES IN ITS LANGUAGE'S RULE SUITE, never beside the code
     it holds: the daemon's in `daemon/reposcans/daemonrules` (through
     `reposcans/internal/sourcescan`), the elisp's in `src/emacs/lisp/test-rules-*.el`
-    (`ert-rules`), the webapp's in `webapp/rules/` (`webapp-rules`). Each
+    (`ert-rules`), the webapp's in `src/webapp/rules/` (`webapp-rules`). Each
     suite holds a scan that fails a source-reading test anywhere else.
 - **A selected suite whose every unit's exact inputs passed before is reused,
   not run** ("A run reuses an earlier pass of each unit's exact inputs"): its
@@ -2090,7 +2090,7 @@ like an improvement still needs that conversation. Code:
       spawn the real lock helper, and `e2e`;
     - `src/shim/vendor-holder/`: `vendor-holder`, plus `shim`, whose
       integration tests hold a child through the real binary;
-    - `webapp/`: `webapp`, `webapp-rules`, `webapp-webkit`, `build-frontend-harness`,
+    - `src/webapp/`: `webapp`, `webapp-rules`, `webapp-webkit`, `build-frontend-harness`,
       `e2e-kit` (whose scenario matrix reads the webapp layer's areas) and `e2e`;
     - the module's `bin/`: every `bin/` harness, which is every suite whose
       scripts come from there (`roster.Harnesses`, read off each suite's own
@@ -2398,7 +2398,7 @@ bubble a batch's merges share),
   draws in its own workspace's feed. A merge's own bubble keeps its queue tab and
   how it ended. A batch of one draws in its merge's own bubble until another joins,
   and from then on in the mediator's. Code: `batchbubble.go`; the page's side is
-  `sharedFeed` in `webapp/src/feed/bubble.ts`.
+  `sharedFeed` in `src/webapp/src/feed/bubble.ts`.
 - **DRAWING A WORKSPACE IN A BATCH NEVER CHANGES ITS PARENT.** Where it is drawn is
   read from the queue, so one that leaves the queue is back with its family at
   once. An evicted one is drawn there too, marked evicted.
@@ -2499,7 +2499,7 @@ the parent's feed and no second kind of queue member; the one-shot effects
   the page's root-only pushes ride only its own root. A click on the name
   selects the child. Its fold is webview-local. The footer's panel is drawn
   in `src/footer/expanded.ts` and the summary's menu in
-  `src/topbar/strip.ts`. `webapp/rules/feed/bubble-heads.rules.test.ts` holds
+  `src/topbar/strip.ts`. `src/webapp/rules/feed/bubble-heads.rules.test.ts` holds
   every bubble head to the chrome.
 
 ## ONE deploy per complete change landing on master, and the daemon runs it
@@ -3062,7 +3062,7 @@ manifest, and `bin/requirements.sh` is the one program that reads them.
   - The daemon reads the module root's `requirements.json` at boot (`paths.RequirementsManifest`): its `env` entries are the per-user settings every daemon it spawns refreshes from Emacs's env file (`internal/userenv`, which reads its path from `env-file` in the state root, where Emacs records it at every link), so a checkout without a readable one refuses the daemon's boot rather than its first deploy.
   - The same read names the configured Emacs app (`install.source.<platform>.app` of the `emacs` entry, `internal/emacsapp`), whose executables every merge gate's PATH names first (`gateEnv`; the test runner reads the same entry through the same parse, `tools/test/runner/emacsapp`, for the `PATH` its units run with): the daemon's own PATH is the one the env file held when Emacs started, and after the app's rename (2026-12-19) it named a directory that no longer existed, so every ERT gate failed on `execvp() of 'emacs'` (2026-12-21). A manifest naming no Emacs refuses the boot; a configured app with no executable is a `daemon.merge.gate_emacs` WARN.
   - Every daemon reader of a manifest reads it through `internal/reqmanifest.Read`, never its own `os.ReadFile` and `json.Unmarshal`.
-  - Each system keeps its own `requirements.json` beside its code (`src/emacs/lisp/`, `daemon/`, `webapp/`, `proto/`, `tests/e2e/`, `agent-shim/claude/shim/`, `src/shim/lock/`, `src/shim/vendor-holder/`, `src/store/`, `src/sidecar/claude/`, `src/services/learn/`), and the root's `includes` names every one of them.
+  - Each system keeps its own `requirements.json` beside its code (`src/emacs/lisp/`, `daemon/`, `src/webapp/`, `proto/`, `tests/e2e/`, `src/shim/claude/`, `src/shim/lock/`, `src/shim/vendor-holder/`, `src/store/`, `src/sidecar/claude/`, `src/services/learn/`), and the root's `includes` names every one of them.
   - An id two systems share (a toolchain like `go` or `node`) is declared identically in each, and the runner refuses any difference.
 - **Packages come from the platform's own package manager.**
   - macOS uses Homebrew (`brew`, `brew_cask`).
@@ -3172,7 +3172,7 @@ is refused, never created. It shares its display with `zettel-workspace-popup-sh
 
 Every file or directory an agent names in a prompt, a response, a plan, a
 report or a commit message is written as its full path on disk, starting at
-the home directory: `~/workspace/Zettel/webapp/src/footer/footer.ts`,
+the home directory: `~/workspace/Zettel/src/webapp/src/footer/footer.ts`,
 with an optional `:<line>` suffix (`~/workspace/Zettel/daemon/internal/workspace/links.go:193`).
 This holds for an agent's visible reasoning as much as for its answer, because
 the feed renders both and both are clicked. Files TRACKED in the repository
@@ -3200,7 +3200,7 @@ Why:
   A bare name is looked for in two fixed places only, so a file anywhere
   deeper fails to open (2026-10-08: a bare `footer.ts` in a bubble resolved to
   `footer.ts` and the repository root, and the real
-  `webapp/src/footer/footer.ts` was never found). A relative path is joined to
+  `src/webapp/src/footer/footer.ts` was never found). A relative path is joined to
   the worktree root, which is wrong whenever the writer meant another
   directory.
 - **It names no person.** An absolute path through `/Users/<name>` writes a
@@ -3275,7 +3275,7 @@ sidebar that draws a workspace selected while the frame shows another.
   `zettel.v1.SelectWorkspace`. The roster's follow of a daemon-made select
   waits on an active minibuffer, so a page's `SelectWorkspace` left the
   frame behind (a merge queue entry's click, 2026-11-11).
-  `webapp/test/sidebar/verbs.test.ts` ("a page's selection") pins it.
+  `src/webapp/test/sidebar/verbs.test.ts` ("a page's selection") pins it.
 
 ## The webapp holds NO business logic; the daemon is the source of truth
 
@@ -3303,7 +3303,7 @@ reading of the publisher, and never by a correction layered on top.
 
 THE ONE STANDING EXCEPTION is the client's own link verdict: when the call to
 the daemon is what failed, no daemon can push that fact, so the webapp says it
-itself. It is written down in `webapp/AGENTS.md`, it is the only one, and a
+itself. It is written down in `src/webapp/AGENTS.md`, it is the only one, and a
 second exception is an owner ruling rather than a judgement call.
 
 ## Frontends connect only to the daemon; auxiliary services sit behind it
@@ -3336,7 +3336,7 @@ NEVER opens in the xwidget.
   and middle clicks too. Inside Emacs the "platform" a click could be left to
   is the Zettel webview itself, and an unclaimed click navigates the whole
   host to the site (2026-10-26, 17:06).
-- `webapp/src/link.ts` holds the rule: the structured link, the prose
+- `src/webapp/src/link.ts` holds the rule: the structured link, the prose
   interceptor, and the page-wide `installNavigationGuard` for any outward link
   a surface did not route.
 - Emacs's host takes back any navigation that still reaches it, recorded at
@@ -3357,7 +3357,7 @@ banner, toast or corner card for an error either. An error is recorded through
 its system's canonical log at ERROR, with the context to diagnose it. The
 footer still states a session's health, and the page's client-local failures
 that describe its link to the daemon still reach it as cards
-(`webapp/src/failure/local.ts`).
+(`src/webapp/src/failure/local.ts`).
 
 ## An invisible action is a logging defect, not a test problem
 
@@ -3799,7 +3799,7 @@ idle row's sidebar name wears its status colour, with no fade, except a green
 row's (owner request, 2026-12-26): its name is grey in either mode, and its
 sidebar mark says the mode, green when full and grey when partial. A working (red)
 or merging (purple) row's sidebar name holds its colour in either mode, the whole rule is
-`webapp/src/sidebar/name-tint.ts`'s. A merge's own turn (remediation) draws the dot purple and the name red, back to purple when the merge waits in line again. Apart from that green
+`src/webapp/src/sidebar/name-tint.ts`'s. A merge's own turn (remediation) draws the dot purple and the name red, back to purple when the merge waits in line again. Apart from that green
 sidebar mark, **the status itself never recedes**: the bracket and the sidebar
 dot keep their colour in either mode. The mode says what the user has acted on;
 the colour says what the workspace is DOING.
@@ -3815,7 +3815,7 @@ with a draft in its composer. No timer decides it: there is no dwell.
 
 - The interactions are: scrolling the workspace's feed (the page reports the
   reader's own wheel, touch, scroll bar and keys,
-  `webapp/src/feed/interaction-report.ts`), typing in its composer and a
+  `src/webapp/src/feed/interaction-report.ts`), typing in its composer and a
   turn-boundary step through its feed with the editor's keys (Emacs reports
   them, `zettel-workspace-host-report-interaction`, host.el), and a link followed in
   its page (the daemon that takes the click tells the one that serves the
@@ -3829,7 +3829,7 @@ with a draft in its composer. No timer decides it: there is no dwell.
 |---|---|---|
 | daemon (the source) | `sidebar.Resolver.SetInteracted` records the arm the user interacted on | a turn's start clears it (`wsState.clearViewedForTurn`), as does `sidebar.Resolver.SetUnviewed` for a draft left behind; the fact is durable (`workspaces.viewed_status`) |
 | Emacs (renders the marker) | reports the user's interaction (`zettel-workspace-host-report-interaction`) | nothing: the tab draws from the row (`zettel-workspace--tab-viewed-p`, status.el) |
-| webapp (renders the marker) | reports the reader's scroll; `viewedMode` (webapp/src/sidebar/viewed.ts) draws it | the same function, from the wire alone |
+| webapp (renders the marker) | reports the reader's scroll; `viewedMode` (src/webapp/src/sidebar/viewed.ts) draws it | the same function, from the wire alone |
 
 **RECENCY IS THE DAEMON'S TOO.** Emacs keeps no visit history: the recency
 walk (`s-[`, `s-]`), the jump to the previous workspace and the landing after
@@ -3863,14 +3863,14 @@ and a reader who does not know the code cannot.
 
 | Canonical name | What it is | Never called |
 |---|---|---|
-| sidebar | the webapp's list of every workspace (`webapp/src/sidebar/`, `<nav id="ws-sidebar">`) | rail, dock, workspace list |
-| topbar | the strip at the top of a workspace page (`webapp/src/topbar/`) | header, title bar |
-| footer | the progress footer at the bottom of a page (`webapp/src/footer/`); its detail section is the "expanded footer" | status bar |
-| feed | a workspace page's conversation (`webapp/src/feed/`) | transcript view, log |
+| sidebar | the webapp's list of every workspace (`src/webapp/src/sidebar/`, `<nav id="ws-sidebar">`) | rail, dock, workspace list |
+| topbar | the strip at the top of a workspace page (`src/webapp/src/topbar/`) | header, title bar |
+| footer | the progress footer at the bottom of a page (`src/webapp/src/footer/`); its detail section is the "expanded footer" | status bar |
+| feed | a workspace page's conversation (`src/webapp/src/feed/`) | transcript view, log |
 | tab bar | Emacs's row of workspace tabs | tab strip |
-| webhost | the chrome view: the web view a workspace's slot shows while it has no page loaded, drawing its gate and load button (`src/emacs/lisp/webhost.el`, `webapp/src/host/host.ts`, the webapp at `?host=1`) | host, host page, wrapper, shell page |
-| spare page | the one page Emacs keeps loaded ahead and tied to no workspace, which the next first switch takes (`src/emacs/lisp/spare-page.el`, `webapp/src/host/spare.ts`, the webapp at `?spare=1` until it is taken) | preloaded page, pool, warm page |
-| daemon, shim, sidecar, store, webapp | the cooperating programs (`daemon/`, `agent-shim/`, `shim-claude-sidecar`, `shim-store`, `webapp/`) | backend, server, agent process |
+| webhost | the chrome view: the web view a workspace's slot shows while it has no page loaded, drawing its gate and load button (`src/emacs/lisp/webhost.el`, `src/webapp/src/host/host.ts`, the webapp at `?host=1`) | host, host page, wrapper, shell page |
+| spare page | the one page Emacs keeps loaded ahead and tied to no workspace, which the next first switch takes (`src/emacs/lisp/spare-page.el`, `src/webapp/src/host/spare.ts`, the webapp at `?spare=1` until it is taken) | preloaded page, pool, warm page |
+| daemon, shim, sidecar, store, webapp | the cooperating programs (`daemon/`, `src/shim/claude/`, `shim-claude-sidecar`, `shim-store`, `src/webapp/`) | backend, server, agent process |
 
 "HOST" ALONE NAMES NOTHING, so it is never written bare (owner ruling,
 2026-10-13). It has meant three things here, and a reader cannot tell which:
@@ -3885,11 +3885,11 @@ and a reader who does not know the code cannot.
 - the computer everything runs on: write **machine**.
 
 A code identifier that contains the word (`zettel-workspace-host-ref`,
-`webapp/src/host/`, `test-integration-host.el`) is quoted as the identifier
+`src/webapp/src/host/`, `test-integration-host.el`) is quoted as the identifier
 it is; only the bare prose word is banned.
 
 Code that still uses an old nickname (comments saying "rail" in
-`webapp/src/sidebar/`) is not a licence to repeat it: the canonical name is
+`src/webapp/src/sidebar/`) is not a licence to repeat it: the canonical name is
 used in what an agent writes.
 
 ## "WatchDaemon", "the daemon watching in Emacs" and "the editor stream" are one thing
@@ -3935,7 +3935,7 @@ changes (`--gate-dock-height`), and never measures it off a window. Only an
 open submenu or an error line grows the card; a short composer takes its
 spacing instead (`src/feed/gate-dock.ts` `setDockHeight`). The
 gate's token figure, docked and on the footer's cold-gate line, wears the color
-every token count does (`frontend.v1.TokenHeat`, `webapp/src/heat.ts`). Its buttons sit on one line, equal width, each choice's explanation a
+every token count does (`frontend.v1.TokenHeat`, `src/webapp/src/heat.ts`). Its buttons sit on one line, equal width, each choice's explanation a
 hover tooltip. Answering
 or retracting the gate restores both. Never gate either side on a signal the
 other cannot see.
@@ -4040,7 +4040,7 @@ no surface picks a color of its own:
 
 Turquoise (wrong but usable) and grey (nothing runs) keep their meanings from
 the table above. A color name a wire field carries is checked against the
-vocabulary (`webapp/src/vocab.ts`, `wireColor`); a name it does not declare is
+vocabulary (`src/webapp/src/vocab.ts`, `wireColor`); a name it does not declare is
 a malformed view, never a guess.
 
 ### The three fault domains
@@ -4113,7 +4113,7 @@ exactly ONE of three domains, named for whose services are failing.
   `RET` in an empty composer asks for the retry now
   (`zettel.v1.RetryVendorError` → `shim.v1.RetryVendorErrorNow`), with
   nothing sent as content. The rule lives in
-  `agent-shim/claude/shim/src/engine/vendor-error-retry.ts`; the footer's
+  `src/shim/claude/src/engine/vendor-error-retry.ts`; the footer's
   half in `daemon/internal/resolve/footer/vendorretry.go`.
 - **`network_unreachable` is recorded at INFO**, in the shim and the daemon:
   the machine being offline is the environment, not a Zettel defect.
@@ -4180,18 +4180,18 @@ The rules that keep this true:
   ride the roster push, change through ONE verb,
   `zettel.v1.UpdateSidebarView`, and are durable (`wsm` layout 23). The
   webapp paints a gesture at once and holds it until the push agrees
-  (`webapp/src/sidebar/view.ts`, `view-change.ts`); nothing about the view is
+  (`src/webapp/src/sidebar/view.ts`, `view-change.ts`); nothing about the view is
   kept in `localStorage`. A repository's fold also drives the Emacs tab bar,
   which hides a collapsed repository's workspaces, numbering and navigating
   only the drawn tabs (`zettel-workspace-roster-drawn-tab-order`). A dropdown (a
   row's menu, a task's menu, a row's detail popover) or a form is NOT view
   state: it is transient to the page that opened it. Every sidebar dropdown
-  shares ONE dismiss rule (`webapp/src/sidebar/dropdowns.ts`): a click in the
+  shares ONE dismiss rule (`src/webapp/src/sidebar/dropdowns.ts`): a click in the
   sidebar outside it closes it, a click inside it or on its opener keeps it, and
   opening one closes the other.
 - **The webapp composer is closed exactly when the footer is blue**
   (`render-colors.json#composer_closed_colors`, read by
-  `webapp/src/vocab.ts#composerClosedFor`). The gate is derived from the color,
+  `src/webapp/src/vocab.ts#composerClosedFor`). The gate is derived from the color,
   never from a list of arm names, with one kind of exception: a substatus
   DECLARED in `render-colors.json#composer_open_substatuses` keeps it open
   under a closing color (`zettel_fault · turn_died` alone: its fault ends
@@ -4217,7 +4217,7 @@ orange of Zettel's surfaces, and every other use of orange is either a
 status signal or reads it.
 
 - **The token is `--canonical-orange`**, declared once in
-  `webapp/src/styles.css`: `#cc4d00` on the light page and `#c26404` on the
+  `src/webapp/src/styles.css`: `#cc4d00` on the light page and `#c26404` on the
   dark one.
 - **It marks what the reader can follow or has acted on**:
   - a response tree's citations, such as `(2.1)`, and the box over the node a
@@ -4225,12 +4225,12 @@ status signal or reads it.
   - a response tree's answered labels and a prompt's entry labels
     (`--answer-label`);
   - a card's question mark while the question about that card stands
-    (`.question-control[data-asking]`, `webapp/src/feed/response-question.ts`).
+    (`.question-control[data-asking]`, `src/webapp/src/feed/response-question.ts`).
 - **Inline code's ground is `--inline-code-bg`** (owner request, 2026-11-22),
   halfway between `--highlight-grey` (the sidebar's selected row fill) and a
   response bubble's fill (`--assistant`).
   - Its ink is `--inline-code-ink` (the bubble's own text color), pinned by
-    `webapp/test/styles.test.ts`.
+    `src/webapp/test/styles.test.ts`.
 - **A new use of orange reads `var(--canonical-orange)`**, or a token that
   reads it, and never declares a hue of its own.
 - **Status oranges are not the canonical orange** and stay as they are: the
@@ -4245,7 +4245,7 @@ working one-shot's target, and the Emacs tab bar's dot -- is a picture in
 `assets/glyphs/<name>.svg`, named by the `render-colors.json` glyph NAME
 (`merge_glyphs`, `gate_glyphs`; `target` for the one-shot, `dot` for the
 dot). The Emacs tab bar (`src/emacs/lisp/status.el`, "The glyph's image") and the
-webapp sidebar (`webapp/src/sidebar/tones.ts`, `GLYPH_IMAGES`) draw the SAME
+webapp sidebar (`src/webapp/src/sidebar/tones.ts`, `GLYPH_IMAGES`) draw the SAME
 files, so both surfaces show the same mark; the sidebar's plain status dot
 stays the stylesheet's disc. Owner rulings, 2026-10-13.
 
@@ -4276,7 +4276,7 @@ stays the stylesheet's disc. Owner rulings, 2026-10-13.
 ## The "expanded footer" is what the progress footer's detail section is called
 
 The progress footer's expandable detail section — the `FooterDisclosure.expanded`
-surface `webapp/src/progress-footer.ts` draws — is the **expanded footer**. Use
+surface `src/webapp/src/progress-footer.ts` draws — is the **expanded footer**. Use
 that name in code, comments, tests and prose; "sheet", "expansion", and "detail
 panel" are the older names it replaces, and one surface answering to four is how
 a change lands on the wrong one.
@@ -4428,7 +4428,7 @@ diagnostic is alive, a classifier run is a headless side errand, an undetermined
 bounce disposition is an accounting question for a human, and an abandoned
 conversation is what a SUCCESSFUL fresh bring-up left behind. It is not a
 wording question — `zettel_fault` closes the webapp's composer
-(`webapp/src/main.ts`), so escalating any of them would lock the user out of a
+(`src/webapp/src/main.ts`), so escalating any of them would lock the user out of a
 session that is serving perfectly.
 
 **A DAEMON-SCOPED FAULT STANDS ON EVERY WORKSPACE'S STRIP**, because it is every
@@ -4486,10 +4486,10 @@ line whole and gives it back when it ends:
 
 1. THE WORKSPACE'S MOVE to another daemon, the page's last line before it goes.
 2. AN EDITOR NOTICE, for five seconds, over everything else
-   (`EDITOR_NOTICE_WINDOW_MS`, `webapp/src/footer/editor-notice.ts`).
+   (`EDITOR_NOTICE_WINDOW_MS`, `src/webapp/src/footer/editor-notice.ts`).
 3. THE HOVERED BUBBLE'S FIGURES, while the pointer is on it.
 4. A DAEMON RESTART, scheduled or under way, until it is over
-   (`webapp/src/footer/restart-line.ts`). The page draws it from
+   (`src/webapp/src/footer/restart-line.ts`). The page draws it from
    `WatchDaemon`, because a daemon about to stop cannot. No banner tops the
    feed any more. A deploy's restart raises none: the next line says it.
 5. A DEPLOY'S PROGRESS (`frontend.v1.FooterStrip.deploy`), which moves under
@@ -4533,7 +4533,7 @@ since last seen", with no percentage. Only each `<number>%` wears
 the percent gradient; labels and reset countdowns stay the line's color. The
 windows ALWAYS stand in one fixed order, weekly, overage, left to
 right, whatever their figures say (owner ruling, 2026-10-08;
-`orderedAllowances`, `webapp/src/footer/activity.ts`): which window sits on
+`orderedAllowances`, `src/webapp/src/footer/activity.ts`): which window sits on
 which side of the blue "|" never changes. The
 line draws no reading age: it is always true, so when it was read does not
 matter. The tokens panel carries the same figures
@@ -4590,7 +4590,7 @@ pids, the views told, the roster republished):
   shim runs no timer of its own.
 - THE IDLE PARK (owner rulings, 2026-11-24). An idle session is parked when
   its workspace's shim hold ends, a rule of workspace resource allocation
-  whose one home is `webapp/src/sidebar/AGENTS.md`. It is restored before
+  whose one home is `src/webapp/src/sidebar/AGENTS.md`. It is restored before
   each beat as above, and the beat's own stand-down parks it again. No park
   is taken under a turn or live detached work. A CACHE KNOWN COLD IS
   NEVER BEATEN (owner ruling, 2026-10-29): a gate's raise and answer, and a
@@ -4785,8 +4785,8 @@ callers are converting the daemon's OWN durable records
 (`state.v1.VendorTokenUsage`, `state.v1.TokenUsageTotals`) into the canonical
 shape for display — the daemon reading its own bookkeeping, per the section
 above, not minting conversation. The second half does NOT hold: the webapp
-imports `conversation.v1` in exactly two files (`webapp/src/tokens.ts` and
-`webapp/src/agent-emission.ts`), and everything else arrives as `frontend.v1`
+imports `conversation.v1` in exactly two files (`src/webapp/src/tokens.ts` and
+`src/webapp/src/agent-emission.ts`), and everything else arrives as `frontend.v1`
 re-encodings the daemon built from conversation records.
 `frontend.v1.Message`'s payload oneof has no arm that can carry a
 `conversation.v1.MessageEntry` at all, so today the re-encoding is forced by
@@ -4916,7 +4916,7 @@ state — for the sidecar, `store link UP`, not a repeating `store link DOWN`.
 `ZETTEL_FORBID_VENDOR_CALLS`, set to any non-empty value, makes every
 vendor entry point refuse loudly: `daemon/internal/vendorguard` returns an
 error at the queue classifier's `claude -p` exec and at the login pty, and
-`agent-shim/claude/shim/src/vendor-guard.ts` throws at the one chokepoint that
+`src/shim/claude/src/vendor-guard.ts` throws at the one chokepoint that
 can import the real SDK. The harnesses set it for you — `TestMain` in
 `daemon/e2e` and `daemon/internal/sessioncontroller`, and the shim's vitest
 setup — and children inherit it, so a new test needs no opt-in. Production must
@@ -4987,7 +4987,7 @@ extra.
 
 ## The webapp's integration suite is a gate, not an option
 
-Every change under webapp/ runs `npm run test:integration` beside
+Every change under src/webapp/ runs `npm run test:integration` beside
 `typecheck`, `lint` and `npm test` before it is reported. On 2026-09-13
 three topbar landings ran only the unit suite and left the integration
 suite red with 25 failures that a later agent then called "pre-existing".
@@ -5472,23 +5472,23 @@ The agent-shim (per vendor: `claude/shim`, a future `codex/shim`, …), the side
 
 ## GUI nomenclature: tail status rows
 
-The animated `thinking…`/`working…`/`retrying…`/`interrupting…`/`monitoring…` indicators at the bottom of the webapp feed are **tail status rows** (`webapp/src/render.ts`); the in-flight precedence set (interrupting > compacting > retrying > working) is the **bucket-1 tail** (`tailStatusRow`), `monitoring…` is its idle-but-async-live fallback, and each animates via `animatedEllipsis()`.
+The animated `thinking…`/`working…`/`retrying…`/`interrupting…`/`monitoring…` indicators at the bottom of the webapp feed are **tail status rows** (`src/webapp/src/render.ts`); the in-flight precedence set (interrupting > compacting > retrying > working) is the **bucket-1 tail** (`tailStatusRow`), `monitoring…` is its idle-but-async-live fallback, and each animates via `animatedEllipsis()`.
 
 ## GUI nomenclature: the central column
 
-The **central column** is the framed strip of the webapp feed the conversation renders inside — the `--agent-bubble-cap` width (75% of `#feed`, centered, an eighth of blank margin each side; `webapp/src/styles.css`), NOT the full width of the encompassing Emacs window. Its **rails** are the column's left and right edges: the assistant response bubble's left edge hugs the left rail and the user prompt bubble's right edge hugs the right rail, while the full-width tool cards (Agent, Bash, Read, Skill, …) center between them at `--tool-card-cap`. Anything spanning the conversation (e.g. the `/clear` red rule and `/compact` label dividers) is confined to this column, not the window.
+The **central column** is the framed strip of the webapp feed the conversation renders inside — the `--agent-bubble-cap` width (75% of `#feed`, centered, an eighth of blank margin each side; `src/webapp/src/styles.css`), NOT the full width of the encompassing Emacs window. Its **rails** are the column's left and right edges: the assistant response bubble's left edge hugs the left rail and the user prompt bubble's right edge hugs the right rail, while the full-width tool cards (Agent, Bash, Read, Skill, …) center between them at `--tool-card-cap`. Anything spanning the conversation (e.g. the `/clear` red rule and `/compact` label dividers) is confined to this column, not the window.
 
 ## GUI nomenclature: streaming response elements
 
 A **streaming response element** is any response element — bubble or badge — that can be expanded to show a continuous stream of update information specific to an asynchronous process. The element is the expandable UNIT (a fold or a badge), not its host bubble; one bubble can carry several at once.
 
-The consolidated architecture behind every such element is three orthogonal pieces (`webapp/src/stream-member.ts`, `webapp/src/render.ts`):
+The consolidated architecture behind every such element is three orthogonal pieces (`src/webapp/src/stream-member.ts`, `src/webapp/src/render.ts`):
 
 - **Member** — the model. `resolveMember` is the ONE place a call's streaming nature is decided: its effective source (daemon-classified or synthesized from the spawn announcement), ONE status (`running`/`done`/`error`/`killed`, notification status surfaced), ONE tail (ws-streamed over polled), and a `BodySpec` list in Shape A stacking order (child feed above the detached stream — a dual-body card stacks two folds, never a merged panel).
 - **Face** — the collapsed identity. One status→badge vocabulary (`memberBadge`), one label truncation rule (`capLabel`), the poll-fed elapsed, and the shared top-right `Stop` button (bare label, prompt-checked caveat in the tooltip), on both geometries: the card head row and the amber catalog pill.
 - **Panel** — the expansion. Every body renders through `MemberFold` into the same `.agent-panel` inset, dispatched per `BodySpec` (`child-feed` → the partitioned child feed, `jsonl-transcript` → nested bubbles, `jsonl-journal` → rows, `raw` → a `<pre>`), with the depth cap, cycle guard, item cap, and dropped-notice enforced there alone. A catalog badge's expansion mounts the member's OWN `ToolCard` inside a Panel — badge context and feed context are one code path and cannot diverge.
 
-Membership rulings from the deliberation: a `TaskCreate` card's update history is a member via its child-feed body (task-id claims, `partition.ts`); the gns-sockets fold shares the fold dress with a rehosted-items body (`gns.ts`); an announcement-less tail is a raw member wearing the same dress (nothing renders zero-click inline); a thinking disclosure is NOT a member (it streams the model's own turn, not a detached process). The standing regression gallery for all of this is the catalogue page (`webapp/catalogue.html`, scenarios in `webapp/src/catalogue.ts`).
+Membership rulings from the deliberation: a `TaskCreate` card's update history is a member via its child-feed body (task-id claims, `partition.ts`); the gns-sockets fold shares the fold dress with a rehosted-items body (`gns.ts`); an announcement-less tail is a raw member wearing the same dress (nothing renders zero-click inline); a thinking disclosure is NOT a member (it streams the model's own turn, not a detached process). The standing regression gallery for all of this is the catalogue page (`src/webapp/catalogue.html`, scenarios in `src/webapp/src/catalogue.ts`).
 
 ## Debugging vexing or non-obvious bugs
 

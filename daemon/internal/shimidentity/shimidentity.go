@@ -1,6 +1,6 @@
 // Package shimidentity reads the main agent's identity a workspace's shim
 // persisted: `<state root>/shim/<workspace key>/agent-id.json`, which the shim
-// writes before its first query (agent-shim/claude/shim/src/engine/identity.ts)
+// writes before its first query (src/shim/claude/src/engine/identity.ts)
 // and which names the original vendor session id its conversation's book is
 // filed under in the store.
 //

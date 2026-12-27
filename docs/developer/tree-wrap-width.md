@@ -8,8 +8,8 @@ writes trees that fit.
 
 ## Where trees are wrapped
 
-- ONLY in the webapp: `webapp/src/metaprompt-tree.ts` (the wrap engine) and
-  `webapp/src/bubble/body.ts` (the budget it wraps to).
+- ONLY in the webapp: `src/webapp/src/metaprompt-tree.ts` (the wrap engine) and
+  `src/webapp/src/bubble/body.ts` (the budget it wraps to).
 - The daemon's feed resolver parses trees (`daemon/internal/prose`) and never
   wraps them. Its former wrapper (`treefmt`) was deleted.
 - The tree-sitter grammar (`tree-sitter-tldr`) only parses.
