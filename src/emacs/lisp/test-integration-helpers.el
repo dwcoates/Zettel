@@ -677,6 +677,9 @@ and the last switch requested."
 (defvar zettel-workspace--prompt-queue)
 (defvar zettel-workspace-host--select-in-flight)
 (defvar zettel-workspace-host--select-queued)
+(defvar zettel-workspace--focus-serial)
+(defvar zettel-workspace--focus-report-timer)
+(declare-function zettel-workspace-serial-create "core" (&rest slots))
 
 (defvar zettel-workspace-itest--orphaned-log-targets nil
   "Durable workspace log targets production has stopped owning this scenario.
@@ -1152,6 +1155,13 @@ signals."
                 ;; a report one scenario left unanswered must not hold the
                 ;; next scenario's.
                 (zettel-workspace-page-report--lines (make-hash-table :test 'equal))
+                ;; The focus report's serializer and its settle timer
+                ;; (notifications.el) are process-wide for the same reason:
+                ;; the teardown reaps a report still in flight with its
+                ;; sentinel dropped, so that report never ends, and every
+                ;; later one would be owed behind it.
+                (zettel-workspace--focus-serial (zettel-workspace-serial-create))
+                (zettel-workspace--focus-report-timer nil)
                 (zettel-workspace--webhost-shown nil)
                 (zettel-workspace--webhost-left nil)
                 (zettel-workspace--webhost-gate-height nil)
