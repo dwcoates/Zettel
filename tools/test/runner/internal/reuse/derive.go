@@ -567,7 +567,8 @@ func addTestBinary(d Deps, set *confine.InputSet, byPath map[string]GoPackage, m
 // binary's working directory (getcwd fails inside a sandbox that refuses it),
 // and its testdata tree, which `go test` gives the package by convention. A
 // binary that finds the repository's root (rootmarker.FinderPackage) reads
-// the file that marks it.
+// the file that marks it, and looks for it in every directory on the way up
+// from its own (addRootLookups).
 func addTestedDir(d Deps, set *confine.InputSet, byPath map[string]GoPackage, main string) error {
 	rel, inside, err := relInside(d.Repo, byPath[main].Dir)
 	if err != nil {
@@ -583,8 +584,25 @@ func addTestedDir(d Deps, set *confine.InputSet, byPath map[string]GoPackage, ma
 		if err := set.AddFile(rootmarker.File); err != nil {
 			return err
 		}
+		if err := addRootLookups(d, set, rel); err != nil {
+			return err
+		}
 	}
 	return addTestdataDir(set, d.Repo, rel)
+}
+
+// addRootLookups declares where the root finder looks before it reaches the
+// repository's root: the marker's path under rel and under each directory
+// above it. A confined unit refused one of them would fail on the refusal
+// rather than go on up, however deep its package sits.
+func addRootLookups(d Deps, set *confine.InputSet, rel string) error {
+	graph := NewImportGraph(d.Repo)
+	for dir := rel; dir != "." && dir != ""; dir = path.Dir(dir) {
+		if err := graph.addLookup(set, path.Join(dir, rootmarker.File)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // addProgramGraphs places the build graph of each shared program names: a

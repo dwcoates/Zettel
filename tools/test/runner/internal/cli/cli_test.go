@@ -645,10 +645,10 @@ func newHarness(t *testing.T, exits map[string]int, buildErr map[string]error) h
 	t.Helper()
 	root := t.TempDir()
 	module := root
-	if err := os.MkdirAll(module, 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(module, "tools", "test"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(module, "test_time.csv"), []byte(CSVHeader+"\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(module, "tools", "test", "test_time.csv"), []byte(CSVHeader+"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	out, errOut := &bytes.Buffer{}, &bytes.Buffer{}
@@ -908,7 +908,7 @@ func TestRunEverySuitePassing(t *testing.T) {
 	if h.errOut.Len() != 0 {
 		t.Errorf("a clean run wrote to stderr:\n%s", h.errOut)
 	}
-	data, _ := os.ReadFile(filepath.Join(h.module, "test_time.csv"))
+	data, _ := os.ReadFile(filepath.Join(h.module, "tools", "test", "test_time.csv"))
 	if string(data) != CSVHeader+"\n" {
 		t.Errorf("a run without --record changed test_time.csv")
 	}
@@ -940,7 +940,7 @@ func TestRunWithAFailureContinuesAndExitsNonZero(t *testing.T) {
 			t.Errorf("stderr lacks %q:\n%s", want, h.errOut)
 		}
 	}
-	data, _ := os.ReadFile(filepath.Join(h.module, "test_time.csv"))
+	data, _ := os.ReadFile(filepath.Join(h.module, "tools", "test", "test_time.csv"))
 	if string(data) != CSVHeader+"\n" {
 		t.Errorf("a failed run recorded timings")
 	}
@@ -1033,7 +1033,7 @@ func TestRunRecordStagesEveryPassingSuiteWithoutTouchingTheCSV(t *testing.T) {
 	// only STAGES --record". The write is `finish-record`'s alone, so that
 	// it can happen OUTSIDE the git-state net the suite run itself runs
 	// inside, instead of looking like drift the run caused.
-	data, _ := os.ReadFile(filepath.Join(h.module, "test_time.csv"))
+	data, _ := os.ReadFile(filepath.Join(h.module, "tools", "test", "test_time.csv"))
 	if string(data) != CSVHeader+"\n" {
 		t.Fatalf("run --record touched test_time.csv: %q", data)
 	}
@@ -1094,7 +1094,7 @@ func TestFinishRecordAppendsStagedRowsAndReportsRegressions(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit = %d, stderr:\n%s", code, h.errOut)
 	}
-	data, _ := os.ReadFile(filepath.Join(h.module, "test_time.csv"))
+	data, _ := os.ReadFile(filepath.Join(h.module, "tools", "test", "test_time.csv"))
 	lines := strings.Split(strings.TrimSpace(string(data)), "\n")
 	if len(lines) != 3 || !strings.HasSuffix(lines[1], ",abc123,main,ert,1.000,unit-wall-sum") || !strings.HasSuffix(lines[2], ",abc123,main,daemon,1.000,unit-wall-sum") {
 		t.Fatalf("csv = %q", data)
@@ -1123,7 +1123,7 @@ func TestFinishRecordRefusesAMovedCommitAndRecordsNothing(t *testing.T) {
 	if code != 1 || !strings.Contains(h.errOut.String(), "git branch/commit moved since the staged run finished: main@abc123 -> main@def456; recording nothing") {
 		t.Fatalf("exit = %d, stderr:\n%s", code, h.errOut)
 	}
-	data, _ := os.ReadFile(filepath.Join(h.module, "test_time.csv"))
+	data, _ := os.ReadFile(filepath.Join(h.module, "tools", "test", "test_time.csv"))
 	if string(data) != CSVHeader+"\n" {
 		t.Errorf("a moved-commit finish-record recorded timings")
 	}
@@ -1150,8 +1150,10 @@ func TestRunFailsBeforeRunningAnything(t *testing.T) {
 		wantErr string
 	}{
 		{
-			name:    "a malformed canonical history",
-			arrange: func(h *harness) { os.WriteFile(filepath.Join(h.module, "test_time.csv"), []byte("bad\n"), 0o644) },
+			name: "a malformed canonical history",
+			arrange: func(h *harness) {
+				os.WriteFile(filepath.Join(h.module, "tools", "test", "test_time.csv"), []byte("bad\n"), 0o644)
+			},
 			wantErr: "canonical timing header is invalid: bad",
 		},
 		{
@@ -2820,7 +2822,7 @@ func TestARunCutWhileItIsPlannedStopsPlanning(t *testing.T) {
 			h.deps.Reuse = cuttingReuser{fakeReuser: h.reuser, atDecide: func() {}, atPlacement: cancel}
 		}, wantDetail: "the run was interrupted before it was planned: context canceled: its suites are not planned further", planOnly: true},
 		{name: "at a step that then fails", arrange: func(t *testing.T, h *harness, cancel func()) {
-			if err := os.WriteFile(filepath.Join(h.module, "test_time.csv"), []byte("not the header\n"), 0o644); err != nil {
+			if err := os.WriteFile(filepath.Join(h.module, "tools", "test", "test_time.csv"), []byte("not the header\n"), 0o644); err != nil {
 				t.Fatal(err)
 			}
 			cancel()

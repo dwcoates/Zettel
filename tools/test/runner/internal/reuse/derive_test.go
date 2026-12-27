@@ -237,6 +237,63 @@ func TestDeriveGoPlacesTheRootsMarkerForABinaryThatFindsTheRoot(t *testing.T) {
 	}
 }
 
+func TestAFinderMayLookForTheMarkerInEveryDirectoryAboveItsPackage(t *testing.T) {
+	// Arrange
+	f := newFixture(t)
+	write(t, f.d.Repo, rootmarker.File, "{}")
+	set := confine.NewInputSet()
+
+	// Act
+	err := addRootLookups(f.d, set, "a/b/c")
+
+	// Assert
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, dir := range []string{"a/b/c", "a/b", "a"} {
+		if p := dir + "/" + rootmarker.File; !set.KnownAbsent(p) {
+			t.Errorf("the finder may not look for %s", p)
+		}
+	}
+}
+
+func TestAMarkerFoundOnTheWayUpIsRead(t *testing.T) {
+	// Arrange
+	f := newFixture(t)
+	write(t, f.d.Repo, "a/"+rootmarker.File, "{}")
+	set := confine.NewInputSet()
+
+	// Act
+	err := addRootLookups(f.d, set, "a/b")
+
+	// Assert
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := "a/" + rootmarker.File; !set.Contains(p) {
+		t.Errorf("the set does not hold %s, which the finder would read", p)
+	}
+}
+
+func TestARootLookupThatCannotBeMadeFailsTheDerivation(t *testing.T) {
+	// Arrange
+	f := newFixture(t)
+	write(t, f.d.Repo, "a/proto/vocab", "a file, which nothing lies under")
+	set := confine.NewInputSet()
+	if err := os.Chmod(filepath.Join(f.d.Repo, "a"), 0o000); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(filepath.Join(f.d.Repo, "a"), 0o755) })
+
+	// Act
+	err := addRootLookups(f.d, set, "a")
+
+	// Assert
+	if err == nil {
+		t.Fatal("addRootLookups under an unreadable directory = nil error")
+	}
+}
+
 func TestDeriveGoKeysASubtestSelectionOnItsPackagesTestBinary(t *testing.T) {
 	// Arrange: a selection narrowed to one subtest groups it under its path.
 	f := newFixture(t)

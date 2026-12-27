@@ -18,7 +18,7 @@ func TestUnplacedNamesEveryFileNoRegionHolds(t *testing.T) {
 		t.Fatal(err)
 	}
 	never := roster.Suite{Name: "background-harness", Kind: roster.Script, Path: "bin/test-background.sh", NeverReused: "x"}
-	all := []roster.Suite{lockSuite, never, {Name: "e2e", Kind: roster.E2E, Path: "e2e", NeverReused: "x"}}
+	all := []roster.Suite{lockSuite, never, {Name: "e2e", Kind: roster.E2E, Path: "tests/e2e", NeverReused: "x"}}
 	regions, err := BuildRegions(f.d, all, []string{"scripts/"}, []string{"docs/", "/README.md"}, map[string]*confine.InputSet{"lock": lockSet})
 	if err != nil {
 		t.Fatal(err)

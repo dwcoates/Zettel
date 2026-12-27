@@ -25,7 +25,7 @@ func systemTree(t *testing.T) Layout {
 		"agent-shim/logging/go":          "module zettel/logging\n",
 		"proto/helpers/go":               "module zettel/protohelpers\n",
 		"src/services/learn":             "module zettel/services/learn\n",
-		"testservice":                    "module zettel/testservice\n",
+		"tools/test/service":             "module zettel/testservice\n",
 		"src/shared":                     "module zettel/shared\n",
 		"src/services/chessboard":        "module zettel/services/chessboard\n",
 		"src/services/login":             "module zettel/services/login\n",

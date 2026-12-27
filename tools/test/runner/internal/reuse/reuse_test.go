@@ -1393,7 +1393,7 @@ func TestADeclaredDirectoryWithoutItsSlashIsItsListingAlone(t *testing.T) {
 
 // e2eSuite is a whole-suite e2e unit: the module tests/e2e/, a tagged vet, a
 // program, and declared inputs of each kind.
-var e2eSuite = roster.Suite{Name: "e2e", Kind: roster.E2E, Path: "e2e", VetTags: []string{"perf"},
+var e2eSuite = roster.Suite{Name: "e2e", Kind: roster.E2E, Path: "tests/e2e", VetTags: []string{"perf"},
 	Programs: map[string][]string{".": {"learn"}},
 	Reuse:    &roster.Reuse{Inputs: []string{"tests/e2e/", "web/src/", "web/package-lock.json", "prompts/"}, Markdown: map[string][]string{"": {"prompts/"}}, Generated: []string{"web/node_modules/"}}}
 
