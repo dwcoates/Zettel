@@ -106,7 +106,7 @@ const (
 	// personalValuesHarness runs the personal-value check, which imports the
 	// capture tooling's scrub and, through it, the shared home resolver.
 	personalValuesHarness = "personal-values-harness"
-	// testrunSuite's roster-coverage test globs the same test scripts.
+	// testrunSuite's roster tests check every script path the roster names.
 	testrunSuite = "testrun"
 	// shellcheck lints every shell script of the module and of the
 	// repository's hooks, .claude scripts and bin/ (bin/shellcheck.sh).
@@ -137,6 +137,11 @@ var lispSuites = []string{"ert", "ert-rules", byteCompile, compiledModules, repo
 // protoScriptSuites is what a script of bin/ that proto's checks run selects:
 // bin/'s own, and proto.
 var protoScriptSuites = append(append([]string(nil), scriptHarnessSuites...), testrunSuite, shellcheck, repoScans, "proto")
+
+// backgroundSuites is what a change to bin/background.sh selects: it is the
+// priority helper proto's checks run, and every self-test of proto's scripts
+// re-execs through it.
+var backgroundSuites = append(append([]string(nil), protoScriptSuites...), roster.ScriptReaders("proto/scripts/")...)
 
 // daemonSuites is what a change to daemon/ selects.
 // The resources and Watcher suites hold their services to the daemon's own
@@ -182,14 +187,14 @@ var suiteRules = []suiteRule{
 	{Kind: matchExact, Path: "bin/vite-server.d.mts", Suites: viteServerSuites},
 	// PROTO'S CHECKS RUN FOUR SCRIPTS OF bin/: the priority helper, and the
 	// store that holds the host's protoc-gen-swift, with the two it sources.
-	{Kind: matchExact, Path: "bin/background.sh", Suites: protoScriptSuites},
+	{Kind: matchExact, Path: "bin/background.sh", Suites: backgroundSuites},
 	{Kind: matchExact, Path: "bin/swift-store.sh", Suites: protoScriptSuites},
 	{Kind: matchExact, Path: "bin/lib-home.sh", Suites: protoScriptSuites},
 	{Kind: matchExact, Path: "bin/lib-bounded.sh", Suites: protoScriptSuites},
 	// Every harness of bin/'s scripts, the commands' too: which of them a
 	// script really reaches is its key's to say, and the rest reuse their
-	// passes. testrun's roster-coverage test reads every test script, and
-	// repo-scans the Go sources.
+	// passes. testrun's roster tests check every path the roster names, and
+	// repo-scans reads the Go sources and every test script.
 	{Kind: matchSubtree, Path: "bin/", Suites: append(append([]string(nil), scriptHarnessSuites...), testrunSuite, shellcheck, repoScans)},
 
 	// The e2e harness, its own module (the world every scenario builds, and
@@ -310,7 +315,7 @@ var suiteRules = []suiteRule{
 	// (roster.ShellcheckRoots), so each rule selects it too.
 	// The hooks: every harness whose scripts come from there, the repo scans,
 	// the manifests' harness, which holds each hook to its git_hook entry, and
-	// testrun, whose roster-coverage test globs the hooks' test scripts.
+	// testrun, whose roster tests check the hooks' paths the roster names.
 	{Kind: matchSubtree, Path: ".githooks/", Suites: append(roster.ScriptReaders(".githooks/"), repoScans, testrunSuite, shellcheck, manifestsHarness)},
 	// The .claude scripts: the same, less the manifests' harness.
 	{Kind: matchSubtreeFile, Path: ".claude/", Suffix: ".sh", Suites: append(roster.ScriptReaders(".claude/"), repoScans, testrunSuite, shellcheck)},

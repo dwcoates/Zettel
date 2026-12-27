@@ -129,7 +129,7 @@ export type WatchPageRequest = Message<"zettel.v1.WatchPageRequest"> & {
   document: {
     /**
      * One of EMACS'S OWN WEB VIEWS: the chrome webhost's or the sidebar's
-     * (webapp/src/host/document.ts). They are the documents a handover no
+     * (src/webapp/src/host/document.ts). They are the documents a handover no
      * longer reloads, so each states the webapp build it was loaded from, and
      * a deploy that built another reloads them
      * (WatchDaemonResponse.reload_webhost: Emacs reloads the host, and the
@@ -230,7 +230,7 @@ export const WorkspacePageDocumentSchema: GenMessage<WorkspacePageDocument> = /*
  */
 export type WebhostPage = Message<"zettel.v1.WebhostPage"> & {
   /**
-   * The webapp build the host was loaded from (webapp/src/webapp-build.ts).
+   * The webapp build the host was loaded from (src/webapp/src/webapp-build.ts).
    * REQUIRED and not empty.
    *
    * @generated from field: string webapp_build = 1;
@@ -336,7 +336,7 @@ export const WatchPageResponseSchema: GenMessage<WatchPageResponse> = /*@__PURE_
 export type PageAttached = Message<"zettel.v1.PageAttached"> & {
   /**
    * The webapp build this daemon serves (the installed dist's entry bundle
-   * hash, as webapp/src/webapp-build.ts reads a page's own). REQUIRED and not
+   * hash, as src/webapp/src/webapp-build.ts reads a page's own). REQUIRED and not
    * empty.
    *
    * A PAGE ON ANOTHER BUILD SUBSCRIBES NOTHING until it is reloaded onto this

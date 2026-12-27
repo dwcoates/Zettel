@@ -4,7 +4,7 @@
 // WHY A RELAY. A row's detail panel and its "⋯" verb menu open to the right
 // of the sidebar, over the feed, their top on the row's own line. The sidebar
 // is a web view of its own and cannot draw past its window's edge, so the
-// document beside it draws a copy of the panel (webapp/src/host/
+// document beside it draws a copy of the panel (src/webapp/src/host/
 // sidebar-popups.ts). Each workspace page is a web view of its own, in a web
 // content process of its own, at the workspace's own origin, so no
 // BroadcastChannel reaches from the sidebar to it and Emacs is not in the

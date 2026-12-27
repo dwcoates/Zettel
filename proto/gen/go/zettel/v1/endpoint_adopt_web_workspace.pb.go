@@ -166,7 +166,7 @@ type AdoptWebWorkspaceSuccess struct {
 	// Always set.
 	Page *WebWorkspacePage `protobuf:"bytes,1,opt,name=page,proto3" json:"page,omitempty"`
 	// THE WEBAPP BUILD THE ADOPTING DAEMON SERVES: the installed dist's entry
-	// bundle hash (webapp/src/webapp-build.ts reads a page's own). REQUIRED and
+	// bundle hash (src/webapp/src/webapp-build.ts reads a page's own). REQUIRED and
 	// not empty. A page that adopts in place after a handover, rather than
 	// booting, reopens its subscriptions only when this is its own build: on
 	// another it goes quiet, because a newer daemon's frames carry fields it has

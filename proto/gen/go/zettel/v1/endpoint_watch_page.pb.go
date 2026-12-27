@@ -182,7 +182,7 @@ type isWatchPageRequest_Document interface {
 
 type WatchPageRequest_Webhost struct {
 	// One of EMACS'S OWN WEB VIEWS: the chrome webhost's or the sidebar's
-	// (webapp/src/host/document.ts). They are the documents a handover no
+	// (src/webapp/src/host/document.ts). They are the documents a handover no
 	// longer reloads, so each states the webapp build it was loaded from, and
 	// a deploy that built another reloads them
 	// (WatchDaemonResponse.reload_webhost: Emacs reloads the host, and the
@@ -316,7 +316,7 @@ func (x *WorkspacePageDocument) GetEditor() *EditorInstance {
 // host's loads it is.
 type WebhostPage struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The webapp build the host was loaded from (webapp/src/webapp-build.ts).
+	// The webapp build the host was loaded from (src/webapp/src/webapp-build.ts).
 	// REQUIRED and not empty.
 	WebappBuild string `protobuf:"bytes,1,opt,name=webapp_build,json=webappBuild,proto3" json:"webapp_build,omitempty"`
 	// THE HOST'S RELOAD GENERATION: how many times the Emacs that owns the web
@@ -517,7 +517,7 @@ func (*WatchPageResponse_Ending) isWatchPageResponse_Frame() {}
 type PageAttached struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The webapp build this daemon serves (the installed dist's entry bundle
-	// hash, as webapp/src/webapp-build.ts reads a page's own). REQUIRED and not
+	// hash, as src/webapp/src/webapp-build.ts reads a page's own). REQUIRED and not
 	// empty.
 	//
 	// A PAGE ON ANOTHER BUILD SUBSCRIBES NOTHING until it is reloaded onto this

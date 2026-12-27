@@ -450,7 +450,7 @@ func TestSelectABinScriptSelectsEveryHarness(t *testing.T) {
 		also []string
 	}{
 		{path: "bin/lib-stat.sh"},
-		{path: "bin/background.sh", also: []string{"proto"}},
+		{path: "bin/background.sh", also: append([]string{"proto"}, roster.ScriptReaders("proto/scripts/")...)},
 		{path: "bin/swift-store.sh", also: []string{"proto"}},
 		{path: "bin/lib-home.sh", also: []string{"proto"}},
 		{path: "bin/lib-bounded.sh", also: []string{"proto"}},

@@ -604,7 +604,7 @@ var Suites = []Suite{
 			"internal/confine":          "its tests apply seatbelt profiles themselves, and the kernel refuses a sandbox inside another",
 			"internal/reuse":            "its tests have never run under a profile: they held the sandbox tests now in internal/confine",
 			"internal/redundancy/fence": "its tests run commands inside the fence's own seatbelt profile, and the kernel refuses a sandbox inside another",
-			"roster":                    "its scans walk the whole repository for test scripts and every path the roster names",
+			"roster":                    "its tests walk the whole repository for every path the roster names",
 			"internal/suites":           "its tests plan every roster suite against the real tree, running the go command and Emacs over it",
 			"internal/run":              "its test walks the whole module for every Go test file",
 			"internal/testdir":          "its test walks the whole module for every Go test file",
@@ -880,6 +880,18 @@ var Suites = []Suite{
 			// .npmrc for its settings. The last is the linker's, when the
 			// store has no copy and the run builds it.
 			Lookups: []string{"proto/npm-shrinkwrap.json", "proto/yarn.lock", "proto/.npmrc", swiftLinkerLookup}}},
+	// The self-tests of proto's own scripts, each against fixtures and stubs it
+	// writes itself: the isolation gate (I7, I8), the check that the committed
+	// bindings are current, the generators' identity and the unary clients'
+	// rewriting. Each reads the script it names, not the contract.
+	{Name: "conversation-isolation-harness", Kind: Script, Path: "proto/scripts/test-check-conversation-isolation.sh",
+		Reuse: scripts(protoScripts, "bin/background.sh")},
+	{Name: "check-generated-harness", Kind: Script, Path: "proto/scripts/test-check-generated.sh",
+		Reuse: scripts(protoScripts, "bin/background.sh", "proto/Makefile", "proto/package.json", "proto/package-lock.json")},
+	{Name: "generator-id-harness", Kind: Script, Path: "proto/scripts/test-generator-id.sh",
+		Reuse: scripts(protoScripts, "bin/background.sh", "proto/Makefile")},
+	{Name: "carry-unary-clients-harness", Kind: Script, Path: "proto/scripts/test-carry-unary-clients.sh",
+		Reuse: scripts(protoScripts, "bin/background.sh")},
 	// The istanbul honesty probes (bin/coverage-honesty.mjs): whether each
 	// package's per-file coverage numbers are still a measurement. They run
 	// only in a coverage run, the one place those numbers are produced.
@@ -1011,6 +1023,9 @@ var manifestInputs = []string{
 	"src/emacs/lisp/requirements.json", "src/metrics/requirements.json", "src/launcher/requirements.json",
 	"docs/user/USER-GUIDE.md", ".githooks/", "skills/", "skills/zettel-install/SKILL.md", "src/emacs/init/packages.json", "src/emacs/doom/app/zettel/packages.el",
 }
+
+// protoScripts is where proto's self-tests' scripts come from.
+var protoScripts = []string{"proto/scripts/"}
 
 // fakeGitScripts are the script directories a harness built on
 // bin/lib-fake-git-fixture.sh or bin/lib-worktrees.sh reaches: the module's
@@ -1354,10 +1369,10 @@ var ReadByNoSuite = []string{
 }
 
 // NotSuites is every test-named script that is deliberately NOT a suite, with
-// why. A harness file the roster neither runs nor lists here fails
-// TestEveryHarnessScriptIsRosteredOrExcluded: two harnesses ran nowhere in the
-// full run until 2026-10-06, test-e2e-coverage.sh one of them, and nothing said
-// so. Paths are spelled as Suite.Path is.
+// why. A test script the roster neither runs nor lists here fails
+// daemon/reposcans' TestEveryTestScriptIsRunBySomeSuite: two harnesses ran
+// nowhere in the full run until 2026-10-06, test-e2e-coverage.sh one of them,
+// and nothing said so. Paths are spelled as Suite.Path is.
 var NotSuites = map[string]string{
 	// The scheduler itself: it runs the roster, it is not in it.
 	"bin/test-all.sh": "the runner every suite runs under",
