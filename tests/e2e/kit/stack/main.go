@@ -42,7 +42,7 @@ type layout struct {
 	storeDir   string // .../agent-shim/shim-store
 	lockDir    string // .../agent-shim/shim-lock
 	sidecarDir string // .../agent-shim/claude/shim-sidecar
-	learnDir   string // .../learn
+	learnDir   string // .../src/services/learn
 }
 
 var Repo layout
@@ -57,12 +57,13 @@ func resolveLayout(e2eDir string) (layout, error) {
 	l.storeDir = filepath.Join(l.repoDir, "agent-shim", "shim-store")
 	l.lockDir = filepath.Join(l.repoDir, "agent-shim", "shim-lock")
 	l.sidecarDir = filepath.Join(l.repoDir, "agent-shim", "claude", "shim-sidecar")
-	l.learnDir = filepath.Join(l.repoDir, "learn")
+	l.learnDir = filepath.Join(l.repoDir, "src", "services", "learn")
 	for name, dir := range map[string]string{
 		"daemon module":  l.daemonDir,
 		"shim source":    l.shimDir,
 		"store module":   l.storeDir,
 		"sidecar module": l.sidecarDir,
+		"learn module":   l.learnDir,
 	} {
 		if _, err := os.Stat(dir); err != nil {
 			return layout{}, fmt.Errorf("%s not found at %s: %w", name, dir, err)
