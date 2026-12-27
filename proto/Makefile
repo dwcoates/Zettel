@@ -1,7 +1,7 @@
 # Codegen for the agent-shim protobuf protocol.
 #
 # Outputs:
-#   Go    → gen/go/...    (consumed by daemon/, agent-shim/shim-store/, agent-shim/claude/shim-sidecar/)
+#   Go    → gen/go/...    (consumed by daemon/, src/store/, src/sidecar/claude/)
 #   TS    → gen/ts/...    (consumed by agent-shim/claude/shim/, webapp/)
 #   Swift → gen/swift/... (consumed by src/launcher/, Zettel.app; SWIFT_PROTOS only)
 #

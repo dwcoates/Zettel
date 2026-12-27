@@ -1,4 +1,4 @@
-# agent-shim/shim-store/
+# src/store/
 
 The record store (Go, singleton, launchd-managed): the sole owner of the record
 database (SQLite/WAL), the only server of `store.v1.ShimStore`, whose callers
@@ -311,7 +311,7 @@ this system does not model.
   an optional `kind` filter (present-but-empty is refused, as everywhere), a
   limit bounded by the store's own default and maximum, and the example OPT-IN
   because it is the one column carrying raw vendor bytes. `make -C
-  agent-shim/shim-store shapes` runs it (`cmd/shapes`, `ARGS="--kind unparsed
+  src/store shapes` runs it (`cmd/shapes`, `ARGS="--kind unparsed
   --example"`), because a discovery surface reachable only by `sqlite3` is one
   nobody consults. Nothing in the running system reads the catalog.
 
@@ -971,7 +971,7 @@ checkpoint inline (p50 28ms, p99 ~90ms), paying for bulk pages.
 - **A WRITE THAT HOLDS THE WRITER RUNS TO ITS END.** `beginWrite` begins on
   `context.WithoutCancel(ctx)` too, and a batch's statements run on it, so a caller
   that leaves ends only its wait for the slot. The shim limits one `WriteBatch` to
-  12 seconds and sends the batch again (`claude/shim/src/store/client.ts`); the
+  12 seconds and sends the batch again (`agent-shim/claude/shim/src/store/client.ts`); the
   resend is answered by its number, however long the first took.
 - **THE STORE'S OWN DESCRIPTORS ON `-shm` AND THE DATABASE FILE ARE NEVER CLOSED
   WHILE SQLITE HOLDS THE FILES.** SQLite locks both with POSIX fcntl locks, and
@@ -1757,7 +1757,7 @@ in `internal/server/metrics.go`, the database's in `internal/db/metrics.go`.
 ## Suites
 
 ```bash
-cd agent-shim/shim-store
+cd src/store
 go build ./... && go vet ./...
 ```
 

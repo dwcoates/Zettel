@@ -113,7 +113,7 @@ import { randomUUID } from "node:crypto";
 import { shimRoutes } from "./service/routes.js";
 import type { EndingRpc } from "./service/ending-calls.js";
 import { serve, type ShimServer } from "./service/server.js";
-import { zettelStateDir } from "../../../logging/ts/home.js";
+import { zettelStateDir } from "../../../../src/logging/ts/home.js";
 import { backgroundTimerWait } from "./engine/measurements.js";
 
 export {
@@ -1060,7 +1060,7 @@ export async function main(deps: MainDeps = PRODUCTION_MAIN_DEPS): Promise<void>
       lock_dir: lockDir(),
       lock_dir_overridden: (process.env[LOCK_DIR_ENV] ?? "") !== "",
       // WHICH HELPER WILL TAKE THE CLAIM. A child process takes the kernel
-      // lock (agent-shim/shim-lock), and a shim pointed at a binary that is
+      // lock (src/shim/lock), and a shim pointed at a binary that is
       // not there refuses every session — so the path is stated at startup,
       // where it is readable before the first StartSession rather than only in
       // the failure.

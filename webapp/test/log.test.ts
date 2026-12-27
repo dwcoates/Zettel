@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ClientLogRecord } from "../../proto/gen/ts/zettel/v1/endpoint_client_log_pb";
-import { LevelWindow, selectLevel } from "../../agent-shim/logging/ts/level-window.js";
-import { siteKey } from "../../agent-shim/logging/ts/logsite.js";
+import { LevelWindow, selectLevel } from "../../src/logging/ts/level-window.js";
+import { siteKey } from "../../src/logging/ts/logsite.js";
 import { spyLog } from "./log-spy.js";
 import {
   CLIENT_LOG_HELD_BOUND,

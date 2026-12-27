@@ -74,7 +74,7 @@ to force a roll at the next free turn boundary. The old shim is never given a
 path and its open descriptor is never renamed and reopened underneath it.
 
 A ROLL THAT FAILS COSTS NO RECORD, NO HISTORY AND NO WRITER, in every Go
-runtime (`agent-shim/logging/go/roll.go`). The record that needed the roll is
+runtime (`src/logging/go/roll.go`). The record that needed the roll is
 appended to the file the writer holds, past the cap. No generation is dropped
 until a roll has finished, so however many attempts fail, every generation is
 still there. Another roll is tried after a further sixteenth of the cap has been
@@ -216,8 +216,8 @@ outlive its 18s bound over 10 GB of logs (2026-11-17).
 - The shim inherits its warnings file as fd 6 (`--warnings-fd 6`) beside its
   log on fd 3.
 - `proto/vocab/log-warnings-sink.json` is the contract the Go
-  (`agent-shim/logging/go/warnings.go`), TypeScript
-  (`agent-shim/logging/ts/warnings.ts`) and elisp (`core.el`) writers each
+  (`src/logging/go/warnings.go`), TypeScript
+  (`src/logging/ts/warnings.ts`) and elisp (`core.el`) writers each
   assert.
 - `bin/logs.sh` at `--level warn` or above, and `--harvest`, open only the
   warnings files; below warn they read each log and its warnings file as one
@@ -664,7 +664,7 @@ that one parking, and two parkings are two records.
 - A window of time selects a count by its own `timestamp`, which may be a
   minute or more after the repeats it stands for.
 
-`agent-shim/logging/go/repeats` folds for every Go writer: the store, the
+`src/logging/go/repeats` folds for every Go writer: the store, the
 sidecar, the daemon (the records it writes for the webapp and the sidecar
 included, each under its own page's or process's identity) and every runtime on
 `recordlog`. `lisp/log-repeats.el` folds for Emacs, whose calls declare a field
@@ -710,15 +710,15 @@ runtimes interleave and compare without per-runtime normalization:
 
 The layout has one owner per language, not one per runtime:
 
-- Go: `zettel/logging` at `agent-shim/logging/go`, imported by the daemon,
+- Go: `zettel/logging` at `src/logging/go`, imported by the daemon,
   the store and the sidecar.
-- TypeScript: `agent-shim/logging/ts/timestamp.ts`, compiled by the shim and
+- TypeScript: `src/logging/ts/timestamp.ts`, compiled by the shim and
   the webapp.
 - Emacs: `zettel-workspace--log-timestamp-format` in `core.el`.
 
 Three languages cannot compile one source, so `proto/vocab/log-timestamp.json`
 is the seam holding the three to the same answer, and each language asserts
-against it. See `agent-shim/logging/AGENTS.md`.
+against it. See `src/logging/AGENTS.md`.
 
 Timestamps arriving from another runtime are parsed as ordinary RFC 3339, so a
 forwarded record carrying a UTC instant is still readable; the daemon converts
@@ -808,8 +808,8 @@ the runtime's `level-window` operation (`elisp.core.log-level-window`,
 `daemon.dlog.level_window`, `shim.logging.level-window`,
 `webapp.log.level-window`, `sidecar.logging.level-window`,
 `store.logging.level-window`). `proto/vocab/log-level-window.json` is the
-cross-language contract the Go (`agent-shim/logging/go/window.go`),
-TypeScript (`agent-shim/logging/ts/level-window.ts`) and elisp (`core.el`)
+cross-language contract the Go (`src/logging/go/window.go`),
+TypeScript (`src/logging/ts/level-window.ts`) and elisp (`core.el`)
 selections are each asserted against.
 
 A RECORD THAT WILL BE NEITHER PERSISTED NOR SHOWN COSTS NEARLY NOTHING.

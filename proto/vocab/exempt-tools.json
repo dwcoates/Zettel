@@ -13,7 +13,7 @@
     "",
     "No tool is exempt in only one producer. The shim's set is `EXEMPT_TOOLS`",
     "(agent-shim/claude/shim/src/convert/tool-calls.ts), the sidecar's is",
-    "`exemptTools` (agent-shim/claude/shim-sidecar/internal/convert/exempt.go)."
+    "`exemptTools` (src/sidecar/claude/internal/convert/exempt.go)."
   ],
   "tools": [
     "BashOutput",

@@ -492,7 +492,7 @@ func TestExecWorkspaceListOfARepositoryWithoutAWorkspaceIsTheRunsOwnFailure(t *t
 func TestThePlacementCheckAsksTheOneListingAndNamesTheSuiteItFails(t *testing.T) {
 	// Arrange: every suite but the lock's was decided.
 	f := newFixture(t)
-	write(t, f.d.Repo, "agent-shim/shim-lock/go.mod", "module zettel/shimlock\n")
+	write(t, f.d.Repo, "src/shim/lock/go.mod", "module zettel/shimlock\n")
 	f.d.GoList = func(string, string, bool, ...string) ([]GoPackage, error) { panic("listed alone") }
 	f.d.WholeGoList = func(dir, _ string, _ bool, _ ...string) ([]GoPackage, error) {
 		return nil, &TreeFaultError{Err: errors.New(dir + "'s go.sum lacks a line")}

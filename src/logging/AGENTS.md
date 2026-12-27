@@ -1,4 +1,4 @@
-# agent-shim/logging/
+# src/logging/
 
 The parts of the Zettel logging contract that every runtime must answer
 identically, owned once instead of copied per runtime.
@@ -11,7 +11,7 @@ to decide for itself does not.
 ## Layout
 
 - `go/` — module `zettel/logging`, imported by `daemon/`,
-  `agent-shim/shim-store/` and `agent-shim/claude/shim-sidecar/` through a
+  `src/store/` and `src/sidecar/claude/` through a
   `replace` directive, exactly as `zettel/wire` is.
   - `go/clock` is every Go system's one view of time for code that waits.
     Production code calls no wait of `time` or `context` itself

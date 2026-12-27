@@ -4,7 +4,7 @@
  * error class first and from its words only where the class says nothing.
  *
  * ONE READING ON BOTH PLANES. The sidecar gives the transcript's copy of the
- * same notice the same reading (shim-sidecar/internal/convert/
+ * same notice the same reading (src/sidecar/claude/internal/convert/
  * notice_subject.go), and a shared fixture (tests/testdata/vendor-notices/
  * subjects.json) pins that the two agree, so a notice the stream drew and the
  * transcript restates is the same subject either way.

@@ -63,8 +63,8 @@ own language and each asserts against the seam in its own tests.
 
 | runtime | helper | resolution |
 |---|---|---|
-| daemon, store, sidecar (Go) | `agent-shim/logging/go/timestamp.go:Timestamp`, layout `2006-01-02T15:04:05.000000-07:00` | microsecond field, `time.Now()` precision |
-| shim, webapp (TypeScript) | `agent-shim/logging/ts/timestamp.ts:logTimestamp` | **millisecond** — the helper's own comment: "JavaScript resolves instants only to milliseconds, so the last three microsecond digits are always zero" |
+| daemon, store, sidecar (Go) | `src/logging/go/timestamp.go:Timestamp`, layout `2006-01-02T15:04:05.000000-07:00` | microsecond field, `time.Now()` precision |
+| shim, webapp (TypeScript) | `src/logging/ts/timestamp.ts:logTimestamp` | **millisecond** — the helper's own comment: "JavaScript resolves instants only to milliseconds, so the last three microsecond digits are always zero" |
 | Emacs (elisp) | `lisp/core.el:797 zettel-workspace--log-rfc3339-timestamp`, format `zettel-workspace--log-timestamp-format` = `"%FT%T.%6N%:z"` | microsecond |
 
 Every record also carries `runtime`, `pid`, `level`, a **stable `operation`
@@ -733,7 +733,7 @@ streaming parent. Webapp layer, N=20 each arm, budget PROVISIONAL 30/80 ms.
 
 **Owner ruling 2 set the budget over a poll that is gone.** It accepted a 50 ms
 spool poll as an inherent floor under the 60/150 ms budget. Since 2026-12-24 the
-kernel tells the sidecar which file changed (`agent-shim/claude/shim-sidecar/loop.go`),
+kernel tells the sidecar which file changed (`src/sidecar/claude/loop.go`),
 so no interval stands under this row. The budget stands until a measurement sets a
 new one.
 
@@ -981,8 +981,8 @@ and they are cheap, deterministic, and immune to machine load.
 | daemon | `daemon/internal/shimclient/transport.go:45` | `defaultBackoff` | 100 ms ×2 → 5 s (daemon→shim redial) |
 | daemon | `daemon/internal/drain/controller.go:44` | `DefaultSweepEvery` | 5 min (idle sweep) |
 | daemon | `daemon/internal/server/api.go:504` | `announcementFlush` | 2 s |
-| sidecar | `shim-sidecar/loop.go` | `lookInterval` | 1 s — what raises no kernel event (locks, refused paths); a watched file's change is reported, never polled for |
-| sidecar | `shim-sidecar/main.go:71` | `DefaultRescanInterval` | **30 s compiled-in default**; `tests/e2e/kit/stack/world.go:811` overrides to 200 ms |
+| sidecar | `src/sidecar/claude/loop.go` | `lookInterval` | 1 s — what raises no kernel event (locks, refused paths); a watched file's change is reported, never polled for |
+| sidecar | `src/sidecar/claude/main.go:71` | `DefaultRescanInterval` | **30 s compiled-in default**; `tests/e2e/kit/stack/world.go:811` overrides to 200 ms |
 | webapp | `webapp/src/clock.ts` | `DEFAULT_TICK_MS` | 1000 ms — ONE shared page ticker; `sidebar/row.ts:19`, `lifecycle/lifecycle.ts:37`, `feed/ticking.ts:7`, `rpc/context.ts:36` all declare the invariant that components subscribe to it and never call `setInterval` |
 | webapp | `webapp/src/rpc/streams.ts:210` | reconnect backoff | 250 ms → 5000 ms |
 | webapp | `webapp/src/lifecycle/lifecycle.ts:568` | adopt retry | 250 ms → 5000 ms, 60 s budget |

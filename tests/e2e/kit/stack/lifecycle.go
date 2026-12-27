@@ -161,7 +161,7 @@ func newLifecycleServices(suite testing.TB) *lifecycleServices {
 // ends, and answers the control socket a store takes them from (--holder). It
 // is the holder's own code in this process, in place of the launchd job and
 // the sockethold program production runs. The names are the ones the store
-// asks for (agent-shim/shim-store/requirements.json, socket-holder-store).
+// asks for (src/store/requirements.json, socket-holder-store).
 func holdStoreSockets(t testing.TB, socket string) string {
 	t.Helper()
 	readSocket := storesocket.ReadPath(socket)

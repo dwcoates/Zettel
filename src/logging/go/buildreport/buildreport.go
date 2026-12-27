@@ -35,9 +35,9 @@ import (
 // The services that report through this package, by the name their report
 // file carries.
 const (
-	// ServiceStore is agent-shim/shim-store.
+	// ServiceStore is src/store.
 	ServiceStore = "shim-store"
-	// ServiceSidecar is agent-shim/claude/shim-sidecar.
+	// ServiceSidecar is src/sidecar/claude.
 	ServiceSidecar = "shim-claude-sidecar"
 	// ServiceLearn is learn, the knowledge graph service.
 	ServiceLearn = "learn"

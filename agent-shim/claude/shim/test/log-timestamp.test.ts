@@ -1,6 +1,6 @@
 /**
  * The owner suite for the shared TypeScript log timestamp renderer at
- * `agent-shim/logging/ts/timestamp.ts`, which the shim and the webapp both
+ * `src/logging/ts/timestamp.ts`, which the shim and the webapp both
  * compile. It lives in this package because the shim's program already spans
  * `zettel/`; the webapp asserts only that its emitted records conform.
  *
@@ -11,7 +11,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { logTimestamp } from "../../../logging/ts/timestamp.js";
+import { logTimestamp } from "../../../../src/logging/ts/timestamp.js";
 
 interface TimestampFixture {
   zone: string;

@@ -6,13 +6,13 @@ produces on the wire. Frontend serving, merge/workspace state, and render-state
 derivation never live here.
 
 Layout: one directory per VENDOR (`claude/`, a future `codex/`), each holding
-that vendor's shim and its vendor-facing services — `claude/shim/` (the
-per-session SDK subprocess, the STREAM plane) and `claude/shim-sidecar/` (the
-FILE plane: it reads the vendor's own on-disk transcripts and spools) — plus
-the vendor-neutral `shim-store/` (the durable event store) and `logging/go`
+that vendor's shim — `claude/shim/` (the per-session SDK subprocess, the STREAM
+plane). Its vendor-facing services live under `src/`: `src/sidecar/claude/` (the
+FILE plane: it reads the vendor's own on-disk transcripts and spools), beside
+the vendor-neutral `src/store/` (the durable event store) and `src/logging/go`
 (the canonical structured logging API every one of these runtimes records
-through) at this level. `wire/` is DELETED: the store and the sidecar speak
-store.v1, and the daemon dropped its last import of it.
+through). `wire/` is DELETED: the store and the sidecar speak store.v1, and the
+daemon dropped its last import of it.
 
 The vocabulary is `store.v1` and `conversation.v1`, not the old `agentshim.*` /
 `protocol.v1` packages. `store.v1.ShimStore` is a Connect service the shim and

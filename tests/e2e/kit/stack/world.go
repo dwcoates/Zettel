@@ -60,7 +60,7 @@ const HandoverChainTimeout = harness.HandoverChainTimeout
 
 // unownedSpoolWindow is this suite's own copy of the sidecar's real
 // production default divisor, at a value matched to
-// shim-sidecar/integration/helpers_test.go's own defaultSidecarOptions
+// src/sidecar/claude/integration/helpers_test.go's own defaultSidecarOptions
 // (UnownedSpoolWindow: 200ms) for the identical reason given there.
 const unownedSpoolWindow = 200 * time.Millisecond
 

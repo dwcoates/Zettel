@@ -503,7 +503,7 @@ export function isInterruptMarker(text: string): boolean {
  * vendor's own bookkeeping that wears a prompt's shape: the interrupt marker, a
  * background task's notification, a local command's stderr, or anything whose
  * `origin` names a source other than a person. The sidecar draws the same line
- * (`shim-sidecar/internal/convert/bookkeeping.go`, `notTypedByPerson`).
+ * (`src/sidecar/claude/internal/convert/bookkeeping.go`, `notTypedByPerson`).
  */
 export function isPromptRecord(record: ChainRecord): boolean {
   const text = promptText(record);

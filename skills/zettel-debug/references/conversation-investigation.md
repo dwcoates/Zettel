@@ -43,15 +43,15 @@ USING INDEX` line before trusting a new query. The payload (`entry.frame`) is
 an opaque serialized `StoreEntry`, compressed when it is long; SQLite can answer
 envelope questions but cannot decode message content. `length(frame)` is the size
 as stored, and `hex(substr(frame, 1, 1)) = '00'` says that a frame is compressed
-(`agent-shim/shim-store/AGENTS.md`, "A stored frame has two forms").
+(`src/store/AGENTS.md`, "A stored frame has two forms").
 
 ## Schema surface
 
 THE SCHEMA IS NOT RESTATED HERE. The authority is
-`agent-shim/shim-store/AGENTS.md`, "## The tables" (`entry`, `agent`,
+`src/store/AGENTS.md`, "## The tables" (`entry`, `agent`,
 `write_ledger`, `detached_work`, `workflow`) and its "## The write ledger is
 retained only as long as absorption can ask" section; the literal DDL is
-`agent-shim/shim-store/internal/db/db.go`. Read those before writing a new
+`src/store/internal/db/db.go`. Read those before writing a new
 query — this file only gives bounded, read-only examples against the CURRENT
 schema.
 

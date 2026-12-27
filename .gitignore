@@ -9,7 +9,7 @@ node_modules
 # The link a relink is about to rename into place (node_store_point_link).
 .node_modules.swap.*
 # The socket holder's binary, which a hand-run `go build` leaves in its module.
-/agent-shim/sockethold/sockethold
+/src/sockethold/sockethold
 skills/**/.last-update.json
 
 # Editor state.

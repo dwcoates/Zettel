@@ -16,7 +16,7 @@
  * # The file plane agrees
  *
  * The sidecar builds the same arms from the transcript
- * (`shim-sidecar/internal/convert/activity.go` and `settled_items.go`); both
+ * (`src/sidecar/claude/internal/convert/activity.go` and `settled_items.go`); both
  * write this unit under one upsert key, so the two must say the same thing.
  */
 import { create } from "@bufbuild/protobuf";

@@ -1,4 +1,4 @@
-# agent-shim/shim-lock/
+# src/shim/lock/
 
 `shim-lock` TAKES one kernel `flock(2)` on behalf of a parent that cannot take
 one itself, and exits, leaving the parent holding it. It is how the shim makes
@@ -47,7 +47,7 @@ Four rules the protocol rests on, none of them negotiable:
   refused one never touches the file.** The kernel reports a lock let go to
   whoever watches the file and says nothing of one taken, so this is how the
   sidecar learns that a session has begun
-  (`agent-shim/claude/shim-sidecar/locks.go`). A failure to set them is one
+  (`src/sidecar/claude/locks.go`). A failure to set them is one
   ERROR (`shim-lock.announce`) and the claim stands.
 - **stdout is a protocol channel, not a log sink.** Every diagnostic goes to
   stderr, which the shim drains into its own `shim-session-lock` records.

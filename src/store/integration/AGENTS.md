@@ -1,4 +1,4 @@
-# shim-store/integration/
+# src/store/integration/
 
 The store's integration suite. Two module-wide rules govern every test here (`AGENTS.md`):
 

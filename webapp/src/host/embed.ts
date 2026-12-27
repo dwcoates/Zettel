@@ -20,7 +20,7 @@
  */
 import { CONVERSATION_DRAWN_ATTRIBUTE } from "../feed/conversation-drawn.js";
 import { LEVEL_WINDOW_OPERATION, createLogger } from "../log.js";
-import type { AppliedLevel, LevelWindow, WindowLevel } from "../../../agent-shim/logging/ts/level-window.js";
+import type { AppliedLevel, LevelWindow, WindowLevel } from "../../../src/logging/ts/level-window.js";
 import { pageFrame } from "../frame.js";
 import { overlayDismissal } from "../overlay/dismiss.js";
 import type { PresenceSource } from "../presence.js";

@@ -6,6 +6,6 @@ import { helperBinary } from "./helper-binary.js";
  * no process to hold, so only test/integration/held-child.test.ts uses it.
  */
 export const VENDOR_HOLDER_BINARY = helperBinary("vendor-holder", [
-  new URL("../../../../vendor-holder/", import.meta.url),
-  new URL("../../../../logging/go/", import.meta.url),
+  new URL("../../../../../src/shim/vendor-holder/", import.meta.url),
+  new URL("../../../../../src/logging/go/", import.meta.url),
 ]);

@@ -4,7 +4,7 @@
  *
  * TWO PRODUCERS WRITE ONE ROW, and the store keeps the place the first of them
  * stated. The sidecar places a row from its transcript record's bytes
- * (shim-sidecar internal/convert/place.go): `at_ms` is the earliest start
+ * (src/sidecar/claude internal/convert/place.go): `at_ms` is the earliest start
  * instant the entry states for its unit, else the record's own `timestamp`,
  * and `ordinal` is the entry's index among the entries that record produced.
  * This shim used to place every row at the instant it observed it, so the two

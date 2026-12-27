@@ -37,7 +37,7 @@ var approvedEntries = map[string][]string{
 		"archive", "decisions", "design", "developer", "investigations", "operations", "optimization", "plans",
 		"todo.md", "user",
 	},
-	"src": {"launcher", "metrics", "services", "shared"},
+	"src": {"launcher", "logging", "metrics", "services", "shared", "shim", "sidecar", "sockethold", "store"},
 	"src/services": {
 		".gitignore", "AGENTS.md", "chessboard", "learn", "login", "news-digest", "resources", "watcher", "wifi",
 	},

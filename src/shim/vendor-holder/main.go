@@ -9,7 +9,7 @@
 // be done: it speaks no protocol, parses no byte it carries, and knows nothing
 // about the SDK, the shim, or the session. Anything that can live in the shim
 // lives in the shim, because the shim can be replaced under live work and this
-// cannot (agent-shim/vendor-holder/AGENTS.md).
+// cannot (src/shim/vendor-holder/AGENTS.md).
 //
 // What it does, all of it:
 //

@@ -13,7 +13,7 @@ it is a macOS app, and Linux's banners are `notify-send`'s.
 ## One entry, rendered for either service manager
 
 Each service is ONE `service` entry in its system's `requirements.json`
-(`agent-shim/shim-store/`, `agent-shim/claude/shim-sidecar/`, `src/services/learn/`,
+(`src/store/`, `src/sidecar/claude/`, `src/services/learn/`,
 `tools/test/service/`, `metrics/`, `src/launcher/`): its label, its program (built here,
 or an installed command), its arguments, environment and log files. A built
 program runs from the cache's `bin/` unless its build installs it elsewhere,
@@ -249,8 +249,8 @@ The store serves `store.v1` with Connect over that socket and has no health
 verb by design; `scripts/agent-shim-doctor.sh` probes the Connect endpoints to
 judge store health.
 
-Dependencies: the built `agent-shim/shim-store/` and
-`agent-shim/claude/shim-sidecar/` binaries. The binding designs are
+Dependencies: the built `src/store/` and
+`src/sidecar/claude/` binaries. The binding designs are
 `docs/archive/overhaul/store.md` and `docs/archive/overhaul/sidecar.md`.
 
 ## An auxiliary service is isolated from the daemon

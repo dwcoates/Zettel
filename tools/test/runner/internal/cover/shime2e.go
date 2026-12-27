@@ -7,8 +7,8 @@ package cover
 // hands it NODE_V8_COVERAGE) into a ShimReachDir directory beside the Go
 // counters; the bundle it ran stays where the e2e suite staged it. c8 remaps
 // the bundle's coverage through its source map, so the report carries one
-// entry per original file: ours under agent-shim/**/src, and every dependency
-// esbuild inlined. Only ours is summed.
+// entry per original file: ours under agent-shim/**/src and src/logging/ts, and
+// every dependency esbuild inlined. Only ours is summed.
 //
 // IT IS REPORTED, NOT MERGED. c8's statements are derived from v8's ranges,
 // not instrumented by istanbul, so they are not the unit report's statements
@@ -90,6 +90,15 @@ func ShimE2EReach(run Exec, c8, coverRoot, reportRoot string) ([]string, error) 
 	return lines, nil
 }
 
+// shimOwnSource reports whether a file c8 remapped is the shim's own: its own
+// tree, or the logging library's TypeScript half the bundle compiles in.
+func shimOwnSource(file string) bool {
+	if strings.Contains(file, "/node_modules/") {
+		return false
+	}
+	return strings.Contains(file, "/agent-shim/") || strings.Contains(file, "/src/logging/ts/")
+}
+
 // shimProfileDirs is every ShimReachDir under root holding a v8 profile.
 func shimProfileDirs(root string) ([]string, error) {
 	var out []string
@@ -131,7 +140,7 @@ func shimSummary(path string) (string, error) {
 	}
 	covered, total, files := 0, 0, 0
 	for file, entry := range summary {
-		if file == "total" || !strings.Contains(file, "/agent-shim/") || strings.Contains(file, "/node_modules/") {
+		if file == "total" || !shimOwnSource(file) {
 			continue
 		}
 		files++
@@ -139,7 +148,7 @@ func shimSummary(path string) (string, error) {
 		total += entry.Statements.Total
 	}
 	if total == 0 {
-		return "", errors.New("cover: no agent-shim source survived c8's remap: the bundle's source map is the only thing that attributes the bundle back to src/**/*.ts")
+		return "", errors.New("cover: no shim source survived c8's remap: the bundle's source map is the only thing that attributes the bundle back to src/**/*.ts")
 	}
 	return fmt.Sprintf("%.1f%% (%d/%d statements over %d files)", float64(covered)*100/float64(total), covered, total, files), nil
 }

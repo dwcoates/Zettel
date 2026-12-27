@@ -151,7 +151,7 @@ vendor states itself busy (`conversation.v1.SessionVendorActivity`).
 Owner ruling, 2026-12-21: replacing a shim whose build is stale, or whose log
 reached its ceiling, does not wait for the session's turn or detached work, and
 ends neither. The vendor child is held outside the shim by
-`agent-shim/vendor-holder`, a process that knows nothing but bytes, so the two
+`src/shim/vendor-holder`, a process that knows nothing but bytes, so the two
 shims pass the child between them. The daemon's side is
 `daemon/internal/rollout/carrywork.go`, the shim's `engine/detach.ts`,
 `engine/carry.ts` and `sdk/held-child.ts`, and the contract

@@ -3,7 +3,7 @@
  *
  * The holder is a socket and a few files, so the suite serves the socket itself
  * and answers the signals the shim sends the holder's pid. What the real binary
- * does with the same socket is its own suite's (agent-shim/vendor-holder) and
+ * does with the same socket is its own suite's (src/shim/vendor-holder) and
  * test/integration/held-child.test.ts's, where the two meet.
  */
 import { once } from "node:events";

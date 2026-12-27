@@ -39,9 +39,9 @@ type layout struct {
 	repoDir    string // ...
 	daemonDir  string // .../daemon
 	shimDir    string // .../agent-shim/claude/shim
-	storeDir   string // .../agent-shim/shim-store
-	lockDir    string // .../agent-shim/shim-lock
-	sidecarDir string // .../agent-shim/claude/shim-sidecar
+	storeDir   string // .../src/store
+	lockDir    string // .../src/shim/lock
+	sidecarDir string // .../src/sidecar/claude
 	learnDir   string // .../src/services/learn
 }
 
@@ -54,9 +54,9 @@ func resolveLayout(e2eDir string) (layout, error) {
 	l.repoDir = filepath.Dir(filepath.Dir(l.e2eDir))
 	l.daemonDir = filepath.Join(l.repoDir, "daemon")
 	l.shimDir = filepath.Join(l.repoDir, "agent-shim", "claude", "shim")
-	l.storeDir = filepath.Join(l.repoDir, "agent-shim", "shim-store")
-	l.lockDir = filepath.Join(l.repoDir, "agent-shim", "shim-lock")
-	l.sidecarDir = filepath.Join(l.repoDir, "agent-shim", "claude", "shim-sidecar")
+	l.storeDir = filepath.Join(l.repoDir, "src", "store")
+	l.lockDir = filepath.Join(l.repoDir, "src", "shim", "lock")
+	l.sidecarDir = filepath.Join(l.repoDir, "src", "sidecar", "claude")
 	l.learnDir = filepath.Join(l.repoDir, "src", "services", "learn")
 	for name, dir := range map[string]string{
 		"daemon module":  l.daemonDir,

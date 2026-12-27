@@ -86,7 +86,7 @@ const SLASH_SHAPE_A = scenario({
     "content is the CLI's own slash-command bookkeeping (`<command-message>{name}</command-message>\\n` " +
     "`<command-name>/{name}</command-name>\\n<command-args></command-args>`), parameterized by command name",
   writes: "one `user` transcript line carrying a fresh `promptId`, then the ordinary prompt line and the turn record",
-  arms: "none in this converter (nothing reaches the stream); the SIDECAR classifies the record on the file plane — a command the CLI answers itself is `user/slash_command` residue, never a prompt (shim-sidecar internal/convert/bookkeeping.go)",
+  arms: "none in this converter (nothing reaches the stream); the SIDECAR classifies the record on the file plane — a command the CLI answers itself is `user/slash_command` residue, never a prompt (src/sidecar/claude internal/convert/bookkeeping.go)",
   run(ctx) {
     const name = ctx.args === "" ? "compact" : ctx.args;
     ctx.log.debug({ turn: ctx.turn, branch: "slash-shape-a", command: name }, "fake Shape-A slash-command bookkeeping turn");
@@ -111,7 +111,7 @@ const SLASH_SHAPE_A_UNNAMED = scenario({
     "NOTHING on the stream — the same FILE-PLANE-ONLY \"user\"-typed record, but the WITHHELD-UNNAMED shape: only " +
     "`<local-command-stdout>...</local-command-stdout>`, with no `<command-name>` element at all",
   writes: "one `user` transcript line carrying a fresh `promptId`, then the ordinary prompt line and the turn record",
-  arms: "none in this converter (nothing reaches the stream); the SIDECAR classifies the record on the file plane as `user/local_command_output` residue, never a prompt (shim-sidecar internal/convert/bookkeeping.go)",
+  arms: "none in this converter (nothing reaches the stream); the SIDECAR classifies the record on the file plane as `user/local_command_output` residue, never a prompt (src/sidecar/claude internal/convert/bookkeeping.go)",
   run(ctx) {
     ctx.log.debug({ turn: ctx.turn, branch: "slash-shape-a-unnamed" }, "fake Shape-A withheld-unnamed bookkeeping turn");
     ctx.files.transcript.append({
@@ -395,7 +395,7 @@ const TOKENS_REMINDER = scenario({
   arms:
     "NOTHING IS STORED for it: the sidecar reads and classifies the line and then drops it — " +
     "`attachment/total_tokens_reminder` is on the never-persisted list (owner ruling 2026-09-13, " +
-    "shim-sidecar/internal/convert/neverpersist.go)",
+    "src/sidecar/claude/internal/convert/neverpersist.go)",
   run(ctx) {
     ctx.log.debug({ turn: ctx.turn, branch: "tokens-reminder" }, "fake total-tokens-reminder turn");
     ctx.attachment({

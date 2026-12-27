@@ -13,7 +13,7 @@ import { mkdirSync } from "node:fs";
 import { basename, isAbsolute, join } from "node:path";
 import { expect } from "vitest";
 
-import { EXIT_PROFILE_ENV } from "../../../../logging/ts/profile-session.js";
+import { EXIT_PROFILE_ENV } from "../../../../../src/logging/ts/profile-session.js";
 
 /** The variable a profiling run names each unit's profiles directory by. */
 export const PROFILE_DIR_ENV = "ZETTEL_TEST_PROFILE_DIR";

@@ -125,7 +125,7 @@ func isSDKEntrypoint(entrypoint string) bool {
 // zettelPeerPrefix begins the address Zettel's own peer messages are
 // sent from: an agent's prompt to another workspace is delivered as
 // `zettel:<sending workspace>`. Shared with the shim by contract
-// (shim/src/convert/peer.ts ZETTEL_PEER_PREFIX).
+// (agent-shim/claude/shim/src/convert/peer.ts ZETTEL_PEER_PREFIX).
 const zettelPeerPrefix = "zettel:"
 
 // isOwnPeerInjection reports whether a peer record is Zettel's own: a
@@ -244,7 +244,7 @@ func (c *Converter) peerMessage(record, message map[string]any, at Attribution, 
 		Id:     env.uuid,
 	}
 	// THE KIND IS THE VENDOR'S OWN MARKING, read exactly as the stream plane
-	// reads it (shim/src/convert/peer.ts peerKindOf): `origin.handback` is a
+	// reads it (agent-shim/claude/shim/src/convert/peer.ts peerKindOf): `origin.handback` is a
 	// subagent's hand-back, a stated `origin.senderTaskId` a message from an
 	// agent of this session, anything else another session's message.
 	switch {
@@ -264,7 +264,7 @@ func (c *Converter) peerMessage(record, message map[string]any, at Attribution, 
 
 // interSessionOf states what the vendor says about who sent an inter-session
 // message, read exactly as the stream plane reads it
-// (shim/src/convert/peer.ts interSessionOf): the sender's asserted session name,
+// (agent-shim/claude/shim/src/convert/peer.ts interSessionOf): the sender's asserted session name,
 // and the delivery id its own SendMessage result carries. Each is UNSET when the
 // vendor states none, never a stand-in.
 func interSessionOf(env envelope) *conversationv1.PeerMessageInterSession {

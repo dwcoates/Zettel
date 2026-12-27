@@ -10,10 +10,15 @@ for working on it are in `AGENTS.md`, and each system's own directory has an
 - `emacs/`: the init directory Zettel Emacs starts with, and the packages it pins.
 - `doom/`: what loads Zettel in a Doom Emacs of the user's own.
 - `daemon/`: the resident Go daemon and the `zettel` command.
-- `agent-shim/`: the shim that drives the Claude SDK, the store and the sidecar.
+- `agent-shim/`: the shim that drives the Claude SDK.
 - `webapp/`: the browser interface.
 - `src/services/`: the auxiliary services, one directory and Go module each
   (the knowledge graph service is `src/services/learn/`).
+- `src/store/`, `src/sidecar/claude/`: the record store and the file-plane
+  sidecar.
+- `src/shim/lock/`, `src/shim/vendor-holder/`, `src/sockethold/`: the processes
+  that run beside the shim and the daemon.
+- `src/logging/`: the shared logging library, Go and TypeScript.
 - `src/shared/`: the Go module the daemon and the services share.
 - `src/launcher/`: the macOS app.
 - `src/metrics/`: the metrics store's manifest and scrape config.

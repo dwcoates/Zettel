@@ -32,9 +32,9 @@ make_tree() {
     mkdir -p \
         "$bin" \
         "$tree/daemon" \
-        "$tree/agent-shim/claude/shim-sidecar" \
-        "$tree/agent-shim/shim-store" \
-        "$tree/agent-shim/logging/go" \
+        "$tree/src/sidecar/claude" \
+        "$tree/src/store" \
+        "$tree/src/logging/go" \
         "$tree/agent-shim/claude/shim/src" \
         "$tree/webapp/src" \
         "$tree/lisp"
@@ -60,7 +60,7 @@ make_tree() {
         '  logger.With(logging.Context{Level: "warn"}).Log("decision")' \
         '  logger.With(logging.Context{Level: "error"}).Log("failed")' \
         '  logger.LogVerbose("detail")' \
-        '}' >"$tree/agent-shim/claude/shim-sidecar/main.go"
+        '}' >"$tree/src/sidecar/claude/main.go"
     printf '%s\n' \
         'package store' \
         'func run() {' \
@@ -68,11 +68,11 @@ make_tree() {
         '  logger.Log(logging.Fields{Level: "warn"}, "decision")' \
         '  logger.Log(logging.Fields{Level: "error"}, "failed")' \
         '  logger.LogVerbose(logging.Fields{}, "detail")' \
-        '}' >"$tree/agent-shim/shim-store/main.go"
+        '}' >"$tree/src/store/main.go"
     printf '%s\n' \
         'package logging' \
         'func Timestamp() string { return "" }' \
-        >"$tree/agent-shim/logging/go/timestamp.go"
+        >"$tree/src/logging/go/timestamp.go"
     printf '%s\n' \
         'log.debug({}, "detail");' \
         'log.info({}, "start");' \

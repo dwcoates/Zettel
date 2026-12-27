@@ -582,7 +582,7 @@ func bashSpilledOutput(result map[string]any, total uint64) *conversationv1.Agen
 // A SEND TO ANOTHER CLAUDE SESSION reached no agent of this one: its result
 // names no pin and no resumed agent, only the vendor's `msg_id` for the
 // delivery, so it settles on the peer_session recipient, exactly as the stream
-// plane settles it (shim/src/convert/tools/send-message.ts).
+// plane settles it (agent-shim/claude/shim/src/convert/tools/send-message.ts).
 func sendMessageSuccess(call openCall, result map[string]any, ts int64) *conversationv1.AgentSendMessageSuccess {
 	success := &conversationv1.AgentSendMessageSuccess{
 		SettledAt: settledAt(ts, call.startedAt),

@@ -164,9 +164,9 @@ func TestNoSystemsIntegrationSuiteRunsAnotherSystem(t *testing.T) {
 	}{
 		{dir: "daemon/integration", skip: "harness", forbidden: []*regexp.Regexp{
 			regexp.MustCompile(`ServiceBinaries\s*:`), regexp.MustCompile(`shim-store"`), regexp.MustCompile(`shim-sidecar"`)}},
-		{dir: "agent-shim/claude/shim-sidecar/integration", forbidden: []*regexp.Regexp{
+		{dir: "src/sidecar/claude/integration", forbidden: []*regexp.Regexp{
 			regexp.MustCompile(`"shim-store"`), regexp.MustCompile(`"zettel"`), regexp.MustCompile(`storeBinary`)}},
-		{dir: "agent-shim/shim-store/integration", forbidden: []*regexp.Regexp{
+		{dir: "src/store/integration", forbidden: []*regexp.Regexp{
 			regexp.MustCompile(`"shim-claude-sidecar"\)`), regexp.MustCompile(`shim-sidecar"`), regexp.MustCompile(`"zettel"`), regexp.MustCompile(`dist/main\.js`)}},
 		{dir: "agent-shim/claude/shim/test/integration", forbidden: []*regexp.Regexp{
 			regexp.MustCompile(`shim-store`), regexp.MustCompile(`shim-sidecar`), regexp.MustCompile(`zettel"`)}},

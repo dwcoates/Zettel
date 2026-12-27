@@ -12,7 +12,7 @@
     "The shim's is `KEEPALIVE_PROMPT_MARKER`, and its prompt",
     "`keepalivePromptText(1)` (agent-shim/claude/shim/src/engine/keepalive.ts);",
     "the sidecar's is `KeepaliveMarker`",
-    "(agent-shim/claude/shim-sidecar/internal/convert/keepalive.go)."
+    "(src/sidecar/claude/internal/convert/keepalive.go)."
   ],
   "marker": "<!--zettel:keepalive-->",
   "prompt": "<!--zettel:keepalive-->\nRespond with the single character \".\" and nothing else. (1)"

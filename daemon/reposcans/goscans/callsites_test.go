@@ -75,8 +75,8 @@ func TestTheStoreAndEveryFakeValidateThroughThisPackage(t *testing.T) {
 	// Arrange: the Zettel root, two directories up.
 	root := sourcescan.RepoRoot(t)
 	callers := []string{
-		"agent-shim/shim-store/internal/server/validate.go",
-		"agent-shim/claude/shim-sidecar/integration/helpers_test.go",
+		"src/store/internal/server/validate.go",
+		"src/sidecar/claude/integration/helpers_test.go",
 	}
 	// storewrite itself states the rule, and this suite spells it.
 	self := filepath.Join(root, "proto", "helpers", "go", "storewrite")
@@ -207,14 +207,14 @@ func TestNoSuiteSpellsTheServingPredicateItself(t *testing.T) {
 }
 
 // TestSingletonServicesBindThroughTheSharedHelper pins the extraction of the
-// socket binding (agent-shim/logging/go/singletonsocket): no launchd service
+// socket binding (src/logging/go/singletonsocket): no launchd service
 // (the store, the sidecar, learn) binds a unix socket by hand, so the
 // occupied/stale/non-socket/owner-only rules can never drift between them.
 func TestSingletonServicesBindThroughTheSharedHelper(t *testing.T) {
 	// Arrange
 	root := sourcescan.RepoRoot(t)
 	handRolled := regexp.MustCompile(`net\.Listen\("unix"`)
-	for _, dir := range []string{"agent-shim/shim-store", "agent-shim/claude/shim-sidecar", "src/services/learn"} {
+	for _, dir := range []string{"src/store", "src/sidecar/claude", "src/services/learn"} {
 		scanned := 0
 		err := repofiles.WalkDir(filepath.Join(root, dir), func(path string, d os.DirEntry, err error) error {
 			if err != nil {
@@ -254,7 +254,7 @@ func TestSingletonServicesBindThroughTheSharedHelper(t *testing.T) {
 func TestChildgroupIsTheOnlyRepositorySelectorList(t *testing.T) {
 	// Arrange: the Zettel root, two directories up.
 	root := sourcescan.RepoRoot(t)
-	owner := filepath.Join(root, "agent-shim", "logging", "go", "childgroup")
+	owner := filepath.Join(root, "src", "logging", "go", "childgroup")
 	generated := filepath.Join(root, "proto", "gen")
 	scans := reposcansDir(root)
 	var offenders []string

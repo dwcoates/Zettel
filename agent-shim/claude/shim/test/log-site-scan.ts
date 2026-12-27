@@ -1,13 +1,13 @@
 /**
  * The shim's static scan of its log sites (docs/developer/logging-contract.md "Log sites"):
- * the shared scan (agent-shim/logging/ts/log-site-scan.ts) over the shim's
+ * the shared scan (src/logging/ts/log-site-scan.ts) over the shim's
  * call shape, `log.info(fields, template, values)` on a logger
  * `bindLog("scope", ...)` built.
  */
 import ts from "typescript";
-import { logSiteScan } from "../../../logging/ts/log-site-scan.js";
+import { logSiteScan } from "../../../../src/logging/ts/log-site-scan.js";
 
-export type { ScanResult, ScanSource, ScannedSite } from "../../../logging/ts/log-site-scan.js";
+export type { ScanResult, ScanSource, ScannedSite } from "../../../../src/logging/ts/log-site-scan.js";
 
 /** The shim's scan: its runtime (src/log.ts `SHIM_LOG_RUNTIME`) and call shape. */
 export const scanLogSites = logSiteScan(ts, {

@@ -1,4 +1,4 @@
-# shim-sidecar/integration/
+# src/sidecar/claude/integration/
 
 The sidecar's integration suite. Two module-wide rules govern every test here (`AGENTS.md`):
 

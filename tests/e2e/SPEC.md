@@ -4,7 +4,7 @@ Scope of this document: what to BUILD, not what to run. No test in this
 suite has been executed to produce this spec; every fact below comes from
 reading the contract docs, the proto changes, the two audit reports, the
 already-landed harnesses (`daemon/integration/harness`,
-`agent-shim/claude/shim-sidecar/integration`), and the fake-SDK source. Where
+`src/sidecar/claude/integration`), and the fake-SDK source. Where
 the contract is silent or the audit reports disagree with what the code
 looks like it does, that goes in section F, not into an assumption here.
 
@@ -19,9 +19,9 @@ looks like it does, that goes in section F, not into an assumption here.
 ### Why
 
 The daemon module (`daemon/go.mod`, `module zettel`) and the store
-module (`agent-shim/shim-store/go.mod`, `module zettel/shim-store`) are
+module (`src/store/go.mod`, `module zettel/shim-store`) are
 the only two Go modules in the repository today; the sidecar
-(`agent-shim/claude/shim-sidecar/go.mod`, `module
+(`src/sidecar/claude/go.mod`, `module
 zettel/shim-claude-sidecar`) is a third. `daemon/integration/harness` is
 `package harness`, importable as `zettel/daemon/integration/harness` — it
 lives inside the `zettel` module but NOT under `internal/`, so nothing
@@ -39,11 +39,11 @@ subdirectory of it.
 
 A sibling module importing an exported, non-`internal` package from another
 module by `replace` is the normal Go pattern for this (it is exactly how
-`agent-shim/shim-store` and `agent-shim/claude/shim-sidecar` already import
+`src/store` and `src/sidecar/claude` already import
 `zettel/proto` and `zettel/logging` from sibling directories). The one
 wrinkle: Go replace directives are NOT transitive. `daemon/go.mod` replaces
 `zettel/proto => ../proto/gen/go` and `zettel/logging =>
-../agent-shim/logging/go`, but those replaces apply only when `zettel`
+../src/logging/go`, but those replaces apply only when `zettel`
 is the main module. When `zettel/e2e` is the main module and it imports
 `zettel/daemon/integration/harness`, which itself imports
 `zettel/proto/...` and `zettel/logging`, the e2e module's own `go.mod`
@@ -71,15 +71,15 @@ replace zettel => ../daemon
 
 replace zettel/proto => ../proto/gen/go
 
-replace zettel/logging => ../agent-shim/logging/go
+replace zettel/logging => ../src/logging/go
 ```
 
-The store module (`agent-shim/shim-store`) and the sidecar module
-(`agent-shim/claude/shim-sidecar`) are NOT Go dependencies of `zettel/e2e`
+The store module (`src/store`) and the sidecar module
+(`src/sidecar/claude`) are NOT Go dependencies of `zettel/e2e`
 — the suite never imports their packages. It builds their binaries with
 `exec.Command("go", "build", ...)` run with `cmd.Dir` set to each module's
 own directory, exactly as the deleted `daemon/e2e`'s `buildShimStore` did and
-as `shim-sidecar/integration/helpers_test.go` does for the store today. A
+as `src/sidecar/claude/integration/helpers_test.go` does for the store today. A
 child `go build` inside a different module directory needs no `replace` in
 the parent: every module is one of the workspace (`go.work`), which builds what
 that module's own `go.mod` states.
@@ -213,8 +213,8 @@ value.
 | `zettel` | `harness.MainAt` (via seam 1) | `daemon/cmd/zettel` | `go` on PATH (else the whole run fails hard — the daemon is not optional) |
 | fake `git` | `harness.MainAt` | `daemon/integration/fakegit/git` | same |
 | real shim bundle | new `e2e` build helper, modeled on the deleted `daemon/e2e`'s `buildShim` | `agent-shim/claude/shim`, `node build.mjs` | `node` on PATH; `agent-shim/claude/shim/node_modules` present — **loud `requireDependency` FAILURE, never an implicit `npm ci`** (a skip only under `ZETTEL_E2E_ALLOW_MISSING_DEPS=1`; see `kit/stack/precondition.go`) |
-| `shim-store` | new `e2e` build helper, modeled on the deleted `daemon/e2e`'s `buildShimStore` and on `shim-sidecar/integration/helpers_test.go`'s `storeBinary` | `agent-shim/shim-store` (`go build -o <bin> .`) | `go` on PATH (already required) |
-| `shim-sidecar` | same pattern | `agent-shim/claude/shim-sidecar` (`go build -o <bin> .`) | same |
+| `shim-store` | new `e2e` build helper, modeled on the deleted `daemon/e2e`'s `buildShimStore` and on `src/sidecar/claude/integration/helpers_test.go`'s `storeBinary` | `src/store` (`go build -o <bin> .`) | `go` on PATH (already required) |
+| `shim-sidecar` | same pattern | `src/sidecar/claude` (`go build -o <bin> .`) | same |
 
 The shim bundle is built from source on every run, never from a
 gitignored, hand-rebuilt `dist/`, for the same reason the deleted suite's
@@ -255,7 +255,7 @@ One daemon + one store + one sidecar + the real shim (spawned per-session BY
 the daemon, never directly by the test):
 
 - `store` — `startRealStoreAt`-shaped helper (same idea as
-  `shim-sidecar/integration/helpers_test.go`'s `startRealStoreAt`): a fresh
+  `src/sidecar/claude/integration/helpers_test.go`'s `startRealStoreAt`): a fresh
   temp socket + a fresh temp `.db` file per test, `--socket`, `--db`,
   `--log`.
 - `sidecar` — spawned with `--store-socket <the store's socket>`,
@@ -263,7 +263,7 @@ the daemon, never directly by the test):
   comma-joined>`, `--spool-root <a fresh temp dir>`, `--log <a fresh temp
   file>`, plus the four interval/window flags below. `ZETTEL_STORE_SOCKET`
   and `ZETTEL_FORBID_VENDOR_CALLS=1` in its environment (mirrors
-  `startSidecar` in `shim-sidecar/integration/helpers_test.go` verbatim).
+  `startSidecar` in `src/sidecar/claude/integration/helpers_test.go` verbatim).
 - `daemon` — `harness.StartDaemon(t, harness.Opts{ShimNode: node, ShimMain:
   shimBundle, StoreSocket: store.Socket, ...})`. `d.DefaultConfigDir` / `d.MultiRepoConfigDir` — ALREADY
   produced by the existing harness's `NewConfigRoot` — ARE the per-account

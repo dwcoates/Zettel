@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { siteKey } from "../../../logging/ts/logsite.js";
+import { siteKey } from "../../../../src/logging/ts/logsite.js";
 import { filesUnder } from "./files-under.js";
 import { scanLogSites, type ScanSource } from "./log-site-scan.js";
 

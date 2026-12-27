@@ -10,7 +10,7 @@ import (
 
 // pprofEnvAddr is the environment variable the profiling surface's address
 // defaults from. Unset or empty means the capability is OFF, the shipped state.
-// It is the sidecar's own, for the reason the store's (shim-store/main.go) is.
+// It is the sidecar's own, for the reason the store's (src/store/main.go) is.
 const pprofEnvAddr = "ZETTEL_SIDECAR_PPROF_ADDR"
 
 // openPprofSurface opens the OPT-IN profiling surface and starts serving it.

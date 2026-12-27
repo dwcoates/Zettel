@@ -1,13 +1,13 @@
 /**
  * The owner suite for the shared TypeScript log level window at
- * `agent-shim/logging/ts/level-window.ts`, which the shim and the webapp both
+ * `src/logging/ts/level-window.ts`, which the shim and the webapp both
  * compile. Its selection is asserted against `proto/vocab/log-level-window.json`,
  * the cross-language contract Go and elisp answer too.
  */
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { LevelWindow, selectLevel, selectionNote, WINDOW_SECONDS } from "../../../logging/ts/level-window.js";
+import { LevelWindow, selectLevel, selectionNote, WINDOW_SECONDS } from "../../../../src/logging/ts/level-window.js";
 
 interface WindowFixture {
   window_seconds: number;

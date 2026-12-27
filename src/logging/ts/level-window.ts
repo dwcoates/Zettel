@@ -6,7 +6,7 @@
  * `ZETTEL_LOG_LEVEL_UNTIL`, the Unix second the window ends at, no more
  * than five minutes after the runtime reads it. Anything else starts at info,
  * and a window that ends while the runtime runs reverts to info by itself.
- * `agent-shim/logging/go` (window.go) holds the same answer for Go and
+ * `src/logging/go` (window.go) holds the same answer for Go and
  * `core.el` for elisp; `proto/vocab/log-level-window.json` is the seam the
  * three are asserted against.
  */

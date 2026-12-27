@@ -473,7 +473,7 @@ CASES
 
 # So is a module of the tree that names a newer Go than the host's.
 test_a_module_naming_a_newer_go_is_the_trees_failure() {
-    failed_build 'go: module ../agent-shim/logging/go requires go >= 1.24.9 (running go 1.24.6)'
+    failed_build 'go: module ../src/logging/go requires go >= 1.24.9 (running go 1.24.6)'
     if [ "$RUN_RC" -eq 65 ] && grep -q 'ERROR: the test runner in .*/tools/test/runner does not compile' "$FAILED_BUILD_TREE/stdout"; then
         pass "a module of the tree naming a newer Go is the tree's failure (65)"
     else

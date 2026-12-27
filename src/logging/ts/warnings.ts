@@ -5,7 +5,7 @@
  * warnings file beside its log, and its debug and info records only to the
  * log, so a reader of warnings opens the small warnings files alone.
  * `proto/vocab/log-warnings-sink.json` is the contract the Go
- * (`agent-shim/logging/go/warnings.go`), TypeScript and elisp copies each
+ * (`src/logging/go/warnings.go`), TypeScript and elisp copies each
  * assert.
  */
 

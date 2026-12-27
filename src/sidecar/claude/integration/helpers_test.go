@@ -89,8 +89,8 @@ const (
 // ---------------------------------------------------------------------------
 
 type layout struct {
-	integrationDir string // .../agent-shim/claude/shim-sidecar/integration
-	sidecarDir     string // .../agent-shim/claude/shim-sidecar
+	integrationDir string // .../src/sidecar/claude/integration
+	sidecarDir     string // .../src/sidecar/claude
 	agentShimDir   string // .../agent-shim
 	moduleRoot     string // ...
 	corpusDir      string // .../tests/testdata/corpus

@@ -59,7 +59,7 @@ func (e excuse) covers(name string) bool {
 // ownWaits are the files, or with a trailing slash the directories, that take
 // their waits from the standard library, each with why.
 var ownWaits = map[string]excuse{
-	"agent-shim/logging/go/clock/":              {why: "the one home of every wait"},
+	"src/logging/go/clock/":                     {why: "the one home of every wait"},
 	"daemon/integration/":                       {why: "the daemon's integration harness, which keeps its bounds on grantedclock"},
 	"src/shared/heldlistenertest/":              {why: "helpers of tests"},
 	"daemon/internal/sessionwatcher/watchtest/": {why: "helpers of tests"},
@@ -71,13 +71,13 @@ var ownWaits = map[string]excuse{
 // ownPolls are the test files, or with a trailing slash the directories, that
 // still poll, each with the names it polls by and why no event ends its wait.
 var ownPolls = map[string]excuse{
-	"agent-shim/logging/go/clock/system_test.go":        {names: []string{"time.NewTicker"}, why: "holds the shared clock's ticker to time.NewTicker itself"},
-	"agent-shim/shim-store/integration/helpers_test.go": {names: []string{"time.NewTicker"}, why: "reads a live store's CPU against its failure bound, and the kernel raises no event for CPU spent"},
-	"daemon/integration/grantedclock/beat.go":           {names: []string{"time.NewTicker"}, why: "the granted clock itself, a reading of the kernel's CPU accounting, which raises no event as it grows"},
-	"daemon/integration/harness/daemon.go":              {names: []string{"runtime.Gosched"}, why: "an exited process leaves the kernel's listing with no event"},
-	"daemon/integration/harness/procstate.go":           {names: []string{"time.NewTicker"}, why: "a stop taking hold of every thread raises no event"},
-	"daemon/integration/harness/proctable_darwin.go":    {names: []string{"time.NewTicker"}, why: "a process stopped before its exec ends raises no event, and its argv is unreadable until then"},
-	"daemon/internal/wsm/passstore_test.go":             {names: []string{"runtime.Gosched"}, why: "a semaphore tells nobody that a caller has joined its queue"},
+	"src/logging/go/clock/system_test.go":            {names: []string{"time.NewTicker"}, why: "holds the shared clock's ticker to time.NewTicker itself"},
+	"src/store/integration/helpers_test.go":          {names: []string{"time.NewTicker"}, why: "reads a live store's CPU against its failure bound, and the kernel raises no event for CPU spent"},
+	"daemon/integration/grantedclock/beat.go":        {names: []string{"time.NewTicker"}, why: "the granted clock itself, a reading of the kernel's CPU accounting, which raises no event as it grows"},
+	"daemon/integration/harness/daemon.go":           {names: []string{"runtime.Gosched"}, why: "an exited process leaves the kernel's listing with no event"},
+	"daemon/integration/harness/procstate.go":        {names: []string{"time.NewTicker"}, why: "a stop taking hold of every thread raises no event"},
+	"daemon/integration/harness/proctable_darwin.go": {names: []string{"time.NewTicker"}, why: "a process stopped before its exec ends raises no event, and its argv is unreadable until then"},
+	"daemon/internal/wsm/passstore_test.go":          {names: []string{"runtime.Gosched"}, why: "a semaphore tells nobody that a caller has joined its queue"},
 }
 
 // testSupport are the directories of code only tests run, beside every _test.go
@@ -414,8 +414,8 @@ func TestIsTestCode(t *testing.T) {
 		{"daemon/internal/merge/transfer.go", false},
 		{"daemon/integration/grantedclock/beat.go", true},
 		{"daemon/internal/sessionwatcher/watchtest/watchtest.go", true},
-		{"agent-shim/logging/go/kernelevent/awaittest/awaittest.go", true},
-		{"agent-shim/logging/go/kernelevent/follower.go", false},
+		{"src/logging/go/kernelevent/awaittest/awaittest.go", true},
+		{"src/logging/go/kernelevent/follower.go", false},
 		{"tests/e2e/kit/stack/world.go", true},
 		{"tools/test/runner/main.go", false},
 	} {
@@ -501,8 +501,8 @@ func TestReferencesSaysWhatItCannotParse(t *testing.T) {
 
 func TestExcuseNamesTheEntryAFileFallsUnder(t *testing.T) {
 	for _, tc := range []struct{ file, want string }{
-		{"agent-shim/logging/go/clock/system.go", "agent-shim/logging/go/clock/"},
-		{"agent-shim/logging/go/clockwork/x.go", ""},
+		{"src/logging/go/clock/system.go", "src/logging/go/clock/"},
+		{"src/logging/go/clockwork/x.go", ""},
 		{"daemon/internal/merge/transfer.go", ""},
 		{"bin/logs-reader.go", "bin/logs-reader.go"},
 		{"daemon/bin/logs-reader.go", ""},

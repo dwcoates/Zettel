@@ -4,7 +4,7 @@
  *
  * The shim and the webapp are separate packages with separate sinks, but their
  * records are read together, so the representation lives here rather than in
- * each package. `agent-shim/logging/go` holds the same answer for Go and
+ * each package. `src/logging/go` holds the same answer for Go and
  * `zettel-workspace--log-timestamp-format` in `core.el` holds it for elisp;
  * `proto/vocab/log-timestamp.json` is the seam the three are asserted against.
  */

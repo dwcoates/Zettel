@@ -1,5 +1,5 @@
 #!/bin/sh
-# A stand-in for agent-shim/shim-lock, speaking its protocol
+# A stand-in for src/shim/lock, speaking its protocol
 # (`--inherited PATH`, the shim's open lock file as descriptor 3): it answers
 # the one `locked` line and exits, leaving the lock with the shim.
 #

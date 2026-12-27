@@ -1,6 +1,6 @@
 /**
  * sdk/held-child.ts — the vendor child as the SDK sees it, held by
- * `vendor-holder` (agent-shim/vendor-holder) so it can outlive this shim.
+ * `vendor-holder` (src/shim/vendor-holder) so it can outlive this shim.
  *
  * The holder carries bytes and nothing else, so everything a swap needs to know
  * about those bytes is here: where a line ends, which control requests are
@@ -35,7 +35,7 @@ import { PassThrough, Writable } from "node:stream";
 import type { SpawnedProcess, SpawnOptions } from "@anthropic-ai/claude-agent-sdk";
 import { bindLog } from "../log.js";
 import { mkdirBelow } from "../mkdir-below.js";
-import { inZettelHome } from "../../../../logging/ts/home.js";
+import { inZettelHome } from "../../../../../src/logging/ts/home.js";
 import { replaceFile } from "../replace-file.js";
 
 const LOGGER = bindLog("shim.sdk.held-child", { component: "shim-held-child", operation: "shim.sdk.held-child" });

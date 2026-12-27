@@ -439,7 +439,7 @@ func TestWorkspaceLockPathOfADeletedWorktreeKeepsItsKey(t *testing.T) {
 }
 
 // TestHolderBinaryIsTheLockHoldersInstalledName pins the name deploy installs
-// the lock holder under (agent-shim/shim-lock) and the traffic measurement
+// the lock holder under (src/shim/lock) and the traffic measurement
 // recognizes it by.
 func TestHolderBinaryIsTheLockHoldersInstalledName(t *testing.T) {
 	// Act.

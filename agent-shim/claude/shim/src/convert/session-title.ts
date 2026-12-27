@@ -18,7 +18,7 @@
  * bytes — a converter does no I/O.
  *
  * THE SIDECAR IS UNAFFECTED. It classifies `ai-title` as a WITHHELD kind
- * (shim-sidecar internal/convert/convert.go) — CLI bookkeeping that must never
+ * (src/sidecar/claude internal/convert/convert.go) — CLI bookkeeping that must never
  * become a feed row — and that stays true: this is a session FACT pushed on
  * WatchSession, never a row, and it is never written to the store.
  */

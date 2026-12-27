@@ -1,13 +1,13 @@
 /**
  * The webapp's static scan of its log sites (docs/developer/logging-contract.md "Log
- * sites"): the shared scan (agent-shim/logging/ts/log-site-scan.ts) over the
+ * sites"): the shared scan (src/logging/ts/log-site-scan.ts) over the
  * webapp's call shape, `log.info(template, fields, values)` on a logger
  * `createLogger("scope")` built.
  */
 import ts from "typescript";
-import { logSiteScan } from "../../agent-shim/logging/ts/log-site-scan.js";
+import { logSiteScan } from "../../src/logging/ts/log-site-scan.js";
 
-export type { ScanResult, ScanSource, ScannedSite } from "../../agent-shim/logging/ts/log-site-scan.js";
+export type { ScanResult, ScanSource, ScannedSite } from "../../src/logging/ts/log-site-scan.js";
 
 /** The webapp's scan: its runtime (src/log.ts `WEBAPP_LOG_RUNTIME`) and call shape. */
 export const scanLogSites = logSiteScan(ts, {

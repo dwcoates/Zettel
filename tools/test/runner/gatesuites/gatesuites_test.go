@@ -45,7 +45,7 @@ func TestSelectNarrowsByBlastRadius(t *testing.T) {
 		},
 		{
 			name:  "the shared logging module selects its consumers and the cross-system suite",
-			paths: []string{"agent-shim/logging/go/log.go"},
+			paths: []string{"src/logging/go/log.go"},
 			want:  []string{"daemon", "sidecar", "store", "lock", "vendor-holder", "sockethold", "learn", "shared", "chessboard", "login", "news-digest", "resources", "watcher", "wifi", "testservice", "shim", "webapp", "webapp-rules", "webapp-webkit", "build-frontend-harness", "testrun", "logging", "logging-density", "e2e-kit", "e2e", "repo-scans", "personal-values-harness"},
 		},
 		{
@@ -110,7 +110,7 @@ func TestSelectNarrowsByBlastRadius(t *testing.T) {
 		},
 		{
 			name:  "a sidecar change selects the sidecar suite and the end-to-end suites",
-			paths: []string{"agent-shim/claude/shim-sidecar/main.go"},
+			paths: []string{"src/sidecar/claude/main.go"},
 			want:  []string{"sidecar", "e2e", "repo-scans", "requirements-manifests-harness"},
 		},
 		{
@@ -145,7 +145,7 @@ func TestSelectNarrowsByBlastRadius(t *testing.T) {
 		},
 		{
 			name:  "a store change selects the store suite and the end-to-end suites",
-			paths: []string{"agent-shim/shim-store/main.go"},
+			paths: []string{"src/store/main.go"},
 			want:  []string{"store", "e2e", "repo-scans", "requirements-manifests-harness"},
 		},
 		{
@@ -262,7 +262,7 @@ func TestSelectTheDaemonsBuiltConfigKeepsEveryDaemonSuite(t *testing.T) {
 func TestEveryInputOfAHarnessSelectsIt(t *testing.T) {
 	// What the personal-value check imports, through its own imports.
 	imported := map[string][]string{"personal-values-harness": {
-		"agent-shim/claude/shim/scripts/capture/anonymize.mjs", "agent-shim/claude/shim/scripts/capture/capture.mjs", "agent-shim/logging/ts/home.ts",
+		"agent-shim/claude/shim/scripts/capture/anonymize.mjs", "agent-shim/claude/shim/scripts/capture/capture.mjs", "src/logging/ts/home.ts",
 	}}
 	for _, name := range []string{"requirements-manifests-harness", "requirements-harness", "personal-values-harness", "home-lib-harness", "background-harness", "proto", "launcher"} {
 		suite, ok := roster.Lookup(name)
@@ -372,7 +372,7 @@ func TestSelectRunnerScriptSelectsEverything(t *testing.T) {
 // real lock helper, and the end-to-end suites.
 func TestSelectMapsShimLockToItsSuiteAndTheShims(t *testing.T) {
 	// Act.
-	got := Select([]string{"agent-shim/shim-lock/main.go"})
+	got := Select([]string{"src/shim/lock/main.go"})
 
 	// Assert.
 	want := strings.Join(inRosterOrder(setOf([]string{"lock", "shim", "sidecar", "e2e", "repo-scans", "requirements-manifests-harness"})), ",")
@@ -386,7 +386,7 @@ func TestSelectMapsShimLockToItsSuiteAndTheShims(t *testing.T) {
 // child with the real one, and the scans.
 func TestSelectMapsTheVendorHolderToItsSuiteAndTheShims(t *testing.T) {
 	// Act.
-	got := Select([]string{"agent-shim/vendor-holder/main.go"})
+	got := Select([]string{"src/shim/vendor-holder/main.go"})
 
 	// Assert.
 	want := strings.Join(inRosterOrder(setOf([]string{"vendor-holder", "shim", "repo-scans", "requirements-manifests-harness"})), ",")
@@ -399,7 +399,7 @@ func TestSelectMapsTheVendorHolderToItsSuiteAndTheShims(t *testing.T) {
 // own suite, the end-to-end suites and the scans.
 func TestSelectMapsTheSocketHolderToItsSuite(t *testing.T) {
 	// Act.
-	got := Select([]string{"agent-shim/sockethold/main.go"})
+	got := Select([]string{"src/sockethold/main.go"})
 
 	// Assert.
 	want := strings.Join(inRosterOrder(setOf([]string{"sockethold", "e2e", "repo-scans"})), ",")

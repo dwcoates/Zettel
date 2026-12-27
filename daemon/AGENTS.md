@@ -4348,7 +4348,7 @@ outlived every daemon generation and exhausted the kernel's network buffers
   (`src/shared/dirpath/dirpath_darwin.go`); where it does not (`SOCK_CLOEXEC` and
   `kqueue` have no flag on macOS), create the descriptor and call
   `unix.CloseOnExec` under `syscall.ForkLock.RLock()`, as
-  `agent-shim/logging/go/kernelevent/exit_darwin.go` (`newQueue`) does, with a test reading
+  `src/logging/go/kernelevent/exit_darwin.go` (`newQueue`) does, with a test reading
   `F_GETFD`.
 - A descriptor meant for a child goes through `exec.Cmd.ExtraFiles`, the one
   sanctioned inheritance (`internal/shimclient` hands the shim its log sink

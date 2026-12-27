@@ -21,7 +21,7 @@ reference only: `internal/workspace/merge/` (git edge cases),
   `github.com/google/uuid`, `github.com/creack/pty` (login pty),
   `google.golang.org/protobuf`. Replace directives stay:
   `zettel/proto => ../proto/gen/go`, `zettel/logging =>
-  ../agent-shim/logging/go`, `zettel/wire => ../agent-shim/wire`.
+  ../src/logging/go`, `zettel/wire => ../agent-shim/wire`.
 - `proto/gen/go/go.mod` requires `connectrpc.com/connect v1.17.0` (landed by
   the project lead); the daemon pins the same version.
 - `agent-shim/wire` is NOT imported by the rebuild; once nothing in the
@@ -187,7 +187,7 @@ and drain controller never import each other; they meet at the contracts
   name, would overflow, loudly.
 - `vh/<workspace-id>.<8 hex>.*` — the socket, the exit file and the stderr
   of the `vendor-holder` process that holds a session's vendor child
-  (`agent-shim/vendor-holder/AGENTS.md`). The shim makes and removes them. The
+  (`src/shim/vendor-holder/AGENTS.md`). The shim makes and removes them. The
   state a session moves between two shims with is beside its identity instead,
   `shim/<workspace key>/carry/*.carry`.
 - `intent/manifest.json` — the stand-down intent manifest (pid + intent per

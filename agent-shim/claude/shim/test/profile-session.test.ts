@@ -1,6 +1,6 @@
 /**
  * The owner suite for the shared TypeScript profiling session contract at
- * `agent-shim/logging/ts/profile-session.ts`, asserted against
+ * `src/logging/ts/profile-session.ts`, asserted against
  * `proto/vocab/profile-session.json`, the contract Go and elisp answer too.
  */
 import { readFileSync } from "node:fs";
@@ -17,8 +17,8 @@ import {
   SIGNAL,
   profilesRoot,
   validSession,
-} from "../../../logging/ts/profile-session.js";
-import { HOME_ENV } from "../../../logging/ts/home.js";
+} from "../../../../src/logging/ts/profile-session.js";
+import { HOME_ENV } from "../../../../src/logging/ts/home.js";
 
 interface SessionFixture {
   root_env: string;

@@ -64,7 +64,7 @@
  * So a child process TAKES the lock and this process HOLDS it. A flock belongs
  * to the open file description, which a descriptor handed to a child shares:
  * this process opens the lock file, runs `shim-lock --inherited <path>`
- * (agent-shim/shim-lock) with that descriptor as its descriptor 3, and the
+ * (src/shim/lock) with that descriptor as its descriptor 3, and the
  * lock the helper takes is still held, on this process's own descriptor, once
  * the helper has exited. Both properties survive intact: the lock is a real
  * kernel flock on the path the daemon probes, and when THIS process dies
@@ -82,7 +82,7 @@ import path from "node:path";
 import { spawn, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
 import { bindLog } from "./log.js";
-import { inZettelHome } from "../../../logging/ts/home.js";
+import { inZettelHome } from "../../../../src/logging/ts/home.js";
 
 const COMPONENT = "shim-session-lock";
 const LOGGER = bindLog("shim.locks", { component: COMPONENT, operation: "shim.session-lock.lifecycle" });

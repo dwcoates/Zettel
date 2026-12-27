@@ -12,12 +12,12 @@
 go 1.24.0
 
 use (
-	./agent-shim/claude/shim-sidecar
-	./agent-shim/logging/go
-	./agent-shim/shim-lock
-	./agent-shim/shim-store
-	./agent-shim/sockethold
-	./agent-shim/vendor-holder
+	./src/sidecar/claude
+	./src/logging/go
+	./src/shim/lock
+	./src/store
+	./src/sockethold
+	./src/shim/vendor-holder
 	./daemon
 	./daemon/reposcans
 	./lisp/testsupport/fakedaemon

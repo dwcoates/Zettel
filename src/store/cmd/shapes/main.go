@@ -4,7 +4,7 @@
 // IT IS A DISCOVERY TOOL AND NOTHING READS IT AT RUNTIME. The catalog exists so
 // a human can ask what the vendor is emitting that this system does not model,
 // and a discovery surface reachable only by `sqlite3` is one nobody consults.
-// Run it with `make -C agent-shim/shim-store shapes`.
+// Run it with `make -C src/store shapes`.
 package main
 
 import (

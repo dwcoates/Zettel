@@ -60,7 +60,7 @@ func (f familyJoin) ways() int {
 // sidecar counts here and not in retiredPin.tier: a family is about any two
 // systems, a retired step about the shim's half and the daemon's.
 func pinSystem(p retiredPin) string {
-	if p.flag == "-go" && strings.HasPrefix(p.path, "agent-shim/claude/shim-sidecar") {
+	if p.flag == "-go" && strings.HasPrefix(p.path, "src/sidecar/claude") {
 		return "sidecar"
 	}
 	return p.tier()
@@ -101,7 +101,7 @@ var seamFamilies = map[string]familyJoin{
 	// Each side holds the marker against the one vocabulary file.
 	"keepalive-marker": {pinned: []retiredPin{
 		{"-vitest", "agent-shim/claude/shim/test/engine/keepalive.test.ts", "the keep-alive prompt is exactly the marker and the prompt the sidecar is held to"},
-		{"-go", "agent-shim/claude/shim-sidecar/internal/convert", "TestTheShimsKeepalivePromptIsWithheld"},
+		{"-go", "src/sidecar/claude/internal/convert", "TestTheShimsKeepalivePromptIsWithheld"},
 	}},
 	// A session fact is drawn in the footer or the topbar, or in neither.
 	"session-footer": {pinned: []retiredPin{
@@ -220,9 +220,9 @@ func TestCheckSeamFamiliesNamesEachBrokenJoin(t *testing.T) {
 		}
 	}
 	write("agent-shim/claude/shim/test/marker.test.ts", `describe("the marker", () => { it("is written", () => {}); });`)
-	write("agent-shim/claude/shim-sidecar/marker_test.go", "package sidecar\n\nimport \"testing\"\n\nfunc TestTheMarkerIsRead(t *testing.T) {}\n")
+	write("src/sidecar/claude/marker_test.go", "package sidecar\n\nimport \"testing\"\n\nfunc TestTheMarkerIsRead(t *testing.T) {}\n")
 	shim := retiredPin{"-vitest", "agent-shim/claude/shim/test/marker.test.ts", "the marker is written"}
-	sidecar := retiredPin{"-go", "agent-shim/claude/shim-sidecar", "TestTheMarkerIsRead"}
+	sidecar := retiredPin{"-go", "src/sidecar/claude", "TestTheMarkerIsRead"}
 	good := func() (map[string]familyJoin, halvesByScenario, map[string][]string) {
 		return map[string]familyJoin{"spool": {crosses: "a file"}, "card": {projected: "frames"}, "marker": {pinned: []retiredPin{shim, sidecar}}},
 			halvesByScenario{"a": whole("spool"), "b": whole("card"), "m": whole("marker")},

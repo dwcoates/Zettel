@@ -146,8 +146,8 @@ func TestASmallVitestFilesKeyHoldsNoFileItDoesNotRead(t *testing.T) {
 			lacks: []string{web + "AGENTS.md", web + "src/styles.css", web + "src/main.ts", web + "test/setup.ts"}},
 		{suite: "shim", file: "test/api-usage.test.ts",
 			holds: []string{shim + "test/api-usage.test.ts", shim + "src/api-usage.ts", shim + "test/setup.ts", shim + "vitest.config.ts"},
-			lacks: []string{shim + "AGENTS.md", shim + "src/main.ts", shim + "test/home.test.ts", "agent-shim/shim-lock/main.go",
-				"agent-shim/vendor-holder/main.go", "agent-shim/logging/go/go.mod", "tests/testdata/corpus/MANIFEST.md", "metaprompt.md"}},
+			lacks: []string{shim + "AGENTS.md", shim + "src/main.ts", shim + "test/home.test.ts", "src/shim/lock/main.go",
+				"src/shim/vendor-holder/main.go", "src/logging/go/go.mod", "tests/testdata/corpus/MANIFEST.md", "metaprompt.md"}},
 	}
 	repo := testdir.RepoRoot(t)
 	for _, tt := range tests {
@@ -215,7 +215,7 @@ func TestADocumentIsReadByTheUnitsThatNameItAlone(t *testing.T) {
 		{"webapp/AGENTS.md", []string{"repo-scans .", "repo-scans checkoutscans"}, false},
 		{"daemon/AGENTS.md", []string{"repo-scans .", "repo-scans checkoutscans"}, true},
 		{"src/services/resources/AGENTS.md", []string{"repo-scans .", "repo-scans agreements", "repo-scans checkoutscans"}, true},
-		{"agent-shim/claude/shim-sidecar/AGENTS.md", []string{"repo-scans .", "repo-scans checkoutscans"}, true},
+		{"src/sidecar/claude/AGENTS.md", []string{"repo-scans .", "repo-scans checkoutscans"}, true},
 	}
 	repo := testdir.RepoRoot(t)
 	d := Deps{Repo: repo}

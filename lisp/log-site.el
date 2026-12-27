@@ -23,7 +23,7 @@
 ;; A SITE'S KEY is the first 12 hex characters of the sha256 of the
 ;; runtime ("emacs"), the function the call is written in, and the template,
 ;; joined by NUL bytes -- the Go reference's derivation exactly
-;; (agent-shim/logging/go/logsite).
+;; (src/logging/go/logsite).
 ;;
 ;; THE FUNCTION is the call's innermost enclosing named definition -- a
 ;; `defun', `cl-defun', `cl-defmethod', `defmacro', `define-minor-mode',

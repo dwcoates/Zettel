@@ -25,8 +25,8 @@ func TestEveryRuntimeOpensItsMetricsThroughTheSharedHelpers(t *testing.T) {
 		helper string
 	}{
 		"daemon":  {filepath.Join(root, "daemon"), "OpenRunning"},
-		"store":   {filepath.Join(root, "agent-shim", "shim-store"), "OpenService"},
-		"sidecar": {filepath.Join(root, "agent-shim", "claude", "shim-sidecar"), "OpenService"},
+		"store":   {filepath.Join(root, "src", "store"), "OpenService"},
+		"sidecar": {filepath.Join(root, "src", "sidecar", "claude"), "OpenService"},
 	}
 	direct := regexp.MustCompile(`\bmetrics\.(Open|OpenSelf|NewRegistry)\(`)
 

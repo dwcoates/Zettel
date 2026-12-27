@@ -114,7 +114,7 @@ type sink struct {
 }
 
 // warningsSuffix ends every warnings file: logging.WarningsPath
-// (agent-shim/logging/go/warnings.go) inserts ".warn" before a final ".log".
+// (src/logging/go/warnings.go) inserts ".warn" before a final ".log".
 // This reader is one standalone file built without the module, so the rule
 // is restated here; proto/vocab/log-warnings-sink.json is the contract and
 // bin/test-logs.sh reads fixtures named by it.
@@ -647,7 +647,7 @@ func generationFiles(selectedSink sink) ([]string, string, []sinkFinding, int) {
 	return files, "", findings, len(orphans)
 }
 
-// sinkRetention is logging.DefaultRetention (agent-shim/logging/go
+// sinkRetention is logging.DefaultRetention (src/logging/go
 // retention.go): every log file is removed three days after its last write.
 // This reader is one standalone file built without the module, so the number
 // is restated here and pinned to the library's by

@@ -17,7 +17,7 @@ func TestEveryRestatementOfTheLogRetentionMatchesTheLibrary(t *testing.T) {
 		file string
 		want string
 	}{
-		{file: "agent-shim/logging/go/retention.go", want: "const DefaultRetention = 72 * time.Hour"},
+		{file: "src/logging/go/retention.go", want: "const DefaultRetention = 72 * time.Hour"},
 		{file: "bin/logs-reader.go", want: "const sinkRetention = 72 * time.Hour"},
 		{file: "lisp/core.el", want: "(defcustom zettel-workspace-log-retention-seconds (* 3 86400)"},
 	}

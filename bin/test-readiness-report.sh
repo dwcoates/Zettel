@@ -92,7 +92,7 @@ system_source_file() {
         webapp)                      printf 'webapp/src/main.ts' ;;
         agent-shim/claude/shim)      printf 'agent-shim/claude/shim/src/main.ts' ;;
         launcher)                    printf 'src/launcher/Sources/Zettel/main.swift' ;;
-        agent-shim/claude/shim-sidecar|agent-shim/shim-store|agent-shim/shim-lock|agent-shim/vendor-holder|src/services/*)
+        src/sidecar/claude|src/store|src/shim/lock|src/shim/vendor-holder|src/services/*)
                                      printf '%s/main.go' "$1" ;;
     esac
 }
@@ -118,10 +118,10 @@ relpath_to() {
 make_repo() {
     local root="$1" n=0 d
     mkdir -p "$root/bin" "$root/daemon/bin" "$root/proto" \
-             "$root/agent-shim/shim-store" \
+             "$root/src/store" \
              "$root/agent-shim/claude/shim/dist" \
-             "$root/agent-shim/claude/shim-sidecar" \
-             "$root/agent-shim/shim-lock" "$root/agent-shim/vendor-holder" "$root/src/services/learn" "$root/src/launcher" \
+             "$root/src/sidecar/claude" \
+             "$root/src/shim/lock" "$root/src/shim/vendor-holder" "$root/src/services/learn" "$root/src/launcher" \
              "$root/webapp/dist" "$root/home/Zettel Home/bin"
     cp "$SCRIPT_UNDER_TEST" "$root/bin/readiness-report.sh"
     cp "$LIB_UNDER_TEST" "$root/bin/lib-deploy-stamp.sh"
@@ -138,9 +138,9 @@ make_repo() {
     # Every system gets one real source file in its build's source set (the
     # file touch_system edits) and, for a Go system, the go.mod whose
     # `replace` lines say which modules it compiles from, as the real ones do.
-    for d in proto agent-shim/shim-store \
-             agent-shim/claude/shim agent-shim/claude/shim-sidecar \
-             agent-shim/shim-lock agent-shim/vendor-holder src/services/learn src/services/chessboard src/services/login src/services/news-digest \
+    for d in proto src/store \
+             agent-shim/claude/shim src/sidecar/claude \
+             src/shim/lock src/shim/vendor-holder src/services/learn src/services/chessboard src/services/login src/services/news-digest \
              src/services/resources src/services/watcher src/services/wifi launcher webapp daemon; do
         f="$(system_source_file "$d")"
         mkdir -p "$(dirname "$root/$f")"
@@ -150,7 +150,7 @@ make_repo() {
             : > "$root/src/launcher/Package.swift"; : > "$root/src/launcher/Package.resolved"; : > "$root/src/launcher/Bundle/Info.plist"
         fi
         case "$d" in
-            daemon|agent-shim/shim-store|agent-shim/claude/shim-sidecar|src/services/*)
+            daemon|src/store|src/sidecar/claude|src/services/*)
                 printf 'module m\nreplace zettel/proto => %s\n' "$(relpath_to "$d" proto/gen/go)" > "$root/$(go_module_dir "$d")/go.mod"
                 # Only the daemon compiles the test runner's roster in.
                 [ "$d" != daemon ] || printf 'replace zettel/testrun => %s\n' "$(relpath_to "$d" tools/test/runner)" >> "$root/daemon/go.mod" ;;

@@ -9,7 +9,7 @@
  */
 import { writeSync } from "node:fs";
 import { vi } from "vitest";
-import { renderTemplate } from "../../../logging/ts/logsite.js";
+import { renderTemplate } from "../../../../src/logging/ts/logsite.js";
 import type { LogFields, LogMessage, ShimLogMethod } from "../src/log.js";
 
 /** A persisted log record, as the canonical logger writes one. */

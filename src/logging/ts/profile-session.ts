@@ -5,7 +5,7 @@
  * `<root>/active` and closes it by removing that file; a runtime reconciles on
  * SIGWINCH, starting a profile into `<root>/<id>/` or stopping one, and stops
  * by itself after `MAX_SECONDS`. While it listens it holds an armed marker,
- * `<root>/armed/<runtime>-<pid>`. `agent-shim/logging/go/profiling` holds the
+ * `<root>/armed/<runtime>-<pid>`. `src/logging/go/profiling` holds the
  * same answer for Go and `profiling.el` for elisp;
  * `proto/vocab/profile-session.json` is the seam the three are asserted
  * against.
