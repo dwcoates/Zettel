@@ -24,6 +24,7 @@ var parentMakers = map[string]int{
 	"internal/deploy/install.go":                               2, // the live install targets
 	"../src/shared/dlog/runlog.go":                             1, // the run log, opened as its program starts
 	"../src/shared/dlog/sink.go":                               1, // the link directory in a workspace's worktree
+	"../src/shared/layout/layouttest/layouttest.go":            1, // a test's own checkout tree
 	"internal/handovercheck/handovercheck.go":                  4, // a check's own temporary tree
 	"../src/services/wifi/internal/hotspotdata/hotspotdata.go": 1, // a command run with no daemon
 	"internal/merge/failingtests.go":                           1, // a repository's git directory

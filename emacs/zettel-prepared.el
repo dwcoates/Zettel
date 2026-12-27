@@ -40,6 +40,7 @@
 (declare-function comp--install-trampoline "comp.c" (subr-name trampoline))
 (declare-function comp-subr-trampoline-install "comp-run" (subr-name))
 (declare-function native-elisp-load "comp.c" (filename &optional late-load))
+(declare-function zettel-checkout-source "checkout-layout" (name &optional root))
 (declare-function zettel-after-start "zettel-after-start" ())
 (declare-function zettel-home "home" (&optional path))
 

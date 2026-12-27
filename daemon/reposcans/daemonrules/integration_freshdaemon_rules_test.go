@@ -38,6 +38,7 @@ var freshDaemonTests = map[string]string{
 	"TestABatchThroughAConflictAndAFailingTestIsDrawnAlikeEverywhere":                   "its landing deploys, and a daemon runs one deploy at a time",
 	"TestALandedMergeIsSeenByEveryObserver":                                             "its landing deploys, and a daemon runs one deploy at a time",
 	"TestATestsDaemonIsProfiledAndCountedUnderItsTest":                                  "its subject is what the harness wires where a test starts a daemon",
+	"TestADeployOfACommitThatMovesEveryLayoutEntryTakesEverythingFromTheNewPlaces":      "its deploy hands over to a successor, from artifacts its own checkout holds, a boot option",
 	"TestCrashBootAdoptsARunningShimWithoutASecondSpawn":                                "its daemon is killed and booted again",
 	"TestAFinishedWorkflowRunIsToldThroughTheRealWatcher":                               "a real Watcher attaches its state file, a boot option, since the shared daemons keep their state in memory",
 	"TestADaemonStandsDownWhenWhatItOwnsOnDiskVanishes":                                 "it removes its daemon's state root",

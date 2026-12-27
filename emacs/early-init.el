@@ -18,6 +18,8 @@
   (zettel-checkout-find (file-name-directory (file-truename load-file-name)))
   "The checkout of Zettel this Emacs runs, as a directory name.")
 
+(declare-function zettel-checkout-find "checkout-layout" (from))
+(declare-function zettel-checkout-source "checkout-layout" (name &optional root))
 (declare-function zettel-home "home" (&optional path))
 (declare-function zettel-warnings-hold "warning-route" ())
 (declare-function zettel-warnings-install "warning-route" ())

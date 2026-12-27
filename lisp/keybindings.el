@@ -30,6 +30,9 @@
 ;; Cross-file forward declarations.  These sources load in the dependency
 ;; order loader.el establishes and resolve each other's calls at call time,
 ;; so the declarations below exist for the byte-compiler alone.
+;; `zettel-workspace--checkout-root' is defined by loader.el, which loads this file.
+(defvar zettel-workspace--checkout-root)
+(declare-function zettel-workspace--elisp-loader-file "elisp-cache" (root))
 (declare-function zettel-workspace--live-ws-names "workspace")
 (declare-function zettel-workspace-refill-keymap "core" (map fill))
 (declare-function zettel-keys-leader "keys" (table))
