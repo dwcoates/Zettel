@@ -248,6 +248,45 @@ func TestFakeDeployBuilderStagesANewerShimOnlyWhenAsked(t *testing.T) {
 	}
 }
 
+// TestAStaleAllBuildStagesADaemonThatRunsAndNotesItsStarts pins the build a
+// successor really starts from: a newer shim and webapp, and a daemon that
+// notes each start beside its own file and runs the harness's binary.
+//
+// Not parallel: it points the package's daemon binary at a stand-in.
+func TestAStaleAllBuildStagesADaemonThatRunsAndNotesItsStarts(t *testing.T) {
+	// Arrange
+	dir := t.TempDir()
+	previous := daemonBinary
+	daemonBinary = writeStandIn(t, dir, "zettel", "#!/bin/sh\necho \"ran $*\"\n")
+	t.Cleanup(func() { daemonBinary = previous })
+	b := NewFakeDeployBuilder(t, filepath.Join(dir, "bin"), DeploySources{
+		ShimMain: writeStandIn(t, dir, "main.js", "// shim\n"), WebappDist: NewFakeWebappDist(t, filepath.Join(dir, "dist")),
+	})
+	b.Stage(DeployStaleAll)
+	out := filepath.Join(dir, "staging")
+	if raw, err := exec.Command(b.Path, "--out", out).CombinedOutput(); err != nil {
+		t.Fatalf("the fake build = %v:\n%s", err, raw)
+	}
+	staged := filepath.Join(out, "daemon", "bin", "zettel")
+
+	// Act
+	got, err := exec.Command(staged, "one", "two words").CombinedOutput()
+
+	// Assert
+	if err != nil || string(got) != "ran one two words\n" {
+		t.Fatalf("the staged daemon answered %q, %v; want the harness binary's answer", got, err)
+	}
+	if noted := readOrFail(t, staged+stagedDaemonRuns); noted != "one two words\n" {
+		t.Errorf("noted starts = %q, want the one start's arguments", noted)
+	}
+	if shim := readOrFail(t, filepath.Join(out, "agent-shim", "claude", "shim", "dist", "main.js")); shim != stagedShimBundle {
+		t.Errorf("staged shim = %q, want the newer bundle", shim)
+	}
+	if index := readOrFail(t, filepath.Join(out, "webapp", "dist", "index.html")); !strings.Contains(index, StagedWebappEntry) {
+		t.Errorf("staged webapp = %q, want the fresh entry", index)
+	}
+}
+
 func writeStandIn(t *testing.T, dir, name, content string) string {
 	t.Helper()
 	path := filepath.Join(dir, name)
