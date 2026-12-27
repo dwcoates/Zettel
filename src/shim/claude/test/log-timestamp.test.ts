@@ -11,7 +11,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { logTimestamp } from "../../../../src/logging/ts/timestamp.js";
+import { logTimestamp } from "../../../logging/ts/timestamp.js";
 
 interface TimestampFixture {
   zone: string;

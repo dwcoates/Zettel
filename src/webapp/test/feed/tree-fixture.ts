@@ -10,7 +10,7 @@ import {
   ProseTreeSchema,
   type ProseEntryTree,
   type ProseTree,
-} from "../../../proto/gen/ts/frontend/v1/prose_pb";
+} from "../../../../proto/gen/ts/frontend/v1/prose_pb";
 import type { LengthResolver, SubtreeBox } from "../../src/feed/subtree-box.js";
 import { TREE_CLASS, TREE_NODE_ATTRIBUTE, renderTreeHtml, rowsHtml, columnMeasure } from "../../src/metaprompt-tree.js";
 import { drawEntryTreeRows } from "../../src/feed/entry-tree.js";

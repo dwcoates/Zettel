@@ -1,10 +1,10 @@
 // Refuses a run that did not come through bin/background.sh: tests only ever
 // run at background priority (see that script and require-background.mjs).
-import "../bin/require-background.mjs";
+import "../../bin/require-background.mjs";
 import { defineConfig } from "vitest/config";
 import { protobufRuntimeAliases } from "./protobuf-runtime-aliases";
 import { viteCacheDir, vitestModuleCacheDir } from "./vite-cache";
-import { zettelViteServer } from "../bin/vite-server.mjs";
+import { zettelViteServer } from "../../bin/vite-server.mjs";
 
 /**
  * The INTEGRATION suite's config, separate from the unit one.

@@ -7,7 +7,7 @@
  * names which, as `ClientLogRequest.source`.
  */
 import type { MessageInitShape } from "@bufbuild/protobuf";
-import type { ClientLogRequestSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_client_log_pb";
+import type { ClientLogRequestSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_client_log_pb";
 import type { ClientLogSink } from "../log.js";
 import type { ZettelClient } from "./client.js";
 import { reportClientFailure } from "./link.js";

@@ -46,18 +46,18 @@
  * drawn, at the link itself, per the call-site rule.
  */
 import { create } from "@bufbuild/protobuf";
-import { FeedIdSchema } from "../../proto/gen/ts/frontend/v1/feed_pb";
+import { FeedIdSchema } from "../../../proto/gen/ts/frontend/v1/feed_pb";
 import { armButtonRole } from "./control.js";
 import { createLogger } from "./log.js";
 import {
   OpenExternalResponseSchema,
   type OpenExternalError,
-} from "../../proto/gen/ts/zettel/v1/endpoint_open_external_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_open_external_pb";
 import {
   OpenInEditorResponseSchema,
   type OpenInEditorError,
   type OpenInEditorUnknownMergeTestLog,
-} from "../../proto/gen/ts/zettel/v1/endpoint_open_in_editor_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_open_in_editor_pb";
 import { codeOfBlockControl } from "./code-block.js";
 import { isFileLinkHref } from "./href.js";
 import { RUN_CONTROL_CLASS } from "./run-control.js";
@@ -65,7 +65,7 @@ import type {
   FeedId,
   FeedMergeTestLog,
   FeedMergeTestLogToken,
-} from "../../proto/gen/ts/frontend/v1/feed_pb";
+} from "../../../proto/gen/ts/frontend/v1/feed_pb";
 import type { AppContext } from "./rpc/context.js";
 import {
   clearRefusals,

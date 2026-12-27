@@ -4,8 +4,8 @@ import { create } from "@bufbuild/protobuf";
 import {
   OpenExternalResponseSchema,
   type OpenExternalRequest,
-} from "../../../../proto/gen/ts/zettel/v1/endpoint_open_external_pb";
-import { WorkspaceRefSchema } from "../../../../proto/gen/ts/workspace/v1/workspace_pb";
+} from "../../../../../proto/gen/ts/zettel/v1/endpoint_open_external_pb";
+import { WorkspaceRefSchema } from "../../../../../proto/gen/ts/workspace/v1/workspace_pb";
 import { scriptedAppContext } from "../../rpc/app-context.js";
 import {
   type FeedMerge,
@@ -13,7 +13,7 @@ import {
   FeedMergeGlyphSchema,
   FeedMergeBranchLineTargetPullRequestSchema,
   FeedMergeErrorSchema,
-} from "../../../../proto/gen/ts/frontend/v1/feed_pb";
+} from "../../../../../proto/gen/ts/frontend/v1/feed_pb";
 import { MalformedView } from "../../../src/rpc/malformed.js";
 import { BRANCH_LINE_TARGET_LINK_CLASS, drawBranchTarget, drawFeedMerge, drawFeedMergeGlyph, drawMergeCommitText, drawMergeGlyphIcon, liveMergeClock, mergeBadge, settledMergeClock } from "../../../src/feed/merge/merge.js";
 import { countingTicker, drawnBefore, harness, mergeRow, rowContext } from "../harness.js";

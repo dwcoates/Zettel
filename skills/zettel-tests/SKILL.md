@@ -41,7 +41,7 @@ the module's sources to hold them to a structural rule, lives in its
 language's rule suite (roster `Rules: true`): the daemon's in
 `daemon/reposcans/daemonrules` (reading sources through
 `reposcans/internal/sourcescan`), the elisp's in `src/emacs/lisp/test-rules-*.el`
-(`ert-rules`), the webapp's in `webapp/rules/` (`webapp-rules`); a scan in
+(`ert-rules`), the webapp's in `src/webapp/rules/` (`webapp-rules`); a scan in
 each fails a source-reading test anywhere else. The merge queue's gate runs
 every rule suite it selects before the rest of its suites, in the same tests
 run (AGENTS.md, "The merge queue's test gate and remediation
@@ -448,12 +448,12 @@ section holds the rest.
   - A case uses daemon-wide state there only if no other case touches that state and the case restores it; otherwise it joins the group daemon, whose cases run one at a time (`newInGroup(t, groupHostState)`, `viewInGroup`). Only a case whose subject is the daemon's own lifecycle starts a fresh daemon; a view's idle barrier (`ExpectNoPush`, `ExpectFileUnchanged`) waits only for its own workspaces' work.
   - The rest: `daemon/AGENTS.md`, "The integration suite's canonical daemon".
   - A helper of its harness is unused only when the `e2e` module also vets without it, plain and with `-tags perf` and `-tags realtest`: `e2e` imports the harness, and a default build sees neither tag's files.
-- **webapp integration** (`webapp/test/integration/`): `const shared = sharedMount(options)` at a file's top, then `harness = await shared()` in a case; a case's slice is its own turn (its rows, removed at its end), its own fake-daemon script and calls, and its handed panels.
+- **webapp integration** (`src/webapp/test/integration/`): `const shared = sharedMount(options)` at a file's top, then `harness = await shared()` in a case; a case's slice is its own turn (its rows, removed at its end), its own fake-daemon script and calls, and its handed panels.
   - The mount is per FILE, not per worker, because the setup resets the page before each file; chrome (footer, topbar, rail) is pushed onto it, and what a case opens through a control is undone by the file's `endCase`.
-  - The rest: `webapp/AGENTS.md`, "Integration cases share one mounted app".
-- **shim** (`agent-shim/claude/shim`): a case takes the file's shim with `canonicalSession()` (`test/integration-support/canonical.ts`); a shim hosts ONE session, so a case's slice is its turns.
+  - The rest: `src/webapp/AGENTS.md`, "Integration cases share one mounted app".
+- **shim** (`src/shim/claude`): a case takes the file's shim with `canonicalSession()` (`test/integration-support/canonical.ts`); a shim hosts ONE session, so a case's slice is its turns.
   - Mint ids with `uniqueTurn()`, hand every one to `endsTurn`, and read the store, log and transcript through `since(...)`; a shared precondition is a `groupShim`/`groupSession` key.
-  - The rest: `agent-shim/claude/shim/AGENTS.md`, "Integration cases share the canonical shim".
+  - The rest: `src/shim/claude/AGENTS.md`, "Integration cases share the canonical shim".
 - **ERT integration (`src/emacs/lisp/test-integration-helpers.el`)**: a scenario takes the shared fake daemon through `zettel-workspace-itest--with-fake-daemon`; there is ONE fake daemon per batch Emacs process, started on the first scenario and reaped at exit, and `zettel-workspace-itest--begin-scenario` resets it on the way IN (two `/_fake/reset`s around the subscriber drain, the state root swept, the address re-published), so a case's slice is the whole fake for its own run, since ERT runs one test at a time.
   - Newcomers get wrong: production's process-global tables (workspaces, host names, prompt queue, selection slot, timers, log targets) are let-bound per scenario inside the macro, so a new process-global table a feature adds must join that binding list or it leaks between scenarios; only a case whose subject is a daemon's own lifecycle (a bounce, a second daemon, a cold start) starts another, through `zettel-workspace-itest--with-second-daemon` or `zettel-workspace-itest--with-cold-start`.
   - The rest: `AGENTS.md`, "ONE fake daemon serves a whole suite run".
@@ -501,8 +501,8 @@ They are owned elsewhere; read them, do not restate them:
 - `AGENTS.md`: one test file per source file, one edge
   case per test, every change tested, the test-run cadence, the shared suite
   slot.
-- `daemon/AGENTS.md`, `webapp/AGENTS.md`, `src/emacs/lisp/AGENTS.md`,
-  `agent-shim/*/AGENTS.md`: each suite's exact test and lint invocations.
+- `daemon/AGENTS.md`, `src/webapp/AGENTS.md`, `src/emacs/lisp/AGENTS.md`,
+  `src/shim/AGENTS.md`, `src/shim/claude/AGENTS.md`, `src/store/AGENTS.md`, `src/sidecar/claude/AGENTS.md`: each suite's exact test and lint invocations.
 - Go: table-driven tests in Arrange/Act/Assert.
 - No real git in any test (the fake git); mock external dependencies only.
   Owner approval, 2026-10-12: the daemon's TEST logs and TEST state may live
@@ -624,8 +624,8 @@ coverage impact (always none).
 
 21. **Every vitest process re-transforming the same modules.**
     - Evidence (2026-11-20): on vitest 2.1.9 a 48-file webapp batch cost 25-34 CPU-s, about a third of it transforming modules every earlier process of the run had already transformed; the gate's webapp suite cost 269.3 CPU-s and the shim's 197.8 (gate 06af8b3d47e14195, nothing reused).
-    - Fix: vitest 5.1.1 (vite 7.3.8; vite 8 would have replaced the production bundle's Rollup) and its persistent module cache, kept per worktree (`vitestModuleCacheDir` in `webapp/vite-cache.ts` and in the shim's own `vite-cache.ts`; the shim's lay in the shared `node_modules` until 2026-12-24, where it reached 676 MB). Each entry is keyed by the module's path and its text's hash, so a confined unit never reads one for a changed source. Measured unit by unit in full `-suite` runs: webapp 176.3 CPU-s, shim 140.3 (cache cold).
-    - Pitfalls the upgrade surfaced, each a fix at its source: a second `vi.spyOn` of the same method returns the spy already installed, so a spy per fixture recursed; a getter spy and a setter spy on one accessor restored the mocked getter for every later file; files that left the root element's attributes or the document's own properties behind failed others once vitest 5 reordered the files (`webapp/test/setup-shared-worker.ts` now starts every test on a bare root element and the document as the environment made it); a module reading an import at its top level inside an import cycle read `undefined` (`src/sidebar/section-classes.ts`).
+    - Fix: vitest 5.1.1 (vite 7.3.8; vite 8 would have replaced the production bundle's Rollup) and its persistent module cache, kept per worktree (`vitestModuleCacheDir` in `src/webapp/vite-cache.ts` and in the shim's own `vite-cache.ts`; the shim's lay in the shared `node_modules` until 2026-12-24, where it reached 676 MB). Each entry is keyed by the module's path and its text's hash, so a confined unit never reads one for a changed source. Measured unit by unit in full `-suite` runs: webapp 176.3 CPU-s, shim 140.3 (cache cold).
+    - Pitfalls the upgrade surfaced, each a fix at its source: a second `vi.spyOn` of the same method returns the spy already installed, so a spy per fixture recursed; a getter spy and a setter spy on one accessor restored the mocked getter for every later file; files that left the root element's attributes or the document's own properties behind failed others once vitest 5 reordered the files (`src/webapp/test/setup-shared-worker.ts` now starts every test on a bare root element and the document as the environment made it); a module reading an import at its top level inside an import cycle read `undefined` (`src/sidebar/section-classes.ts`).
     - Coverage impact: none; every test runs with its assertions unchanged.
 
 22. **One wait bound spent on a sequence of waits.**
@@ -693,7 +693,7 @@ coverage impact (always none).
 
 33. **A process and a module graph per vitest file.**
     - Evidence: vitest isolates by default, and with `--maxWorkers=1` it starts a node process for every file of a batch, so each of the shim's 205 unit files evaluated the shim's modules again.
-    - Fix: `isolate: false` in the package's config, and `--isolate` on its coverage runs alone. A setup file hands each file the worker as it started (`agent-shim/claude/shim/test/worker-hygiene.ts`). Before, by the gates' records of 2026-12-20 to 2026-12-23: 74 CPU-s a run by the units' means, 105 by their highest. After: 44 CPU-s in one named run of every file; the gates' figure is still to come.
+    - Fix: `isolate: false` in the package's config, and `--isolate` on its coverage runs alone. A setup file hands each file the worker as it started (`src/shim/claude/test/worker-hygiene.ts`). Before, by the gates' records of 2026-12-20 to 2026-12-23: 74 CPU-s a run by the units' means, 105 by their highest. After: 44 CPU-s in one named run of every file; the gates' figure is still to come.
     - Pitfalls inside the fix: a module mock without `vi.resetModules()` before and after it either does nothing or outlives its file, so hand the code its dependency instead. A logger shared by the worker outlives its 300 s debug window, so the setup gives it a clock that stands still.
     - Coverage impact: none; every file runs with its assertions unchanged.
 
@@ -747,7 +747,7 @@ coverage impact (always none).
 
 41. **A key holding symbols its unit never loads.**
     - Evidence (2026-12-26): the webapp's lint test, which uses no message, cost 44 CPU-s in each of 3 gates in 4 hours, two of its last four reruns for a change to messages alone. Its key held 4,065 of them: the runner counted a generated name in any input, and the service is called `Zettel`, which comments name; and the setup file every test loads imported the feed's messages.
-    - Fix: a name counts only in a unit that reads the generated file declaring it (`addBindings` in `tools/test/runner/internal/reuse/bindings.go`), and `webapp/test/setup.ts` no longer imports the feed's messages. The median webapp unit file's key went from 4,075 symbols to 117.
+    - Fix: a name counts only in a unit that reads the generated file declaring it (`addBindings` in `tools/test/runner/internal/reuse/bindings.go`), and `src/webapp/test/setup.ts` no longer imports the feed's messages. The median webapp unit file's key went from 4,075 symbols to 117.
     - General form: what a setup file imports is an input of every test file of its package, so it imports nothing it does not use on every test.
     - Coverage impact: none; code cannot use a symbol whose generated file it never loads. An import by a computed path, which no graph sees, is refused as the run is planned (`roster.ComputedImports`).
 

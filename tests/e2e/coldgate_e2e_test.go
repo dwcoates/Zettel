@@ -18,7 +18,7 @@
 //     used here: a topbar model pick deliberately bypasses the gate, so no
 //     gate row is raised from it.
 //   - The trigger this file drives is the RESUME site, in
-//     agent-shim/claude/shim/src/engine/session.ts:1453-1462 — on
+//     src/shim/claude/src/engine/session.ts:1453-1462 — on
 //     `StartSession{resume}` the shim reads the transcript's facts
 //     (engine/cold.ts's readColdFacts: the LAST ASSISTANT line's
 //     `message.usage` for the context size and its `timestamp` for the request
@@ -42,7 +42,7 @@
 // hibernation.
 //
 // THE LAPSE IS THE SUCCESSOR SHIM'S READING OF NOW, NOT A BACK-DATED SEED. The
-// `!cold-seed` scenario (agent-shim/claude/shim/src/fake/scenarios/session.ts's
+// `!cold-seed` scenario (src/shim/claude/src/fake/scenarios/session.ts's
 // COLD_SEED) runs an ordinary, honestly stamped turn whose context is above the
 // cold-gate floor, and the successor daemon's shims judge the cache two hours
 // later than the clock (coldGateResumedLaterEnv: the shim's --fake-only
@@ -157,7 +157,7 @@ type coldGate struct {
 //     2026-10-02 the real shim could hold KillSession's answer until the
 //     daemon gave up on it, which is why this arrangement was once the only
 //     one. The shim bounds its teardown and answers now: "KillSession" in
-//     agent-shim/claude/shim/test/integration/session.test.ts.)
+//     src/shim/claude/test/integration/session.test.ts.)
 //   - The IDLE-CUTOFF HIBERNATION cannot raise this gate AT ALL, and should
 //     not: before standing a shim down the daemon calls Hibernate, the shim
 //     COMPACTS (engine/compaction.ts), and the fake's throwaway compaction

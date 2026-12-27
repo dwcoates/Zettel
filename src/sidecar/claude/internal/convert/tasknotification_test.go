@@ -274,7 +274,7 @@ func TestAgentRunNotificationReportsNoShellConclusion(t *testing.T) {
 
 func TestNotificationSettlesOnTheKeyTheStreamPlaneSettlesOn(t *testing.T) {
 	// Arrange. The shim settles a run from task_notification under
-	// `activity:<tool_use_id>` (agent-shim/claude/shim/src/store/keys.ts activityUpsertKey), and the
+	// `activity:<tool_use_id>` (src/shim/claude/src/store/keys.ts activityUpsertKey), and the
 	// launch's start on this plane rides the same key: the two planes' rows for
 	// one run converge on one row.
 	c := newTestConverter(t)

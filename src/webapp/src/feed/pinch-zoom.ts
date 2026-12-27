@@ -9,7 +9,7 @@ import { create } from "@bufbuild/protobuf";
 import {
   SetFeedTextScaleRequestSchema,
   SetFeedTextScaleResponseSchema,
-} from "../../../proto/gen/ts/zettel/v1/endpoint_set_feed_text_scale_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_set_feed_text_scale_pb";
 import { reportedUnary } from "../rpc/control-call.js";
 import type { AppContext } from "../rpc/context.js";
 import { installPinchZoom, pinchZoomSet } from "../pinch-zoom.js";

@@ -17,8 +17,8 @@ import {
   SIGNAL,
   profilesRoot,
   validSession,
-} from "../../../../src/logging/ts/profile-session.js";
-import { HOME_ENV } from "../../../../src/logging/ts/home.js";
+} from "../../../logging/ts/profile-session.js";
+import { HOME_ENV } from "../../../logging/ts/home.js";
 
 interface SessionFixture {
   root_env: string;

@@ -2,25 +2,25 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError, createRouterTransport } from "@connectrpc/connect";
-import { Zettel } from "../../proto/gen/ts/zettel/v1/service_pb";
+import { Zettel } from "../../../proto/gen/ts/zettel/v1/service_pb";
 import {
   OpenExternalErrorSchema,
   OpenExternalResponseSchema,
   type OpenExternalRequest,
-} from "../../proto/gen/ts/zettel/v1/endpoint_open_external_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_open_external_pb";
 import {
   OpenInEditorErrorSchema,
   OpenInEditorResponseSchema,
   type OpenInEditorRequest,
   type OpenInEditorWorkspaceFile,
-} from "../../proto/gen/ts/zettel/v1/endpoint_open_in_editor_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_open_in_editor_pb";
 import {
   FeedMergeLandedOnSchema,
   FeedMergeTestLogSchema,
   type FeedMergeTestLog,
-} from "../../proto/gen/ts/frontend/v1/feed_pb";
+} from "../../../proto/gen/ts/frontend/v1/feed_pb";
 import { oneofArms } from "./arms.js";
-import { WorkspaceRefSchema } from "../../proto/gen/ts/workspace/v1/workspace_pb";
+import { WorkspaceRefSchema } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
 import { createTicker } from "../src/clock.js";
 import type { FailureSink } from "../src/failure/sink.js";
 import { ForwardingLogger, setLogger } from "../src/log.js";

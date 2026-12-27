@@ -27,7 +27,7 @@ import type {
   FeedArtifactHeading,
   FeedArtifactPublished,
   FeedArtifactUrl,
-} from "../../../../proto/gen/ts/frontend/v1/feed_pb";
+} from "../../../../../proto/gen/ts/frontend/v1/feed_pb";
 import { renderExternalLink } from "../../link.js";
 import { createLogger } from "../../log.js";
 import type { AppContext } from "../../rpc/context.js";

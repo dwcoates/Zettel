@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { UserSaid } from "../../../proto/gen/ts/conversation/v1/user_pb";
+import type { UserSaid } from "../../../../proto/gen/ts/conversation/v1/user_pb";
 import { userSaid } from "../integration/fixtures";
 import { drawnBodyOf, servedSrcOf } from "./drawn-body";
 import { plainProse } from "../prose";

@@ -21,19 +21,19 @@
  * A new arm landed in the contract therefore fails the suite loudly instead of
  * going quietly untested.
  */
-import { TokenHeatBand } from "../../../proto/gen/ts/frontend/v1/token_heat_pb";
+import { TokenHeatBand } from "../../../../proto/gen/ts/frontend/v1/token_heat_pb";
 import { mergeRecordInit } from "../merge-record-init.js";
 import { branchLineInit } from "../feed/branch-line.js";
 import { childHeadInit } from "../feed/child-init.js";
 import { create, type DescMessage, type MessageInitShape } from "@bufbuild/protobuf";
 
-import { WorkspaceRefSchema, RepositoryRefSchema } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
-import { TurnIdSchema } from "../../../proto/gen/ts/conversation/v1/turn_pb";
-import { AgentEffortLevel, AgentModelSchema, ModelOptionSchema } from "../../../proto/gen/ts/conversation/v1/api_pb";
-import { UserSaidSchema } from "../../../proto/gen/ts/conversation/v1/user_pb";
-import { SessionCompactScope } from "../../../proto/gen/ts/conversation/v1/session_pb";
-import { SessionCommand } from "../../../proto/gen/ts/conversation/v1/slash_command_pb";
-import { PromptOrigin } from "../../../proto/gen/ts/conversation/v1/prompt_origin_pb";
+import { WorkspaceRefSchema, RepositoryRefSchema } from "../../../../proto/gen/ts/workspace/v1/workspace_pb";
+import { TurnIdSchema } from "../../../../proto/gen/ts/conversation/v1/turn_pb";
+import { AgentEffortLevel, AgentModelSchema, ModelOptionSchema } from "../../../../proto/gen/ts/conversation/v1/api_pb";
+import { UserSaidSchema } from "../../../../proto/gen/ts/conversation/v1/user_pb";
+import { SessionCompactScope } from "../../../../proto/gen/ts/conversation/v1/session_pb";
+import { SessionCommand } from "../../../../proto/gen/ts/conversation/v1/slash_command_pb";
+import { PromptOrigin } from "../../../../proto/gen/ts/conversation/v1/prompt_origin_pb";
 import {
   FeedIdSchema,
   FeedHotReloadSchema,
@@ -46,7 +46,7 @@ import {
   type FeedId,
   type FeedPage,
   type FeedRow,
-} from "../../../proto/gen/ts/frontend/v1/feed_pb";
+} from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 import {
   FooterViewSchema,
   FooterStatusSchema,
@@ -55,7 +55,7 @@ import {
   FooterActivityUsageSchema,
   FooterAllowanceSchema,
   type FooterView,
-} from "../../../proto/gen/ts/frontend/v1/footer_pb";
+} from "../../../../proto/gen/ts/frontend/v1/footer_pb";
 import {
   TopbarAccountOptionSchema,
   TopbarEffortSelectorSchema,
@@ -63,7 +63,7 @@ import {
   type TopbarAccountOption,
   type TopbarEffortSelector,
   type TopbarView,
-} from "../../../proto/gen/ts/frontend/v1/topbar_pb";
+} from "../../../../proto/gen/ts/frontend/v1/topbar_pb";
 import {
   WorkspaceRosterSchema,
   RosterPushSchema,
@@ -75,36 +75,36 @@ import {
   type RosterOpenRow,
   type RosterRow,
   type RosterRowWhenSchema,
-} from "../../../proto/gen/ts/frontend/v1/sidebar_pb";
+} from "../../../../proto/gen/ts/frontend/v1/sidebar_pb";
 import {
   FeedHeldSchema,
   FeedHeldItemSchema,
   HeldPromptSchema,
   type FeedHeld,
   type HeldPrompt,
-} from "../../../proto/gen/ts/frontend/v1/feed_held_pb";
-import { FailureKindSchema, type FailureKind } from "../../../proto/gen/ts/frontend/v1/failure_pb";
+} from "../../../../proto/gen/ts/frontend/v1/feed_held_pb";
+import { FailureKindSchema, type FailureKind } from "../../../../proto/gen/ts/frontend/v1/failure_pb";
 import {
   WatchHostWorkspaceResponseSchema,
   type WatchHostWorkspaceResponse,
-} from "../../../proto/gen/ts/zettel/v1/endpoint_watch_host_workspace_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_watch_host_workspace_pb";
 import {
   WatchDaemonResponseSchema,
   type WatchDaemonResponse,
-} from "../../../proto/gen/ts/zettel/v1/endpoint_watch_daemon_pb";
-import { DrainReasonSchema, type DrainReason } from "../../../proto/gen/ts/zettel/v1/drain_reason_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_watch_daemon_pb";
+import { DrainReasonSchema, type DrainReason } from "../../../../proto/gen/ts/zettel/v1/drain_reason_pb";
 import {
   DaemonHealthResponseSchema,
   DaemonFaultSchema,
-} from "../../../proto/gen/ts/zettel/v1/endpoint_daemon_health_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_daemon_health_pb";
 import {
   SessionHealthResponseSchema,
   SessionFaultSchema,
-} from "../../../proto/gen/ts/zettel/v1/endpoint_session_health_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_session_health_pb";
 import {
   SubmitPromptCommandPanelSchema,
   type SubmitPromptCommandPanel,
-} from "../../../proto/gen/ts/zettel/v1/endpoint_submit_prompt_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_submit_prompt_pb";
 import { orderFor } from "../feed-order.js";
 import { ROSTER_STATUS_CASES, type RosterStatusCase } from "../../src/sidebar/tones.js";
 import { SETTLED_ARMS, usageActivity, usageLine, type UsageFixture } from "../footer/usage-line.js";

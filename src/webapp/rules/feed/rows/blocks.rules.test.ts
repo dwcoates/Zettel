@@ -8,7 +8,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import stylesheet from "../../../src/styles.css?raw";
-import imageThumbnail from "../../../../proto/vocab/image-thumbnail.json";
+import imageThumbnail from "../../../../../proto/vocab/image-thumbnail.json";
 
 describe("the attached image's own rule in the stylesheet", () => {
   it("caps an attached image at the width of the bubble it sits in", () => {

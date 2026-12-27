@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FailureKindSchema } from "../../../proto/gen/ts/frontend/v1/failure_pb";
+import { FailureKindSchema } from "../../../../proto/gen/ts/frontend/v1/failure_pb";
 import {
   CLIENT_FAILURE_ARMS,
   RETRACTABLE_ON_RECONNECT,

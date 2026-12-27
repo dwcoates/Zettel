@@ -72,7 +72,7 @@ for that map.  A `:composer' KEY-VECTOR may start with an Evil
 (ert-deftest zettel-workspace-test-input-help-button-is-darker-than-the-selected-row ()
   "A button's fill sits between the composer's ground and the selected-row tint.
 The sidebar's selected row is #303030 in the dark theme, pinned by
-webapp/test/styles.test.ts."
+src/webapp/test/styles.test.ts."
   (let ((button (zettel-workspace-test-input-help--rgb zettel-workspace-input-help-button-background)))
     (should (cl-every #'< button (zettel-workspace-test-input-help--rgb "#303030")))
     (should (cl-every #'> button (zettel-workspace-test-input-help--rgb zettel-workspace-input-background)))))

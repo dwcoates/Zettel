@@ -5,9 +5,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   UpdateSidebarViewResponseSchema,
   type UpdateSidebarViewRequest,
-} from "../../../proto/gen/ts/zettel/v1/endpoint_update_sidebar_view_pb";
-import { RosterOpenRowChildrenFoldSchema } from "../../../proto/gen/ts/frontend/v1/sidebar_pb";
-import { WorkspaceRefSchema } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_update_sidebar_view_pb";
+import { RosterOpenRowChildrenFoldSchema } from "../../../../proto/gen/ts/frontend/v1/sidebar_pb";
+import { WorkspaceRefSchema } from "../../../../proto/gen/ts/workspace/v1/workspace_pb";
 import {
   foldOnClick,
   markFoldControl,

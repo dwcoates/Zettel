@@ -14,7 +14,7 @@
  * been seen from the receipt to the draw. History measures nothing by
  * construction, since only the live push carries the instant.
  */
-import { ReportedLatencyKind } from "../../proto/gen/ts/zettel/v1/endpoint_report_latencies_pb";
+import { ReportedLatencyKind } from "../../../proto/gen/ts/zettel/v1/endpoint_report_latencies_pb";
 import { createLogger } from "./log.js";
 import type { Presence } from "./presence.js";
 import { recordWallLatency, type RecordLatency } from "./wall-latency.js";

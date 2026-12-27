@@ -43,7 +43,7 @@ import { resolve } from "node:path";
 import { Agent, fetch as undiciFetch } from "undici";
 import { afterAll, afterEach, beforeAll, vi } from "vitest";
 import { frameQueue } from "../frame-queue.js";
-import type { FeedId, FeedRow } from "../../../proto/gen/ts/frontend/v1/feed_pb";
+import type { FeedId, FeedRow } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 
 import { composerClosedFor } from "../../src/vocab.js";
 import { shellElements, type ShellElements } from "../../src/shell";
@@ -60,7 +60,7 @@ import {
 } from "../../src/log";
 import { ARM_HEADLINE, createLocalFailures, evidenceRows, type LocalFailures } from "../../src/failure/local";
 import { bootFailed, type ClientFailureArm } from "../../src/failure/sink";
-import type { FailureKind } from "../../../proto/gen/ts/frontend/v1/failure_pb";
+import type { FailureKind } from "../../../../proto/gen/ts/frontend/v1/failure_pb";
 import { mountFeed, type FeedHandle } from "../../src/feed/feed";
 import { installProseLinkRouting } from "../../src/link";
 import { createRowRenderers } from "../../src/feed/row-renderers";
@@ -80,7 +80,7 @@ import { mountLoginOverlay, type LoginHandle } from "../../src/login/login";
 import type { TerminalFactory } from "../../src/login/terminal";
 import { adoptAtBoot, startLifecycle, type AdoptedPage } from "../../src/lifecycle/lifecycle";
 import { mountNewsDigest } from "../../src/news-digest/news-digest";
-import type { SubmitPromptCommandPanel } from "../../../proto/gen/ts/zettel/v1/endpoint_submit_prompt_pb";
+import type { SubmitPromptCommandPanel } from "../../../../proto/gen/ts/zettel/v1/endpoint_submit_prompt_pb";
 
 import { resetPageState } from "../page-state";
 import { createFakeDaemon, FAKE_DAEMON_WEBAPP_BUILD, type FakeDaemon, type FeedKey } from "./fake-daemon";
@@ -281,7 +281,7 @@ export const HARNESS_WEBAPP_BUILD = FAKE_DAEMON_WEBAPP_BUILD;
 function installShell(doc: Document, build: string): void {
   // RESOLVED OFF THE PROJECT ROOT, not off `import.meta.url`. Under the jsdom
   // environment the module's own url is an http one (jsdom's document base),
-  // and `fileURLToPath` refuses it — vitest runs from `webapp/`, so the shell
+  // and `fileURLToPath` refuses it — vitest runs from `src/webapp/`, so the shell
   // is found the same way `npm run build` finds it.
   const html = readFileSync(resolve(process.cwd(), "index.html"), "utf8");
   const body = /<body[^>]*>([\s\S]*)<\/body>/i.exec(html);
@@ -511,7 +511,7 @@ export function bootColdOnce(): void {
  * ONE MOUNTED APP PER FILE, EACH CASE ON ITS OWN SLICE OF IT.
  *
  * The app mounted and settled is this suite's canonical process
- * (webapp/AGENTS.md, "Integration cases share one mounted app"): booting it
+ * (src/webapp/AGENTS.md, "Integration cases share one mounted app"): booting it
  * is ~45ms of a case's ~55ms in the gate, so a file whose cases are about
  * what the feed draws mounts it ONCE, in a `beforeAll` (which pays the cold
  * boot `bootColdOnce` pays for a fresh-mount file), and every case takes its

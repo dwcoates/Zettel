@@ -16,7 +16,7 @@ import { fileURLToPath } from "node:url";
  * The `.toString()` keeps Vite from rewriting that spelling into a served
  * asset's URL, which it does to a jsdom test and which names no file.
  */
-export const GLYPH_PICTURE_DIR = fileURLToPath(new URL("../../assets/glyphs/", import.meta.url.toString()));
+export const GLYPH_PICTURE_DIR = fileURLToPath(new URL("../../../assets/glyphs/", import.meta.url.toString()));
 
 /** The SVG markup of glyph NAME's picture, exactly as the file holds it. */
 export function readGlyphPicture(name: string): string {

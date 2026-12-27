@@ -35,7 +35,7 @@ import { PassThrough, Writable } from "node:stream";
 import type { SpawnedProcess, SpawnOptions } from "@anthropic-ai/claude-agent-sdk";
 import { bindLog } from "../log.js";
 import { mkdirBelow } from "../mkdir-below.js";
-import { inZettelHome } from "../../../../../src/logging/ts/home.js";
+import { inZettelHome } from "../../../../logging/ts/home.js";
 import { replaceFile } from "../replace-file.js";
 
 const LOGGER = bindLog("shim.sdk.held-child", { component: "shim-held-child", operation: "shim.sdk.held-child" });

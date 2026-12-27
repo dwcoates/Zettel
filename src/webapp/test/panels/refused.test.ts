@@ -3,20 +3,20 @@ import { type Control } from "../../src/control.js";
 import { describe, expect, it } from "vitest";
 import { create } from "@bufbuild/protobuf";
 import { createRouterTransport } from "@connectrpc/connect";
-import { Zettel } from "../../../proto/gen/ts/zettel/v1/service_pb";
+import { Zettel } from "../../../../proto/gen/ts/zettel/v1/service_pb";
 import { oneofArms } from "../arms.js";
 import {
   RequestCommandSupportErrorSchema,
   RequestCommandSupportResponseSchema,
   type RequestCommandSupportRequest,
   type RequestCommandSupportResponse,
-} from "../../../proto/gen/ts/zettel/v1/endpoint_request_command_support_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_request_command_support_pb";
 import {
   FeedCommandRefusedSchema,
   FeedRowSchema,
   type FeedCommandRefused,
-} from "../../../proto/gen/ts/frontend/v1/feed_pb";
-import { WorkspaceRefSchema } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
+} from "../../../../proto/gen/ts/frontend/v1/feed_pb";
+import { WorkspaceRefSchema } from "../../../../proto/gen/ts/workspace/v1/workspace_pb";
 import { createTicker } from "../../src/clock.js";
 import type { FailureSink } from "../../src/failure/sink.js";
 import type { RowContext } from "../../src/feed/cards/context.js";

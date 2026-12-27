@@ -5,7 +5,7 @@
  * SelectFeedRow and never pushes on its own; each test states the push.
  */
 import { afterEach, describe, expect, it } from "vitest";
-import type { FeedRow } from "../../../proto/gen/ts/frontend/v1/feed_pb";
+import type { FeedRow } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 import { selectionOf } from "../feed/harness.js";
 import { bootColdOnce, startHarness, type Harness } from "./harness";
 import { ROOT_FEED } from "./fake-daemon";

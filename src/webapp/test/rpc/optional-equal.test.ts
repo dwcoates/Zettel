@@ -1,7 +1,7 @@
 // Whether two optional protobuf messages say the same thing. See src/rpc/optional-equal.ts.
 import { describe, expect, it } from "vitest";
 import { create } from "@bufbuild/protobuf";
-import { RosterVersionSchema } from "../../../proto/gen/ts/frontend/v1/sidebar_pb";
+import { RosterVersionSchema } from "../../../../proto/gen/ts/frontend/v1/sidebar_pb";
 import { sameOptional } from "../../src/rpc/optional-equal.js";
 
 const version = (text: string) => create(RosterVersionSchema, { text });

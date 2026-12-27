@@ -19,12 +19,12 @@
  */
 import { afterEach, describe, expect, it } from "vitest";
 
-import { ClientLogRecordSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_client_log_pb";
+import { ClientLogRecordSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_client_log_pb";
 
 import { bootColdOnce, startHarness, type Harness } from "./harness";
 import { WORKSPACE_ID, armsOf } from "./fixtures";
 import { createLogger } from "../../src/log";
-import type { ClientLogRecord } from "../../../proto/gen/ts/zettel/v1/endpoint_client_log_pb";
+import type { ClientLogRecord } from "../../../../proto/gen/ts/zettel/v1/endpoint_client_log_pb";
 
 const log = createLogger("webapp.test.integration.client-log");
 

@@ -16,7 +16,7 @@ import (
 func TestWlBootBudgetMirrorsTheChildsBootBudget(t *testing.T) {
 	t.Parallel()
 	// Arrange.
-	src, err := os.ReadFile(filepath.Join("..", "..", "..", "webapp", "test", "webapp-layer", "drive.ts"))
+	src, err := os.ReadFile(filepath.Join("..", "..", "..", "src", "webapp", "test", "webapp-layer", "drive.ts"))
 	if err != nil {
 		t.Fatalf("reading drive.ts: %v", err)
 	}
@@ -191,7 +191,7 @@ func TestRequireDriverReportAsksForTheReportOfACoverageRunAlone(t *testing.T) {
 func TestTheLayerConfigWritesTheReportTheSuiteAsksFor(t *testing.T) {
 	t.Parallel()
 	// Arrange / Act
-	src, err := os.ReadFile(filepath.Join("..", "..", "..", "webapp", "vitest.webapp-layer.config.ts"))
+	src, err := os.ReadFile(filepath.Join("..", "..", "..", "src", "webapp", "vitest.webapp-layer.config.ts"))
 	if err != nil {
 		t.Fatalf("reading the layer's config: %v", err)
 	}

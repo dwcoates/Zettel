@@ -6,7 +6,7 @@ import {
   FeedQuoteBlockSchema,
   FeedTextBlockSchema,
   FeedUnsupportedBlockSchema,
-} from "../../../../proto/gen/ts/frontend/v1/feed_pb";
+} from "../../../../../proto/gen/ts/frontend/v1/feed_pb";
 import { MalformedView } from "../../../src/rpc/malformed.js";
 import {
   IMAGE_MISSING_TEXT,
@@ -21,7 +21,7 @@ import {
 import { boundCopyText, COPY_CONTROL_CLASS, COPY_KIND_ATTRIBUTE } from "../../../src/copy-control.js";
 import { BUBBLE_COPY_CLASS } from "../../../src/bubble/copy-room.js";
 import { captureLogRecords, forwardedRecord } from "../../log-capture.js";
-import imageThumbnail from "../../../../proto/vocab/image-thumbnail.json";
+import imageThumbnail from "../../../../../proto/vocab/image-thumbnail.json";
 import { BUBBLE_QUOTE_CLASS, QUOTE_MARKER_CLASS, QUOTE_PARTS_CLASS } from "../../../src/bubble/quote.js";
 import { BUBBLE_COLLAPSED_THUMBNAIL_CLASS } from "../../../src/bubble/collapsed-thumbnail.js";
 import { MARKDOWN_SLOT_ATTRIBUTE, createBubbleBody, paintBody } from "../../../src/bubble/body.js";

@@ -2,7 +2,7 @@
 // Every workspace count in the Open section. See src/sidebar/open-count.ts.
 import { describe, expect, it } from "vitest";
 import { create } from "@bufbuild/protobuf";
-import { RosterOpenCountSchema, RosterOpenRowSchema, RosterOpenRowTabSchema, type RosterOpenRowTab } from "../../../proto/gen/ts/frontend/v1/sidebar_pb";
+import { RosterOpenCountSchema, RosterOpenRowSchema, RosterOpenRowTabSchema, type RosterOpenRowTab } from "../../../../proto/gen/ts/frontend/v1/sidebar_pb";
 import { drawRosterOpenCount, openCountText, rowUnfolded } from "../../src/sidebar/open-count.js";
 import { tabNumber } from "../../src/sidebar/tab-numbers.js";
 import { drawWorkspaceRoster } from "../../src/sidebar/roster.js";

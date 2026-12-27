@@ -1,6 +1,6 @@
 // Package mdinline reads a drawn markdown's inline structure the way the
 // webapp's renderer does (markdown-it with its linkify-it linkifier,
-// webapp/src/markdown.ts), for the daemon's rewrites of drawn markdown: which
+// src/webapp/src/markdown.ts), for the daemon's rewrites of drawn markdown: which
 // lines are fenced code or link reference definitions, and which stretches of
 // a prose line are code spans, links, autolinks and bare URLs. Every daemon
 // rewrite that must leave code or links alone (codespans, pullrefs, slackrefs) reads them
@@ -10,7 +10,7 @@
 // renderer links: an `http://` or `https://` URL its inline linkify rule
 // matches, or a `www.` host its fuzzy linkifier matches, with the extent
 // linkify-it's path grammar gives it. The webapp's tests render this package's
-// answers for a shared corpus (webapp/test/fixtures/link-code.json, written by
+// answers for a shared corpus (src/webapp/test/fixtures/link-code.json, written by
 // the prose package's link-code fixture test) and fail when the renderer reads a
 // link differently.
 //

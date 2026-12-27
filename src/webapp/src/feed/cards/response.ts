@@ -71,12 +71,12 @@
  * markdown and a half-typed construct (`**`, an opening fence) is never drawn
  * as its raw syntax. Both attributes count rendered characters.
  */
-import type { ParsedProse } from "../../../../proto/gen/ts/frontend/v1/prose_pb";
+import type { ParsedProse } from "../../../../../proto/gen/ts/frontend/v1/prose_pb";
 import type {
   FeedResponse,
   FeedResponseError,
   FeedResponseNotice,
-} from "../../../../proto/gen/ts/frontend/v1/feed_pb";
+} from "../../../../../proto/gen/ts/frontend/v1/feed_pb";
 import { drawSignInActions } from "../../login/request.js";
 import { createLogger } from "../../log.js";
 import {

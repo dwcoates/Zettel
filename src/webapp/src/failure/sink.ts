@@ -21,7 +21,7 @@ import { create } from "@bufbuild/protobuf";
 import {
   FailureKindSchema,
   type FailureKind,
-} from "../../../proto/gen/ts/frontend/v1/failure_pb";
+} from "../../../../proto/gen/ts/frontend/v1/failure_pb";
 
 /**
  * The arm names a frontend may mint, spelled once.

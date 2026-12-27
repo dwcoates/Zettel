@@ -9,14 +9,14 @@ import { create, equals } from "@bufbuild/protobuf";
 import {
   TopbarRemoteControlSchema,
   type TopbarRemoteControl,
-} from "../../../proto/gen/ts/frontend/v1/topbar_pb";
+} from "../../../../proto/gen/ts/frontend/v1/topbar_pb";
 import {
   UpdateRemoteControlModeErrorSchema,
   UpdateRemoteControlModeResponseSchema,
   type UpdateRemoteControlModeRequest,
   type UpdateRemoteControlModeResponse,
-} from "../../../proto/gen/ts/zettel/v1/endpoint_update_remote_control_mode_pb";
-import { WorkspaceRefSchema } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_update_remote_control_mode_pb";
+import { WorkspaceRefSchema } from "../../../../proto/gen/ts/workspace/v1/workspace_pb";
 import { MalformedView } from "../../src/rpc/malformed.js";
 import { DISC_VIEW_BOX } from "../../src/topbar/disc-glyph.js";
 import { PHONE_GLYPH_PATHS, drawTopbarRemoteControl } from "../../src/topbar/remote-control.js";

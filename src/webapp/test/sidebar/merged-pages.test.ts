@@ -13,11 +13,11 @@ import {
   ListMergedWorkspacesResponseSchema,
   type ListMergedWorkspacesRequestSchema,
   type ListMergedWorkspacesResponse,
-} from "../../../proto/gen/ts/zettel/v1/endpoint_list_merged_workspaces_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_list_merged_workspaces_pb";
 import type { MessageInitShape } from "@bufbuild/protobuf";
 import type { ZettelClient } from "../../src/rpc/client.js";
 import type { UnaryContext } from "../../src/rpc/unary.js";
-import { RosterMergedRowSchema, type RosterMergedRepoGroup, type RosterMergedRow, type RosterMergedSection } from "../../../proto/gen/ts/frontend/v1/sidebar_pb";
+import { RosterMergedRowSchema, type RosterMergedRepoGroup, type RosterMergedRow, type RosterMergedSection } from "../../../../proto/gen/ts/frontend/v1/sidebar_pb";
 import { WALK_LOADING_ATTRIBUTE, WALK_SPINNER_CLASS } from "../../src/feed/walk-control.js";
 import { resetLoggingForTests } from "../../src/log.js";
 import { MalformedView } from "../../src/rpc/malformed.js";

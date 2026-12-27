@@ -1,4 +1,4 @@
-# agent-shim/
+# src/shim/
 
 The shim ecosystem. Its responsibility is EXCLUSIVELY facilitating agent-backend
 interaction: driving a vendor's agent SDK/harness and surfacing everything it
@@ -6,8 +6,9 @@ produces on the wire. Frontend serving, merge/workspace state, and render-state
 derivation never live here.
 
 Layout: one directory per VENDOR (`claude/`, a future `codex/`), each holding
-that vendor's shim — `claude/shim/` (the per-session SDK subprocess, the STREAM
-plane). Its vendor-facing services live under `src/`: `src/sidecar/claude/` (the
+that vendor's shim — `claude/` (the per-session SDK subprocess, the STREAM
+plane), beside the processes that run next to it (`lock/`, `vendor-holder/`).
+Its vendor-facing services live elsewhere under `src/`: `src/sidecar/claude/` (the
 FILE plane: it reads the vendor's own on-disk transcripts and spools), beside
 the vendor-neutral `src/store/` (the durable event store) and `src/logging/go`
 (the canonical structured logging API every one of these runtimes records
@@ -44,7 +45,7 @@ The packages, and who owns each:
   calls and the streams it watches.
 - **`frontend.v1`** — the daemon's RESOLVED views, the ones a client draws.
 
-`agent-shim/` owns the first two. `frontend.v1` is the daemon's surface and is
+`src/shim/` owns the first two. `frontend.v1` is the daemon's surface and is
 NOT ours, even though frontend views routinely embed our material.
 
 The test is not "which component sends it" but **is there vendor material

@@ -5,16 +5,16 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import {
   DismissNewsDigestResponseSchema,
   type DismissNewsDigestRequest,
-} from "../../../proto/gen/ts/zettel/v1/endpoint_dismiss_news_digest_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_dismiss_news_digest_pb";
 import {
   OpenExternalResponseSchema,
   type OpenExternalRequest,
-} from "../../../proto/gen/ts/zettel/v1/endpoint_open_external_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_open_external_pb";
 import {
   NewsDigestStandingSchema,
   type NewsDigestStanding,
-} from "../../../proto/gen/ts/zettel/v1/endpoint_watch_daemon_pb";
-import { NewsDigestOverlaySchema } from "../../../proto/gen/ts/frontend/v1/news_digest_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_watch_daemon_pb";
+import { NewsDigestOverlaySchema } from "../../../../proto/gen/ts/frontend/v1/news_digest_pb";
 import {
   CLOSE_LABEL,
   drawLinks,

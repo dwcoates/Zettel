@@ -7,7 +7,7 @@ import {
   RosterOpenRowTabSchema,
   type RosterBacklogRow,
   type RosterRow,
-} from "../../../proto/gen/ts/frontend/v1/sidebar_pb";
+} from "../../../../proto/gen/ts/frontend/v1/sidebar_pb";
 import {
   disposeKeyedRows,
   drawKeyedBacklogRows,

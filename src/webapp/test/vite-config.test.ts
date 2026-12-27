@@ -179,7 +179,7 @@ describe("vite.config.ts manualChunks", () => {
     { name: "highlight.js goes to highlight", id: "/r/node_modules/highlight.js/lib/core.js", want: "highlight" },
     { name: "markdown-it goes to markdown", id: "/r/node_modules/markdown-it/index.mjs", want: "markdown" },
     { name: "any other vendor module is left to rollup", id: "/r/node_modules/other/index.js", want: undefined },
-    { name: "app source is left to rollup", id: "/r/webapp/src/main.ts", want: undefined },
+    { name: "app source is left to rollup", id: "/r/src/webapp/src/main.ts", want: undefined },
     { name: "vite's preload helper goes to preload", id: "\0vite/preload-helper.js", want: "preload" },
   ];
 
@@ -253,7 +253,7 @@ describe("vite.config.ts build", () => {
 
   it("puts the app's own code in a layer chunk, out of the entry", () => {
     // Act.
-    const holder = chunkHolding(clean.output, "/webapp/src/feed/feed.ts");
+    const holder = chunkHolding(clean.output, "/src/webapp/src/feed/feed.ts");
 
     // Assert.
     expect(holder).toMatch(/^assets\/app-[0-9]+-[A-Za-z0-9_-]+\.js$/);

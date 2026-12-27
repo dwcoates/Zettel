@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import { create, type MessageInitShape } from "@bufbuild/protobuf";
-import { FooterStatusActivityMergeStepSchema } from "../../../proto/gen/ts/frontend/v1/footer_pb";
+import { FooterStatusActivityMergeStepSchema } from "../../../../proto/gen/ts/frontend/v1/footer_pb";
 import { MalformedView } from "../../src/rpc/malformed.js";
 import {
   SUITE_EDGE_GLYPHS,

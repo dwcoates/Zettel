@@ -7,7 +7,7 @@ import {
   FeedUserPromptConfigurationNoticeSchema,
   FeedUserPromptDaemonSenderSchema,
   FeedUserPromptSchema,
-} from "../../../../proto/gen/ts/frontend/v1/feed_pb";
+} from "../../../../../proto/gen/ts/frontend/v1/feed_pb";
 import { MalformedView } from "../../../src/rpc/malformed.js";
 import { CONFIGURATION_NOTICE_HOOK, drawFeedUserPrompt, userPromptLook } from "../../../src/feed/rows/user-prompt.js";
 import { captureLogRecords, forwardedRecord } from "../../log-capture.js";

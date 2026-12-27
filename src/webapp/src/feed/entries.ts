@@ -19,7 +19,7 @@
  *     the pointer boxes while it is on that label (branch-hover.ts), found by
  *     every prompt answering each response label (`ANSWERED_BY_ATTRIBUTE`).
  */
-import type { FeedResponseAnswer } from "../../../proto/gen/ts/frontend/v1/feed_pb";
+import type { FeedResponseAnswer } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 import { queryAll } from "../dom.js";
 import { createLogger } from "../log.js";
 import { TREE_LABEL_ATTRIBUTE, TREE_LABEL_CLASS, TREE_NODE_ATTRIBUTE } from "../metaprompt-tree.js";

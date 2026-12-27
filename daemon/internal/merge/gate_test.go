@@ -1059,7 +1059,7 @@ func noCheckpoint(int) error { return nil }
 
 // shimChange is a change selecting rule suites (repo-scans, shellcheck) and
 // others (the shim's).
-var shimChange = []string{"agent-shim/claude/shim/src/x.ts"}
+var shimChange = []string{"src/shim/claude/src/x.ts"}
 
 // phasedGateRun answers a run heading its queue, whose roster names the rule
 // suites repo-scans and shellcheck, and whose branch changes PATHS.

@@ -4,7 +4,7 @@ import { create } from "@bufbuild/protobuf";
 import {
   TopbarWorkspaceNameLinkBadgeSchema,
   type TopbarWorkspaceNameLinkBadge,
-} from "../../../proto/gen/ts/frontend/v1/topbar_pb";
+} from "../../../../proto/gen/ts/frontend/v1/topbar_pb";
 import { drawLinkBadge, drawLinkMarks, LINK_BADGE_CLASS, LINK_MARK_CLASS } from "../../src/topbar/link-badge.js";
 
 describe("drawLinkBadge", () => {

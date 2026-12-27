@@ -68,7 +68,7 @@ type KillAttribution struct {
 // shimTeardownWorstCase is the whole of the shim's own graceful teardown, as
 // the shim states it: the teardown spends at most FIVE of its per-stage
 // `WATCHER_CONCLUSION_BUDGET_MS` budgets back to back (1s each,
-// agent-shim/claude/shim/src/engine/session.ts) -- the vendor's interrupt and
+// src/shim/claude/src/engine/session.ts) -- the vendor's interrupt and
 // per-task stops, the message loop's end, the book-head read, the tails' end
 // and the bash tails -- and that teardown runs INSIDE the `KillSession` rpc the
 // stand bound below covers. It was FOUR until the vendor's half was bounded

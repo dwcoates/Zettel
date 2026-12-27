@@ -14,7 +14,7 @@ let browser: Browser;
 
 /*
  * EVERY BOOT, BUNDLE AND READ IS PAID IN A HOOK. The webkit config gives a test
- * body 850ms and a hook 90s (webapp/AGENTS.md "Wait/timeout bounds"), on the
+ * body 850ms and a hook 90s (src/webapp/AGENTS.md "Wait/timeout bounds"), on the
  * contract that a test only reads what its hook produced: a page boot measured
  * ~0.5s healthy and crossed 850ms under a loaded full run. Each describe's
  * `beforeAll` does the work and records what the tests read.

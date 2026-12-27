@@ -29,8 +29,8 @@ import { create } from "@bufbuild/protobuf";
 import {
   AskAboutResponseRequestSchema,
   AskAboutResponseResponseSchema,
-} from "../../../proto/gen/ts/zettel/v1/endpoint_ask_about_response_pb";
-import type { FeedResponseQuestion } from "../../../proto/gen/ts/frontend/v1/feed_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_ask_about_response_pb";
+import type { FeedResponseQuestion } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 import type { RowContext } from "./cards/context.js";
 import { queryAll } from "../dom.js";
 import { createLogger } from "../log.js";

@@ -26,7 +26,7 @@ against it:
 | Runtime | Resolver |
 |---|---|
 | Go | `src/shared/layout` (fixtures: `src/shared/layout/layouttest`) |
-| TypeScript | `agent-shim/claude/shim/src/layout.ts` |
+| TypeScript | `src/shim/claude/src/layout.ts` |
 | Emacs Lisp | `src/emacs/lisp/checkout-layout.el` |
 | shell | `bin/lib-layout.sh` |
 

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import { create } from "@bufbuild/protobuf";
-import { FeedMergeHandbackBadgeSchema } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
+import { FeedMergeHandbackBadgeSchema } from "../../../../../proto/gen/ts/frontend/v1/feed_pb";
 import { MERGE_HANDBACK_BADGE_CLASS, drawFeedMergeHandback } from "../../../src/feed/rows/merge-handback.js";
 import { MalformedView } from "../../../src/rpc/malformed.js";
 

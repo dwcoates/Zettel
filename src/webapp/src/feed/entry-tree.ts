@@ -10,7 +10,7 @@
  * imports the other in a cycle (test/import-cycles.test.ts).
  */
 import { create } from "@bufbuild/protobuf";
-import { ProseTreeNodeSchema, ProseTreeSchema, type ProseEntryTree, type ProseTree } from "../../../proto/gen/ts/frontend/v1/prose_pb";
+import { ProseTreeNodeSchema, ProseTreeSchema, type ProseEntryTree, type ProseTree } from "../../../../proto/gen/ts/frontend/v1/prose_pb";
 import {
   drawTreeRows,
   type DrawnRow,

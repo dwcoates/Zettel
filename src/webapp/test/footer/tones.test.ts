@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import renderColors from "../../../proto/vocab/render-colors.json";
-import { FooterStatusSchema } from "../../../proto/gen/ts/frontend/v1/footer_pb";
+import renderColors from "../../../../proto/vocab/render-colors.json";
+import { FooterStatusSchema } from "../../../../proto/gen/ts/frontend/v1/footer_pb";
 import { MalformedView } from "../../src/rpc/malformed.js";
 import { FOOTER_STATUS_ARMS, FOOTER_STEP_KEYS, protoArmName } from "../../src/vocab.js";
 import {

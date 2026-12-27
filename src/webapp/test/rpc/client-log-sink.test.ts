@@ -3,8 +3,8 @@
 import { create } from "@bufbuild/protobuf";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { ClientLogRecordSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_client_log_pb";
-import { WorkspaceRefSchema } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
+import { ClientLogRecordSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_client_log_pb";
+import { WorkspaceRefSchema } from "../../../../proto/gen/ts/workspace/v1/workspace_pb";
 import { clearClientFailures, standingClientFailure } from "../../src/rpc/link.js";
 import { clientLogSink } from "../../src/rpc/client-log-sink.js";
 import { clientLogRecorder } from "./client-log-recorder.js";

@@ -18,11 +18,11 @@
  * THE HEADLINE IS THE DAEMON'S SENTENCE, drawn verbatim.
  */
 import { labelledControl, whileControlsDisabled, type Control } from "../../control.js";
-import type { FeedMergeQueueOffer, FeedRow } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
+import type { FeedMergeQueueOffer, FeedRow } from "../../../../../proto/gen/ts/frontend/v1/feed_pb";
 import {
   AnswerMergeQueueOfferResponseSchema,
   type AnswerMergeQueueOfferError,
-} from "../../../../proto/gen/ts/zettel/v1/endpoint_answer_merge_queue_offer_pb";
+} from "../../../../../proto/gen/ts/zettel/v1/endpoint_answer_merge_queue_offer_pb";
 import { createLogger } from "../../log.js";
 import type { AppContext } from "../../rpc/context.js";
 import { callUnary } from "../../rpc/unary.js";

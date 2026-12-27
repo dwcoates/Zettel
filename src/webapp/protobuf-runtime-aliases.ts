@@ -1,4 +1,4 @@
-import { protobufRuntimeAliases as aliasesFor } from "../proto/ts/protobuf-runtime-aliases.mjs";
+import { protobufRuntimeAliases as aliasesFor } from "../../proto/ts/protobuf-runtime-aliases.mjs";
 
 /**
  * This package's runtime aliases: every `@bufbuild/protobuf` import, the

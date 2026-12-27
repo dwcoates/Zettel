@@ -14,7 +14,7 @@
  * looks for its row only once the daemon's page is drawn.
  */
 import { createLogger } from "../log.js";
-import type { FeedId } from "../../../proto/gen/ts/frontend/v1/feed_pb";
+import type { FeedId } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 
 const log = createLogger("webapp.lifecycle.reveal-relay");
 

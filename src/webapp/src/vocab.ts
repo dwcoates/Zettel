@@ -24,8 +24,8 @@
  * the proto's own snake_case arm names (`idle_async`). The conversion happens
  * here, once, so no call site has to know there are two spellings.
  */
-import renderColors from "../../proto/vocab/render-colors.json";
-import paintClasses from "../../proto/vocab/paint-classes.json";
+import renderColors from "../../../proto/vocab/render-colors.json";
+import paintClasses from "../../../proto/vocab/paint-classes.json";
 import { MalformedView } from "./rpc/malformed.js";
 import { createLogger } from "./log.js";
 

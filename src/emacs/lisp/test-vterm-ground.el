@@ -25,8 +25,8 @@
 
 (ert-deftest zettel-workspace-test-vterm-ground-is-the-webapp-feed-color ()
   "The terminal's ground is the webapp's dark `--bg', #14110e.
-The ert suite may not read webapp/src/styles.css, so the shared value is
-pinned on both sides: here, and in webapp/rules/styles.rules.test.ts."
+The ert suite may not read src/webapp/src/styles.css, so the shared value is
+pinned on both sides: here, and in src/webapp/rules/styles.rules.test.ts."
   (should (equal zettel-workspace-feed-background "#14110e")))
 
 ;;;; ---- Painting ----

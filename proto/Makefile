@@ -2,7 +2,7 @@
 #
 # Outputs:
 #   Go    → gen/go/...    (consumed by daemon/, src/store/, src/sidecar/claude/)
-#   TS    → gen/ts/...    (consumed by agent-shim/claude/shim/, webapp/)
+#   TS    → gen/ts/...    (consumed by src/shim/claude/, src/webapp/)
 #   Swift → gen/swift/... (consumed by src/launcher/, Zettel.app; SWIFT_PROTOS only)
 #
 # Requires: protoc, protoc-gen-go, protoc-gen-connect-go (Connect service

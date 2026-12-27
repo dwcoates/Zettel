@@ -51,8 +51,8 @@ describe("bundlePage", () => {
     const selfPublishing = new URL("./fixtures/bundle-self-published.ts", import.meta.url);
     selfPublished = await bundlePage(selfPublishing);
     named = await bundlePage(selfPublishing, "selfPublished");
-    svg = await readFile(new URL("../../../assets/glyphs/merge.svg", import.meta.url), "utf8");
-    png = await readFile(new URL("../../../assets/p1.png", import.meta.url));
+    svg = await readFile(new URL("../../../../assets/glyphs/merge.svg", import.meta.url), "utf8");
+    png = await readFile(new URL("../../../../assets/p1.png", import.meta.url));
   });
 
   it("assigns the entry's exports to the named global", () => {

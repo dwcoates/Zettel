@@ -5,7 +5,7 @@
  * asserts either the whole report or just which cards were filed. It retracts
  * nothing and mutes nothing (a collecting sink has no row to hold back).
  */
-import type { FailureKind } from "../../proto/gen/ts/frontend/v1/failure_pb";
+import type { FailureKind } from "../../../proto/gen/ts/frontend/v1/failure_pb";
 import type { FailureSink } from "../src/failure/sink.js";
 
 /** A sink that keeps what was filed. */

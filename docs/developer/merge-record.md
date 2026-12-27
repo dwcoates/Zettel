@@ -24,9 +24,9 @@ design is `docs/design/merge-bubble/README.md`.
 - `daemon/internal/merge/leadbubble.go`: the bubble of a lead's landing and of a
   deploy, and the hot reload under every deploying step.
 - `daemon/internal/merge/stepstamp.go`: which step each detail row is under.
-- `webapp/src/feed/merge/record-tabs.ts` and `merge-body.ts`: the bubble's tabs,
+- `src/webapp/src/feed/merge/record-tabs.ts` and `merge-body.ts`: the bubble's tabs,
   read off the record, over the shown step's detail rows.
-- `webapp/src/merge-record.ts`: what the page reads off a record, and the
+- `src/webapp/src/merge-record.ts`: what the page reads off a record, and the
   out-of-date mark.
 
 ## Ids
@@ -53,7 +53,7 @@ A detail row (`FeedMergeTab`) names its step and states nothing of the merge.
 | fixing tests | the failures given, the agent's work, the commits made | a commit's files |
 | deploying | the deploy's services, the deploy hook's log | a service's steps and copies |
 
-What opens replaces its list under one path (`webapp/src/feed/merge/drill-path.ts`),
+What opens replaces its list under one path (`src/webapp/src/feed/merge/drill-path.ts`),
 and the page remembers what was open.
 
 ## Adding a step

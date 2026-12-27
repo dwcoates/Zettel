@@ -19,7 +19,7 @@
 ;; and again whenever a window change leaves it in none: an attached view
 ;; runs as visible, at 60 frames a second (measured 2026-12-14), so a page
 ;; not shown pauses its own animations and rendering
-;; (webapp/src/host/unshown-animations.ts).
+;; (src/webapp/src/host/unshown-animations.ts).
 ;;
 ;; THE BUFFERS STAY WHAT THEY WERE.  Every workspace still has its own
 ;; webview buffer (`*agent-frontend-WS*', frontend.el), with its name, its
@@ -30,10 +30,10 @@
 ;; another slot.  Each page view's own buffer is hidden (its name starts
 ;; with a space) and refuses to be killed by anything but this module.
 ;;
-;; THE CHROME VIEW (webapp/src/host/host.ts) is the webapp at `?host=1', in
+;; THE CHROME VIEW (src/webapp/src/host/host.ts) is the webapp at `?host=1', in
 ;; one xwidget of its own: it draws the background every page shares, a
 ;; held-back page's load button, and the cold gate of a workspace with no
-;; page loaded.  A loaded page docks its own gate (webapp/src/feed/gate-dock.ts).
+;; page loaded.  A loaded page docks its own gate (src/webapp/src/feed/gate-dock.ts).
 ;;
 ;; ONE VIEW BELONGS TO NO WORKSPACE: the SPARE PAGE, loaded ahead so the first
 ;; switch to an unloaded workspace need not wait for a web view, its process
@@ -45,7 +45,7 @@
 ;; ingress are recorded here.  A page says hello when it boots and is handed
 ;; everything it should know (`zettel-workspace--webhost-send-state'); a call made
 ;; before its script has started is queued ON THE PAGE and run when it
-;; starts (webapp/src/host/embed.ts), so no call is lost to timing.  A page
+;; starts (src/webapp/src/host/embed.ts), so no call is lost to timing.  A page
 ;; speaks to Emacs only through its view's script messages
 ;; (`zettel-workspace--webhost-on-page-message'), and Emacs mirrors the facts it
 ;; pushes (its drawn conversation, its selection, its held highlight).
@@ -157,7 +157,7 @@ restatement reads it here
   "Workspace id -> its dir, for each page held back until the user asks.
 A cold-gated workspace\='s page is not loaded when it is shown
 \(`zettel-workspace-page-unload-note-shown'): the host draws a load button in
-its place (webapp/src/host/load-button.ts), whose click reaches Emacs as
+its place (src/webapp/src/host/load-button.ts), whose click reaches Emacs as
 the host stream\='s `load_page_requested'.  The dir completes the
 workspace ref the button\='s call names.  Holding the page drops the
 entry, as does removing it.")
@@ -177,7 +177,7 @@ A page that keeps them paints at once when it is shown again; any other
 styles and lays out all of itself first (32ms against 54ms from its show to
 its first frame, p50 of 24 switches, 2026-12-23).  Of 1,806 returns to a
 page over ten days (2026-12-23), 75% came within the three minutes a page
-keeps its layers for at most (webapp/src/host/unshown-animations.ts), and
+keeps its layers for at most (src/webapp/src/host/unshown-animations.ts), and
 91% of those were to one of the four left last.  Time alone bounded nothing:
 up to 18 pages were left within three minutes, each holding about 22MB of
 layers (2026-11-30).")
@@ -192,7 +192,7 @@ of a page still held: the pages that keep their drawn layers.")
 
 (defconst zettel-workspace--webhost-channel "zettel-workspace-host"
   "The tag every message of the page protocol carries.
-As webapp/src/host/protocol.ts names it.")
+As src/webapp/src/host/protocol.ts names it.")
 
 (defvar zettel-workspace--webhost-chrome-selection nil
   "What the chrome view last said it holds selected: (:text TEXT :focused BOOL).")
@@ -208,7 +208,7 @@ loads, and to a page when it says hello.")
   "The id of each workspace whose gate may be drawn -> t.
 Written only by `zettel-workspace-webhost-set-gate-admitted'.  Kept while the
 workspace\='s page is unloaded: the chrome view draws the gate of a
-workspace with no page (webapp/src/host/gate.ts).  Every id is replayed to
+workspace with no page (src/webapp/src/host/gate.ts).  Every id is replayed to
 the chrome view when it loads, and to its page when it says hello.")
 
 (defvar zettel-workspace--webhost-daemon-origin nil
@@ -427,7 +427,7 @@ The errors are the page\='s earliest ones.  `workspace' is the workspace the
 document is for, null for one that is for none.
 GLOBAL names the object the page hands Emacs once it has started
 \(`zettelHost', `zettelSidebar').  `hooked' is false for a page from
-a build before the error hook (webapp/index.html), which has kept none."
+a build before the error hook (src/webapp/index.html), which has kept none."
   (format (concat "JSON.stringify({started:!!window.%s,"
                   "workspace:new URLSearchParams(location.search).get('workspace'),"
                   "hooked:Array.isArray(window.__zettelPageErrors),"
@@ -444,11 +444,11 @@ the answer goes to CALLBACK, a symbol (the read channel's crash invariant).
 Every other stage does nothing.
 
 THE BOOT IS READ AT THE LOAD, from Emacs's side.  Each document records its
-own boot through its logger (webapp/src/host/boot.ts), but a page whose
+own boot through its logger (src/webapp/src/host/boot.ts), but a page whose
 entry never ran (a chunk that failed to load, or threw while it was
 evaluated) has no logger: on 2026-11-01 every host page threw before its
 first line with nothing recorded anywhere.  Its earliest errors are kept on
-the page (webapp/index.html) and read here."
+the page (src/webapp/index.html) and read here."
   (when (and xw
              (equal status "load-finished")
              (not (zettel-workspace--webhost-blank-uri-p uri))
@@ -519,7 +519,7 @@ The host only ever loads its own page (`zettel-workspace--webhost-url')."
 AN OUTWARD LINK NEVER OPENS IN THE WEBVIEW (owner ruling, 2026-10-26 -- an
 intentional feature, do not change): every http(s) link opens in the Chrome
 profile the workspace's login signs in as, through the daemon's OpenExternal
-(webapp/src/link.ts).  A navigation that still reaches the host replaced
+(src/webapp/src/link.ts).  A navigation that still reaches the host replaced
 every workspace's page with the site (2026-10-26, 17:06), so it is taken back
 at once and recorded at ERROR: the page that let the link through has a
 defect to fix, and the link itself was not opened."
@@ -550,7 +550,7 @@ module's current definitions are, and the prior handler rides the xwidget's
 VIEW names the posting web view in the records (\"chrome\", or a page's
 workspace id).  The one reader of every view's script messages: one that is
 not JSON is recorded at ERROR, and one on no channel of the page protocol
-\(webapp/src/host/protocol.ts) at WARN."
+\(src/webapp/src/host/protocol.ts) at WARN."
   (let ((parsed (condition-case err
                      (if (stringp raw)
                          (zettel-workspace-webhost-parse-answer raw)
@@ -570,9 +570,9 @@ not JSON is recorded at ERROR, and one on no channel of the page protocol
       nil))))
 
 (defun zettel-workspace--webhost-on-chrome-message (raw)
-  "Take RAW, a message the chrome view posted (webapp/src/host/host.ts).
+  "Take RAW, a message the chrome view posted (src/webapp/src/host/host.ts).
 `pressed': the reader pressed it, a click outside every page, which every
-page is told (`webhostPressed', webapp/src/webhost-pressed.ts).
+page is told (`webhostPressed', src/webapp/src/webhost-pressed.ts).
 `selection': what it holds selected, mirrored for the copy keys."
   (when-let ((told (zettel-workspace--webhost-script-message raw "chrome")))
     (pcase (plist-get told :kind)
@@ -783,7 +783,7 @@ JSON; every reader of a host answer parses it here."
 
 (defun zettel-workspace--webview-answered (raw prefix scope-of central predates)
   "Record RAW, one of Emacs's web views' answers to a call, and its notes.
-The one shape every view's answer takes (webapp/src/host/answers.ts): the
+The one shape every view's answer takes (src/webapp/src/host/answers.ts): the
 call, its outcome and its notes are recorded under the scope SCOPE-OF answers
 for the parsed answer, as PREFIX.answer; a view that lacks the call
 \(`unknown-call') is handed to PREDATES with the call's name; an answer that
@@ -1123,7 +1123,7 @@ view stays held rather than leaking an untracked buffer and process."
   "The xwidget WS's slot displays: its page once ready, else the chrome view.
 A page not yet drawn, or none at all, is the chrome view's place: it draws
 the background every page shares, a held-back page's load button, and a
-gate standing on a workspace with no page (webapp/src/host/host.ts).  The
+gate standing on a workspace with no page (src/webapp/src/host/host.ts).  The
 chrome view is created when it is first needed."
   (or (zettel-workspace--webhost-ready-page-xwidget ws)
       (zettel-workspace-webhost-ensure)))
@@ -1176,7 +1176,7 @@ Called BY SYMBOL from the read channel
   "Hand VIEW's page MESSAGE (`zettel-workspace--webhost-message'); non-nil when
 sent.
 A message Emacs sends before the page connected is queued on the page and
-run when it does (webapp/src/host/embed.ts)."
+run when it does (src/webapp/src/host/embed.ts)."
   (if-let ((xw (zettel-workspace--webhost-view-xwidget view)))
       (progn
         (zettel-workspace--frontend-webview-execute-script-value
@@ -1315,7 +1315,7 @@ CAUSE is `left', `removed', `held-back' or `refused' (see above)."
   "A page view XWIDGET's `callback': its prior handler, then the page's own.
 INSTALLED BY NAME, never as a closure (see
 `zettel-workspace--webhost-callback').
-A `script-message' is the page speaking (webapp/src/host/embed.ts); a
+A `script-message' is the page speaking (src/webapp/src/host/embed.ts); a
 `load-changed' is its load, read for its boot and its process."
   (zettel-workspace--webview-call-prior xwidget event-type)
   (pcase event-type
@@ -1446,7 +1446,7 @@ none is by the spare page's."
     (and view (zettel-workspace-webhost-view-pid view))))
 
 (defun zettel-workspace--webhost-on-page-message (xw raw)
-  "Take RAW, a message page view XW posted (webapp/src/host/protocol.ts)."
+  "Take RAW, a message page view XW posted (src/webapp/src/host/protocol.ts)."
   (let ((view (zettel-workspace--webhost-view-of-xwidget xw)))
     (if (null view)
         ;; A VIEW THIS MODULE ENDED can still deliver its last word.
@@ -1519,7 +1519,7 @@ none is by the spare page's."
 
 (defun zettel-workspace-webhost-selection (ws)
   "What WS's slot holds selected: (:text TEXT :focused BOOL :held WORDS), or nil.
-From the mirror of what WS's view pushed (webapp/src/host/embed.ts): its
+From the mirror of what WS's view pushed (src/webapp/src/host/embed.ts): its
 page's when the slot displays its page, the chrome view's when it displays
 the chrome view.  Nil when WS has no slot standing."
   (when-let* ((buf (zettel-workspace--ws-get ws :frontend-buffer))
@@ -1667,7 +1667,7 @@ Nil when it was to another workspace, or none was made."
 (defun zettel-workspace-webhost-note-switch (ws)
   "Note that the user\='s switch to WS began now, for the page to measure.
 The page times the switch from this instant to its first shown frame, or to
-its conversation drawn on a first show (webapp/src/switch-latency.ts), and
+its conversation drawn on a first show (src/webapp/src/switch-latency.ts), and
 reports it to the daemon\='s metrics.  The instant is the wall clock in Unix
 milliseconds, the clock the page reads too.  Answers the instant, which the
 switch\='s select carries to the sidebar."
@@ -1688,7 +1688,7 @@ Answered only when the user is viewing WS: nobody feels the outage of a
 workspace not shown.  The reattach walk that found the outage carries the
 instant (`zettel-workspace-host--begin-walk'), so it cannot outlive that walk:
 the page measures from it to its conversation drawn
-\(webapp/src/viewed-downtime.ts) when a load takes it
+\(src/webapp/src/viewed-downtime.ts) when a load takes it
 \(`zettel-workspace--webhost-take-downtime'), and Emacs measures it when the walk
 lands with no load having taken it (`zettel-workspace-host--measure-downtime')."
   (when (zettel-workspace-webhost-shown-p ws)
@@ -1760,7 +1760,7 @@ the show, so the page can measure it."
   "Drop WS's page, and everything held for it.
 UNLOADING keeps WS's gate admitted: the chrome view draws the gate of a
 workspace with no page, so an unloaded page's workspace still shows its
-gate at the composer's height (webapp/src/host/gate.ts).  Answers non-nil
+gate at the composer's height (src/webapp/src/host/gate.ts).  Answers non-nil
 when a page was held and is now dropped, so the caller reports the unload
 \(`zettel-workspace-page-report-unloaded'), and runs
 `zettel-workspace-webhost-page-removed-functions' with WS.
@@ -1961,7 +1961,7 @@ already told is not told again."
 (defun zettel-workspace-webhost-set-sidebar-offset (pixels)
   "Tell every page the sidebar's window starts PIXELS below its own.
 Kept for each page's hello.  A page draws the sidebar's row popups beside
-it, at the row's height plus this (webapp/src/host/sidebar-offset.ts).
+it, at the row's height plus this (src/webapp/src/host/sidebar-offset.ts).
 Nothing is sent when PIXELS is the offset already told."
   (unless (equal pixels zettel-workspace--webhost-sidebar-offset)
     (setq zettel-workspace--webhost-sidebar-offset pixels)
@@ -1971,7 +1971,7 @@ Nothing is sent when PIXELS is the offset already told."
 (defun zettel-workspace-webhost-set-held-ingress (ws entries)
   "Tell WS's page the held-prompt ingress ENTRIES for WS; kept for its reloads.
 ENTRIES is a vector of hash tables, each an entry's `key', `queuedAt' and
-`said' (webapp/src/host/protocol.ts `HeldIngressWireEntry'), the whole list.
+`said' (src/webapp/src/host/protocol.ts `HeldIngressWireEntry'), the whole list.
 The page draws them while it cannot reach the daemon, so a prompt sent
 during an outage is seen as taken."
   (when-let ((id (zettel-workspace--webhost-id ws)))
@@ -1980,7 +1980,7 @@ during an outage is seen as taken."
 
 (defun zettel-workspace-webhost-show-editor-notice (ws text)
   "Hand WS's page TEXT, a notice from its composer; non-nil when sent.
-The page's footer draws it for five seconds (webapp/src/footer/
+The page's footer draws it for five seconds (src/webapp/src/footer/
 editor-notice.ts).  Not kept for the page's reloads: a notice is over
 once its window passes, so a page that loads later has nothing to draw."
   (when-let ((id (zettel-workspace--webhost-id ws)))
@@ -2019,7 +2019,7 @@ again by its hello or its replay."
 
 (defun zettel-workspace--webhost-tell-focus-moved (cause)
   "Tell the sidebar, the chrome view and every page that Emacs moved its focus.
-CAUSE is \"window\" or \"composer\" (webapp/src/focus-left.ts
+CAUSE is \"window\" or \"composer\" (src/webapp/src/focus-left.ts
 `FocusMovedCause'): each lets go of every notice and popup the pointer
 raised on it, and records CAUSE as why."
   (zettel-workspace-sidebar-view-focus-moved cause)
@@ -2032,7 +2032,7 @@ raised on it, and records CAUSE as why."
 Run from `window-selection-change-functions' and `after-focus-change-function',
 so the selected window changing, or the frame gaining or losing the focus,
 reaches the pages: each lets go of every notice the pointer raised on it
-\(webapp/src/focus-left.ts), such as the hovered response's line in the
+\(src/webapp/src/focus-left.ts), such as the hovered response's line in the
 footer.  A key the web view forwards to Emacs selects another window without
 the web view ever losing the focus, so the pages cannot see this for
 themselves."

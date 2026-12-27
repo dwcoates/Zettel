@@ -4,7 +4,7 @@
  * row module over the real stylesheet, its tree lines measured.
  */
 import { create } from "@bufbuild/protobuf";
-import { FeedResponseSchema } from "../../../proto/gen/ts/frontend/v1/feed_pb";
+import { FeedResponseSchema } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 import { drawFeedResponse } from "../../src/feed/cards/response.js";
 import { treeProse } from "../prose.js";
 import { pagedRowContext } from "../feed/harness.js";

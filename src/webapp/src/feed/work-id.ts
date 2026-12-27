@@ -10,7 +10,7 @@
  * same string the daemon keys the work by and the footer's row names — and is
  * never parsed or shortened here.
  */
-import type { FeedDetachedWorkId } from "../../../proto/gen/ts/frontend/v1/feed_pb";
+import type { FeedDetachedWorkId } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 
 /** The class and hook every work-id element wears. */
 export const WORK_ID_CLASS = "async-work-id";

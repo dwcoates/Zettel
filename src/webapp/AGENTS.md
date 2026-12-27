@@ -256,8 +256,8 @@ layout the feed's corrections left, not a between-frames state no frame ever
 shows.
 
 The test and coverage scripts (and their `pre*` hooks) run through
-`../bin/background.sh`, at background priority; every vitest config imports
-`../bin/require-background.mjs`, so a bare `npx vitest` refuses to start;
+`../../bin/background.sh`, at background priority; every vitest config imports
+`../../bin/require-background.mjs`, so a bare `npx vitest` refuses to start;
 an agent runs vitest through `zettel test run`. `build`, `dev`, `lint`
 and `typecheck` stay at normal priority.
 
@@ -982,8 +982,8 @@ hand any more:
   `src/log.ts` and the documented pre-logger bootstrap path in `main.ts`.
 
   Read forwarded webapp records and harvest run windows through
-  `../bin/logs.sh`; the full path, rotation, attribution, and level-switch
-  table is in `../AGENTS.md`.
+  `../../bin/logs.sh`; the full path, rotation, attribution, and level-switch
+  table is in `../../AGENTS.md`.
 - **SEMANTIC COLOR** comes from `proto/vocab/render-colors.json` and
   `paint-classes.json` through `src/vocab.ts`, and every consumer asserts its
   table row for row against the file, so a new arm without a color fails loudly.
@@ -994,7 +994,7 @@ hand any more:
   cell's hover title carries the whole line. `test/styles.test.ts` pins both
   declarations.
 - **THE FOOTER'S ACTIVITY CELL DRAWS THE STATUS'S ONE SOURCE.** Which, and
-  what may stand over it, is `../AGENTS.md` "Each footer status shows exactly
+  what may stand over it, is `../../AGENTS.md` "Each footer status shows exactly
   one activity source". `src/footer/activity.ts` draws the pushed line and
   ranks nothing; the page's own lines are ranked in one place, `pageLine`
   (`src/footer/footer.ts`).
@@ -1173,7 +1173,7 @@ own promise, or by moving the clock. `settledByNextTask` asks whether a promise 
 
 The canonical process of `test/integration/` is the app itself, mounted and
 settled under jsdom against its fake daemon: booting it is ~45ms of a case's
-~55ms (gate metrics, 2026-11-20). The rule is `../AGENTS.md` "Integration
+~55ms (gate metrics, 2026-11-20). The rule is `../../AGENTS.md` "Integration
 tests share one canonical process, each case on its own slice"; this is how
 this suite applies it.
 

@@ -3,7 +3,7 @@ import { type Control } from "../../src/control.js";
 import { describe, expect, it } from "vitest";
 import { create } from "@bufbuild/protobuf";
 import { createRouterTransport } from "@connectrpc/connect";
-import { Zettel } from "../../../proto/gen/ts/zettel/v1/service_pb";
+import { Zettel } from "../../../../proto/gen/ts/zettel/v1/service_pb";
 import { oneofArms } from "../arms.js";
 import { userRefusalArms } from "../agent-only-arms.js";
 import {
@@ -12,12 +12,12 @@ import {
   type SubmitPromptCommandPanel,
   type SubmitPromptRequest,
   type SubmitPromptResponse,
-} from "../../../proto/gen/ts/zettel/v1/endpoint_submit_prompt_pb";
-import { PromptOrigin } from "../../../proto/gen/ts/conversation/v1/prompt_origin_pb";
-import { FeedIdSchema } from "../../../proto/gen/ts/frontend/v1/feed_pb";
-import { WorkspaceRefSchema } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_submit_prompt_pb";
+import { PromptOrigin } from "../../../../proto/gen/ts/conversation/v1/prompt_origin_pb";
+import { FeedIdSchema } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
+import { WorkspaceRefSchema } from "../../../../proto/gen/ts/workspace/v1/workspace_pb";
 import { createTicker } from "../../src/clock.js";
-import type { FailureKind } from "../../../proto/gen/ts/frontend/v1/failure_pb";
+import type { FailureKind } from "../../../../proto/gen/ts/frontend/v1/failure_pb";
 import { createZettelClient } from "../../src/rpc/client.js";
 import { type AppContext } from "../../src/rpc/context.js";
 import { testAppContext } from "../rpc/app-context.js";

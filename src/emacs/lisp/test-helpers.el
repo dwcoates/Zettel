@@ -1066,7 +1066,7 @@ has no pid and no group."
    (expand-file-name "../../.." (file-name-directory (or load-file-name buffer-file-name))))
   "Absolute path of the repository's root directory.
 Three levels above `zettel-workspace-test--module-dir': the elisp lives in
-`src/emacs/lisp/', while `proto/', `harness/prompts/', `webapp/', `bin/' and friends sit at
+`src/emacs/lisp/', while `proto/', `harness/prompts/', `src/', `bin/' and friends sit at
 the root.")
 
 (defun zettel-workspace-test--code-match-lines (file regexp)

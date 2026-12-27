@@ -1812,7 +1812,7 @@ workspace from the working directory, so no source tag rides it."
 ;;
 ;; The composer has no mode line: a notice is handed to the page through the
 ;; web view host (`zettel-workspace--input-notify'), whose footer draws it
-;; and lets it lapse (webapp/test/footer/editor-notice.test.ts).
+;; and lets it lapse (src/webapp/test/footer/editor-notice.test.ts).
 
 (ert-deftest zettel-workspace-input-mode-draws-the-border-as-its-mode-line ()
   "The composer's mode line is its border's bottom row and shows nothing else."
@@ -1972,7 +1972,7 @@ tops it."
 
 (ert-deftest zettel-workspace-input-fill-color-of-the-default-ground-is-the-cold-gates ()
   "The default ground's fill is #211e1a, which the webapp's cold gate paints.
-Neither suite may read the other's file, so webapp/rules/styles.rules.test.ts
+Neither suite may read the other's file, so src/webapp/rules/styles.rules.test.ts
 pins the same hex as the dark --composer-fill."
   ;; Arrange.
   (let ((zettel-workspace-input-background "#1a1713"))
@@ -2316,8 +2316,8 @@ text."
 (ert-deftest zettel-workspace-input-background-is-the-webapp-composer-color ()
   "The composer's default background is the webapp's dark `--sidebar-ground'.
 That is the ground the sidebar, footer and composer share, #1a1713.
-The ert suite may not read webapp/src/styles.css, so the shared value is
-pinned on both sides: here, and in webapp/test/styles.test.ts."
+The ert suite may not read src/webapp/src/styles.css, so the shared value is
+pinned on both sides: here, and in src/webapp/test/styles.test.ts."
   ;; Arrange / Act.
   (let ((background (eval (car (get 'zettel-workspace-input-background 'standard-value)))))
     ;; Assert.

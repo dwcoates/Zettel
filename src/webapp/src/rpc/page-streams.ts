@@ -104,7 +104,7 @@ import {
   type PageFrame,
   type SubscribePageRequest,
   type WatchPageResponse,
-} from "../../../proto/gen/ts/zettel/v1/endpoint_watch_page_pb.js";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_watch_page_pb.js";
 import { reportClientFailure } from "./link.js";
 import { MalformedView } from "./malformed.js";
 import { watchStream, type StreamContext, type StreamHandle } from "./streams.js";

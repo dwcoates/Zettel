@@ -9,10 +9,10 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import {
   AskAboutResponseResponseSchema,
   type AskAboutResponseRequest,
-} from "../../../proto/gen/ts/zettel/v1/endpoint_ask_about_response_pb";
-import { FeedResponseQuestionSchema, FeedRowSchema, type FeedResponseQuestion } from "../../../proto/gen/ts/frontend/v1/feed_pb";
-import type { FailureKind } from "../../../proto/gen/ts/frontend/v1/failure_pb";
-import { WorkspaceRefSchema } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_ask_about_response_pb";
+import { FeedResponseQuestionSchema, FeedRowSchema, type FeedResponseQuestion } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
+import type { FailureKind } from "../../../../proto/gen/ts/frontend/v1/failure_pb";
+import { WorkspaceRefSchema } from "../../../../proto/gen/ts/workspace/v1/workspace_pb";
 import {
   ASKING_ATTRIBUTE,
   BUBBLE_QUESTION_CLASS,

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { TokenHeatBand } from "../../../proto/gen/ts/frontend/v1/token_heat_pb";
-import { MergeRecordSchema } from "../../../proto/gen/ts/frontend/v1/merge_record_pb";
+import { TokenHeatBand } from "../../../../proto/gen/ts/frontend/v1/token_heat_pb";
+import { MergeRecordSchema } from "../../../../proto/gen/ts/frontend/v1/merge_record_pb";
 import { mergeRecordInit } from "../merge-record-init.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { create } from "@bufbuild/protobuf";
@@ -9,7 +9,7 @@ import {
   FooterStatusSchema,
   FooterStripSchema,
   type FooterStatus,
-} from "../../../proto/gen/ts/frontend/v1/footer_pb";
+} from "../../../../proto/gen/ts/frontend/v1/footer_pb";
 import { MalformedView } from "../../src/rpc/malformed.js";
 import {
   FOOTER_STATUS_CASES,

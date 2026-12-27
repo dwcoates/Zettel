@@ -74,7 +74,7 @@ import {
   spoolFilePath,
 } from "../integration-support/vendor.js";
 
-// THE CASES HERE SHARE SHIMS (agent-shim/claude/shim/AGENTS.md "Integration
+// THE CASES HERE SHARE SHIMS (src/shim/claude/AGENTS.md "Integration
 // cases share the canonical shim"): every case whose subject is its own turn's
 // detached work runs on the file's canonical session, on its own turns, runs
 // and units, reading only its own slice of the store, transcript and spools.

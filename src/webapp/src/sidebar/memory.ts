@@ -21,15 +21,15 @@ import { requireCase, requireMessage, unreachableArm } from "../rpc/strict.js";
 import { createLogger } from "../log.js";
 import { clampReveal } from "../topbar/clamp.js";
 import { applyPlacement, viewportOf } from "../placement.js";
-import { GetMemoryOverviewResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_get_memory_overview_pb";
-import { GetWorkspaceMemoryResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_get_workspace_memory_pb";
+import { GetMemoryOverviewResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_get_memory_overview_pb";
+import { GetWorkspaceMemoryResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_get_workspace_memory_pb";
 import type {
   SidebarMemoryOverview,
   SidebarMemoryWorkspaces,
   SidebarWorkspaceMemory,
   SidebarWorkspaceMemoryPage,
-} from "../../../proto/gen/ts/frontend/v1/sidebar_memory_pb";
-import type { WorkspaceRef } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
+} from "../../../../proto/gen/ts/frontend/v1/sidebar_memory_pb";
+import type { WorkspaceRef } from "../../../../proto/gen/ts/workspace/v1/workspace_pb";
 import type { RowHover, SidebarContext } from "./context.js";
 import { childPopup, labelChildPopup, placeChildPopup, syncChildEntry, wireChildEntry } from "./child-popup.js";
 import { contextAt, handoverAddress, isHandoverArm } from "./handover.js";

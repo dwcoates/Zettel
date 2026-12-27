@@ -3,12 +3,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { captureLogRecords, forwardedRecord, type LogCapture } from "../log-capture.js";
 import { INTERRUPT_OUTCOME_MS } from "../../src/feed/stop-control.js";
 import { create } from "@bufbuild/protobuf";
-import { WatchFooterResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_watch_footer_pb";
+import { WatchFooterResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_watch_footer_pb";
 import {
   FooterExpandedFocusSchema,
   FooterStripSchema,
   type FooterView,
-} from "../../../proto/gen/ts/frontend/v1/footer_pb";
+} from "../../../../proto/gen/ts/frontend/v1/footer_pb";
 import { TICKING_ATTRIBUTE } from "../../src/feed/ticking.js";
 import type { HoverStamp } from "../../src/feed/hover-stamp.js";
 import { compactionProgress } from "../../src/footer/progress.js";

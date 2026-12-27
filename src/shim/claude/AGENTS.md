@@ -1,4 +1,4 @@
-# agent-shim/claude/shim/
+# src/shim/claude/
 
 The per-session Claude shim: one TypeScript/Node process per workspace session,
 spawned by the daemon, driving the vendor's agent binary through the Claude
@@ -2188,7 +2188,7 @@ Dependencies come from the SELF-HEALING shared node store, exactly as the
 webapp's do: `node_modules` links `$ZETTEL_HOME/node-store/shim-<lockhash>`,
 every `pre*` hook runs `../../../bin/ensure-deps.sh`, and an entry that exists
 but does not satisfy its lockfile is repaired in place under its own lock and
-swapped in atomically, never reinstalled through the link. `webapp/AGENTS.md`
+swapped in atomically, never reinstalled through the link. `src/webapp/AGENTS.md`
 ("Dependencies come from a SELF-HEALING shared store") is the full account.
 
 - `npm run lint` is TYPE-AWARE and is not a style pass: it reads the same

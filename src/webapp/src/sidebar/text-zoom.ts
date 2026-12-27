@@ -15,11 +15,11 @@ import { create } from "@bufbuild/protobuf";
 import {
   SetSidebarTextScaleRequestSchema,
   SetSidebarTextScaleResponseSchema,
-} from "../../../proto/gen/ts/zettel/v1/endpoint_set_sidebar_text_scale_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_set_sidebar_text_scale_pb";
 import {
   WatchSidebarTextScaleResponseSchema,
   type WatchSidebarTextScaleResponse,
-} from "../../../proto/gen/ts/zettel/v1/endpoint_watch_sidebar_text_scale_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_watch_sidebar_text_scale_pb";
 import { reportedUnary } from "../rpc/control-call.js";
 import type { DaemonContext } from "../rpc/context.js";
 import { requireMessage, unreachablePushArm } from "../rpc/strict.js";

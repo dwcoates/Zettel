@@ -33,8 +33,8 @@
  * place, so it meets the same refusal.
  */
 import { toBinary } from "@bufbuild/protobuf";
-import type { FeedResponse, FeedRow } from "../../../proto/gen/ts/frontend/v1/feed_pb";
-import { WatchFeedResponseSchema, type WatchFeedResponse } from "../../../proto/gen/ts/zettel/v1/endpoint_watch_feed_pb";
+import type { FeedResponse, FeedRow } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
+import { WatchFeedResponseSchema, type WatchFeedResponse } from "../../../../proto/gen/ts/zettel/v1/endpoint_watch_feed_pb";
 import { proveProse } from "../bubble/body.js";
 import { pageDrawPace, type DrawPace } from "../draw-pace.js";
 import { errorCause } from "../error-cause.js";

@@ -12,7 +12,7 @@
  *
  * Started here once, so the two documents cannot drift.
  */
-import { LevelWindow } from "../../../src/logging/ts/level-window.js";
+import { LevelWindow } from "../../../logging/ts/level-window.js";
 import { createTicker, DEFAULT_TICK_MS } from "../clock.js";
 import { pageQuiet } from "../quiet.js";
 import { createLocalFailures, type LocalFailures } from "../failure/local.js";

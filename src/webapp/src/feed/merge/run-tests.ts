@@ -21,8 +21,8 @@ import {
   type MergeRunTest,
   type MergeRunTestFailed,
   type ReadMergeTestsRunTestsSuccess,
-} from "../../../../proto/gen/ts/zettel/v1/endpoint_read_merge_tests_run_tests_pb";
-import type { FeedMergeTestLogToken } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
+} from "../../../../../proto/gen/ts/zettel/v1/endpoint_read_merge_tests_run_tests_pb";
+import type { FeedMergeTestLogToken } from "../../../../../proto/gen/ts/frontend/v1/feed_pb";
 import { createControl, onOwnClick } from "../../control.js";
 import { formatDuration } from "../../duration.js";
 import { createLogger } from "../../log.js";

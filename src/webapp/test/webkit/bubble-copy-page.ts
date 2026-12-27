@@ -4,9 +4,9 @@
  * modules over the real stylesheet, selected or not and folded or opened, with
  * their copy control measured against the bubble's own edges and its text.
  */
-import { TokenHeatBand } from "../../../proto/gen/ts/frontend/v1/token_heat_pb";
+import { TokenHeatBand } from "../../../../proto/gen/ts/frontend/v1/token_heat_pb";
 import { create } from "@bufbuild/protobuf";
-import { FeedResponseSchema, FeedUserPromptSchema } from "../../../proto/gen/ts/frontend/v1/feed_pb";
+import { FeedResponseSchema, FeedUserPromptSchema } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 import { drawFeedUserPrompt } from "../../src/feed/rows/user-prompt.js";
 import { drawFeedResponse } from "../../src/feed/cards/response.js";
 import { BUBBLE_COPY_CLASS } from "../../src/bubble/copy-room.js";

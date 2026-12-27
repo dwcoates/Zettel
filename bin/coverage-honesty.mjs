@@ -11,7 +11,7 @@
  * `mergeAndTransformCoverage` path). A module compiled in more than one window
  * therefore appears under more than one script entry, and the merge keeps one
  * contributor's ranges rather than the sum: measured on this repo,
- * webapp/src/scroll.ts read 100% statements when test/scroll.test.ts ran alone
+ * src/webapp/src/scroll.ts read 100% statements when test/scroll.test.ts ran alone
  * and 47.71% with test/feed added, and eleven webapp files plus five shim files
  * moved between two runs that differed only in test-FILE order. A number that
  * moves without the code moving is not a measurement, so the provider was

@@ -19,7 +19,7 @@ import { requireCase, unreachableArm } from "../../rpc/strict.js";
 import type {
   FeedMergeHookScriptExit,
   FeedMergeTabHookScript,
-} from "../../../../proto/gen/ts/frontend/v1/feed_pb";
+} from "../../../../../proto/gen/ts/frontend/v1/feed_pb";
 
 /** A script hook's tab body. */
 export function drawFeedMergeTabHookScript(u: FeedMergeTabHookScript, path: string): HTMLElement {

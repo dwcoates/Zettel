@@ -6,9 +6,9 @@
  * beside, never by an index, so a queue that moved meanwhile cannot misplace
  * it (`zettel.v1.UpdateMergeQueueMoveTo`).
  */
-import type { UpdateMergeQueueMoveTo } from "../../proto/gen/ts/zettel/v1/endpoint_update_merge_queue_pb";
+import type { UpdateMergeQueueMoveTo } from "../../../proto/gen/ts/zettel/v1/endpoint_update_merge_queue_pb";
 import type { DragSpec } from "./drag.js";
-import type { WorkspaceRef } from "../../proto/gen/ts/workspace/v1/workspace_pb";
+import type { WorkspaceRef } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
 
 /**
  * Where a merge dropped just before BEFORE (null: after every waiting merge)

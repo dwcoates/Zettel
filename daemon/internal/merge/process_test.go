@@ -298,7 +298,7 @@ func TestGateSelectsSuitesFromTheLandedRange(t *testing.T) {
 	h := newHarness(t)
 	h.emacsRepo()
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"webapp/src/App.tsx"}
+	h.git.changed = []string{"src/webapp/src/App.tsx"}
 	h.gatePasses("build-frontend-harness", "webapp")
 	enqueue(t, h)
 

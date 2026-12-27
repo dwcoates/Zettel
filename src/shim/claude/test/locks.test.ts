@@ -20,7 +20,7 @@ import {
   LOCK_DIR_ENV,
   type LockRelease,
 } from "../src/locks.js";
-import { HOME_ENV } from "../../../../src/logging/ts/home.js";
+import { HOME_ENV } from "../../../logging/ts/home.js";
 
 // The lock replaces the uniqueness bind() used to give away for free: while
 // each shim listened on its own path, a second shim for one session could not

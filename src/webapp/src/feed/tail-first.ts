@@ -19,7 +19,7 @@
  * (the container it nests in, the answer its turn ended on) finds it only when
  * it is drawn already.
  */
-import type { FeedRow } from "../../../proto/gen/ts/frontend/v1/feed_pb";
+import type { FeedRow } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 import { arrangedFrom } from "./renderers.js";
 
 /** One row of a daemon page, with the two facts it is placed by. */

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { create } from "@bufbuild/protobuf";
-import { WorkspaceRosterSchema } from "../../../proto/gen/ts/frontend/v1/sidebar_pb";
+import { WorkspaceRosterSchema } from "../../../../proto/gen/ts/frontend/v1/sidebar_pb";
 import { resetLoggingForTests } from "../../src/log.js";
 import { MalformedView } from "../../src/rpc/malformed.js";
 import { createSelectionEdge } from "../../src/sidebar/selection-edge.js";

@@ -19,7 +19,7 @@
  * cannot vouch for.
  */
 import { createLogger } from "../log.js";
-import type { TurnId } from "../../../proto/gen/ts/conversation/v1/turn_pb";
+import type { TurnId } from "../../../../proto/gen/ts/conversation/v1/turn_pb";
 
 const log = createLogger("webapp.composer.own-turns");
 

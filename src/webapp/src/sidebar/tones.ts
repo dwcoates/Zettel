@@ -33,14 +33,14 @@ import {
   protoArmName,
 } from "../vocab.js";
 import { MalformedView } from "../rpc/malformed.js";
-import mergePicture from "../../../assets/glyphs/merge.svg?raw";
-import exchangePicture from "../../../assets/glyphs/exchange.svg?raw";
-import exclaimPicture from "../../../assets/glyphs/exclaim.svg?raw";
-import askPicture from "../../../assets/glyphs/ask.svg?raw";
-import snowflakePicture from "../../../assets/glyphs/snowflake.svg?raw";
-import targetPicture from "../../../assets/glyphs/target.svg?raw";
+import mergePicture from "../../../../assets/glyphs/merge.svg?raw";
+import exchangePicture from "../../../../assets/glyphs/exchange.svg?raw";
+import exclaimPicture from "../../../../assets/glyphs/exclaim.svg?raw";
+import askPicture from "../../../../assets/glyphs/ask.svg?raw";
+import snowflakePicture from "../../../../assets/glyphs/snowflake.svg?raw";
+import targetPicture from "../../../../assets/glyphs/target.svg?raw";
 import { oneofArms } from "../rpc/oneof.js";
-import { RosterRowSchema, type RosterRow } from "../../../proto/gen/ts/frontend/v1/sidebar_pb";
+import { RosterRowSchema, type RosterRow } from "../../../../proto/gen/ts/frontend/v1/sidebar_pb";
 
 /** One arm of the status oneof, as the generated code spells it. */
 export type RosterStatusCase = NonNullable<RosterRow["status"]["case"]>;

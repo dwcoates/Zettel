@@ -7,7 +7,7 @@ import {
   TopbarSessionBeganEditorStartSchema,
   TopbarSessionBeganLoginSchema,
   type TopbarZettelSession,
-} from "../../../proto/gen/ts/frontend/v1/topbar_pb";
+} from "../../../../proto/gen/ts/frontend/v1/topbar_pb";
 import { MalformedView } from "../../src/rpc/malformed.js";
 import {
   SESSION_REVEAL,

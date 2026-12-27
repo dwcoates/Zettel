@@ -3,7 +3,7 @@
  * that places it (feed-view.ts) and by the proof that a waiting push of it may
  * be replaced undrawn (feed-delivery.ts).
  */
-import type { FeedRow } from "../../../proto/gen/ts/frontend/v1/feed_pb";
+import type { FeedRow } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 import { MalformedView } from "../rpc/malformed.js";
 import { requireMessage } from "../rpc/strict.js";
 

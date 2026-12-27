@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import { create, type MessageInitShape } from "@bufbuild/protobuf";
-import { ProseEntryTreeSchema, type ProseEntryTree } from "../../../proto/gen/ts/frontend/v1/prose_pb";
+import { ProseEntryTreeSchema, type ProseEntryTree } from "../../../../proto/gen/ts/frontend/v1/prose_pb";
 import {
   ENTRY_ATTRIBUTE,
   ENTRY_CLASS,

@@ -6,7 +6,7 @@ import { create } from "@bufbuild/protobuf";
 import {
   FeedAgentPromptAddressSchema,
   type FeedAgentPromptAddress,
-} from "../../../proto/gen/ts/frontend/v1/feed_pb";
+} from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 
 /** A prompt that went OUT to the subagent NAME (named by its requested name). */
 export function sentTo(name: string): FeedAgentPromptAddress {

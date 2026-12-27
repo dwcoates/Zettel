@@ -19,7 +19,7 @@ import type {
   ChatPending,
   ChatQuestion,
   ChatView,
-} from "../../../proto/gen/ts/frontend/v1/chat_pb.js";
+} from "../../../../proto/gen/ts/frontend/v1/chat_pb.js";
 import { createLogger } from "../log.js";
 import { renderMarkdown } from "../markdown.js";
 import { requireCase, requireMessage, unreachableArm } from "../rpc/strict.js";

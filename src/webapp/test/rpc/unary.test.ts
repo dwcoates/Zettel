@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError, createRouterTransport } from "@connectrpc/connect";
-import { Zettel } from "../../../proto/gen/ts/zettel/v1/service_pb";
+import { Zettel } from "../../../../proto/gen/ts/zettel/v1/service_pb";
 import {
   OpenExternalResponseSchema,
   type OpenExternalResponse,
-} from "../../../proto/gen/ts/zettel/v1/endpoint_open_external_pb";
-import { WorkspaceRefSchema } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_open_external_pb";
+import { WorkspaceRefSchema } from "../../../../proto/gen/ts/workspace/v1/workspace_pb";
 import { ForwardingLogger, setLogger } from "../../src/log.js";
 import { createZettelClient } from "../../src/rpc/client.js";
 import { MalformedView } from "../../src/rpc/malformed.js";

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import { create } from "@bufbuild/protobuf";
-import { FeedDetachedWorkIdSchema } from "../../../proto/gen/ts/frontend/v1/feed_pb";
+import { FeedDetachedWorkIdSchema } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 import { drawDetachedWorkId, WORK_ID_ATTRIBUTE, WORK_ID_CLASS } from "../../src/feed/work-id.js";
 
 describe("drawDetachedWorkId", () => {

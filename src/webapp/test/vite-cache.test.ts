@@ -2,7 +2,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { viteCacheDir, vitestModuleCacheDir } from "../vite-cache";
-import { zettelViteServer } from "../../bin/vite-server.mjs";
+import { zettelViteServer } from "../../../bin/vite-server.mjs";
 import buildConfig from "../vite.config";
 import unitConfig from "../vitest.config";
 import integrationConfig from "../vitest.integration.config";
@@ -14,7 +14,7 @@ import webkitConfig from "../vitest.webkit.config";
  * must say so.
  *
  * Vite's default `cacheDir` is `node_modules/.vite`. In the e2e sandbox
- * container `webapp/node_modules` is a symlink into a READ-ONLY image layer,
+ * container `src/webapp/node_modules` is a symlink into a READ-ONLY image layer,
  * so a config that takes the default cannot create its cache at all: that is
  * what made all eleven `TestWebappLayer*` areas fail inside the container
  * while passing on the host. The failure is a filesystem error from vitest's

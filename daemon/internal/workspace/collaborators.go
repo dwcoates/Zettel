@@ -867,7 +867,7 @@ type ShimSpec struct {
 	ShimBuildSHA string
 	// NodeBin is the node binary.
 	NodeBin string
-	// MainJS is agent-shim/claude/shim/dist/main.js.
+	// MainJS is src/shim/claude/dist/main.js.
 	MainJS string
 	// Fake adds --fake. The spawn is ALSO forced fake when ForbidVendor is
 	// set or when this daemon's own contracts forbid vendor calls: under the

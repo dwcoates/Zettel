@@ -16,7 +16,7 @@ declare module "vitest" {
   }
 }
 
-/** How long the launch may take (webapp/AGENTS.md "Wait/timeout bounds"). */
+/** How long the launch may take (src/webapp/AGENTS.md "Wait/timeout bounds"). */
 export const LAUNCH_TIMEOUT_MS = 15_000;
 
 /** What launches the server: Playwright's WebKit, or a test's stand-in. */

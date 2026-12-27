@@ -25,7 +25,7 @@ import {
   type ArrangeSidebarError,
   type ArrangeSidebarRequest,
   type ArrangeSidebarResponse,
-} from "../../../proto/gen/ts/zettel/v1/endpoint_arrange_sidebar_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_arrange_sidebar_pb";
 import { createDrawingHold } from "../hold.js";
 import { createLogger } from "../log.js";
 import { unreachableArm } from "../rpc/strict.js";

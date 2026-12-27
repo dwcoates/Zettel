@@ -19,11 +19,11 @@
  * to pick is the defect this replaces.
  */
 import { createControl, type Control } from "../control.js";
-import { SelectAccountResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_select_account_pb";
+import { SelectAccountResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_select_account_pb";
 import type {
   TopbarAccount,
   TopbarAccountOption,
-} from "../../../proto/gen/ts/frontend/v1/topbar_pb";
+} from "../../../../proto/gen/ts/frontend/v1/topbar_pb";
 import { whileInFlight } from "../feed/cards/controls.js";
 import { createLogger } from "../log.js";
 import { guardMalformed } from "../rpc/guard.js";

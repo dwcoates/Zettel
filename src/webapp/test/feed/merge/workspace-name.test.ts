@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import { create } from "@bufbuild/protobuf";
-import { SelectInEditorResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_select_in_editor_pb";
-import { WorkspaceRefSchema } from "../../../../proto/gen/ts/workspace/v1/workspace_pb";
+import { SelectInEditorResponseSchema } from "../../../../../proto/gen/ts/zettel/v1/endpoint_select_in_editor_pb";
+import { WorkspaceRefSchema } from "../../../../../proto/gen/ts/workspace/v1/workspace_pb";
 import { scriptedAppContext } from "../../rpc/app-context.js";
 import { workspaceName } from "../../../src/feed/merge/workspace-name.js";
 import { settle } from "../../settled.js";

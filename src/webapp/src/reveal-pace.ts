@@ -25,7 +25,7 @@
  * Nothing here touches the DOM or a clock: the caller hands in how long a
  * frame took, which is what lets the pacing be tested without a browser.
  */
-import type { FeedResponseRevealPace } from "../../proto/gen/ts/frontend/v1/feed_pb";
+import type { FeedResponseRevealPace } from "../../../proto/gen/ts/frontend/v1/feed_pb";
 import { MalformedView } from "./rpc/malformed.js";
 
 /**

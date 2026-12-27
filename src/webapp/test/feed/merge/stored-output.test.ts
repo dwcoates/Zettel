@@ -2,9 +2,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
-import { ReadMergeTestsRunOutputResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_read_merge_tests_run_output_pb";
-import type { ReadMergeTestsRunOutputResponse } from "../../../../proto/gen/ts/zettel/v1/endpoint_read_merge_tests_run_output_pb";
-import type { FailureKind } from "../../../../proto/gen/ts/frontend/v1/failure_pb";
+import { ReadMergeTestsRunOutputResponseSchema } from "../../../../../proto/gen/ts/zettel/v1/endpoint_read_merge_tests_run_output_pb";
+import type { ReadMergeTestsRunOutputResponse } from "../../../../../proto/gen/ts/zettel/v1/endpoint_read_merge_tests_run_output_pb";
+import type { FailureKind } from "../../../../../proto/gen/ts/frontend/v1/failure_pb";
 import { readMergeTab, type MergeTab } from "../../../src/feed/merge/tab-strip.js";
 import { mergeTabPanel } from "../../../src/feed/merge/tab-panels.js";
 import { READ_RUN_OUTPUT_REQUEST, RUN_OUTPUT_UNREAD } from "../../../src/feed/merge/stored-output.js";

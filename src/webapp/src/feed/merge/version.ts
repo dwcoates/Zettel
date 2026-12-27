@@ -7,7 +7,7 @@
  * version. Concatenated, the runs are exactly the version's tag.
  */
 import { requireMessage } from "../../rpc/strict.js";
-import type { FeedMergeVersion } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
+import type { FeedMergeVersion } from "../../../../../proto/gen/ts/frontend/v1/feed_pb";
 
 const PATH = "FeedMerge.head.version";
 

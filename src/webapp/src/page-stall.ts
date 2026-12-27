@@ -17,7 +17,7 @@
  * A GAP PAST `PAGE_STALL_UNCLASSIFIED_MS` IS NOT A STALL: the host slept, or
  * WebKit suspended the view. It is recorded at info and reported as nothing.
  */
-import type { PageStallCulprit } from "../../proto/gen/ts/zettel/v1/endpoint_report_latencies_pb";
+import type { PageStallCulprit } from "../../../proto/gen/ts/zettel/v1/endpoint_report_latencies_pb";
 import { createLogger } from "./log.js";
 import type { Presence } from "./presence.js";
 import { pageStallCulprit } from "./page-stall-culprit.js";

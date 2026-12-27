@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { create } from "@bufbuild/protobuf";
-import { FeedImageOverlaySchema } from "../../../proto/gen/ts/frontend/v1/feed_image_overlay_pb";
+import { FeedImageOverlaySchema } from "../../../../proto/gen/ts/frontend/v1/feed_image_overlay_pb";
 import { IMAGE_MISSING_TEXT } from "../../src/feed/rows/blocks.js";
 import { IMAGE_OVERLAY_FRAME_CLASS, mountImageOverlay } from "../../src/image-overlay/image-overlay.js";
 import { overlayDismissal } from "../../src/overlay/dismiss.js";

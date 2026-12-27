@@ -72,7 +72,7 @@ func TestTheHandoverCheckOfALandingRunsOnceAndLeavesOnlyItsLog(t *testing.T) {
 
 func TestABranchChangingNothingTheProbeBuildsFromIsNotChecked(t *testing.T) {
 	// Arrange / Act
-	h := handoverMerge(t, "webapp/src/App.tsx", handovercheck.Verdict{Failed: "never asked"}, nil)
+	h := handoverMerge(t, "src/webapp/src/App.tsx", handovercheck.Verdict{Failed: "never asked"}, nil)
 
 	// Assert
 	if facts, _ := h.o.Facts(theWorkspace); facts.State != StateMerged {

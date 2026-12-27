@@ -35,9 +35,9 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { create } from "@bufbuild/protobuf";
-import { ClientLogResponseSchema } from "../../proto/gen/ts/zettel/v1/endpoint_client_log_pb";
-import type { SubmitPromptCommandPanel } from "../../proto/gen/ts/zettel/v1/endpoint_submit_prompt_pb";
-import type { WorkspaceMentionTargets } from "../../proto/gen/ts/frontend/v1/workspace_mention_pb";
+import { ClientLogResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_client_log_pb";
+import type { SubmitPromptCommandPanel } from "../../../proto/gen/ts/zettel/v1/endpoint_submit_prompt_pb";
+import type { WorkspaceMentionTargets } from "../../../proto/gen/ts/frontend/v1/workspace_mention_pb";
 import { mentionTargets, openTarget } from "./feed/mention-targets.js";
 import type { PageClient } from "../src/rpc/transport.js";
 import { restoreDomWritesAfterFile } from "./dom-writes.js";

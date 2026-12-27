@@ -1,4 +1,4 @@
-# webapp/test/
+# src/webapp/test/
 
 The webapp's unit (`test/`) and integration (`test/integration/`) suites. Two module-wide rules govern every test here (`AGENTS.md`):
 

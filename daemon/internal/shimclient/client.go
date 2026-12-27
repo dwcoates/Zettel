@@ -538,7 +538,7 @@ func (c *client) awaitReap(ctx context.Context, pgid int, why string) error {
 // THE SIGNAL IS THE ONLY WAY, and that is the shim's own contract rather than
 // this package's preference: "SIGTERM is the ONE authorized process-level
 // shutdown ... It cannot be an rpc-only path because the daemon may already be
-// dead" (agent-shim/claude/shim/src/main.ts). KillSession ends the SESSION; it
+// dead" (src/shim/claude/src/main.ts). KillSession ends the SESSION; it
 // does not end the process.
 //
 // THE PID IS READ FROM THE KERNEL AT THE MOMENT OF THE KILL, off a fresh

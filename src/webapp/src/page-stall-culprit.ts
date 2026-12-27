@@ -10,7 +10,7 @@
  * names the longest causes one by one.
  */
 import { create } from "@bufbuild/protobuf";
-import { PageStallCulpritSchema, type PageStallCulprit } from "../../proto/gen/ts/zettel/v1/endpoint_report_latencies_pb";
+import { PageStallCulpritSchema, type PageStallCulprit } from "../../../proto/gen/ts/zettel/v1/endpoint_report_latencies_pb";
 import type { Attribution, CauseShare, WorkSource } from "./work-ledger.js";
 
 /** The culprit of a stall ATTRIBUTION accounts for. */

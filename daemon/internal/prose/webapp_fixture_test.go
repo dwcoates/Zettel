@@ -17,8 +17,8 @@ import (
 // lists the texts its tests need, and the fixture file is Parse's answer for
 // each, regenerated with `go test ./internal/prose -run WebappFixture -update`.
 const (
-	webappInputsPath  = "../../../webapp/test/fixtures/prose-inputs.json"
-	webappFixturePath = "../../../webapp/test/fixtures/parsed-prose.json"
+	webappInputsPath  = "../../../src/webapp/test/fixtures/prose-inputs.json"
+	webappFixturePath = "../../../src/webapp/test/fixtures/parsed-prose.json"
 )
 
 var update = flag.Bool("update", false, "rewrite the webapp's parsed-prose fixture from its inputs")

@@ -2,8 +2,8 @@ import { defineConfig, type Plugin } from "vite";
 import { layerChunks, type ModuleGraph } from "./app-layers";
 import { protobufRuntimeAliases } from "./protobuf-runtime-aliases";
 import { viteCacheDir } from "./vite-cache";
-import { zettelViteServer } from "../bin/vite-server.mjs";
-import { viteRegistryGuard } from "../proto/ts/registry-guard.mjs";
+import { zettelViteServer } from "../../bin/vite-server.mjs";
+import { viteRegistryGuard } from "../../proto/ts/registry-guard.mjs";
 
 /**
  * Production build config. Tests read vitest.config.ts (which wins when both
@@ -40,7 +40,7 @@ import { viteRegistryGuard } from "../proto/ts/registry-guard.mjs";
 const LAYER_BUDGET = 400_000;
 
 /** Whether a module id is the webapp's own source. */
-const isApp = (id: string): boolean => id.includes("/webapp/src/");
+const isApp = (id: string): boolean => id.includes("/src/webapp/src/");
 
 /** Whether a module id is Vite's preload helper, which every lazy `import()` calls. */
 const isPreloadHelper = (id: string): boolean => id.includes("vite/preload-helper");

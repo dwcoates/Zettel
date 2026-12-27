@@ -18,7 +18,7 @@ import {
   type Literal,
   type LogValuesArg,
   type Placeholders,
-} from "../../../../src/logging/ts/logsite.js";
+} from "../../../logging/ts/logsite.js";
 
 describe("siteKey", () => {
   it("is the value Go's logsite.Key pins for one input", () => {

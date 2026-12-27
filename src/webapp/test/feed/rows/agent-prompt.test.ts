@@ -8,7 +8,7 @@ import {
   FeedAgentPromptRefusedSchema,
   FeedAgentPromptResumedRecipientSchema,
   FeedAgentPromptSchema,
-} from "../../../../proto/gen/ts/frontend/v1/feed_pb";
+} from "../../../../../proto/gen/ts/frontend/v1/feed_pb";
 import { MalformedView } from "../../../src/rpc/malformed.js";
 import { receivedFrom, receivedFromWorkspace, sentTo, sentToWorkspace, sentToWorkspaces } from "../addresses.js";
 import { MENTION_TEXT_CLASS } from "../../../src/feed/workspace-mentions.js";

@@ -10,8 +10,8 @@
  * do NOT import that module, so a bug in the app's accessors cannot make its
  * own assertions pass.
  */
-import paintClasses from "../../../proto/vocab/paint-classes.json";
-import renderColors from "../../../proto/vocab/render-colors.json";
+import paintClasses from "../../../../proto/vocab/paint-classes.json";
+import renderColors from "../../../../proto/vocab/render-colors.json";
 
 interface RenderColors {
   colors: string[];

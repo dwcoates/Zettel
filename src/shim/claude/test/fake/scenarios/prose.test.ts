@@ -110,7 +110,7 @@ describe("the markdown showcase", () => {
 
   it("gives the tree the metaprompt's own DOTLESS labels, root line included", () => {
     // WHY: the webapp's root detector (`dottedLabelEnd` in
-    // webapp/src/metaprompt-tree.ts) ends a label at a dot no digit follows, so
+    // src/webapp/src/metaprompt-tree.ts) ends a label at a dot no digit follows, so
     // a dotted root `1. 🌳` is not an emoji root at all and the whole tree
     // falls back to a markdown ordered list. The showcase exists to be drawn AS
     // A TREE, so its labels carry the metaprompt's own dotless shape.

@@ -168,9 +168,9 @@ func TestNoSystemsIntegrationSuiteRunsAnotherSystem(t *testing.T) {
 			regexp.MustCompile(`"shim-store"`), regexp.MustCompile(`"zettel"`), regexp.MustCompile(`storeBinary`)}},
 		{dir: "src/store/integration", forbidden: []*regexp.Regexp{
 			regexp.MustCompile(`"shim-claude-sidecar"\)`), regexp.MustCompile(`shim-sidecar"`), regexp.MustCompile(`"zettel"`), regexp.MustCompile(`dist/main\.js`)}},
-		{dir: "agent-shim/claude/shim/test/integration", forbidden: []*regexp.Regexp{
+		{dir: "src/shim/claude/test/integration", forbidden: []*regexp.Regexp{
 			regexp.MustCompile(`shim-store`), regexp.MustCompile(`shim-sidecar`), regexp.MustCompile(`zettel"`)}},
-		{dir: "webapp/test/integration", forbidden: []*regexp.Regexp{
+		{dir: "src/webapp/test/integration", forbidden: []*regexp.Regexp{
 			regexp.MustCompile(`daemon/bin`), regexp.MustCompile(`cmd/zettel`), regexp.MustCompile(`shim-store`)}},
 	}
 	for _, tt := range tests {

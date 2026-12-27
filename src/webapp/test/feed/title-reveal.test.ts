@@ -7,7 +7,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installAnimationFrames, type AnimationFrames } from "../animation-frames.js";
 import { create } from "@bufbuild/protobuf";
-import { FeedIdSchema, FeedRowSchema } from "../../../proto/gen/ts/frontend/v1/feed_pb";
+import { FeedIdSchema, FeedRowSchema } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 import type { RowArrival, RowContext } from "../../src/feed/cards/context.js";
 import { foldTitle } from "../../src/feed/title-fold.js";
 import { TITLE_REVEALED_ATTRIBUTE } from "../../src/feed/title-reveal.js";

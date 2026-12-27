@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import { create } from "@bufbuild/protobuf";
-import { RosterColdGateSchema } from "../../../proto/gen/ts/frontend/v1/sidebar_pb";
+import { RosterColdGateSchema } from "../../../../proto/gen/ts/frontend/v1/sidebar_pb";
 import { MalformedView } from "../../src/rpc/malformed.js";
 import {
   COLD_GATED_NAME_CLASS,

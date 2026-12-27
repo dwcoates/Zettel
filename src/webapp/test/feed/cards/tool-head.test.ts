@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { create } from "@bufbuild/protobuf";
-import { FeedToolCardClockSchema } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
+import { FeedToolCardClockSchema } from "../../../../../proto/gen/ts/frontend/v1/feed_pb";
 import { createTicker } from "../../../src/clock.js";
 import { RESERVED_CLOCK_CLASS } from "../../../src/elapsed-clock.js";
 import { MalformedView } from "../../../src/rpc/malformed.js";

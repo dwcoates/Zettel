@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { create } from "@bufbuild/protobuf";
 import { createRouterTransport } from "@connectrpc/connect";
-import { Zettel } from "../../../../proto/gen/ts/zettel/v1/service_pb";
+import { Zettel } from "../../../../../proto/gen/ts/zettel/v1/service_pb";
 import {
   FeedHookBlockedSchema,
   FeedHookFailedSchema,
@@ -11,8 +11,8 @@ import {
   FeedRowSchema,
   type FeedHook,
   type FeedId,
-} from "../../../../proto/gen/ts/frontend/v1/feed_pb";
-import { WorkspaceRefSchema } from "../../../../proto/gen/ts/workspace/v1/workspace_pb";
+} from "../../../../../proto/gen/ts/frontend/v1/feed_pb";
+import { WorkspaceRefSchema } from "../../../../../proto/gen/ts/workspace/v1/workspace_pb";
 import { createTicker } from "../../../src/clock.js";
 import type { FailureSink } from "../../../src/failure/sink.js";
 import { createZettelClient } from "../../../src/rpc/client.js";

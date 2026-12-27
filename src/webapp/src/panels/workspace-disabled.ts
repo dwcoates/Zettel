@@ -5,7 +5,7 @@
  * for it. The card says so in the daemon's own sentence, verbatim, and is
  * removed when the workspace is enabled.
  */
-import type { FeedWorkspaceDisabled } from "../../../proto/gen/ts/frontend/v1/feed_pb";
+import type { FeedWorkspaceDisabled } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 import type { RowContext } from "../feed/cards/context.js";
 import { createLogger } from "../log.js";
 import { requireMessage } from "../rpc/strict.js";

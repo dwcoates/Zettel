@@ -100,7 +100,7 @@ func fencedMeasure(ctx context.Context, cfg Config, exec proc.Exec, log *run.Log
 
 // envTmpParent names the directory a vitest config's global setup makes the
 // run's own temporary root in, in place of /tmp
-// (agent-shim/claude/shim/test/run-tmp-root.ts).
+// (src/shim/claude/test/run-tmp-root.ts).
 const envTmpParent = "ZETTEL_VITEST_TMP_PARENT"
 
 // Short runs each process inside the fence with a directory of its own beneath

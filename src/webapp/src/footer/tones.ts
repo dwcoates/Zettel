@@ -24,7 +24,7 @@ import {
   FooterStatusSchema,
   type FooterSubStatusWorkingSubmitting,
   type FooterSubStatusWorkingWaiting,
-} from "../../../proto/gen/ts/frontend/v1/footer_pb";
+} from "../../../../proto/gen/ts/frontend/v1/footer_pb";
 import { footerStatusColor, footerStepColor, toneClass, type Color } from "../vocab.js";
 import { oneofArms } from "../rpc/oneof.js";
 

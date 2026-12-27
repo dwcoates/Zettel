@@ -4,12 +4,12 @@
 import { create, type MessageInitShape } from "@bufbuild/protobuf";
 import { createRouterTransport } from "@connectrpc/connect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ClientLogResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_client_log_pb";
+import { ClientLogResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_client_log_pb";
 import {
   WatchPageResponseSchema,
   type WatchPageRequest,
-} from "../../../proto/gen/ts/zettel/v1/endpoint_watch_page_pb";
-import { Zettel } from "../../../proto/gen/ts/zettel/v1/service_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_watch_page_pb";
+import { Zettel } from "../../../../proto/gen/ts/zettel/v1/service_pb";
 import { HOST_CHANNEL } from "../../src/host/protocol.js";
 import { awaitAssignment, type SpareAssignment } from "../../src/host/spare.js";
 import { beginPage, tearDownPage } from "../../src/page-teardown.js";

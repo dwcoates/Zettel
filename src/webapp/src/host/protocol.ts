@@ -32,7 +32,7 @@
  */
 
 import { focusMovedCause, type FocusMovedCause } from "../focus-left.js";
-import type { WindowLevel } from "../../../src/logging/ts/level-window.js";
+import type { WindowLevel } from "../../../logging/ts/level-window.js";
 
 export { emacsMessageHandler } from "./emacs-handler.js";
 

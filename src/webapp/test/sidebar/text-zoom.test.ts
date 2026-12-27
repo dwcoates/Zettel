@@ -7,10 +7,10 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError, createRouterTransport, type ServiceImpl } from "@connectrpc/connect";
-import { Zettel } from "../../../proto/gen/ts/zettel/v1/service_pb";
-import { SetSidebarTextScaleResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_set_sidebar_text_scale_pb";
-import { WatchSidebarTextScaleResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_watch_sidebar_text_scale_pb";
-import { WorkspaceRefSchema } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
+import { Zettel } from "../../../../proto/gen/ts/zettel/v1/service_pb";
+import { SetSidebarTextScaleResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_set_sidebar_text_scale_pb";
+import { WatchSidebarTextScaleResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_watch_sidebar_text_scale_pb";
+import { WorkspaceRefSchema } from "../../../../proto/gen/ts/workspace/v1/workspace_pb";
 import { createZettelClient } from "../../src/rpc/client.js";
 import { UnknownPushArm } from "../../src/rpc/malformed.js";
 import { RAIL_ON_SCREEN, SIDEBAR_TEXT_LIVE_ATTRIBUTE, SIDEBAR_TEXT_SCALE_PROPERTY, createSidebarTextScale } from "../../src/sidebar/sidebar-text-scale.js";

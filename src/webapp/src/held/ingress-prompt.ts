@@ -21,7 +21,7 @@
 import type {
   HeldIngressPrompt,
   HeldIngressPromptBadge,
-} from "../../../proto/gen/ts/frontend/v1/feed_held_pb";
+} from "../../../../proto/gen/ts/frontend/v1/feed_held_pb";
 import { USER_PROMPT_CAP_LINES, drawBubble } from "../bubble/draw.js";
 import { createLogger } from "../log.js";
 import { MalformedView } from "../rpc/malformed.js";

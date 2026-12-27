@@ -7,11 +7,11 @@
  */
 import { create } from "@bufbuild/protobuf";
 import { createRouterTransport } from "@connectrpc/connect";
-import { FeedHeldSchema } from "../../../proto/gen/ts/frontend/v1/feed_held_pb";
-import { FeedPageSchema, FeedRowSchema, type FeedRow } from "../../../proto/gen/ts/frontend/v1/feed_pb";
-import { WorkspaceRefSchema } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
-import { WatchPageResponseSchema, type WatchPageResponse } from "../../../proto/gen/ts/zettel/v1/endpoint_watch_page_pb";
-import { Zettel } from "../../../proto/gen/ts/zettel/v1/service_pb";
+import { FeedHeldSchema } from "../../../../proto/gen/ts/frontend/v1/feed_held_pb";
+import { FeedPageSchema, FeedRowSchema, type FeedRow } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
+import { WorkspaceRefSchema } from "../../../../proto/gen/ts/workspace/v1/workspace_pb";
+import { WatchPageResponseSchema, type WatchPageResponse } from "../../../../proto/gen/ts/zettel/v1/endpoint_watch_page_pb";
+import { Zettel } from "../../../../proto/gen/ts/zettel/v1/service_pb";
 import { unparsedProse } from "../../src/bubble/body.js";
 import { createTicker } from "../../src/clock.js";
 import { mountFeed } from "../../src/feed/feed.js";

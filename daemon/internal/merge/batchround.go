@@ -885,7 +885,7 @@ func (o *orchestrator) describeMerge(ctx context.Context, m waitingMerge, line w
 
 // areasOf names the subsystems PATHS change, the most changed first, up to five
 // and how many more: each the directory a file is in, three levels deep at most
-// (daemon/internal/merge, webapp/src/sidebar).
+// (daemon/internal/merge, src/webapp/src/sidebar).
 func areasOf(paths []string) []string {
 	const depth, most = 3, 5
 	count := map[string]int{}

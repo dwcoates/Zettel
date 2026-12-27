@@ -23,8 +23,8 @@
  * the chip redraws from the push the change causes.
  */
 import { type Control } from "../control.js";
-import { UpdatePersistentWifiModeResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_update_persistent_wifi_mode_pb";
-import type { TopbarPersistentWifi } from "../../../proto/gen/ts/frontend/v1/topbar_pb";
+import { UpdatePersistentWifiModeResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_update_persistent_wifi_mode_pb";
+import type { TopbarPersistentWifi } from "../../../../proto/gen/ts/frontend/v1/topbar_pb";
 import { createLogger } from "../log.js";
 import type { SentenceTable } from "../rpc/refuse.js";
 import { requireCase, requireMessage, unreachableArm } from "../rpc/strict.js";

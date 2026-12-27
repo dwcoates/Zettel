@@ -7,7 +7,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { LevelWindow, selectLevel, selectionNote, WINDOW_SECONDS } from "../../../../src/logging/ts/level-window.js";
+import { LevelWindow, selectLevel, selectionNote, WINDOW_SECONDS } from "../../../logging/ts/level-window.js";
 
 interface WindowFixture {
   window_seconds: number;

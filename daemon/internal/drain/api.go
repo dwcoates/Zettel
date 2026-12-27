@@ -277,7 +277,7 @@ type Deps struct {
 	//
 	// Without it the footer's `disconnected` step answered `dead` for the link
 	// the stand-down killed, and the webapp's composer gate IS that word
-	// (webapp/src/main.ts: a `disconnected` status closes the composer), so
+	// (src/webapp/src/main.ts: a `disconnected` status closes the composer), so
 	// the parked workspace could not be handed the prompt that revives it.
 	// Required.
 	SetParked func(ws ids.WorkspaceID, parked bool)

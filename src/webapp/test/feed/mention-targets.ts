@@ -7,7 +7,7 @@ import { create } from "@bufbuild/protobuf";
 import {
   WorkspaceMentionTargetsSchema,
   type WorkspaceMentionTargets,
-} from "../../../proto/gen/ts/frontend/v1/workspace_mention_pb";
+} from "../../../../proto/gen/ts/frontend/v1/workspace_mention_pb";
 
 /** One served target, as `create` takes it. */
 export interface MentionTargetInit {

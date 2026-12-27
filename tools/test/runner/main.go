@@ -734,7 +734,7 @@ func coverageBaselineCmd(log *run.Log, argv []string) int {
 		log.Errorf("coverage-baseline: the shim's e2e reach: %v", err)
 		return 1
 	}
-	reach, err := cover.ShimE2EReach(cover.Command, filepath.Join(a.Module, "agent-shim", "claude", "shim", "node_modules", ".bin", "c8"),
+	reach, err := cover.ShimE2EReach(cover.Command, filepath.Join(a.Module, "src", "shim", "claude", "node_modules", ".bin", "c8"),
 		root, filepath.Join(filepath.Dir(a.Out), "shim-e2e-coverage"))
 	if err != nil {
 		log.Errorf("coverage-baseline: the shim's e2e reach: %v", err)

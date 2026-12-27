@@ -4,15 +4,15 @@ import { createFocusLeft, type FocusLeftSource } from "../../src/focus-left.js";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { SELECTION_ANIMATIONS, SELECTION_NUMBER_RISE } from "../../src/sidebar/selection-fade.js";
 import { create } from "@bufbuild/protobuf";
-import { RosterPushSchema } from "../../../proto/gen/ts/frontend/v1/sidebar_pb";
-import { WatchWorkspaceRosterResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_watch_workspace_roster_pb";
-import { GetMemoryOverviewResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_get_memory_overview_pb";
-import { Zettel } from "../../../proto/gen/ts/zettel/v1/service_pb";
+import { RosterPushSchema } from "../../../../proto/gen/ts/frontend/v1/sidebar_pb";
+import { WatchWorkspaceRosterResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_watch_workspace_roster_pb";
+import { GetMemoryOverviewResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_get_memory_overview_pb";
+import { Zettel } from "../../../../proto/gen/ts/zettel/v1/service_pb";
 import { Code, ConnectError, createRouterTransport } from "@connectrpc/connect";
 import { createZettelClient } from "../../src/rpc/client.js";
 import { type AppContext } from "../../src/rpc/context.js";
 import { testAppContext } from "../rpc/app-context.js";
-import { UpdateSidebarViewResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_update_sidebar_view_pb";
+import { UpdateSidebarViewResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_update_sidebar_view_pb";
 import type { ServiceImpl } from "@connectrpc/connect";
 import {
   PREFS_KEY,
@@ -23,12 +23,12 @@ import {
   type SidebarDeps,
   type WebhostSidebarDeps,
 } from "../../src/sidebar/sidebar.js";
-import { RosterVersionSchema, type RosterPush } from "../../../proto/gen/ts/frontend/v1/sidebar_pb";
+import { RosterVersionSchema, type RosterPush } from "../../../../proto/gen/ts/frontend/v1/sidebar_pb";
 import type { RosterStreams } from "../../src/sidebar/roster-streams.js";
 import type {
   ListMergedWorkspacesRequest,
   ListMergedWorkspacesResponse,
-} from "../../../proto/gen/ts/zettel/v1/endpoint_list_merged_workspaces_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_list_merged_workspaces_pb";
 import { createRailSearch } from "../../src/sidebar/search.js";
 import { createAppSwitcher } from "../../src/sidebar/threads.js";
 import { createDropdowns } from "../../src/sidebar/dropdowns.js";

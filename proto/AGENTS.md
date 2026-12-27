@@ -121,7 +121,7 @@ Ask **who produces it, and where is it routed** — the routing test from the
 surface table above. It has one answer per message and is decidable by
 inspection, which "what is it about" is not.
 
-Worked example, spelled out in full in `agent-shim/AGENTS.md`: the daemon-held
+Worked example, spelled out in full in `src/shim/AGENTS.md`: the daemon-held
 prompt queue is entirely `frontend.v1`. `QueueView` describes a prompt the
 daemon is holding back, which no vendor ever saw; the queue commands are a
 user-facing representation of an interject, whose MECHANISM (`Interrupt` then
@@ -169,7 +169,7 @@ behind it".
 
 `make` generates Go (`gen/go`, consumed by `daemon/`,
 `src/store/`, `src/sidecar/claude/`) and TS
-(`gen/ts`, consumed by `agent-shim/claude/shim/`, `webapp/`). `make lint`
+(`gen/ts`, consumed by `src/shim/claude/`, `src/webapp/`). `make lint`
 syntax-checks without emitting. The structural invariants protoc cannot see
 (below) are enforced by `codegen-gate`, a prerequisite of `go`, `ts`, and
 `lint` alike.

@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { create } from "@bufbuild/protobuf";
 import { createRouterTransport } from "@connectrpc/connect";
-import { Zettel } from "../../../proto/gen/ts/zettel/v1/service_pb";
-import { OpenExternalResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_open_external_pb";
-import { WorkspaceRefSchema } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
+import { Zettel } from "../../../../proto/gen/ts/zettel/v1/service_pb";
+import { OpenExternalResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_open_external_pb";
+import { WorkspaceRefSchema } from "../../../../proto/gen/ts/workspace/v1/workspace_pb";
 import { createZettelClient } from "../../src/rpc/client.js";
 
 describe("createZettelClient", () => {

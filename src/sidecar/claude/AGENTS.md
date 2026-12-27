@@ -1579,7 +1579,7 @@ randomly-named sockets, and its own sidecar and store processes, and the only pa
 
 - **The mocked vendor's scenarios are NOT driven here.** The shim's suite
   drives each one in-process and checks its files in at
-  `tests/testdata/scenario-goldens/<scenario>/tree` (`agent-shim/claude/shim/test/fake/goldens.ts`,
+  `tests/testdata/scenario-goldens/<scenario>/tree` (`src/shim/claude/test/fake/goldens.ts`,
   rewritten by `ZETTEL_SCENARIO_GOLDENS_WRITE=1`). This module's
   `mockgoldens_test.go` materializes each golden into the unit harness's roots
   and runs the real cycle over it, so the scenario table boots no shim and no

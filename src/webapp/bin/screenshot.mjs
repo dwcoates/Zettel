@@ -8,10 +8,10 @@
  * pipeline, not a reconstruction.
  *
  * Prerequisites (all already produced by the normal build):
- *   - agent-shim/claude/shim/dist/main.js
- *                              (cd ../agent-shim/claude/shim && npm run build)
- *   - webapp/dist              (npm run build in webapp/)
- *   - a zettel binary    (cd ../daemon && go build ./cmd/zettel)
+ *   - src/shim/claude/dist/main.js
+ *                              (cd ../shim/claude && npm run build)
+ *   - src/webapp/dist              (npm run build in webapp/)
+ *   - a zettel binary    (cd ../../daemon && go build ./cmd/zettel)
  *   - Playwright Chromium      (npx playwright install chromium)
  *
  * Usage:
@@ -35,7 +35,7 @@ function parseArgs(argv) {
     daemon: "127.0.0.1:18790",
     baseUrl: null,
     daemonBin: null,
-    shim: "../agent-shim/claude/shim/dist/main.js",
+    shim: "../shim/claude/dist/main.js",
     webapp: "dist",
   };
   for (let i = 0; i < argv.length; i++) {

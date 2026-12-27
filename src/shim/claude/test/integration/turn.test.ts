@@ -51,7 +51,7 @@ import { promptText, readTranscript, userPrompts } from "../integration-support/
 import { promptVendorUuid } from "../../src/convert/ids.js";
 import { rollBackSessionRequestFor } from "../service/requests.js";
 
-// THE CASES HERE SHARE SHIMS (agent-shim/claude/shim/AGENTS.md "Integration
+// THE CASES HERE SHARE SHIMS (src/shim/claude/AGENTS.md "Integration
 // cases share the canonical shim"): every case whose subject is its own turns
 // runs on the file's canonical session, on its own turn ids, ending what it
 // leaves open. The cases that still spawn their own say why at the case.

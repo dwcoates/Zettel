@@ -59,10 +59,10 @@ import {
   WatchFooterResponseSchema,
   type WatchFooterRequest,
   type WatchFooterResponse,
-} from "../../../proto/gen/ts/zettel/v1/endpoint_watch_footer_pb";
-import type { FeedId } from "../../../proto/gen/ts/frontend/v1/feed_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_watch_footer_pb";
+import type { FeedId } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 import type { HoverStamp } from "../feed/hover-stamp.js";
-import type { FooterExpanded, FooterView } from "../../../proto/gen/ts/frontend/v1/footer_pb";
+import type { FooterExpanded, FooterView } from "../../../../proto/gen/ts/frontend/v1/footer_pb";
 import type { Handle } from "../failure/local.js";
 import { frameUndecodable } from "../failure/sink.js";
 import { placeChildren, queryAll } from "../dom.js";

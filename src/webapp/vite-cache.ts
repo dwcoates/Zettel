@@ -13,8 +13,8 @@ import path from "node:path";
  * directory this package owns. Here it is a SYMLINK to a shared, read-only
  * tree in both environments:
  *
- *   * IN THE E2E SANDBOX CONTAINER, `webapp/node_modules` points into
- *     `/sandbox/deps/webapp/node_modules`, an image layer (see
+ *   * IN THE E2E SANDBOX CONTAINER, `src/webapp/node_modules` points into
+ *     `/sandbox/deps/src/webapp/node_modules`, an image layer (see
  *     tests/e2e/sandbox/Dockerfile's "BAKE the node dependency trees"). Baking is
  *     deliberate: materializing the shim's and the webapp's trees per run cost
  *     ~730 MiB of tmpfs RAM and OOM-killed concurrent sandboxes, while an
@@ -24,7 +24,7 @@ import path from "node:path";
  *     inside the container while passing on the host. A layer that cannot run
  *     in the environment it exists for is not a layer.
  *
- *   * ON THE HOST, `webapp/node_modules` points into the shared node-store
+ *   * ON THE HOST, `src/webapp/node_modules` points into the shared node-store
  *     that bin/build-frontend.sh garbage-collects, so the cache was shared
  *     between worktrees and could be collected out from under a live run.
  *     Since 2026-12-24 that store's trees are read-only as well

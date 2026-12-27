@@ -82,7 +82,7 @@ import path from "node:path";
 import { spawn, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
 import { bindLog } from "./log.js";
-import { inZettelHome } from "../../../../src/logging/ts/home.js";
+import { inZettelHome } from "../../../logging/ts/home.js";
 
 const COMPONENT = "shim-session-lock";
 const LOGGER = bindLog("shim.locks", { component: COMPONENT, operation: "shim.session-lock.lifecycle" });

@@ -2,7 +2,7 @@
 // The fold indicator a folded workspace row draws. See src/sidebar/fold-hides.ts.
 import { describe, expect, it } from "vitest";
 import { create } from "@bufbuild/protobuf";
-import { RosterFoldHidesSchema, RosterOpenRowChildrenFoldSchema } from "../../../proto/gen/ts/frontend/v1/sidebar_pb";
+import { RosterFoldHidesSchema, RosterOpenRowChildrenFoldSchema } from "../../../../proto/gen/ts/frontend/v1/sidebar_pb";
 import { MalformedView } from "../../src/rpc/malformed.js";
 import { FOLD_HIDES_ATTRIBUTE, FOLD_HIDES_CLASS, drawRosterFoldHides, paintFoldHides } from "../../src/sidebar/fold-hides.js";
 import { drawRosterFamily } from "../../src/sidebar/row.js";

@@ -5,7 +5,7 @@
  * count into a band (frontend.v1.TokenHeat); the stylesheet owns the four
  * colors (`--token-heat-0` … `-3`), so this only maps a band onto one.
  */
-import { TokenHeatBand, type TokenHeat } from "../../proto/gen/ts/frontend/v1/token_heat_pb";
+import { TokenHeatBand, type TokenHeat } from "../../../proto/gen/ts/frontend/v1/token_heat_pb";
 import { MalformedView } from "./rpc/malformed.js";
 
 const BAND_COLORS: ReadonlyMap<TokenHeatBand, string> = new Map([

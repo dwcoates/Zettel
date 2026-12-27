@@ -4,7 +4,7 @@
  * behavior tests (test/feed/bubble.test.ts) and its rules over the stylesheet
  * (rules/feed/bubble.rules.test.ts).
  */
-import type { FeedRow } from "../../../proto/gen/ts/frontend/v1/feed_pb";
+import type { FeedRow } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 import { mountBubble, type BubbleOverlay, type SharedFeed } from "../../src/feed/bubble.js";
 import { defaultBubbleBody, type Handle } from "../../src/feed/renderers.js";
 import type { RowContext } from "../../src/feed/cards/context.js";

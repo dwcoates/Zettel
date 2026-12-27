@@ -7,7 +7,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { isWarningsLevel, warningsPath, warningsSink, type RecordLevel } from "../../../../src/logging/ts/warnings.js";
+import { isWarningsLevel, warningsPath, warningsSink, type RecordLevel } from "../../../logging/ts/warnings.js";
 
 interface WarningsFixture {
   warnings_levels: RecordLevel[];

@@ -124,7 +124,7 @@ func (c *trackedConn) Close() error {
 // — Go's own comment in that function puts the reuse point at "after the
 // Response's Body is closed", not at the head. And this daemon's peer, the
 // shim, writes a streaming response's head THE MOMENT IT ACCEPTS THE STREAM
-// (agent-shim/claude/shim/src/service/server.ts, "the head goes out ON
+// (src/shim/claude/src/service/server.ts, "the head goes out ON
 // ACCEPT"), because a Go client cannot otherwise tell an accepted-but-quiet
 // stream from a refused one. So the head routinely beats the body write, the
 // release wins the race, `writeRequestBody` reads EOF at offset zero, and

@@ -26,7 +26,7 @@ import type {
   FeedTurnEndedConcluded,
   FeedTurnEndedErrored,
   FeedTurnEndedInterrupted,
-} from "../../../../proto/gen/ts/frontend/v1/feed_pb";
+} from "../../../../../proto/gen/ts/frontend/v1/feed_pb";
 import { drawOutcomeMarker } from "../marker.js";
 import { armName } from "../renderers.js";
 import type { RowContext } from "../renderers.js";

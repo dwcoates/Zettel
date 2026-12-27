@@ -70,7 +70,7 @@ import {
 } from "../integration-support/vendor.js";
 import type { TranscriptRecord } from "../../src/fake/vendor-files.js";
 
-// THE CASES HERE SHARE SHIMS (agent-shim/claude/shim/AGENTS.md "Integration
+// THE CASES HERE SHARE SHIMS (src/shim/claude/AGENTS.md "Integration
 // cases share the canonical shim"): every case whose subject is a turn's rows
 // runs on the file's canonical session, on its own turns and its own slice of
 // the store (`since`). The outage cases share the "store-outage" group shim,

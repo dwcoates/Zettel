@@ -4,7 +4,7 @@ import { create } from "@bufbuild/protobuf";
 import {
   ReadMergeCommitFilesResponseSchema,
   type ReadMergeCommitFilesResponse,
-} from "../../../../proto/gen/ts/zettel/v1/endpoint_read_merge_commit_files_pb";
+} from "../../../../../proto/gen/ts/zettel/v1/endpoint_read_merge_commit_files_pb";
 import { commitFiles, COMMIT_EMPTY, COMMIT_PRUNED } from "../../../src/feed/merge/commit-files.js";
 import { harness } from "../harness.js";
 import { settle } from "../../settled.js";

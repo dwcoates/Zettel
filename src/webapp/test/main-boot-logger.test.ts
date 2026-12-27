@@ -180,7 +180,7 @@ describe("the boot's warm set", () => {
   });
 
   it("finds the entry point's own imports", () => {
-    expect(bootImports()).toContain("../src/./sidebar/sidebar.js");
+    expect(bootImports()).toContain("../src/sidebar/sidebar.js");
   });
 });
 

@@ -18,7 +18,7 @@ import (
 //
 // The composer attaches an image as an `ImageBlock{path}` beside the words
 // (`src/emacs/lisp/clipboard-image.el`), and the webapp draws it as an `<img>` whose
-// `src` the DAEMON resolved (`webapp/src/feed/rows/blocks.ts`). Nothing in
+// `src` the DAEMON resolved (`src/webapp/src/feed/rows/blocks.ts`). Nothing in
 // between could do it: the webview has no filesystem and the editor is not an
 // origin. These tests are that whole hop end to end against a real daemon --
 // the drawn block carries a src, and a GET of that src off the daemon's own

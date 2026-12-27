@@ -2,8 +2,8 @@
 // The header of a space, drawn in place of its lead's row. See src/sidebar/space-header.ts.
 import { create } from "@bufbuild/protobuf";
 import { afterEach, describe, expect, it } from "vitest";
-import { SelectInEditorResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_select_in_editor_pb";
-import { UpdateSidebarViewResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_update_sidebar_view_pb";
+import { SelectInEditorResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_select_in_editor_pb";
+import { UpdateSidebarViewResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_update_sidebar_view_pb";
 import {
   RosterFoldHidesSchema,
   RosterOpenRowSpaceMergeQueueCountSchema,
@@ -12,7 +12,7 @@ import {
   RosterRepoDivergenceSchema,
   RosterRowViewedSchema,
   type RosterOpenRow,
-} from "../../../proto/gen/ts/frontend/v1/sidebar_pb";
+} from "../../../../proto/gen/ts/frontend/v1/sidebar_pb";
 import { MalformedView } from "../../src/rpc/malformed.js";
 import { spaceOf, type RepositorySpace, type Space } from "../../src/sidebar/entries.js";
 import { FOLD_HIDES_CLASS } from "../../src/sidebar/fold-hides.js";

@@ -5,8 +5,8 @@
  */
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { create, type MessageInitShape } from "@bufbuild/protobuf";
-import { FeedComposerEntrySchema, type FeedResponse } from "../../../proto/gen/ts/frontend/v1/feed_pb";
-import { ParsedProseSchema, ProseBlockSchema, ProseTreeNodeSchema, type ParsedProse } from "../../../proto/gen/ts/frontend/v1/prose_pb";
+import { FeedComposerEntrySchema, type FeedResponse } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
+import { ParsedProseSchema, ProseBlockSchema, ProseTreeNodeSchema, type ParsedProse } from "../../../../proto/gen/ts/frontend/v1/prose_pb";
 import { SlotDraw, blocksHtml, type DrawnBlock, type SlotDrawMarks } from "../../src/bubble/slot-draw.js";
 import { UNREVEALED_ATTRIBUTE, applyTextReveal, type RevealWindow } from "../../src/bubble/text-reveal.js";
 import { COMPOSER_ENTRY_CLASS, createComposerEntryHighlight } from "../../src/feed/composer-entry.js";

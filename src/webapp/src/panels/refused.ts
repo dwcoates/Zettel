@@ -21,13 +21,13 @@ import { createControl, type Control } from "../control.js";
 import {
   RequestCommandSupportResponseSchema,
   type RequestCommandSupportError,
-} from "../../../proto/gen/ts/zettel/v1/endpoint_request_command_support_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_request_command_support_pb";
 import type {
   FeedCommandAddSupportOffer,
   FeedCommandRefused,
   FeedCommandRefusedCommand,
   FeedCommandRefusedReason,
-} from "../../../proto/gen/ts/frontend/v1/feed_pb";
+} from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 import type { RowContext } from "../feed/cards/context.js";
 import { createLogger } from "../log.js";
 import type { AppContext } from "../rpc/context.js";

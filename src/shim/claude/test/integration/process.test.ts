@@ -55,7 +55,7 @@ import {
 } from "../integration-support/expect.js";
 import { workspaceRealPath } from "../integration-support/vendor.js";
 
-// THE CASES HERE SHARE SHIMS where they can (agent-shim/claude/shim/AGENTS.md
+// THE CASES HERE SHARE SHIMS where they can (src/shim/claude/AGENTS.md
 // "Integration cases share the canonical shim"): most of this file's subject
 // is the process's own startup, refusal, signals and boot-time environment,
 // which each need a process of their own. The boot-record and start observers

@@ -2,7 +2,7 @@
 import { type Control } from "../../src/control.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { create } from "@bufbuild/protobuf";
-import { FeedBreadcrumbSchema, FeedRowSchema } from "../../../proto/gen/ts/frontend/v1/feed_pb";
+import { FeedBreadcrumbSchema, FeedRowSchema } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 import {
   NEST_ATTRIBUTE,
   arrangeSubfeedRows,
@@ -34,7 +34,7 @@ import {
   createToolGroupStore,
 } from "../../src/feed/tool-group.js";
 import { createResponseRunStore } from "../../src/feed/response-run.js";
-import type { FeedRow } from "../../../proto/gen/ts/frontend/v1/feed_pb";
+import type { FeedRow } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 import { createTicker } from "../../src/clock.js";
 import { stoppedClock } from "./cards/tool-card-head-shape.js";
 import { tick } from "../../src/feed/ticking.js";

@@ -1,7 +1,7 @@
 // How long a submitted prompt took to be drawn. See src/prompt-echo.ts.
 import { describe, expect, it } from "vitest";
 
-import { ReportedLatencyKind } from "../../proto/gen/ts/zettel/v1/endpoint_report_latencies_pb";
+import { ReportedLatencyKind } from "../../../proto/gen/ts/zettel/v1/endpoint_report_latencies_pb";
 import {
   createPromptEcho,
   heldPromptDrawn,

@@ -18,12 +18,12 @@
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { create } from "@bufbuild/protobuf";
 
-import { AdoptWebWorkspaceResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_adopt_web_workspace_pb";
-import { SubmitPromptResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_submit_prompt_pb";
-import { InterruptResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_interrupt_pb";
-import { SetModelResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_set_model_pb";
-import { AnswerPermissionResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_answer_permission_pb";
-import { UpdateHeldPromptResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_update_held_prompt_pb";
+import { AdoptWebWorkspaceResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_adopt_web_workspace_pb";
+import { SubmitPromptResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_submit_prompt_pb";
+import { InterruptResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_interrupt_pb";
+import { SetModelResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_set_model_pb";
+import { AnswerPermissionResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_answer_permission_pb";
+import { UpdateHeldPromptResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_update_held_prompt_pb";
 
 import { actOnce, filedFailureArms, sharedMount, startHarness, type Harness } from "./harness";
 import { resetPageState } from "../page-state";

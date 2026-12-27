@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { create } from "@bufbuild/protobuf";
-import { FailureKindSchema } from "../../../proto/gen/ts/frontend/v1/failure_pb";
+import { FailureKindSchema } from "../../../../proto/gen/ts/frontend/v1/failure_pb";
 import { MalformedView } from "../../src/rpc/malformed.js";
 import {
   bootFailed,

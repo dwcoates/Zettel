@@ -1,5 +1,5 @@
 import type { MessageInitShape } from "@bufbuild/protobuf";
-import type { MergeRecordSchema } from "../../proto/gen/ts/frontend/v1/merge_record_pb";
+import type { MergeRecordSchema } from "../../../proto/gen/ts/frontend/v1/merge_record_pb";
 
 /** How a fixture record stands. */
 export interface RecordOpts {

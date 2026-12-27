@@ -26,7 +26,7 @@ import type {
   FooterMergeStepRebasing,
   FooterMergeStepSuite,
   FooterStatusActivityMergeStep,
-} from "../../../proto/gen/ts/frontend/v1/footer_pb";
+} from "../../../../proto/gen/ts/frontend/v1/footer_pb";
 import { createLogger } from "../log.js";
 import { requireCase, unreachableArm } from "../rpc/strict.js";
 import { toneClass } from "../vocab.js";

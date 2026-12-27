@@ -70,7 +70,15 @@
 # store's gc protects each one's entries. Its test entry installs only through
 # bin/ensure-deps.sh (test-build-frontend.sh holds every package to both).
 # shellcheck disable=SC2034 # read by the scripts that source this library
-NODE_STORE_PACKAGES=(agent-shim/claude/shim webapp src/tree-sitter-tldr)
+NODE_STORE_PACKAGES=(src/shim/claude src/webapp src/tree-sitter-tldr)
+
+# NODE_STORE_RETIRED_PACKAGES — TEMPORARY, for the source reorganization: where
+# the shim and the webapp stood before src/. A checkout keeps the untracked
+# node_modules link it had there, a shim already running reads its dependencies
+# through it, and a branch from before the move still has its package there, so
+# the store's gc protects what they name. Nothing installs or links here.
+# shellcheck disable=SC2034 # read by the scripts that source this library
+NODE_STORE_RETIRED_PACKAGES=(agent-shim/claude/shim webapp)
 
 # NODE_STORE_INSTALL_SECS — the bound on one npm install of a package
 # (node_store_bounded). The slowest healthy install measured is
@@ -143,10 +151,22 @@ node_store_say() {
     printf '[node-store] %s\n' "$*" >&2
 }
 
-# node_store_name DIR — the name a package's store entries carry: its
-# directory's own name (`shim`, `webapp`, `tree-sitter-tldr`).
+# load_node_store_name DIR — leave in NODE_STORE_NAME the name a package's store
+# entries carry: its directory's own name (`webapp`, `tree-sitter-tldr`), except
+# that the Claude shim at shim/claude is `shim`, the name its entries have had
+# since before it moved there.
+NODE_STORE_NAME=""
+load_node_store_name() {
+    case "$1" in
+        */shim/claude | shim/claude) NODE_STORE_NAME=shim ;;
+        *) NODE_STORE_NAME="${1##*/}" ;;
+    esac
+}
+
+# node_store_name DIR — echo the name a package's store entries carry.
 node_store_name() {
-    basename "$1"
+    load_node_store_name "$1"
+    printf '%s\n' "$NODE_STORE_NAME"
 }
 
 # load_node_store_entry DIR — leave in NODE_STORE_ENTRY the store entry DIR's
@@ -156,7 +176,8 @@ load_node_store_entry() {
     NODE_STORE_ENTRY=""
     load_node_store_key "$1" || return 1
     load_node_store_root || return 1
-    NODE_STORE_ENTRY="$NODE_STORE_ROOT/${1##*/}-$NODE_STORE_KEY"
+    load_node_store_name "$1"
+    NODE_STORE_ENTRY="$NODE_STORE_ROOT/$NODE_STORE_NAME-$NODE_STORE_KEY"
 }
 
 # node_store_entry_for DIR — echo the store entry DIR's current manifests key.

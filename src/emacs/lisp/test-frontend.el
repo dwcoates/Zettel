@@ -23,10 +23,10 @@
   "Artifact identity every webview URL in this suite is addressed by.
 
 `zettel-workspace--frontend-build-id' reads the real stamp
-\(`webapp/dist/.build-id') and — deliberately — signals when it is
+\(`src/webapp/dist/.build-id') and — deliberately — signals when it is
 absent, because a URL without the artifact's identity is the
 stale-cache bug.  That makes the stamp a BUILD ARTIFACT the suite
-would otherwise depend on: a clean checkout has no `webapp/dist', so
+would otherwise depend on: a clean checkout has no `src/webapp/dist', so
 every URL-building test failed for want of a `bin/build-frontend.sh'
 run rather than for anything about the code under test.
 

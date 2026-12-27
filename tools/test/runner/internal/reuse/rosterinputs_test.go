@@ -129,7 +129,7 @@ func TestAChangeToARealInputMovesTheKeyOfAHarnessThatWasNeverReused(t *testing.T
 // was keyed on its whole package, documentation included, while every test over a
 // made-up package passed.
 func TestASmallVitestFilesKeyHoldsNoFileItDoesNotRead(t *testing.T) {
-	const web, shim = "webapp/", "agent-shim/claude/shim/"
+	const web, shim = "src/webapp/", "src/shim/claude/"
 	tests := []struct {
 		suite, file string
 		// holds are files the test reads, lacks files of the checkout it does not.
@@ -212,7 +212,7 @@ func TestADocumentIsReadByTheUnitsThatNameItAlone(t *testing.T) {
 		// inDirectory is whether another unit declares a directory holding it.
 		inDirectory bool
 	}{
-		{"webapp/AGENTS.md", []string{"repo-scans .", "repo-scans checkoutscans"}, false},
+		{"src/webapp/AGENTS.md", []string{"repo-scans .", "repo-scans checkoutscans"}, false},
 		{"daemon/AGENTS.md", []string{"repo-scans .", "repo-scans checkoutscans"}, true},
 		{"src/services/resources/AGENTS.md", []string{"repo-scans .", "repo-scans agreements", "repo-scans checkoutscans"}, true},
 		{"src/sidecar/claude/AGENTS.md", []string{"repo-scans .", "repo-scans checkoutscans"}, true},

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { create } from "@bufbuild/protobuf";
-import { FeedBreadcrumbSchema, type FeedRow } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
+import { FeedBreadcrumbSchema, type FeedRow } from "../../../../../proto/gen/ts/frontend/v1/feed_pb";
 import {
   NO_STEP_DETAIL,
   UNPLACED_ROWS,
@@ -11,11 +11,11 @@ import {
 import { harness, mergeRow, rowContext } from "../harness.js";
 import { createTicker } from "../../../src/clock.js";
 import { tick } from "../../../src/feed/ticking.js";
-import { ReadMergeCommitFilesResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_read_merge_commit_files_pb";
+import { ReadMergeCommitFilesResponseSchema } from "../../../../../proto/gen/ts/zettel/v1/endpoint_read_merge_commit_files_pb";
 import { FIXTURE_SHORT_SHA, FakeSubfeed, childRow, id, tabRow } from "./fixtures.js";
 import { headRow, ofStep, record, type RecordTabSpec } from "./record-fixtures.js";
 import { MalformedView } from "../../../src/rpc/malformed.js";
-import { InterruptResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_interrupt_pb";
+import { InterruptResponseSchema } from "../../../../../proto/gen/ts/zettel/v1/endpoint_interrupt_pb";
 import { settle } from "../../settled.js";
 
 beforeEach(() => {

@@ -24,7 +24,7 @@ import {
   FeedRowSchema,
   type FeedMergeTestsRunOutput,
   type FeedRow,
-} from "../../../../proto/gen/ts/frontend/v1/feed_pb";
+} from "../../../../../proto/gen/ts/frontend/v1/feed_pb";
 import { NEST_ATTRIBUTE, type RowContext, type SubfeedView } from "../renderers.js";
 import { stopTicking } from "../ticking.js";
 import { AGENTIC_KINDS, type MergeTab } from "./tab-strip.js";

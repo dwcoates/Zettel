@@ -26,12 +26,12 @@
  * causes.
  */
 import { createControl, type Control } from "../control.js";
-import { UpdateQueueBypassModeResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_update_queue_bypass_mode_pb";
+import { UpdateQueueBypassModeResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_update_queue_bypass_mode_pb";
 import type {
   TopbarQueueBypass,
   TopbarQueueBypassContextOption,
   TopbarQueueBypassOff,
-} from "../../../proto/gen/ts/frontend/v1/topbar_pb";
+} from "../../../../proto/gen/ts/frontend/v1/topbar_pb";
 import { createLogger } from "../log.js";
 import type { SentenceTable } from "../rpc/refuse.js";
 import { requireCase, requireMessage, unreachableArm } from "../rpc/strict.js";

@@ -5,7 +5,7 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { create, type MessageInitShape } from "@bufbuild/protobuf";
-import { FeedHoverStampLabelSchema, FeedHoverStampSchema, FeedRowSchema, type FeedHoverStamp } from "../../../proto/gen/ts/frontend/v1/feed_pb";
+import { FeedHoverStampLabelSchema, FeedHoverStampSchema, FeedRowSchema, type FeedHoverStamp } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 import {
   hoverStampOf,
   hoveredRowAt,
@@ -16,7 +16,7 @@ import {
   setRowHover,
   type HoverStamp,
 } from "../../src/feed/hover-stamp.js";
-import { TokenHeatBand } from "../../../proto/gen/ts/frontend/v1/token_heat_pb";
+import { TokenHeatBand } from "../../../../proto/gen/ts/frontend/v1/token_heat_pb";
 import { MalformedView } from "../../src/rpc/malformed.js";
 import { FEED_ROW_ATTRIBUTE } from "../../src/feed/row-id.js";
 import { createFocusLeft, type FocusLeftSource } from "../../src/focus-left.js";

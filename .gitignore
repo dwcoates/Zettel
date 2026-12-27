@@ -41,3 +41,11 @@ docs/session-instructions/
 # nested .gitignore that moved away. A later landing removes this block with
 # the forwarders.
 /lisp/testsupport/fakedaemon/fakedaemon
+
+# TEMPORARY, for the source reorganization: the webapp (now src/webapp) and the
+# Claude shim (now src/shim/claude) left their untracked build output, caches and
+# node_modules links at their old places, and the nested .gitignore files that
+# ignored them moved away. A later landing removes this block with the
+# forwarders.
+/webapp/
+/agent-shim/

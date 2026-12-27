@@ -1,6 +1,6 @@
 import { create } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
-import { WorkspaceRosterSchema } from "../../proto/gen/ts/frontend/v1/sidebar_pb";
+import { WorkspaceRosterSchema } from "../../../proto/gen/ts/frontend/v1/sidebar_pb";
 import { showsChat } from "../src/sidebar/threads.js";
 import { rosterApps } from "./roster-apps.js";
 

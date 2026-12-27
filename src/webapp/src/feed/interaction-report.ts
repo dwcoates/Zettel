@@ -45,7 +45,7 @@ import { create } from "@bufbuild/protobuf";
 import {
   ReportUserInteractionRequestSchema,
   ReportUserInteractionResponseSchema,
-} from "../../../proto/gen/ts/zettel/v1/endpoint_report_user_interaction_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_report_user_interaction_pb";
 import { createLogger } from "../log.js";
 import type { AppContext } from "../rpc/context.js";
 import { callUnary } from "../rpc/unary.js";

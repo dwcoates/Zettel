@@ -19,20 +19,20 @@
  *     places renumbered the instant it is dropped (`renumberWaiting`).
  */
 import { create } from "@bufbuild/protobuf";
-import type { RepositoryRef, WorkspaceRef } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
+import type { RepositoryRef, WorkspaceRef } from "../../../../proto/gen/ts/workspace/v1/workspace_pb";
 import {
   UpdateMergeQueueResponseSchema,
   type UpdateMergeQueueMoveTo,
   type UpdateMergeQueueResponse,
-} from "../../../proto/gen/ts/zettel/v1/endpoint_update_merge_queue_pb";
-import { RequeueMergeResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_requeue_merge_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_update_merge_queue_pb";
+import { RequeueMergeResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_requeue_merge_pb";
 import {
   RosterShownSectionSchema,
   type RosterMergeQueuePauser,
   type RosterOpenRowSpaceMergeQueue,
   type RosterOpenRowSpaceMergeQueuePaused,
   type RosterRowQueue,
-} from "../../../proto/gen/ts/frontend/v1/sidebar_pb";
+} from "../../../../proto/gen/ts/frontend/v1/sidebar_pb";
 import { createControl, labelledControl, onOwnClick } from "../control.js";
 import { formatAge } from "../duration.js";
 import { drawPausedMark } from "../feed/merge/paused.js";

@@ -3,7 +3,7 @@
  * read off a merge's record (frontend.v1.MergeRecord). The daemon projects
  * every word and standing; nothing here words a merge.
  */
-import type { MergeRecord } from "../../proto/gen/ts/frontend/v1/merge_record_pb";
+import type { MergeRecord } from "../../../proto/gen/ts/frontend/v1/merge_record_pb";
 import { onClientVerdict } from "./rpc/link.js";
 import { MalformedView } from "./rpc/malformed.js";
 

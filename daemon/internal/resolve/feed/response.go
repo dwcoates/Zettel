@@ -150,7 +150,7 @@ func (r *resolver) drawResponse(s *wsState, at placement, agent *conversationv1.
 		// prescribes, but the daemon no longer wraps it: only the webapp can
 		// wrap the tree to the bubble's true live pixel width and re-flow it on
 		// resize, which a fixed daemon column limit cannot, so the wrapping is
-		// the webapp's alone (webapp/src/metaprompt-tree.ts, a port of the
+		// the webapp's alone (src/webapp/src/metaprompt-tree.ts, a port of the
 		// former daemon treefmt engine).
 		fold.markdown = state.Success.GetProse().GetMarkdown()
 		// A REVISION OUTRANKS EVERY RESTATEMENT OF THE ORIGINAL (revision.go):

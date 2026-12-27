@@ -11,12 +11,12 @@ import {
   TopbarTitleSchema,
   TopbarWorkspaceNameSchema,
   TopbarWorkspaceNameLinkIcon,
-} from "../../../proto/gen/ts/frontend/v1/topbar_pb";
+} from "../../../../proto/gen/ts/frontend/v1/topbar_pb";
 import {
   OpenExternalResponseSchema,
   type OpenExternalRequest,
-} from "../../../proto/gen/ts/zettel/v1/endpoint_open_external_pb";
-import { SelectInEditorResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_select_in_editor_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_open_external_pb";
+import { SelectInEditorResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_select_in_editor_pb";
 import type { AppContext } from "../../src/rpc/context.js";
 import { MalformedView } from "../../src/rpc/malformed.js";
 import {

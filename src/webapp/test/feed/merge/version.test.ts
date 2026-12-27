@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import { create } from "@bufbuild/protobuf";
-import { FeedMergeVersionSchema } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
+import { FeedMergeVersionSchema } from "../../../../../proto/gen/ts/frontend/v1/feed_pb";
 import { MalformedView } from "../../../src/rpc/malformed.js";
 import { drawFeedMergeVersion } from "../../../src/feed/merge/version.js";
 import { drawFeedMerge } from "../../../src/feed/merge/merge.js";

@@ -43,8 +43,8 @@
  * as it is drawn so a reader with the model list open sees the NEW list rather
  * than the one from the push before.
  */
-import { WatchTopbarResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_watch_topbar_pb";
-import type { TopbarView } from "../../../proto/gen/ts/frontend/v1/topbar_pb";
+import { WatchTopbarResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_watch_topbar_pb";
+import type { TopbarView } from "../../../../proto/gen/ts/frontend/v1/topbar_pb";
 import { jumpToWorkspace, type JumpSite } from "../feed/merge/jump.js";
 import { stopTicking } from "../feed/ticking.js";
 import { createLogger } from "../log.js";

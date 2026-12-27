@@ -1,7 +1,7 @@
 /** Canonical JSONL logging owned by the Claude shim runtime. */
 import { createHash } from "node:crypto";
 import { writeSync } from "node:fs";
-import { logTimestamp } from "../../../../src/logging/ts/timestamp.js";
+import { logTimestamp } from "../../../logging/ts/timestamp.js";
 import {
   expiryContext,
   LevelWindow,
@@ -12,8 +12,8 @@ import {
   WINDOW_SECONDS,
   type LevelExpiry,
   type LevelSelection,
-} from "../../../../src/logging/ts/level-window.js";
-import { isWarningsLevel } from "../../../../src/logging/ts/warnings.js";
+} from "../../../logging/ts/level-window.js";
+import { isWarningsLevel } from "../../../logging/ts/warnings.js";
 import {
   renderSite,
   renderTemplate,
@@ -21,7 +21,7 @@ import {
   type Literal,
   type LogSite,
   type LogValuesArg,
-} from "../../../../src/logging/ts/logsite.js";
+} from "../../../logging/ts/logsite.js";
 
 export type LogLevel = "debug" | "info" | "warn" | "error";
 export type LogFields = Record<string, unknown>;

@@ -4,7 +4,7 @@
  * this file never inspects a url: it only draws the mark the enum arm names.
  * Every mark is a monochrome glyph in the row's text color.
  */
-import { TopbarWorkspaceNameLinkIcon } from "../../../proto/gen/ts/frontend/v1/topbar_pb";
+import { TopbarWorkspaceNameLinkIcon } from "../../../../proto/gen/ts/frontend/v1/topbar_pb";
 import { SVG_NS } from "../dom.js";
 import { unreachableArm } from "../rpc/strict.js";
 

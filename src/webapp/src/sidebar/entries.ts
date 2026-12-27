@@ -28,8 +28,8 @@ import type {
   RosterOpenRowSpaceMergeQueue,
   RosterRepoDivergence,
   RosterRepositoryView,
-} from "../../../proto/gen/ts/frontend/v1/sidebar_pb";
-import type { RepositoryRef, WorkspaceRef } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
+} from "../../../../proto/gen/ts/frontend/v1/sidebar_pb";
+import type { RepositoryRef, WorkspaceRef } from "../../../../proto/gen/ts/workspace/v1/workspace_pb";
 import { MalformedView } from "../rpc/malformed.js";
 import { requireCase, requireMessage, unreachableArm } from "../rpc/strict.js";
 import { pathedFamilies } from "./family.js";

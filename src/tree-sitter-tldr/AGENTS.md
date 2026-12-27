@@ -11,7 +11,7 @@ branch, a fence or an entry is.
 
 ## `tldr` is the webapp's old parser, exactly
 
-`tldr` is a one-to-one port of the line parsing `webapp/src/metaprompt-tree.ts`
+`tldr` is a one-to-one port of the line parsing `src/webapp/src/metaprompt-tree.ts`
 did before it moved here (`findTreeRegion`, `isMetapromptTree`,
 `looksLikeIntendedTree`, `splitTreeSegments`, `parseBranch`,
 `parseContinuation`). The daemon reads every text it serves through it, repairs

@@ -108,7 +108,7 @@ ingress applied it and registered the scratch repository and a
 ## Running it (the project lead)
 
 ```
-cd agent-shim/claude/shim
+cd src/shim/claude
 unset ZETTEL_FORBID_VENDOR_CALLS
 node scripts/capture/capture.mjs --i-am-the-project-lead-capture-run \
   --config-root ~/.claude

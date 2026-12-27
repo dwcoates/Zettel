@@ -9,7 +9,7 @@
  * to the subagent's own card and is never drawn here.
  */
 import { requireMessage } from "../../rpc/strict.js";
-import type { FeedSubagentHandbackBadge } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
+import type { FeedSubagentHandbackBadge } from "../../../../../proto/gen/ts/frontend/v1/feed_pb";
 import { drawHandbackBadge } from "./handback-badge.js";
 
 /** The class the hand-back badge's hooks and its muted tone know it by. */

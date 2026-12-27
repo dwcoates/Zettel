@@ -32,7 +32,7 @@ const warnJustificationRule = {
  * everywhere.
  *
  * The rule set is `recommendedTypeChecked` plus the additions below. It is
- * kept deliberately in step with `webapp/eslint.config.js`: the two packages
+ * kept deliberately in step with `src/webapp/eslint.config.js`: the two packages
  * share the generated protobuf stubs and the same class of bug, and a rule
  * that is worth enforcing on one side of the wire is worth enforcing on the
  * other. Every addition and every subtraction is argued where it is written.

@@ -20,7 +20,7 @@ import { unparsedProse } from "../src/bubble/body.js";
 import {
   ParsedProseSchema,
   type ParsedProse,
-} from "../../proto/gen/ts/frontend/v1/prose_pb";
+} from "../../../proto/gen/ts/frontend/v1/prose_pb";
 import fixture from "./fixtures/parsed-prose.json";
 
 type FixtureEntry = { text: string; arriving?: boolean; prompt?: boolean; prose: JsonValue };

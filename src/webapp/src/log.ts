@@ -37,9 +37,9 @@ import { create, type JsonObject } from "@bufbuild/protobuf";
 import {
   ClientLogRecordSchema,
   type ClientLogRecord,
-} from "../../proto/gen/ts/zettel/v1/endpoint_client_log_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_client_log_pb";
 import { ClientLogThrottle, type ClientLogThrottleOptions } from "./clientlog-throttle.js";
-import { logTimestamp } from "../../src/logging/ts/timestamp.js";
+import { logTimestamp } from "../../logging/ts/timestamp.js";
 import {
   expiryContext,
   LevelWindow,
@@ -48,7 +48,7 @@ import {
   WINDOW_SECONDS,
   type LevelExpiry,
   type LevelSelection,
-} from "../../src/logging/ts/level-window.js";
+} from "../../logging/ts/level-window.js";
 import {
   renderSite,
   renderTemplate,
@@ -56,7 +56,7 @@ import {
   type Literal,
   type LogSite,
   type LogValuesArg,
-} from "../../src/logging/ts/logsite.js";
+} from "../../logging/ts/logsite.js";
 
 /** The four arms of `ClientLogRecord.level`. */
 export type ClientLogLevel = "debug" | "info" | "warn" | "error";

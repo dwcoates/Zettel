@@ -113,7 +113,7 @@ import { randomUUID } from "node:crypto";
 import { shimRoutes } from "./service/routes.js";
 import type { EndingRpc } from "./service/ending-calls.js";
 import { serve, type ShimServer } from "./service/server.js";
-import { zettelStateDir } from "../../../../src/logging/ts/home.js";
+import { zettelStateDir } from "../../../logging/ts/home.js";
 import { backgroundTimerWait } from "./engine/measurements.js";
 
 export {

@@ -33,7 +33,7 @@ import type {
   FeedFindingsRow,
   FeedFindingsScenario,
   FeedFindingsSummary,
-} from "../../../../proto/gen/ts/frontend/v1/feed_pb";
+} from "../../../../../proto/gen/ts/frontend/v1/feed_pb";
 import { renderEditorLink } from "../../link.js";
 import { createLogger } from "../../log.js";
 import type { AppContext } from "../../rpc/context.js";

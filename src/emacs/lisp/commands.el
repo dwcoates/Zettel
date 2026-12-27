@@ -873,7 +873,7 @@ known workspace, so it reads every page until the last."
 THE SWITCHER IS NOT LIMITED TO VISIBLE WORKSPACES: it is the way to
 select one that is not visible (one a fold hides, a backlogged one) or
 not even open (a finished or merged one).  Selecting it gives it its
-allocations while it is selected (webapp/src/sidebar/AGENTS.md).
+allocations while it is selected (src/webapp/src/sidebar/AGENTS.md).
 With ALL non-nil, every merged workspace is among them; otherwise only
 the merged pages `SPC p p' can offer from
 (`zettel-workspace--switch-merged-pages').

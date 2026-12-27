@@ -270,7 +270,7 @@ type Controller interface {
 	//
 	// survivors.Adopted is the SESSIONS whose surviving shim this boot adopted
 	// — never an inert survivor. A shim takes the workspace lock at StartSession and not
-	// at process start (agent-shim/claude/shim/src/engine/session.ts, "it lands
+	// at process start (src/shim/claude/src/engine/session.ts, "it lands
 	// HERE rather than at process start because an inert shim owns no
 	// conversation"), so a live shim whose lock reads FREE carries NO SESSION:
 	// there is no process whose survival could be judged, exactly as for a

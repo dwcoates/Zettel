@@ -20,7 +20,7 @@
  *     the frame itself.
  *
  * THE TERMINAL STAMP, and why it is a microtask rather than a MutationObserver.
- * §A5 establishes that `webapp/src/rpc/streams.ts:watchStream`'s inner
+ * §A5 establishes that `src/webapp/src/rpc/streams.ts:watchStream`'s inner
  * `consume` is the ONE place every server-streaming frame passes through:
  *
  *     assertNoUnknownFields(...) -> ctx.notePush?.() -> opts.onPush(response)
@@ -38,9 +38,9 @@
  * one microtask's scheduling on top of the hop. That is a real term of the
  * number and is never subtracted out.
  *
- * NOTHING IN THIS FILE TOUCHES `webapp/src`. Wrapping `notePush` is a
+ * NOTHING IN THIS FILE TOUCHES `src/webapp/src`. Wrapping `notePush` is a
  * test-side wrap of a page-wide observer the production context already
- * exposes for exactly this purpose (`webapp/src/rpc/context.ts`).
+ * exposes for exactly this purpose (`src/webapp/src/rpc/context.ts`).
  */
 
 import type { MountedApp } from "../integration/harness";

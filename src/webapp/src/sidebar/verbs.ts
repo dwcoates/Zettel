@@ -28,52 +28,52 @@ import {
   KillWorkspaceResponseSchema,
   type KillWorkspaceError,
   type KillWorkspaceRequest,
-} from "../../../proto/gen/ts/zettel/v1/endpoint_kill_workspace_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_kill_workspace_pb";
 import {
   FinishWorkspaceRequestSchema,
   FinishWorkspaceResponseSchema,
   type FinishWorkspaceError,
   type FinishWorkspaceRequest,
   type FinishWorkspaceResponse,
-} from "../../../proto/gen/ts/zettel/v1/endpoint_finish_workspace_pb";
-import type { LockHolderFailure } from "../../../proto/gen/ts/conversation/v1/session_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_finish_workspace_pb";
+import type { LockHolderFailure } from "../../../../proto/gen/ts/conversation/v1/session_pb";
 import {
   OpenWorkspaceRequestSchema,
   OpenWorkspaceResponseSchema,
   type OpenWorkspaceError,
   type OpenWorkspaceRequest,
-} from "../../../proto/gen/ts/zettel/v1/endpoint_open_workspace_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_open_workspace_pb";
 import {
   RestartWorkspaceRequestSchema,
   RestartWorkspaceResponseSchema,
   type RestartWorkspaceRequest,
   type RestartWorkspaceError,
-} from "../../../proto/gen/ts/zettel/v1/endpoint_restart_workspace_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_restart_workspace_pb";
 import {
   SelectInEditorRequestSchema,
   type SelectInEditorRequest,
-} from "../../../proto/gen/ts/zettel/v1/endpoint_select_in_editor_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_select_in_editor_pb";
 import {
   SetWorkspaceBackloggedRequestSchema,
   type SetWorkspaceBackloggedError,
   type SetWorkspaceBackloggedRequest,
-} from "../../../proto/gen/ts/zettel/v1/endpoint_set_workspace_backlogged_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_set_workspace_backlogged_pb";
 import {
   SetWorkspacePriorityRequestSchema,
   SetWorkspacePriorityResponseSchema,
   type SetWorkspacePriorityRequest,
-} from "../../../proto/gen/ts/zettel/v1/endpoint_set_workspace_priority_pb";
-import { WorkspacePrioritySchema } from "../../../proto/gen/ts/zettel/v1/workspace_priority_pb";
-import type { FeedId } from "../../../proto/gen/ts/frontend/v1/feed_pb";
-import type { WorkspaceRef } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_set_workspace_priority_pb";
+import { WorkspacePrioritySchema } from "../../../../proto/gen/ts/zettel/v1/workspace_priority_pb";
+import type { FeedId } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
+import type { WorkspaceRef } from "../../../../proto/gen/ts/workspace/v1/workspace_pb";
 import { createLogger } from "../log.js";
 import { guardMalformed } from "../rpc/guard.js";
 import { userRequester } from "../rpc/requester.js";
-import { DiscardMergeResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_discard_merge_pb";
+import { DiscardMergeResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_discard_merge_pb";
 import { discardMergeRefusal } from "../rpc/merge-queue-refusal.js";
 import { isMalformedView } from "../rpc/malformed.js";
 import { crossCuttingSentence, refusalOf, type SentenceTable } from "../rpc/refuse.js";
-import type { WorkspaceHasOpenChildren, WorkspaceParentNotOpen } from "../../../proto/gen/ts/zettel/v1/family_pb";
+import type { WorkspaceHasOpenChildren, WorkspaceParentNotOpen } from "../../../../proto/gen/ts/zettel/v1/family_pb";
 import { hasOpenChildrenSentence, mergeHasOpenChildrenSentence, parentNotOpenSentence, repositoryLeadSentence } from "../rpc/family-refusal.js";
 import { SELECT_WORKSPACE_EXPECTED_ARMS, type RefusalCause } from "../rpc/refusal.js";
 import { contextAt, handoverAddress, standsAsHandover } from "./handover.js";

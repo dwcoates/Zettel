@@ -37,7 +37,7 @@ import type {
   FeedSkillDocument,
   FeedSkillFailed,
   FeedSkillInvocation,
-} from "../../../../proto/gen/ts/frontend/v1/feed_pb";
+} from "../../../../../proto/gen/ts/frontend/v1/feed_pb";
 import { createLogger } from "../../log.js";
 import { renderMarkdown } from "../../markdown.js";
 import { requireCase, requireMessage, unreachableArm } from "../../rpc/strict.js";

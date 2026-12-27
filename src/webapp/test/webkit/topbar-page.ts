@@ -6,8 +6,8 @@
  * the webview paints rather than markup a test wrote to look like it.
  */
 import { create } from "@bufbuild/protobuf";
-import { TokenHeatBand } from "../../../proto/gen/ts/frontend/v1/token_heat_pb";
-import { TopbarPersistentWifiSchema, TopbarViewSchema } from "../../../proto/gen/ts/frontend/v1/topbar_pb";
+import { TokenHeatBand } from "../../../../proto/gen/ts/frontend/v1/token_heat_pb";
+import { TopbarPersistentWifiSchema, TopbarViewSchema } from "../../../../proto/gen/ts/frontend/v1/topbar_pb";
 import { installPageLogger } from "./page-log";
 import type { TopbarContext } from "../../src/topbar/context.js";
 import { drawTopbarPersistentWifi } from "../../src/topbar/persistent-wifi.js";

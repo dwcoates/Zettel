@@ -41,7 +41,7 @@ import type {
   FeedWorktreeEntered,
   FeedWorktreeLeft,
   FeedWorktreePath,
-} from "../../../../proto/gen/ts/frontend/v1/feed_pb";
+} from "../../../../../proto/gen/ts/frontend/v1/feed_pb";
 import { armName } from "../renderers.js";
 import type { RowContext } from "../renderers.js";
 

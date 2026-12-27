@@ -5,11 +5,11 @@ import { create } from "@bufbuild/protobuf";
 import {
   SetModelErrorSchema,
   SetModelResponseSchema,
-} from "../../../proto/gen/ts/zettel/v1/endpoint_set_model_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_set_model_pb";
 import {
   SetDefaultModelErrorSchema,
   SetDefaultModelResponseSchema,
-} from "../../../proto/gen/ts/zettel/v1/endpoint_set_default_model_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_set_default_model_pb";
 import { cascadedValue, inDocument } from "../stylesheet.js";
 import {
   AgentEffortLevel,
@@ -17,8 +17,8 @@ import {
   ModelMarkerSchema,
   ModelOptionSchema,
   type ModelOption,
-} from "../../../proto/gen/ts/conversation/v1/api_pb";
-import { TopbarModelSelectorSchema } from "../../../proto/gen/ts/frontend/v1/topbar_pb";
+} from "../../../../proto/gen/ts/conversation/v1/api_pb";
+import { TopbarModelSelectorSchema } from "../../../../proto/gen/ts/frontend/v1/topbar_pb";
 import { MalformedView } from "../../src/rpc/malformed.js";
 import {
   COLD_ATTENTION_ATTRIBUTE,

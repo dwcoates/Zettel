@@ -6,7 +6,7 @@
  * that stamp through this one helper, whichever harness it runs under.
  */
 import { create } from "@bufbuild/protobuf";
-import { FeedRowSelectableSchema, type FeedRow } from "../../proto/gen/ts/frontend/v1/feed_pb";
+import { FeedRowSelectableSchema, type FeedRow } from "../../../proto/gen/ts/frontend/v1/feed_pb";
 
 /** ROW, stamped selectable as the daemon publishes a landed root-feed bubble. */
 export function selectable(row: FeedRow): FeedRow {

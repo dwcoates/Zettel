@@ -1,7 +1,7 @@
 /** The shared `selectable` stamp. The proof both harnesses use it is rules/selectable.rules.test.ts. */
 import { create } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
-import { FeedRowSchema } from "../../proto/gen/ts/frontend/v1/feed_pb";
+import { FeedRowSchema } from "../../../proto/gen/ts/frontend/v1/feed_pb";
 import { selectable } from "./selectable.js";
 
 describe("selectable", () => {

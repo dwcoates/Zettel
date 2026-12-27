@@ -8,24 +8,24 @@
  */
 import { create, type MessageInitShape } from "@bufbuild/protobuf";
 import { createRouterTransport } from "@connectrpc/connect";
-import { Zettel } from "../../../proto/gen/ts/zettel/v1/service_pb";
+import { Zettel } from "../../../../proto/gen/ts/zettel/v1/service_pb";
 import {
   FinishWorkspaceResponseSchema,
   type FinishWorkspaceRequest,
   type FinishWorkspaceResponse,
-} from "../../../proto/gen/ts/zettel/v1/endpoint_finish_workspace_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_finish_workspace_pb";
 import {
   InterruptResponseSchema,
   type InterruptRequest,
   type InterruptResponse,
-} from "../../../proto/gen/ts/zettel/v1/endpoint_interrupt_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_interrupt_pb";
 import {
   WatchFooterResponseSchema,
   type WatchFooterRequest,
   type WatchFooterResponse,
-} from "../../../proto/gen/ts/zettel/v1/endpoint_watch_footer_pb";
-import { WorkspaceRefSchema } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
-import { FeedIdSchema, type FeedId } from "../../../proto/gen/ts/frontend/v1/feed_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_watch_footer_pb";
+import { WorkspaceRefSchema } from "../../../../proto/gen/ts/workspace/v1/workspace_pb";
+import { FeedIdSchema, type FeedId } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 import {
   FooterAgentRowSchema,
   FooterCronRowSchema,
@@ -47,8 +47,8 @@ import {
   type FooterStatus,
   type FooterStrip,
   type FooterView,
-} from "../../../proto/gen/ts/frontend/v1/footer_pb";
-import type { FailureKind } from "../../../proto/gen/ts/frontend/v1/failure_pb";
+} from "../../../../proto/gen/ts/frontend/v1/footer_pb";
+import type { FailureKind } from "../../../../proto/gen/ts/frontend/v1/failure_pb";
 import { createTicker } from "../../src/clock.js";
 import type { ClientFailureArm, FailureSink } from "../../src/failure/sink.js";
 import { createZettelClient } from "../../src/rpc/client.js";

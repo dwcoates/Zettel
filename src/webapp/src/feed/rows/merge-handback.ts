@@ -6,7 +6,7 @@
  * one-line label and nothing else.
  */
 import { requireMessage } from "../../rpc/strict.js";
-import type { FeedMergeHandbackBadge } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
+import type { FeedMergeHandbackBadge } from "../../../../../proto/gen/ts/frontend/v1/feed_pb";
 import { drawHandbackBadge } from "./handback-badge.js";
 
 /** The class the merge hand-back badge's hooks and its tone know it by. */

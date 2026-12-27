@@ -263,7 +263,7 @@ func TestReadFailingTestsRunsAVitestTestByItsFullName(t *testing.T) {
 	s := suiteOf(t, readFailingRan(t, out, testWorktree, vitestRan("webapp#00", "webapp", "test/link.test.ts > links > opens a (file)")), "webapp")
 
 	// Assert.
-	want := TestRunCommand + ` -vitest '/wt/webapp/test/link.test.ts=links opens a (file)'`
+	want := TestRunCommand + ` -vitest '/wt/src/webapp/test/link.test.ts=links opens a (file)'`
 	if got := s.groups[0].command(testWorktree); got != want {
 		t.Fatalf("command = %q, want %q", got, want)
 	}
@@ -277,7 +277,7 @@ func TestReadFailingTestsRunsAnIntegrationVitestFileByItsPath(t *testing.T) {
 	s := suiteOf(t, readFailingRan(t, out, testWorktree, vitestRan("webapp[integration]#00", "webapp", "test/integration/sidebar.integration.test.ts > arm coverage > covers every roster status arm")), "webapp")
 
 	// Assert.
-	if got := s.groups[0].command(testWorktree); got != TestRunCommand+` -vitest '/wt/webapp/test/integration/sidebar.integration.test.ts=arm coverage covers every roster status arm'` {
+	if got := s.groups[0].command(testWorktree); got != TestRunCommand+` -vitest '/wt/src/webapp/test/integration/sidebar.integration.test.ts=arm coverage covers every roster status arm'` {
 		t.Fatalf("command = %q, want the integration file by its path (the runner knows its config)", got)
 	}
 }
@@ -290,7 +290,7 @@ func TestReadFailingTestsRunsAVitestFileThatFailedWholeWithNoPattern(t *testing.
 	s := suiteOf(t, readFailing(t, out, testWorktree), "shim")
 
 	// Assert.
-	if got := s.groups[0].command(testWorktree); got != TestRunCommand+" -vitest '/wt/agent-shim/claude/shim/test/engine/session.test.ts'" {
+	if got := s.groups[0].command(testWorktree); got != TestRunCommand+" -vitest '/wt/src/shim/claude/test/engine/session.test.ts'" {
 		t.Fatalf("command = %q, want the whole file run", got)
 	}
 }
@@ -323,11 +323,11 @@ func TestReadFailingTestsRunsAMultiLineVitestTitleByItsWholeName(t *testing.T) {
 
 	// Assert.
 	got := found.cases()
-	want := testcases.VitestFile("webapp/test/bar.test.ts", "the cells leaves .a,\n.b to the group")
+	want := testcases.VitestFile("src/webapp/test/bar.test.ts", "the cells leaves .a,\n.b to the group")
 	if len(got) != 1 || testcases.Key(got[0]) != testcases.Key(want) {
 		t.Fatalf("cases = %v, want %v", got, want)
 	}
-	command := TestRunCommand + " -vitest '/wt/webapp/test/bar.test.ts=the cells leaves .a,\n.b to the group'"
+	command := TestRunCommand + " -vitest '/wt/src/webapp/test/bar.test.ts=the cells leaves .a,\n.b to the group'"
 	if g := suiteOf(t, found, "webapp").groups[0]; g.command(testWorktree) != command {
 		t.Fatalf("command = %q, want %q", g.command(testWorktree), command)
 	}
@@ -366,15 +366,15 @@ func TestReadFailingTestsTakesVitestNamesFromTheResults(t *testing.T) {
 		{name: "a run that wrote no results runs the whole file, never the line's name",
 			lines:   []string{" FAIL  test/a.test.ts > the cells > leaves .a,", ".b to the group"},
 			shown:   []string{"test/a.test.ts: the whole file failed"},
-			widened: []string{"webapp/test/a.test.ts"}},
+			widened: []string{"src/webapp/test/a.test.ts"}},
 		{name: "a failure line no failed result accounts for runs the whole file",
 			lines: []string{" FAIL  test/a.test.ts > fails", " FAIL  test/a.test.ts > a hook's block", " FAIL  test/a.test.ts > another block"},
 			ran:   []*testrunv1.TestRunUnitEnded{vitestRan("webapp#00", "webapp", "test/a.test.ts > fails")},
-			shown: []string{"test/a.test.ts: the whole file failed"}, widened: []string{"webapp/test/a.test.ts"}},
+			shown: []string{"test/a.test.ts: the whole file failed"}, widened: []string{"src/webapp/test/a.test.ts"}},
 		{name: "another unit's results account for nothing",
 			lines: []string{" FAIL  test/a.test.ts > fails"},
 			ran:   []*testrunv1.TestRunUnitEnded{vitestRan("webapp#01", "webapp", "test/a.test.ts > fails")},
-			shown: []string{"test/a.test.ts: the whole file failed"}, widened: []string{"webapp/test/a.test.ts"}},
+			shown: []string{"test/a.test.ts: the whole file failed"}, widened: []string{"src/webapp/test/a.test.ts"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1503,7 +1503,7 @@ func TestAFailingRunsCasesAreEachTestItNamesAndEachUnitItCouldNot(t *testing.T) 
 			want: []*testrunv1.TestSelection{testcases.GoPackage(merge, []string{"TestA"}), testcases.GoPackage(merge, []string{"TestB"})}},
 		{name: "each failing vitest test", out: failedUnit("webapp#00", "webapp", " FAIL  test/feed.test.ts > feed > draws a row"),
 			ran:  []*testrunv1.TestRunUnitEnded{vitestRan("webapp#00", "webapp", "test/feed.test.ts > feed > draws a row")},
-			want: []*testrunv1.TestSelection{testcases.VitestFile("webapp/test/feed.test.ts", "feed draws a row")}},
+			want: []*testrunv1.TestSelection{testcases.VitestFile("src/webapp/test/feed.test.ts", "feed draws a row")}},
 		{name: "each failing ERT test", out: failedUnit("ert#00", "ert", "   FAILED  1/2  zettel-workspace-a (0.1 sec) at test-core.el:12"),
 			want: []*testrunv1.TestSelection{testcases.ErtFile("src/emacs/lisp/test-core.el", []string{"zettel-workspace-a"})}},
 		{name: "a failing harness, whole", out: failedUnit("background-harness", "background-harness", "FAIL - the pipe"),

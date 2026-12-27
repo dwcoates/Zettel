@@ -41,7 +41,7 @@ world() {
     local w
     w="$(mktemp -d /tmp/bounce-test.XXXXXX)"
     WORLDS+=("$w")
-    mkdir -p "$w/checkout/scripts" "$w/checkout/daemon/bin" "$w/checkout/agent-shim/claude/shim/dist" \
+    mkdir -p "$w/checkout/scripts" "$w/checkout/daemon/bin" "$w/checkout/src/shim/claude/dist" \
         "$w/cache/zettel/bin" "$w/state/sock" "$w/pathbin"
     cp "$SCRIPT" "$w/checkout/scripts/"
     mkdir -p "$w/checkout/bin"
@@ -136,19 +136,19 @@ asked_to_leave() { [ -e "$1.sigterm" ] && gone "$2"; }
 
 world; w="$W"
 backend "$w/checkout/daemon/bin/zettel" obeys; daemon="$PID"
-backend "$w/checkout/agent-shim/claude/shim/dist/main.js" obeys; shim="$PID"
+backend "$w/checkout/src/shim/claude/dist/main.js" obeys; shim="$PID"
 backend "$w/cache/zettel/bin/shim-lock" obeys; lock="$PID"
 run "$w"; status=$?
 [ "$status" -eq 0 ] && pass "a bounce exits 0" || fail "a bounce exited $status: $(cat "$w/out")"
 asked_to_leave "$w/checkout/daemon/bin/zettel" "$daemon" && pass "the daemon is stopped by its SIGTERM" || fail "the daemon got no SIGTERM or outlived it: $(cat "$w/out")"
-asked_to_leave "$w/checkout/agent-shim/claude/shim/dist/main.js" "$shim" && pass "the shims are stopped by their SIGTERM" || fail "a shim got no SIGTERM or outlived it: $(cat "$w/out")"
+asked_to_leave "$w/checkout/src/shim/claude/dist/main.js" "$shim" && pass "the shims are stopped by their SIGTERM" || fail "a shim got no SIGTERM or outlived it: $(cat "$w/out")"
 asked_to_leave "$w/cache/zettel/bin/shim-lock" "$lock" && pass "the shim locks are stopped by their SIGTERM" || fail "a shim lock got no SIGTERM or outlived it: $(cat "$w/out")"
 grep -q "killing" "$w/out" && fail "a backend that leaves within the grace was killed: $(cat "$w/out")" ||
     pass "nothing that leaves within the grace is killed"
 
 world; w="$W"
 backend "$w/checkout/daemon/bin/zettel" obeys; daemon="$PID"
-backend "$w/checkout/agent-shim/claude/shim/dist/main.js" ignores; shim="$PID"
+backend "$w/checkout/src/shim/claude/dist/main.js" ignores; shim="$PID"
 backend "$w/cache/zettel/bin/shim-lock" obeys; lock="$PID"
 GRACE=0 run "$w"; status=$?
 [ "$status" -eq 0 ] && gone "$daemon" && gone "$shim" && gone "$lock" &&
@@ -175,7 +175,7 @@ poll_until() {
     real_poll_until 20 "$@"
 }
 EOF
-backend "$w/checkout/agent-shim/claude/shim/dist/main.js" ignores; shim="$PID"
+backend "$w/checkout/src/shim/claude/dist/main.js" ignores; shim="$PID"
 GRACE=7 KILL_GRACE='' run "$w"; status=$?
 [ "$status" -eq 0 ] && gone "$shim" && grep -qF "shims: pid(s) $shim outlived the 7s grace; killing" "$w/out" &&
     pass "a grace that runs out ends in a kill that names it" ||
@@ -236,7 +236,7 @@ line_of() { grep -nE -- "$2" "$1/out" | sed -n 1p | cut -d: -f1; }
 
 world; w="$W"
 backend "$w/checkout/daemon/bin/zettel" ignores; daemon="$PID"
-backend "$w/checkout/agent-shim/claude/shim/dist/main.js" ignores; shim="$PID"
+backend "$w/checkout/src/shim/claude/dist/main.js" ignores; shim="$PID"
 backend "$w/cache/zettel/bin/shim-lock" ignores; lock="$PID"
 on_call "$w" "kill_and_await $shim $lock; kill -KILL $daemon"
 run "$w"; status=$?
@@ -251,7 +251,7 @@ grep -qE "(daemon|shims|shim locks): asking pid.* to shut down" "$w/out" &&
 
 world; w="$W"
 backend "$w/checkout/daemon/bin/zettel" obeys; daemon="$PID"
-backend "$w/checkout/agent-shim/claude/shim/dist/main.js" ignores; shim="$PID"
+backend "$w/checkout/src/shim/claude/dist/main.js" ignores; shim="$PID"
 on_call "$w" "kill -KILL $shim; kill -KILL $daemon"
 run "$w"
 daemon_done="$(line_of "$w" "^\[bounce\] daemon: stopped")"
@@ -265,12 +265,12 @@ $(cat "$w/out")"
 
 world; w="$W"
 backend "$w/checkout/daemon/bin/zettel" ignores; daemon="$PID"
-backend "$w/checkout/agent-shim/claude/shim/dist/main.js" ignores; shim="$PID"
+backend "$w/checkout/src/shim/claude/dist/main.js" ignores; shim="$PID"
 # The stand-down's answer also starts what Emacs's relaunched daemon would:
 # a fresh daemon and a fresh shim on the same paths.
 on_call "$w" "kill -KILL $shim $daemon
 bash -c '\"\$0\" </dev/null >/dev/null 2>&1 & echo \$! >\"\$1\"' $w/checkout/daemon/bin/zettel $w/fresh-daemon
-bash -c '\"\$0\" </dev/null >/dev/null 2>&1 & echo \$! >\"\$1\"' $w/checkout/agent-shim/claude/shim/dist/main.js $w/fresh-shim"
+bash -c '\"\$0\" </dev/null >/dev/null 2>&1 & echo \$! >\"\$1\"' $w/checkout/src/shim/claude/dist/main.js $w/fresh-shim"
 run "$w"; status=$?
 fresh_daemon="$(cat "$w/fresh-daemon" 2>/dev/null)"; STARTED+=("$fresh_daemon")
 fresh_shim="$(cat "$w/fresh-shim" 2>/dev/null)"; STARTED+=("$fresh_shim")
@@ -310,14 +310,14 @@ kill -0 "$other" 2>/dev/null && pass "a daemon from another checkout keeps runni
 
 world; w="$W"
 # A shim a deploy started from ANOTHER checkout, serving this state root.
-backend "$w/deployed/agent-shim/claude/shim/dist/main.js" ignores --listen "$w/state/sock/ws1.sock"; deployed_shim="$PID"
+backend "$w/deployed/src/shim/claude/dist/main.js" ignores --listen "$w/state/sock/ws1.sock"; deployed_shim="$PID"
 GRACE=0 run "$w"; status=$?
 [ "$status" -eq 0 ] && gone "$deployed_shim" &&
     pass "a shim serving the state root from another build path is stopped" ||
     fail "a shim from the installed path survived (exit $status): $(cat "$w/out")"
 
 world; w="$W"
-backend "$w/elsewhere/agent-shim/claude/shim/dist/main.js" obeys --listen "$w/other-state/sock/ws1.sock"; other_shim="$PID"
+backend "$w/elsewhere/src/shim/claude/dist/main.js" obeys --listen "$w/other-state/sock/ws1.sock"; other_shim="$PID"
 run "$w"
 kill -0 "$other_shim" 2>/dev/null && pass "a shim of another checkout serving another state root keeps running" ||
     fail "another state root's shim was stopped"

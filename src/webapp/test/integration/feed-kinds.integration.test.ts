@@ -36,17 +36,17 @@ import {
   FeedMergeUpdatingMainStepSchema,
   FeedCommandPanelSchema,
   FeedDiffLineSchema,
-} from "../../../proto/gen/ts/frontend/v1/feed_pb";
+} from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 
 import { HARNESS_EPOCH_MS, sharedMount, startHarness, type Harness } from "./harness";
-import { ReadMergeTestsRunOutputResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_read_merge_tests_run_output_pb";
+import { ReadMergeTestsRunOutputResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_read_merge_tests_run_output_pb";
 import { ROOT_FEED } from "./fake-daemon";
 import {
   OpenInEditorRequestSchema,
   type OpenInEditorRequest,
-} from "../../../proto/gen/ts/zettel/v1/endpoint_open_in_editor_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_open_in_editor_pb";
 import { drawnPaintClass, expectedPaintClass } from "./vocab";
-import { SessionCompactScope } from "../../../proto/gen/ts/conversation/v1/session_pb";
+import { SessionCompactScope } from "../../../../proto/gen/ts/conversation/v1/session_pb";
 import {
   ARTIFACT_STATES,
   CODE_SPANS,
@@ -130,8 +130,8 @@ import {
   worktreeRemovedRow,
   assertCoversOneof,
 } from "./fixtures";
-import type { FeedRow } from "../../../proto/gen/ts/frontend/v1/feed_pb";
-import type { GetFeedPageRequest } from "../../../proto/gen/ts/zettel/v1/endpoint_get_feed_page_pb";
+import type { FeedRow } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
+import type { GetFeedPageRequest } from "../../../../proto/gen/ts/zettel/v1/endpoint_get_feed_page_pb";
 import { QUESTION_CONTROL_CLASS } from "../../src/feed/response-question.js";
 
 let harness: Harness;

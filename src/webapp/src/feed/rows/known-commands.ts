@@ -17,7 +17,7 @@
  * character. So `(/merge-queue).` marks `/merge-queue`, and `/usr/local`
  * names `usr/local`, which no catalog lists.
  */
-import slashWord from "../../../../proto/vocab/slash-word.json";
+import slashWord from "../../../../../proto/vocab/slash-word.json";
 
 /**
  * The punctuation a slash word may follow inside its run (`OPENING`), and the

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { create } from "@bufbuild/protobuf";
-import { FeedChildHeadSchema } from "../../../proto/gen/ts/frontend/v1/feed_pb";
+import { FeedChildHeadSchema } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 import { childHeadInit } from "./child-init.js";
 
 describe("childHeadInit", () => {

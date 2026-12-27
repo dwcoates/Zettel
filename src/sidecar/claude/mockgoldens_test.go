@@ -7,7 +7,7 @@ package main
 // AGENTS.md "Mocked vendor: prompt → scenario table" declares it. Its FILE
 // plane (the transcripts, subagent transcripts and metas, and spools the mock
 // wrote) is checked in at tests/testdata/scenario-goldens/<scenario>/tree, generated
-// and kept fresh by the shim's own suite (agent-shim/claude/shim/test/fake/
+// and kept fresh by the shim's own suite (src/shim/claude/test/fake/
 // goldens.ts). This suite never boots the shim: it materializes the tree into
 // the harness's roots and runs the real cycle over it (zettel/AGENTS.md,
 // "A system's integration tests run that system alone").

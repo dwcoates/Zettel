@@ -76,7 +76,7 @@ func TestTheSuitesAScriptDirectorySelectsAreTheOnesDeclaringIt(t *testing.T) {
 		{name: ".claude/", suites: ScriptReaders(".claude/"),
 			has:    []string{"safe-test-run-harness", "worktrees-lib-harness"},
 			hasNot: []string{"home-lib-harness", "shellcheck"}},
-		{name: "a directory no script comes from", suites: ScriptReaders("webapp/"), hasNot: []string{"webapp"}},
+		{name: "a directory no script comes from", suites: ScriptReaders("src/webapp/"), hasNot: []string{"webapp"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -319,7 +319,7 @@ func TestEverySuiteThatReadsTheScenarioGoldensDeclaresThem(t *testing.T) {
 }
 
 // TestNoSuiteHashesTheBuiltWebappDistItDoesNotRead pins that a suite whose
-// keyed tree covers webapp/ but which reads no built dist declares the dist
+// keyed tree covers src/webapp/ but which reads no built dist declares the dist
 // generated: a dist rebuilt after keying (2026-10-16, by the run itself) made
 // a hashed dist refuse the suite's green record.
 func TestNoSuiteHashesTheBuiltWebappDistItDoesNotRead(t *testing.T) {
@@ -327,9 +327,9 @@ func TestNoSuiteHashesTheBuiltWebappDistItDoesNotRead(t *testing.T) {
 		if s.Reuse == nil {
 			continue
 		}
-		covers := s.Path == "webapp"
+		covers := s.Path == "src/webapp"
 		for _, in := range s.Reuse.Inputs {
-			covers = covers || in == "webapp/"
+			covers = covers || in == "src/webapp/"
 		}
 		if !covers {
 			continue
@@ -338,12 +338,12 @@ func TestNoSuiteHashesTheBuiltWebappDistItDoesNotRead(t *testing.T) {
 			// Act
 			generated := false
 			for _, g := range s.Reuse.Generated {
-				generated = generated || g == "webapp/dist/"
+				generated = generated || g == "src/webapp/dist/"
 			}
 
 			// Assert
 			if !generated {
-				t.Fatalf("%s hashes webapp/ but does not declare webapp/dist/ generated", s.Name)
+				t.Fatalf("%s hashes src/webapp/ but does not declare src/webapp/dist/ generated", s.Name)
 			}
 		})
 	}
@@ -583,7 +583,7 @@ func TestTheWebappRulesAreARuleSuiteUnderTheirOwnConfig(t *testing.T) {
 		t.Fatal("the roster has no webapp-rules suite")
 	}
 	got := []any{s.Kind, s.Path, s.VitestConfig, s.VitestDir, s.Rules, s.Lint, s.NeverReused, s.Batching()}
-	want := []any{Vitest, "webapp", "vitest.rules.config.ts", "rules/", true, true, "", Batching{Max: 400, Min: 400}}
+	want := []any{Vitest, "src/webapp", "vitest.rules.config.ts", "rules/", true, true, "", Batching{Max: 400, Min: 400}}
 	if !slices.Equal(got, want) {
 		t.Fatalf("webapp-rules = %v, want %v", got, want)
 	}
@@ -649,7 +649,7 @@ func TestTheWebappWebKitTestsAreASuiteUnderTheirOwnConfig(t *testing.T) {
 		t.Fatal("the roster has no webapp-webkit suite")
 	}
 	got := []any{s.Kind, s.Path, s.VitestConfig, s.VitestDir, s.Runs, s.NeverReused, s.Batching()}
-	want := []any{Vitest, "webapp", "vitest.webkit.config.ts", "test/webkit/", RunsAlways, "", Batching{Max: 200, Min: 200}}
+	want := []any{Vitest, "src/webapp", "vitest.webkit.config.ts", "test/webkit/", RunsAlways, "", Batching{Max: 200, Min: 200}}
 	if !slices.Equal(got, want) {
 		t.Fatalf("webapp-webkit = %v, want %v", got, want)
 	}
@@ -1037,8 +1037,8 @@ func TestTheE2ESuiteDeclaresEveryKindOfInputItsWorldsRead(t *testing.T) {
 	if !ok || suite.Reuse == nil {
 		t.Fatal("the e2e suite declares no inputs")
 	}
-	kinds := []string{"tests/e2e/", "agent-shim/claude/shim/src/", "agent-shim/claude/shim/package-lock.json",
-		"webapp/src/", "webapp/package-lock.json", "harness/prompts/", "skills/", "bin/ensure-e2e-deps.sh"}
+	kinds := []string{"tests/e2e/", "src/shim/claude/src/", "src/shim/claude/package-lock.json",
+		"src/webapp/src/", "src/webapp/package-lock.json", "harness/prompts/", "skills/", "bin/ensure-e2e-deps.sh"}
 
 	// Act, Assert
 	for _, want := range kinds {
@@ -1048,8 +1048,8 @@ func TestTheE2ESuiteDeclaresEveryKindOfInputItsWorldsRead(t *testing.T) {
 	}
 	// A script or config handed to node is declared by its import graph, so a
 	// module it starts importing is an input without a roster edit.
-	for _, want := range []string{"agent-shim/claude/shim/build.mjs", "webapp/vite.config.ts", "webapp/vitest.webapp-layer.config.ts",
-		"webapp/test/webapp-layer/", "webapp/test/setup-shared-integration.ts"} {
+	for _, want := range []string{"src/shim/claude/build.mjs", "src/webapp/vite.config.ts", "src/webapp/vitest.webapp-layer.config.ts",
+		"src/webapp/test/webapp-layer/", "src/webapp/test/setup-shared-integration.ts"} {
 		if !slices.Contains(suite.Reuse.Imports, want) {
 			t.Errorf("the e2e suite does not import %s", want)
 		}
@@ -1071,7 +1071,7 @@ func TestTheRepoScansReadSourcesAloneAndDeclareTheirTrees(t *testing.T) {
 	}{
 		{unit: ".", reads: []string{"./"}},
 		{unit: "goscans", reads: GoTrees},
-		{unit: "selection", reads: append([]string{"webapp/src/", "webapp/test/", "src/emacs/lisp/", "daemon/integration/"}, ShellcheckRoots...)},
+		{unit: "selection", reads: append([]string{"src/webapp/src/", "src/webapp/test/", "src/emacs/lisp/", "daemon/integration/"}, ShellcheckRoots...)},
 		{unit: "agreements", reads: []string{"src/emacs/lisp/core.el", "src/metrics/store.json", "skills/zettel-workspaces/"}},
 		{unit: "wiredecoders", reads: []string{"src/emacs/lisp/"}},
 		{unit: "daemonrules", reads: []string{"daemon/"}},

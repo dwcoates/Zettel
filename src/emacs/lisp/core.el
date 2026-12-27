@@ -4753,7 +4753,7 @@ its own buffer-local variable: each painter owns its remaps alone."
 (defconst zettel-workspace--meta-open "<!--zettel:meta-->"
   "Opening marker bracketing a harness-injected span of a sent prompt.
 Paired with `zettel-workspace--meta-close'.  Kept in sync with the webapp's
-`META_OPEN' (webapp/src/meta.ts).")
+`META_OPEN' (src/webapp/src/meta.ts).")
 
 (defconst zettel-workspace--meta-close "<!--/zettel:meta-->"
   "Closing marker bracketing a harness-injected span of a sent prompt.

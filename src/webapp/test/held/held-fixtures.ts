@@ -7,11 +7,11 @@
  */
 import { create, type MessageInitShape } from "@bufbuild/protobuf";
 import { createRouterTransport } from "@connectrpc/connect";
-import { Zettel } from "../../../proto/gen/ts/zettel/v1/service_pb";
+import { Zettel } from "../../../../proto/gen/ts/zettel/v1/service_pb";
 import {
   UpdateHeldPromptResponseSchema,
   type UpdateHeldPromptRequest,
-} from "../../../proto/gen/ts/zettel/v1/endpoint_update_held_prompt_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_update_held_prompt_pb";
 import {
   HeldPromptBadgeSchema,
   HeldPromptStatusNoteSchema,
@@ -19,9 +19,9 @@ import {
   HeldPromptCoalescedSchema,
   HeldPromptSchema,
   type HeldPrompt,
-} from "../../../proto/gen/ts/frontend/v1/feed_held_pb";
-import { FeedUserPromptBodySchema } from "../../../proto/gen/ts/frontend/v1/feed_pb";
-import { WorkspaceRefSchema } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
+} from "../../../../proto/gen/ts/frontend/v1/feed_held_pb";
+import { FeedUserPromptBodySchema } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
+import { WorkspaceRefSchema } from "../../../../proto/gen/ts/workspace/v1/workspace_pb";
 import { createZettelClient } from "../../src/rpc/client.js";
 import { type AppContext } from "../../src/rpc/context.js";
 import type { Ticker } from "../../src/clock.js";

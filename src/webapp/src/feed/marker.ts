@@ -37,12 +37,12 @@ import type {
   FeedOutcomeResend,
   FeedOutcomeVendorFaultExpansion,
   FeedOutcomeWhatDied,
-} from "../../../proto/gen/ts/frontend/v1/feed_pb";
-import { PromptOrigin } from "../../../proto/gen/ts/conversation/v1/prompt_origin_pb";
+} from "../../../../proto/gen/ts/frontend/v1/feed_pb";
+import { PromptOrigin } from "../../../../proto/gen/ts/conversation/v1/prompt_origin_pb";
 import {
   SubmitPromptRequestSchema,
   SubmitPromptResponseSchema,
-} from "../../../proto/gen/ts/zettel/v1/endpoint_submit_prompt_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_submit_prompt_pb";
 import { submitPromptRefusal } from "../composer/composer.js";
 import { formatDurationCeil } from "../duration.js";
 import { createLogger } from "../log.js";

@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-import { HOME_ENV, STATE_ENV, zettelHome, zettelStateDir } from "../../../../src/logging/ts/home.js";
+import { HOME_ENV, STATE_ENV, zettelHome, zettelStateDir } from "../../../logging/ts/home.js";
 
 interface Case {
   name: string;

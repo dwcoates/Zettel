@@ -10,7 +10,7 @@ import type { LoginHandle } from "../../src/login/login.js";
 import type { AppContext } from "../../src/rpc/context.js";
 import type { TopbarHandle } from "../../src/topbar/topbar.js";
 import { testAppContext } from "../rpc/app-context.js";
-import { WorkspaceRefSchema } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
+import { WorkspaceRefSchema } from "../../../../proto/gen/ts/workspace/v1/workspace_pb";
 
 let el: HTMLElement;
 let loginEl: HTMLElement;

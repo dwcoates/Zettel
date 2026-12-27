@@ -39,7 +39,7 @@ import type {
   FeedShellRuntime,
   FeedShellSettled,
   FeedShellSpool,
-} from "../../../../proto/gen/ts/frontend/v1/feed_pb";
+} from "../../../../../proto/gen/ts/frontend/v1/feed_pb";
 import { msOf, requireCase, requireMessage, unreachableArm } from "../../rpc/strict.js";
 import { feedShellDotColor } from "../../vocab.js";
 import { drawWorkDot } from "../work-dot.js";

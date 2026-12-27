@@ -15,7 +15,7 @@
  * row is hovered (an arriving response's figure, a tool call settling)
  * reaches the footer at once, without the pointer moving.
  */
-import type { FeedHoverStamp, FeedRow } from "../../../proto/gen/ts/frontend/v1/feed_pb";
+import type { FeedHoverStamp, FeedRow } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 import type { FocusLeft } from "../focus-left.js";
 import { heatColor } from "../heat.js";
 import { createLogger } from "../log.js";

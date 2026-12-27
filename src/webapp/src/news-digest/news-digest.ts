@@ -27,8 +27,8 @@ import { followBox } from "../overlay/follow-box.js";
 import {
   DismissNewsDigestResponseSchema,
   type DismissNewsDigestError,
-} from "../../../proto/gen/ts/zettel/v1/endpoint_dismiss_news_digest_pb";
-import type { NewsDigestStanding } from "../../../proto/gen/ts/zettel/v1/endpoint_watch_daemon_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_dismiss_news_digest_pb";
+import type { NewsDigestStanding } from "../../../../proto/gen/ts/zettel/v1/endpoint_watch_daemon_pb";
 import type {
   NewsDigestIpoGuess,
   NewsDigestIpoOutlook,
@@ -39,7 +39,7 @@ import type {
   NewsDigestSection,
   NewsDigestSource,
   NewsDigestWeek,
-} from "../../../proto/gen/ts/frontend/v1/news_digest_pb";
+} from "../../../../proto/gen/ts/frontend/v1/news_digest_pb";
 import { createControl } from "../control.js";
 import { installProseLinkRouting, renderExternalLink } from "../link.js";
 import { renderMarkdown, setInlineMarkdown } from "../markdown.js";

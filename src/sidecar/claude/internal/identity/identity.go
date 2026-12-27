@@ -14,7 +14,7 @@
 //
 // SO THE SHIM WRITES THE LINK THE FILES LACK, and this package is its file-only
 // reader. Two shapes under `$ZETTEL_STATE_DIR/shim/<workspace-key>/`, both
-// written by agent-shim/claude/shim/src/engine/identity.ts and both read here
+// written by src/shim/claude/src/engine/identity.ts and both read here
 // under the field names that file declares as the on-disk contract:
 //
 //	agent-id.json            {original_vendor_session_id, workspace_key, minted_at_ms}

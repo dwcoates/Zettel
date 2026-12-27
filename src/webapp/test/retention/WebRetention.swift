@@ -5,7 +5,7 @@
 // RESIDENT page loaded and shown as the user's own page is, and then loads
 // and unloads the other pages round after round exactly as Emacs drives the
 // host: `ensure` loads a page's iframe, `show` shows it, and `remove` drops
-// it (webapp/src/host/host.ts `removeFrame`). After every SAMPLE_EVERY rounds
+// it (src/webapp/src/host/host.ts `removeFrame`). After every SAMPLE_EVERY rounds
 // it collects the JavaScript garbage, lets the process settle, and writes one
 // JSON line to stdout: the loads so far and `footprint -j`'s report of its
 // own web content process. fit.ts fits a line per category through them.

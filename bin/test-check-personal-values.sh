@@ -181,9 +181,9 @@ open https://acme.slack.com/archives/C1'
 
 test_build_caches_are_skipped() {
     local c=caches ok=0
-    file $c webapp/.vite-cache/vitest-modules/abc "$FAKE_HOME/webapp/src/a.ts"
-    file $c webapp/.typecheck-cache/tsbuildinfo "$FAKE_HOME"
-    file $c webapp/.lint-cache/state.json "$FAKE_HOME"
+    file $c src/webapp/.vite-cache/vitest-modules/abc "$FAKE_HOME/src/webapp/src/a.ts"
+    file $c src/webapp/.typecheck-cache/tsbuildinfo "$FAKE_HOME"
+    file $c src/webapp/.lint-cache/state.json "$FAKE_HOME"
     act $c
     [ "$RUN_RC" -eq 0 ] && ok=1
     report "vite's caches and the typecheck's and lint's state are skipped" $c $ok
@@ -262,10 +262,10 @@ test_a_list_is_read_and_nothing_else() {
 
 test_a_listed_file_that_is_skipped_stays_skipped() {
     local c=listed-skip ok=0
-    file $c webapp/dist/a.js "$FAKE_HOME"
+    file $c src/webapp/dist/a.js "$FAKE_HOME"
     file $c .claude/emacs/daemon.log "$FAKE_HOME"
     file $c a.md 'no one'
-    printf 'webapp/dist/a.js\n.claude/emacs/daemon.log\na.md\n' >"$TMP/$c.list"
+    printf 'src/webapp/dist/a.js\n.claude/emacs/daemon.log\na.md\n' >"$TMP/$c.list"
     act_with $c -- --files-from "$TMP/$c.list" "$TMP/$c"
     [ "$RUN_RC" -eq 0 ] && grep -q '1 files clean' "$TMP/$c.stdout" && ok=1
     report "a list naming skipped paths reads none of them" $c $ok

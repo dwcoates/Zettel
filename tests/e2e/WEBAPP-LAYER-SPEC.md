@@ -44,7 +44,7 @@ assertions.**
    needs a daemon that will be handed over, so it rides the one step that
    hands one over.
 
-5. The Go test runs the layer's vitest config on that one file (`stack.WlStartVitest`) with `cmd.Dir` = `webapp/`
+5. The Go test runs the layer's vitest config on that one file (`stack.WlStartVitest`) with `cmd.Dir` = `src/webapp/`
    and these variables added to the child's environment:
 
    | variable | value | read by |
@@ -60,9 +60,9 @@ assertions.**
    failure is read in the Go failure output rather than hunted for.
 
 6. The webapp side is a THIRD vitest project
-   (`webapp/vitest.webapp-layer.config.ts`, `test/webapp-layer/**`), not a
+   (`src/webapp/vitest.webapp-layer.config.ts`, `test/webapp-layer/**`), not a
    fourth harness: it mounts the app through the SAME
-   `webapp/test/integration/harness.ts` mount path the fake-daemon suite
+   `src/webapp/test/integration/harness.ts` mount path the fake-daemon suite
    uses, entered through a new export that takes a base url instead of
    starting a fake. The real `index.html` is still the document, every
    component is still mounted through its own published signature, and
@@ -128,7 +128,7 @@ an inverted process tree, and gives the webapp no way to fail the Go suite.
 - **Transport**: the app's own `createDaemonTransport(baseUrl, { fetch })`.
   The undici package's `fetch` is handed in because jsdom's window has none,
   and because the one node bundles can lose a cancelled stream's abort
-  (`fetchFromDaemon`, `webapp/test/integration/harness.ts`). It needs no
+  (`fetchFromDaemon`, `src/webapp/test/integration/harness.ts`). It needs no
   dispatcher, since the url is a real reachable origin.
 - **Workspace**: `workspaceRef(ZETTEL_E2E_WORKSPACE_ID,
   ZETTEL_E2E_WORKSPACE_DIR)`, the ref `RegisterWorkspace` minted.
@@ -161,7 +161,7 @@ an inverted process tree, and gives the webapp no way to fail the Go suite.
 
 ## C. How the page is mounted
 
-`webapp/test/integration/harness.ts` is split at its existing seam rather
+`src/webapp/test/integration/harness.ts` is split at its existing seam rather
 than copied:
 
 - `MountedApp` — the interface every existing query and control already
@@ -176,7 +176,7 @@ than copied:
   a base url the caller supplies, returning `MountedApp`. `arrange` is
   refused here (there is no fake to script), loudly.
 
-`webapp/test/webapp-layer/real-daemon.ts` wraps `startAppAgainst` with the
+`src/webapp/test/webapp-layer/real-daemon.ts` wraps `startAppAgainst` with the
 environment read and the loud skip.
 
 ## D. Loud missing prerequisites
@@ -189,7 +189,7 @@ so taken is reprinted in the end-of-run summary block (`kit/stack/precondition.g
 
 - **Go side** (`kit/stack/webapplayer_driver.go`), each a `requireDependency` with the reason:
   - `npm` not on `PATH`.
-  - `webapp/node_modules` absent (the message names
+  - `src/webapp/node_modules` absent (the message names
     `npm ci --prefix webapp`); `npm run` would otherwise fail as a build
     error rather than a missing prerequisite. `pretest`-style bootstrap is
     deliberately NOT relied on here: a network `npm ci` inside an e2e test is
@@ -202,11 +202,11 @@ so taken is reprinted in the end-of-run summary block (`kit/stack/precondition.g
     both directions). This one is a hard failure and NOT the
     `ZETTEL_E2E_ALLOW_MISSING_DEPS` opt-out: no command the reader could
     run supplies it. It exists because the layer already paid for its absence
-    — the e2e sandbox (removed 2026-11-13) linked `webapp/node_modules` at a read-only image layer,
+    — the e2e sandbox (removed 2026-11-13) linked `src/webapp/node_modules` at a read-only image layer,
     vite's default `cacheDir` is `node_modules/.vite`, and all eleven areas
     failed in the container (and only there) with a filesystem error nowhere
-    near the config that caused it. The cache moved to `webapp/.vite-cache`
-    (`webapp/vite-cache.ts`, held there by `webapp/test/vite-cache.test.ts`);
+    near the config that caused it. The cache moved to `src/webapp/.vite-cache`
+    (`src/webapp/vite-cache.ts`, held there by `src/webapp/test/vite-cache.test.ts`);
     this precondition is what makes the next such regression say "the layer
     cannot run here" once, by name, instead of eleven times from inside a node
     process.
@@ -226,7 +226,7 @@ Each bound's measurement is on its own doc comment.
 | `WebappLayerColdMountTimeout` | `kit/stack/webapplayer_driver.go` | the child's cold start: npm, node, vite's transform and collect, then the page's mount |
 | `WebappLayerAsksTimeout` | same | the page's two answered asks, from its mount to its ready marker |
 | `WebappLayerHandoverTimeout` | same | what is left of the child once it is ready: the handover and vitest's exit |
-| `BOOT_BUDGET_MS`, `TURN_BUDGET_MS` | `webapp/test/webapp-layer/drive.ts` | the page's boot, a press of its composer, and, in the page run outside the gate, one real turn |
+| `BOOT_BUDGET_MS`, `TURN_BUDGET_MS` | `src/webapp/test/webapp-layer/drive.ts` | the page's boot, a press of its composer, and, in the page run outside the gate, one real turn |
 | `DRIVEN_TEST_MS` | same | nothing: a test that waits on what the Go side drives has no bound of its own, and the Go bounds above end it |
 | vitest `testTimeout`/`hookTimeout` | the layer's config | unchanged from the integration project |
 
@@ -246,7 +246,7 @@ requests) on the webapp side and `cmd.Wait` over a channel on the Go side.
 
 ## F. What the page does
 
-One file, `webapp/test/webapp-layer/restart-handover.layer.test.ts`, whose three
+One file, `src/webapp/test/webapp-layer/restart-handover.layer.test.ts`, whose three
 tests run in order on one page. Each keeps something only the real page on the
 real chain has:
 

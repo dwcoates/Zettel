@@ -5,7 +5,7 @@
  * standing or target.
  */
 import type { MessageInitShape } from "@bufbuild/protobuf";
-import type { FeedChildHeadSchema } from "../../../proto/gen/ts/frontend/v1/feed_pb";
+import type { FeedChildHeadSchema } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 
 export function childHeadInit(startedAtMs: bigint): MessageInitShape<typeof FeedChildHeadSchema> {
   return {

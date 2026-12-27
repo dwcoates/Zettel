@@ -6,13 +6,13 @@ import {
   SelectInEditorResponseSchema,
   type SelectInEditorRequest,
   type SelectInEditorResponse,
-} from "../../../../proto/gen/ts/zettel/v1/endpoint_select_in_editor_pb";
+} from "../../../../../proto/gen/ts/zettel/v1/endpoint_select_in_editor_pb";
 import {
   OpenWorkspaceResponseSchema,
   type OpenWorkspaceResponse,
-} from "../../../../proto/gen/ts/zettel/v1/endpoint_open_workspace_pb";
-import { WorkspaceRefSchema } from "../../../../proto/gen/ts/workspace/v1/workspace_pb";
-import { FeedIdSchema } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
+} from "../../../../../proto/gen/ts/zettel/v1/endpoint_open_workspace_pb";
+import { WorkspaceRefSchema } from "../../../../../proto/gen/ts/workspace/v1/workspace_pb";
+import { FeedIdSchema } from "../../../../../proto/gen/ts/frontend/v1/feed_pb";
 import { MalformedView } from "../../../src/rpc/malformed.js";
 import {
   jumpForStanding,

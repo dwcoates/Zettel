@@ -11,7 +11,7 @@
  * spills past the feed's stream area.
  */
 import { create, type DescMessage, type Message } from "@bufbuild/protobuf";
-import { FeedChildMarkArmSchema, FeedRowSchema, type FeedRow } from "../../../proto/gen/ts/frontend/v1/feed_pb";
+import { FeedChildMarkArmSchema, FeedRowSchema, type FeedRow } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 import { mountFeed } from "../../src/feed/feed.js";
 import { createRowRenderers } from "../../src/feed/row-renderers.js";
 import { installPageLogger } from "./page-log";

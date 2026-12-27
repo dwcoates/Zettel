@@ -22,22 +22,22 @@
  */
 import { create, type MessageInitShape } from "@bufbuild/protobuf";
 
-import { RelaySidebarPopupResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_relay_sidebar_popup_pb";
-import { ReplyToSidebarPopupResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_reply_to_sidebar_popup_pb";
+import { RelaySidebarPopupResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_relay_sidebar_popup_pb";
+import { ReplyToSidebarPopupResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_reply_to_sidebar_popup_pb";
 import {
   WatchSidebarPopupRepliesResponseSchema,
   type WatchSidebarPopupRepliesResponse,
-} from "../../../proto/gen/ts/zettel/v1/endpoint_watch_sidebar_popup_replies_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_watch_sidebar_popup_replies_pb";
 import {
   WatchSidebarPopupsResponseSchema,
   type WatchSidebarPopupsResponse,
-} from "../../../proto/gen/ts/zettel/v1/endpoint_watch_sidebar_popups_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_watch_sidebar_popups_pb";
 import {
   type SidebarPopupToPageSchema,
   SidebarPopupToSidebarSchema,
   type SidebarPopupToPage,
   type SidebarPopupToSidebar,
-} from "../../../proto/gen/ts/zettel/v1/sidebar_popup_relay_pb";
+} from "../../../../proto/gen/ts/zettel/v1/sidebar_popup_relay_pb";
 import { createListeners } from "../listeners.js";
 import { createLogger } from "../log.js";
 import type { Presence } from "../presence.js";

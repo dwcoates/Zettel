@@ -3,7 +3,7 @@ import { type Control } from "../../src/control.js";
 import { createTicker } from "../../src/clock.js";
 import { describe, expect, it } from "vitest";
 import { create } from "@bufbuild/protobuf";
-import { FeedRowSchema, type FeedRow } from "../../../proto/gen/ts/frontend/v1/feed_pb";
+import { FeedRowSchema, type FeedRow } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 import { orderFor } from "../feed-order.js";
 import {
   FEED_GROUP_CLASS,
@@ -22,7 +22,7 @@ import {
 import { FEED_TABLINE_CLASS, FEED_TABLINE_CLOCK_CLASS } from "../../src/feed/tabs.js";
 import { runningClock, stoppedClock } from "./cards/tool-card-head-shape.js";
 import { countingTicker, tablineShape } from "./harness.js";
-import type { FeedToolCardClock } from "../../../proto/gen/ts/frontend/v1/feed_pb";
+import type { FeedToolCardClock } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 import { stopTicking } from "../../src/feed/ticking.js";
 import {
   faultEndingRow,

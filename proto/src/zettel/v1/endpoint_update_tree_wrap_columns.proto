@@ -4,7 +4,7 @@
 // The numbered MECE trees an agent writes (the "1 ... / ├── 1.1 ..." trees of
 // the metaprompt's TLDR spec) arrive UNWRAPPED, one physical line per branch,
 // and the webapp wraps each branch too wide for its room onto continuation
-// lines (webapp/src/metaprompt-tree.ts). By default the room is the width the
+// lines (src/webapp/src/metaprompt-tree.ts). By default the room is the width the
 // bubble measures from its own cap. A workspace remote-controlled from a
 // phone wants a narrower room than the editor's bubble gives, so this setting
 // narrows it to a column count.

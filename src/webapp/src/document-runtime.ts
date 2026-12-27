@@ -9,7 +9,7 @@
 import { codeOfBlockControl } from "./code-block.js";
 import { boundCopyText, installCopyControls } from "./copy-control.js";
 import { installCopyChords, installCopyFallback } from "./copy.js";
-import type { LevelWindow } from "../../src/logging/ts/level-window.js";
+import type { LevelWindow } from "../../logging/ts/level-window.js";
 import { mintConnectionId } from "./connection-id.js";
 import { bindLogContext, defaultConsole, ForwardingLogger, setLogger, type ClientLogLevel, type RuntimeLogContext } from "./log.js";
 import { beginPage } from "./page-teardown.js";

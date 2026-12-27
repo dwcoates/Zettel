@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { create } from "@bufbuild/protobuf";
-import { FeedComposerEntrySchema, type FeedComposerEntry } from "../../../proto/gen/ts/frontend/v1/feed_pb";
+import { FeedComposerEntrySchema, type FeedComposerEntry } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 import {
   COMPOSER_EDITED_EVENT,
   COMPOSER_CITED_CLASS,

@@ -8,7 +8,7 @@
  * replays it to a page that says hello. The held section draws it only while
  * its root feed is out of reach of the daemon (held/section.ts).
  */
-import type { UserSaid } from "../../../proto/gen/ts/conversation/v1/user_pb";
+import type { UserSaid } from "../../../../proto/gen/ts/conversation/v1/user_pb";
 import { createLogger } from "../log.js";
 import { createStandingFact } from "../standing-fact.js";
 

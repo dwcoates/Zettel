@@ -1,6 +1,6 @@
 import { create } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
-import { RosterOpenRowChildrenCollapsedSchema, RosterRowSchema, type RosterOpenRow, type RosterRow } from "../../proto/gen/ts/frontend/v1/sidebar_pb";
+import { RosterOpenRowChildrenCollapsedSchema, RosterRowSchema, type RosterOpenRow, type RosterRow } from "../../../proto/gen/ts/frontend/v1/sidebar_pb";
 import { backlogRow, numberTabs, openRow, repositoryLead, spaceRow, subsectionLead, withFamily, withRepositoryBlocks } from "./roster-families.js";
 
 function row(id: string, children: RosterRow[] = []): RosterRow {

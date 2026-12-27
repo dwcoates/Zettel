@@ -18,8 +18,8 @@ import { Session } from "node:inspector/promises";
 import { join } from "node:path";
 import type { ShimLogger } from "./log.js";
 
-import { ACTIVE_FILE, ARMED_DIR, EXIT_PROFILE_ENV, LOG_LEVEL_FILE, MAX_SECONDS, profilesRoot, validSession } from "../../../../src/logging/ts/profile-session.js";
-import { parseWindowLevel, WINDOW_SECONDS, type LevelExpiry, type WindowLevel } from "../../../../src/logging/ts/level-window.js";
+import { ACTIVE_FILE, ARMED_DIR, EXIT_PROFILE_ENV, LOG_LEVEL_FILE, MAX_SECONDS, profilesRoot, validSession } from "../../../logging/ts/profile-session.js";
+import { parseWindowLevel, WINDOW_SECONDS, type LevelExpiry, type WindowLevel } from "../../../logging/ts/level-window.js";
 
 /** What a reconcile did. */
 export type ProfilingEventKind = "started" | "stopped" | "failed" | "level_opened" | "level_closed";

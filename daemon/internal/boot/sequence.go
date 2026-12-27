@@ -502,7 +502,7 @@ type survivor struct {
 	socketPath string
 	// inert marks a survivor reached through its LISTENING SOCKET while its
 	// workspace lock read FREE. The shim takes that lock at StartSession and
-	// not at process start (agent-shim/claude/shim/src/engine/session.ts: "it
+	// not at process start (src/shim/claude/src/engine/session.ts: "it
 	// lands HERE rather than at process start because an inert shim owns no
 	// conversation and must not exclude the live one it will replace"), so a
 	// free lock behind a live listener is the shim's own statement that NO

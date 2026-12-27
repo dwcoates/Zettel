@@ -28,7 +28,7 @@ const socketNameBudget = 16 + len(".n999") + len(".sock")
 
 // holderNameBudget is the longest socket file name in VendorHolderDir, which
 // the shim mints: the workspace id, a dot and eight hex characters
-// (agent-shim/claude/shim/src/sdk/held-child.ts, HeldChild.spawn).
+// (src/shim/claude/src/sdk/held-child.ts, HeldChild.spawn).
 const holderNameBudget = 16 + 1 + 8
 
 // Layout names every path under one state root. It is a value; construct it

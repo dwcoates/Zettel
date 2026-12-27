@@ -67,9 +67,9 @@ import { create } from "@bufbuild/protobuf";
 import {
   WatchWorkspaceMentionsResponseSchema,
   type WatchWorkspaceMentionsResponse,
-} from "../../../proto/gen/ts/zettel/v1/endpoint_watch_workspace_mentions_pb";
-import type { WorkspaceMentionTarget, WorkspaceMentionTargets } from "../../../proto/gen/ts/frontend/v1/workspace_mention_pb";
-import { WorkspaceRefSchema, type WorkspaceRef } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_watch_workspace_mentions_pb";
+import type { WorkspaceMentionTarget, WorkspaceMentionTargets } from "../../../../proto/gen/ts/frontend/v1/workspace_mention_pb";
+import { WorkspaceRefSchema, type WorkspaceRef } from "../../../../proto/gen/ts/workspace/v1/workspace_pb";
 import { childrenMatching } from "../dom.js";
 import { errorCause } from "../error-cause.js";
 import { frameUndrawable } from "../failure/sink.js";
@@ -86,7 +86,7 @@ import { watchStream, type StreamHandle } from "../rpc/streams.js";
 import { TREE_LABEL_CLASS, TREE_LABEL_PAD_CLASS, TREE_RAILS_CLASS } from "../metaprompt-tree.js";
 import { isMarkdownSlot, isRevealingSlot, markdownSlot, measureSlotPiecesMarked, repaintSlot, type SlotMark } from "../bubble/body.js";
 import { wholeTextOf } from "../bubble/text-reveal.js";
-import type { ParsedProse } from "../../../proto/gen/ts/frontend/v1/prose_pb";
+import type { ParsedProse } from "../../../../proto/gen/ts/frontend/v1/prose_pb";
 import { nameScanner, nameTest, type NameScanner, type NameTest } from "./mention-names.js";
 import { jumpForStanding, type JumpSite } from "./merge/jump.js";
 

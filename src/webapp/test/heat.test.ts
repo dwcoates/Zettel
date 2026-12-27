@@ -1,6 +1,6 @@
 import { create } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
-import { TokenHeatBand, TokenHeatSchema } from "../../proto/gen/ts/frontend/v1/token_heat_pb";
+import { TokenHeatBand, TokenHeatSchema } from "../../../proto/gen/ts/frontend/v1/token_heat_pb";
 import { MalformedView } from "../src/rpc/malformed.js";
 import { heatColor } from "../src/heat.js";
 

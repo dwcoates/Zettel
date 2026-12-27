@@ -1,10 +1,10 @@
 // Refuses a run that did not come through bin/background.sh: tests only ever
 // run at background priority (see that script and require-background.mjs).
-import "../bin/require-background.mjs";
+import "../../bin/require-background.mjs";
 import { defineConfig } from "vitest/config";
 import { protobufRuntimeAliases } from "./protobuf-runtime-aliases";
 import { viteCacheDir, vitestModuleCacheDir } from "./vite-cache";
-import { zettelViteServer } from "../bin/vite-server.mjs";
+import { zettelViteServer } from "../../bin/vite-server.mjs";
 
 /**
  * The REAL-WEBKIT suite's config (`npm run test:webkit`), separate from the
@@ -33,7 +33,7 @@ export default defineConfig({
     isolate: false,
     // The files share one browser and the unit's one core seat.
     maxWorkers: 1,
-    // MEASURED, ~3x the healthy max (webapp/AGENTS.md "Wait/timeout bounds").
+    // MEASURED, ~3x the healthy max (src/webapp/AGENTS.md "Wait/timeout bounds").
     // A file's browser work -- the bundle, the 120-step pass -- is its
     // `beforeAll`, at most 16.7s at a load average of 26; the tests only read
     // its result.

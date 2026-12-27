@@ -30,7 +30,7 @@
 
 (defconst zettel-workspace-feed-background "#14110e"
   "The webapp feed's background, a #rrggbb hex string.
-The dark theme's `--bg' (webapp/src/styles.css); Emacs's theme here is
+The dark theme's `--bg' (src/webapp/src/styles.css); Emacs's theme here is
 dark only.")
 
 (defconst zettel-workspace--vterm-ground-log-scope

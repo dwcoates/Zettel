@@ -17,12 +17,12 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import { createClient, type Client, ConnectError, Code } from "@connectrpc/connect";
 import { createGrpcWebTransport, createConnectTransport } from "@connectrpc/connect-node";
 
-import { Zettel } from "../../../proto/gen/ts/zettel/v1/service_pb";
+import { Zettel } from "../../../../proto/gen/ts/zettel/v1/service_pb";
 import { create } from "@bufbuild/protobuf";
-import { AgentEffortLevel } from "../../../proto/gen/ts/conversation/v1/api_pb";
-import { SubmitPromptResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_submit_prompt_pb";
-import { DaemonHealthResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_daemon_health_pb";
-import { WatchDaemonResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_watch_daemon_pb";
+import { AgentEffortLevel } from "../../../../proto/gen/ts/conversation/v1/api_pb";
+import { SubmitPromptResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_submit_prompt_pb";
+import { DaemonHealthResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_daemon_health_pb";
+import { WatchDaemonResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_watch_daemon_pb";
 import { createFakeDaemon, createFakeListener, FAKE_DAEMON_WEBAPP_BUILD, ROOT_FEED, REFUSAL_FACTS, type FakeDaemon } from "./fake-daemon";
 import {
   WEBAPP_ORIGIN,

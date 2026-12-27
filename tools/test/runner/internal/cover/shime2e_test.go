@@ -45,9 +45,9 @@ func (f *fakeC8) run(dir, name string, args ...string) ([]byte, error) {
 
 const shimSummaryJSON = `{
  "total": {"statements": {"covered": 99, "total": 99}},
- "/w/agent-shim/claude/shim/src/a.ts": {"statements": {"covered": 3, "total": 4}},
- "/w/agent-shim/claude/shim/src/b.ts": {"statements": {"covered": 0, "total": 4}},
- "/w/agent-shim/claude/shim/node_modules/x/index.js": {"statements": {"covered": 9, "total": 9}},
+ "/w/src/shim/claude/src/a.ts": {"statements": {"covered": 3, "total": 4}},
+ "/w/src/shim/claude/src/b.ts": {"statements": {"covered": 0, "total": 4}},
+ "/w/src/shim/claude/node_modules/x/index.js": {"statements": {"covered": 9, "total": 9}},
  "/w/src/logging/ts/home.ts": {"statements": {"covered": 1, "total": 2}},
  "/w/elsewhere/c.ts": {"statements": {"covered": 5, "total": 5}}
 }`
@@ -147,9 +147,9 @@ func TestShimOwnSource(t *testing.T) {
 		file string
 		want bool
 	}{
-		{name: "the shim's tree", file: "/w/agent-shim/claude/shim/src/a.ts", want: true},
+		{name: "the shim's tree", file: "/w/src/shim/claude/src/a.ts", want: true},
 		{name: "the logging library it compiles in", file: "/w/src/logging/ts/home.ts", want: true},
-		{name: "a dependency of the shim", file: "/w/agent-shim/claude/shim/node_modules/x/index.js"},
+		{name: "a dependency of the shim", file: "/w/src/shim/claude/node_modules/x/index.js"},
 		{name: "a dependency under the library", file: "/w/src/logging/ts/node_modules/x/index.js"},
 		{name: "another system under src", file: "/w/src/store/x.ts"},
 	}

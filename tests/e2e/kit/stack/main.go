@@ -38,7 +38,7 @@ type layout struct {
 	e2eDir     string // .../e2e
 	repoDir    string // ...
 	daemonDir  string // .../daemon
-	shimDir    string // .../agent-shim/claude/shim
+	shimDir    string // .../src/shim/claude
 	storeDir   string // .../src/store
 	lockDir    string // .../src/shim/lock
 	sidecarDir string // .../src/sidecar/claude
@@ -53,7 +53,7 @@ func resolveLayout(e2eDir string) (layout, error) {
 	l := layout{e2eDir: e2eDir}
 	l.repoDir = filepath.Dir(filepath.Dir(l.e2eDir))
 	l.daemonDir = filepath.Join(l.repoDir, "daemon")
-	l.shimDir = filepath.Join(l.repoDir, "agent-shim", "claude", "shim")
+	l.shimDir = filepath.Join(l.repoDir, "src", "shim", "claude")
 	l.storeDir = filepath.Join(l.repoDir, "src", "store")
 	l.lockDir = filepath.Join(l.repoDir, "src", "shim", "lock")
 	l.sidecarDir = filepath.Join(l.repoDir, "src", "sidecar", "claude")
@@ -229,7 +229,7 @@ func buildShimBundle(node string) (string, error) {
 
 // sdkProbe is the file whose presence beside the staged bundle proves the
 // SDK is resolvable from it. The shim keeps @anthropic-ai/claude-agent-sdk
-// EXTERNAL (agent-shim/claude/shim/build.mjs), so the bundle resolves it at
+// EXTERNAL (src/shim/claude/build.mjs), so the bundle resolves it at
 // runtime by walking up from its own URL; build-identity.ts's sdkPackageDir()
 // does exactly that, on the `main` path, before anything else runs. Without
 // this file the shim dies at startup with "Cannot find module".

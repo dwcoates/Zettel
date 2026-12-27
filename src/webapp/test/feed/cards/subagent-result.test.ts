@@ -6,8 +6,8 @@ import {
   FeedRowSchema,
   FeedSubagentResultSchema,
   type FeedSubagentResult,
-} from "../../../../proto/gen/ts/frontend/v1/feed_pb";
-import { WorkspaceRefSchema } from "../../../../proto/gen/ts/workspace/v1/workspace_pb";
+} from "../../../../../proto/gen/ts/frontend/v1/feed_pb";
+import { WorkspaceRefSchema } from "../../../../../proto/gen/ts/workspace/v1/workspace_pb";
 import { createTicker } from "../../../src/clock.js";
 import type { FailureSink } from "../../../src/failure/sink.js";
 import { createZettelClient } from "../../../src/rpc/client.js";

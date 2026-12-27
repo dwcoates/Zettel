@@ -5,7 +5,7 @@ import {
   markKnownCommands,
   slashWords,
 } from "../../../src/feed/rows/known-commands.js";
-import slashWord from "../../../../proto/vocab/slash-word.json";
+import slashWord from "../../../../../proto/vocab/slash-word.json";
 
 /** The names of TEXT's slash words, in order. */
 function names(text: string): string[] {

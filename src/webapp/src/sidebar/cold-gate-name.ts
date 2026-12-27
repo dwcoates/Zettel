@@ -11,7 +11,7 @@
  * on COLD_GATED_NAME_CLASS draws both. A merge queue line draws no status mark,
  * so it shows the dimmed name without the Open section's snowflake.
  */
-import type { RosterColdGate } from "../../../proto/gen/ts/frontend/v1/sidebar_pb";
+import type { RosterColdGate } from "../../../../proto/gen/ts/frontend/v1/sidebar_pb";
 import { requireMessage } from "../rpc/strict.js";
 
 /** The class a cold-gated workspace's name wears, in every section of the rail. */

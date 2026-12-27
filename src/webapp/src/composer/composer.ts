@@ -27,22 +27,22 @@
  */
 import { createControl } from "../control.js";
 import { create } from "@bufbuild/protobuf";
-import { PromptOrigin } from "../../../proto/gen/ts/conversation/v1/prompt_origin_pb";
-import type { TurnId } from "../../../proto/gen/ts/conversation/v1/turn_pb";
-import { UserSaidSchema } from "../../../proto/gen/ts/conversation/v1/user_pb";
-import type { UserSaid } from "../../../proto/gen/ts/conversation/v1/user_pb";
-import type { SubmitPromptCommandPanel } from "../../../proto/gen/ts/zettel/v1/endpoint_submit_prompt_pb";
+import { PromptOrigin } from "../../../../proto/gen/ts/conversation/v1/prompt_origin_pb";
+import type { TurnId } from "../../../../proto/gen/ts/conversation/v1/turn_pb";
+import { UserSaidSchema } from "../../../../proto/gen/ts/conversation/v1/user_pb";
+import type { UserSaid } from "../../../../proto/gen/ts/conversation/v1/user_pb";
+import type { SubmitPromptCommandPanel } from "../../../../proto/gen/ts/zettel/v1/endpoint_submit_prompt_pb";
 import {
   SubmitPromptRequestSchema,
   SubmitPromptResponseSchema,
-} from "../../../proto/gen/ts/zettel/v1/endpoint_submit_prompt_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_submit_prompt_pb";
 import type {
   SubmitPromptBubbleRefused,
   SubmitPromptColdGate,
   SubmitPromptError,
   SubmitPromptRequest,
-} from "../../../proto/gen/ts/zettel/v1/endpoint_submit_prompt_pb";
-import type { FeedId } from "../../../proto/gen/ts/frontend/v1/feed_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_submit_prompt_pb";
+import type { FeedId } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 import { createLogger } from "../log.js";
 import { rememberOwnTurn } from "./own-turns.js";
 import type { AppContext } from "../rpc/context.js";

@@ -16,7 +16,7 @@ func retiredFixture(t *testing.T) string {
 	dir := t.TempDir()
 	for path, body := range map[string]string{
 		"daemon/integration/feed_test.go": "package integration\n\nimport \"testing\"\n\nfunc TestTheDaemonHalf(t *testing.T) {}\n\nfunc helper() {}\n",
-		"agent-shim/claude/shim/test/integration/frames.test.ts": "describe(\"a query that dies\", () => {\n  test(\"denies the ask\", async () => {});\n});\n" +
+		"src/shim/claude/test/integration/frames.test.ts": "describe(\"a query that dies\", () => {\n  test(\"denies the ask\", async () => {});\n});\n" +
 			"describe(\"another block\", () => {\n  it(\"ends the turn\", async () => {});\n  test.sequential(\n    \"names itself on its own line\", async () => {});\n});\n// test(\"a commented-out test\")\n",
 	} {
 		full := filepath.Join(dir, path)
@@ -32,7 +32,7 @@ func retiredFixture(t *testing.T) string {
 
 const (
 	pinDaemon = "`-go daemon/integration=TestTheDaemonHalf`"
-	pinShim   = "`-vitest agent-shim/claude/shim/test/integration/frames.test.ts=a query that dies denies the ask`"
+	pinShim   = "`-vitest src/shim/claude/test/integration/frames.test.ts=a query that dies denies the ask`"
 )
 
 func TestParseRetiredReadsEveryRowOfItsSection(t *testing.T) {
@@ -53,7 +53,7 @@ func TestParseRetiredReadsEveryRowOfItsSection(t *testing.T) {
 
 	// Assert
 	want := []retiredStep{{line: 6, step: "TestFaults/Gone", scenario: "query-eof-mid-ask", pins: []retiredPin{
-		{flag: "-vitest", path: "agent-shim/claude/shim/test/integration/frames.test.ts", name: "a query that dies denies the ask"},
+		{flag: "-vitest", path: "src/shim/claude/test/integration/frames.test.ts", name: "a query that dies denies the ask"},
 		{flag: "-go", path: "daemon/integration", name: "TestTheDaemonHalf"},
 	}}}
 	if !reflect.DeepEqual(got, want) {
@@ -84,7 +84,7 @@ func (r *errorRecorder) Errorf(format string, args ...any) {
 
 func TestCheckRetiredCountsOnlyARowProvingBothHalves(t *testing.T) {
 	dir := retiredFixture(t)
-	shim := retiredPin{flag: "-vitest", path: "agent-shim/claude/shim/test/integration/frames.test.ts", name: "a query that dies denies the ask"}
+	shim := retiredPin{flag: "-vitest", path: "src/shim/claude/test/integration/frames.test.ts", name: "a query that dies denies the ask"}
 	daemon := retiredPin{flag: "-go", path: "daemon/integration", name: "TestTheDaemonHalf"}
 	tests := []struct {
 		name      string
@@ -132,7 +132,7 @@ func TestCheckRetiredCountsOnlyARowProvingBothHalves(t *testing.T) {
 
 func TestCheckOneTierPinsOnlyARowProvingOneHalf(t *testing.T) {
 	dir := retiredFixture(t)
-	shim := retiredPin{flag: "-vitest", path: "agent-shim/claude/shim/test/integration/frames.test.ts", name: "a query that dies denies the ask"}
+	shim := retiredPin{flag: "-vitest", path: "src/shim/claude/test/integration/frames.test.ts", name: "a query that dies denies the ask"}
 	daemon := retiredPin{flag: "-go", path: "daemon/integration", name: "TestTheDaemonHalf"}
 	tests := []struct {
 		name      string

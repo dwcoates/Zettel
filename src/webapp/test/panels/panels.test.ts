@@ -2,25 +2,25 @@
 import { describe, expect, it } from "vitest";
 import { create, type MessageInitShape } from "@bufbuild/protobuf";
 import { createRouterTransport } from "@connectrpc/connect";
-import { Zettel } from "../../../proto/gen/ts/zettel/v1/service_pb";
+import { Zettel } from "../../../../proto/gen/ts/zettel/v1/service_pb";
 import {
   SubmitPromptCommandPanelSchema,
   type SubmitPromptCommandPanel,
-} from "../../../proto/gen/ts/zettel/v1/endpoint_submit_prompt_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_submit_prompt_pb";
 import {
   ContextPanelHeaderSchema,
   ContextPanelViewSchema,
   type ContextPanelView,
-} from "../../../proto/gen/ts/frontend/v1/context_panel_pb";
+} from "../../../../proto/gen/ts/frontend/v1/context_panel_pb";
 import {
   FeedCommandPanelSchema,
   FeedRowSchema,
   type FeedCommandPanel,
-} from "../../../proto/gen/ts/frontend/v1/feed_pb";
-import { McpPanelViewSchema } from "../../../proto/gen/ts/frontend/v1/mcp_panel_pb";
-import { StatusPanelViewSchema } from "../../../proto/gen/ts/frontend/v1/status_panel_pb";
-import { TodosPanelViewSchema } from "../../../proto/gen/ts/frontend/v1/todos_panel_pb";
-import { WorkspaceRefSchema } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
+} from "../../../../proto/gen/ts/frontend/v1/feed_pb";
+import { McpPanelViewSchema } from "../../../../proto/gen/ts/frontend/v1/mcp_panel_pb";
+import { StatusPanelViewSchema } from "../../../../proto/gen/ts/frontend/v1/status_panel_pb";
+import { TodosPanelViewSchema } from "../../../../proto/gen/ts/frontend/v1/todos_panel_pb";
+import { WorkspaceRefSchema } from "../../../../proto/gen/ts/workspace/v1/workspace_pb";
 import { createTicker } from "../../src/clock.js";
 import type { FailureSink } from "../../src/failure/sink.js";
 import type { RowContext } from "../../src/feed/cards/context.js";

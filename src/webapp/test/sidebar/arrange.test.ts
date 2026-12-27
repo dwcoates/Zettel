@@ -5,7 +5,7 @@ import {
   ArrangeSidebarErrorSchema,
   ArrangeSidebarResponseSchema,
   type ArrangeSidebarRequest,
-} from "../../../proto/gen/ts/zettel/v1/endpoint_arrange_sidebar_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_arrange_sidebar_pb";
 import type { RosterStreams } from "../../src/sidebar/roster-streams.js";
 import {
   arrangeSidebarRefusal,

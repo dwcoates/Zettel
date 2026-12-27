@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { create } from "@bufbuild/protobuf";
-import { WatchTopbarResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_watch_topbar_pb";
-import { TokenHeatBand } from "../../../proto/gen/ts/frontend/v1/token_heat_pb";
-import { TopbarViewSchema, type TopbarView, TopbarAccountSignInRequestSchema } from "../../../proto/gen/ts/frontend/v1/topbar_pb";
+import { WatchTopbarResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_watch_topbar_pb";
+import { TokenHeatBand } from "../../../../proto/gen/ts/frontend/v1/token_heat_pb";
+import { TopbarViewSchema, type TopbarView, TopbarAccountSignInRequestSchema } from "../../../../proto/gen/ts/frontend/v1/topbar_pb";
 import { createControl } from "../../src/control.js";
 import { MalformedView } from "../../src/rpc/malformed.js";
 import { drawChipRun, drawTopbarView, mountTopbar, signInRequestToOpen } from "../../src/topbar/topbar.js";

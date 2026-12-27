@@ -16,7 +16,7 @@ import type {
   RosterOpenRowSpace,
   RosterOpenRowTab,
   RosterRow,
-} from "../../../proto/gen/ts/frontend/v1/sidebar_pb";
+} from "../../../../proto/gen/ts/frontend/v1/sidebar_pb";
 
 /**
  * ONE ROW OF A LIST AND ITS FAMILY, as each list of the roster spells it: an

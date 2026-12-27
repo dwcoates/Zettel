@@ -39,7 +39,7 @@ func TestDiskSizeMiBForARunOfSuites(t *testing.T) {
 
 func TestDiskSizeMiBForASelection(t *testing.T) {
 	pkg := &testrunv1.TestSelection{Target: &testrunv1.TestSelection_GoPackage{GoPackage: &testrunv1.TestSelectionGoPackage{PackageDir: "daemon/internal/merge"}}}
-	vitest := &testrunv1.TestSelection{Target: &testrunv1.TestSelection_VitestFile{VitestFile: &testrunv1.TestSelectionVitestFile{File: "webapp/test/a.test.ts"}}}
+	vitest := &testrunv1.TestSelection{Target: &testrunv1.TestSelection_VitestFile{VitestFile: &testrunv1.TestSelectionVitestFile{File: "src/webapp/test/a.test.ts"}}}
 	ert := &testrunv1.TestSelection{Target: &testrunv1.TestSelection_ErtFile{ErtFile: &testrunv1.TestSelectionErtFile{File: "src/emacs/lisp/test-status.el"}}}
 	harness := &testrunv1.TestSelection{Target: &testrunv1.TestSelection_Harness{Harness: &testrunv1.TestSelectionHarness{Script: "bin/test-x.sh"}}}
 	suite := &testrunv1.TestSelection{Target: &testrunv1.TestSelection_Suite{Suite: &testrunv1.TestSelectionSuite{Name: "ert"}}}

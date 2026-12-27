@@ -9,6 +9,6 @@ import { helperBinary } from "./helper-binary.js";
  * rather than whatever is deployed on the machine.
  */
 export const SHIM_LOCK_BINARY = helperBinary("shim-lock", [
-  new URL("../../../../../src/shim/lock/", import.meta.url),
-  new URL("../../../../../src/logging/go/", import.meta.url),
+  new URL("../../../lock/", import.meta.url),
+  new URL("../../../../logging/go/", import.meta.url),
 ]);

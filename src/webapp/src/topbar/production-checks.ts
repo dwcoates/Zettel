@@ -25,8 +25,8 @@
  * change causes.
  */
 import { createControl, type Control } from "../control.js";
-import { RunProductionCheckResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_run_production_check_pb";
-import { UpdateProductionPauseResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_update_production_pause_pb";
+import { RunProductionCheckResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_run_production_check_pb";
+import { UpdateProductionPauseResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_update_production_pause_pb";
 import type {
   TopbarProductionChecks,
   TopbarProductionChecksAuto,
@@ -34,8 +34,8 @@ import type {
   TopbarProductionChecksOptionDetail,
   TopbarProductionChecksOptionLabel,
   TopbarProductionChecksRun,
-} from "../../../proto/gen/ts/frontend/v1/topbar_pb";
-import type { RepositoryRef } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
+} from "../../../../proto/gen/ts/frontend/v1/topbar_pb";
+import type { RepositoryRef } from "../../../../proto/gen/ts/workspace/v1/workspace_pb";
 import { createLogger } from "../log.js";
 import type { SentenceTable } from "../rpc/refuse.js";
 import { requireCase, requireMessage, unreachableArm } from "../rpc/strict.js";

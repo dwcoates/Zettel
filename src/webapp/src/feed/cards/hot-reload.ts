@@ -35,7 +35,7 @@ import type {
   FeedHotReloadBuilds,
   FeedHotReloadService,
   FeedHotReloadState,
-} from "../../../../proto/gen/ts/frontend/v1/feed_pb";
+} from "../../../../../proto/gen/ts/frontend/v1/feed_pb";
 
 const log = createLogger("webapp.feed.cards.hot-reload");
 

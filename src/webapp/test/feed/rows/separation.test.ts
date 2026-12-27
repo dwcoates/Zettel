@@ -4,11 +4,11 @@ import { create, type MessageInitShape } from "@bufbuild/protobuf";
 import {
   FeedSessionSeparationSchema,
   type FeedSessionSeparation,
-} from "../../../../proto/gen/ts/frontend/v1/feed_pb";
+} from "../../../../../proto/gen/ts/frontend/v1/feed_pb";
 import {
   SelectInEditorResponseSchema,
   type SelectInEditorRequest,
-} from "../../../../proto/gen/ts/zettel/v1/endpoint_select_in_editor_pb";
+} from "../../../../../proto/gen/ts/zettel/v1/endpoint_select_in_editor_pb";
 import { scriptedAppContext } from "../../rpc/app-context.js";
 import { RecordingSink, WORKSPACE } from "../harness.js";
 import { MalformedView } from "../../../src/rpc/malformed.js";

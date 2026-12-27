@@ -12,7 +12,7 @@
  * ({@link groupShim}). Only a case whose subject is the shim's own lifecycle
  * spawns its own (`spawnShim`). The rule is AGENTS.md
  * "Integration tests share one canonical process, each case on its own slice";
- * its mechanics here are agent-shim/claude/shim/AGENTS.md "Integration cases
+ * its mechanics here are src/shim/claude/AGENTS.md "Integration cases
  * share the canonical shim".
  *
  * Cases in one file run one after another, so the shared session never has

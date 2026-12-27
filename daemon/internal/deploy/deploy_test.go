@@ -2915,8 +2915,8 @@ func TestADeployOfMovedArtifactsInstallsAtTheNewPlacesAndHandsOver(t *testing.T)
 	// Assert
 	moved := filepath.Join(h.live.ModuleRoot, "moved")
 	for got, want := range map[string]string{
-		h.live.ShimMain():   filepath.Join(moved, "agent-shim/claude/shim/dist/main.js"),
-		h.live.WebappDist(): filepath.Join(moved, "webapp/dist"),
+		h.live.ShimMain():   filepath.Join(moved, "src/shim/claude/dist/main.js"),
+		h.live.WebappDist(): filepath.Join(moved, "src/webapp/dist"),
 		h.live.DaemonBin():  filepath.Join(moved, "daemon/bin/zettel"),
 	} {
 		if got != want {

@@ -3,7 +3,7 @@
  */
 import { afterEach, describe, expect, it } from "vitest";
 import { create } from "@bufbuild/protobuf";
-import { TurnIdSchema } from "../../../proto/gen/ts/conversation/v1/turn_pb";
+import { TurnIdSchema } from "../../../../proto/gen/ts/conversation/v1/turn_pb";
 import { forgetOwnTurns, isOwnTurn, rememberOwnTurn } from "../../src/composer/own-turns.js";
 
 const turn = (value: string): ReturnType<typeof create<typeof TurnIdSchema>> =>

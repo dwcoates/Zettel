@@ -10,7 +10,7 @@ import {
   FooterStatusActivityUpdateSchema,
   FooterStatusSchema,
   type FooterActivityUsageFigures,
-} from "../../../proto/gen/ts/frontend/v1/footer_pb";
+} from "../../../../proto/gen/ts/frontend/v1/footer_pb";
 import { MalformedView } from "../../src/rpc/malformed.js";
 import {
   FOOTER_RATE_SEPARATOR_GAP,

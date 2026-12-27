@@ -4,8 +4,8 @@ import { create } from "@bufbuild/protobuf";
 import {
   InterruptRequestSchema,
   InterruptResponseSchema,
-} from "../../../proto/gen/ts/zettel/v1/endpoint_interrupt_pb";
-import { FeedIdSchema } from "../../../proto/gen/ts/frontend/v1/feed_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_interrupt_pb";
+import { FeedIdSchema } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 import { drawStopControl, INTERRUPT_OUTCOME_MS, type StopSite } from "../../src/feed/stop-control.js";
 import { harness, rowContext, subagentRow, type Harness } from "./harness.js";
 import { captureLogRecords, forwardedRecord } from "../log-capture.js";

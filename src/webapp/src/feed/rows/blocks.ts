@@ -27,7 +27,7 @@ import type {
   FeedQuoteBlock,
   FeedTextBlock,
   FeedUnsupportedBlock,
-} from "../../../../proto/gen/ts/frontend/v1/feed_pb";
+} from "../../../../../proto/gen/ts/frontend/v1/feed_pb";
 
 const log = createLogger("webapp.feed.rows.blocks");
 

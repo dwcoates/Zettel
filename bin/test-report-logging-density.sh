@@ -35,8 +35,8 @@ make_tree() {
         "$tree/src/sidecar/claude" \
         "$tree/src/store" \
         "$tree/src/logging/go" \
-        "$tree/agent-shim/claude/shim/src" \
-        "$tree/webapp/src" \
+        "$tree/src/shim/claude/src" \
+        "$tree/src/webapp/src" \
         "$tree/src/emacs/lisp"
     cp "$SCRIPT_SRC" "$bin/report-logging-density.sh"
     chmod +x "$bin/report-logging-density.sh"
@@ -79,13 +79,13 @@ make_tree() {
         'log.warn({}, "decision");' \
         'log.error({}, "failed");' \
         'log.logVerbose({}, "trace");' \
-        >"$tree/agent-shim/claude/shim/src/main.ts"
+        >"$tree/src/shim/claude/src/main.ts"
     printf '%s\n' \
         'log.debug("detail", { verbosity: "verbose" });' \
         'log.info("start", options);' \
         'log.warn("decision", options);' \
         'log.error("failed", options);' \
-        >"$tree/webapp/src/main.ts"
+        >"$tree/src/webapp/src/main.ts"
     printf '%s\n' \
         '(zettel-workspace--log ws "detail")' \
         '(zettel-workspace--log-verbose ws "trace")' \
@@ -262,7 +262,7 @@ test_binary_marked_source_is_counted_as_authored_text() {
 
     # Arrange
     make_tree "$tree"
-    source="$tree/agent-shim/claude/shim/src/main.ts"
+    source="$tree/src/shim/claude/src/main.ts"
     printf 'const nul = "\0";\n' >"$source"
     printf '%s\n' 'log.error({}, "failed");' >>"$source"
 

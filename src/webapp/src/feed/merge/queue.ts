@@ -62,12 +62,12 @@ import { callUnary } from "../../rpc/unary.js";
 import {
   UpdateMergeQueueResponseSchema,
   type UpdateMergeQueueMoveTo,
-} from "../../../../proto/gen/ts/zettel/v1/endpoint_update_merge_queue_pb";
+} from "../../../../../proto/gen/ts/zettel/v1/endpoint_update_merge_queue_pb";
 import type {
   FeedMergeQueue,
   FeedMergeQueueEntry,
-} from "../../../../proto/gen/ts/frontend/v1/feed_pb";
-import type { WorkspaceRef } from "../../../../proto/gen/ts/workspace/v1/workspace_pb";
+} from "../../../../../proto/gen/ts/frontend/v1/feed_pb";
+import type { WorkspaceRef } from "../../../../../proto/gen/ts/workspace/v1/workspace_pb";
 import { stopTicking } from "../ticking.js";
 import { armName } from "../renderers.js";
 import type { RowContext } from "../renderers.js";

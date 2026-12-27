@@ -6,7 +6,7 @@ import { FOCUS_LEFT_COMPOSER, FOCUS_LEFT_EMACS, createFocusLeft, type FocusLeftS
 import { createDaemonOrigin, type DaemonOrigin } from "../../src/rpc/daemon-origin.js";
 import { createQuiet, type QuietSource } from "../../src/quiet.js";
 import { createPresence } from "../../src/presence.js";
-import { LevelWindow } from "../../../src/logging/ts/level-window.js";
+import { LevelWindow } from "../../../logging/ts/level-window.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { createHost, type HeldBackPage, type Host } from "../../src/host/host.js";

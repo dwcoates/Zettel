@@ -4,10 +4,10 @@ import { create, type MessageInitShape } from "@bufbuild/protobuf";
 import {
   FeedOutcomeMarkerSchema,
   type FeedOutcomeMarker,
-} from "../../../proto/gen/ts/frontend/v1/feed_pb";
-import { PromptOrigin } from "../../../proto/gen/ts/conversation/v1/prompt_origin_pb";
-import { SubmitPromptResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_submit_prompt_pb";
-import renderColors from "../../../proto/vocab/render-colors.json";
+} from "../../../../proto/gen/ts/frontend/v1/feed_pb";
+import { PromptOrigin } from "../../../../proto/gen/ts/conversation/v1/prompt_origin_pb";
+import { SubmitPromptResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_submit_prompt_pb";
+import renderColors from "../../../../proto/vocab/render-colors.json";
 import {
   MARKER_GLYPH_CHARS,
   OUTCOME_CARD_CLASS,

@@ -57,7 +57,7 @@ import type {
   FeedMergeBranchLineTarget,
   FeedMergeRuntime,
   FeedMergeSuccess,
-} from "../../../../proto/gen/ts/frontend/v1/feed_pb";
+} from "../../../../../proto/gen/ts/frontend/v1/feed_pb";
 import { decorativeElement } from "../../dom.js";
 
 const log = createLogger("webapp.feed.merge.merge");

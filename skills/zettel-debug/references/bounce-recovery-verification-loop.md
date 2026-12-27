@@ -59,7 +59,7 @@ cd daemon && go test ./... -count=1
 cd webapp && npm test && npm run typecheck
 
 # Shim
-cd agent-shim/claude/shim && npm test
+cd src/shim/claude && npm test
 
 # ERT, per touched module (see the root AGENTS.md for the module list)
   /path/to/emacs -batch -Q -l ert -l src/emacs/lisp/test-<module>.el \
@@ -68,7 +68,7 @@ cd agent-shim/claude/shim && npm test
 
 **THE E2E SKIP FOOTGUN — read this before trusting a green daemon run.** The
 `daemon/e2e` package builds the shim bundle per run, and it NEVER installs
-anything. When `agent-shim/claude/shim/node_modules` is absent, `buildShim`
+anything. When `src/shim/claude/node_modules` is absent, `buildShim`
 calls `t.Skipf("shim deps not installed …: run \`npm ci\` in …")` and the
 entire e2e surface reports as SKIP inside an otherwise-green `go test ./...`.
 A green summary therefore does not mean e2e ran.
@@ -77,7 +77,7 @@ Before the daemon suite, install the deps and confirm afterwards that e2e did
 not skip:
 
 ```sh
-cd agent-shim/claude/shim && npm ci
+cd src/shim/claude && npm ci
 cd daemon && go test ./... -count=1 2>&1 | grep -E '^(ok|FAIL|---? SKIP).*e2e'
 ```
 
@@ -178,7 +178,7 @@ met; it is unmeasured.
 1. **The announcement was delivered and the quiet window opened, with no warns
    INSIDE the window.**
    - Probe: in the webapp records, find the restart announcement and the quiet
-     window it opens (`webapp/src/restart-window.ts`), then grep warn-level
+     window it opens (`src/webapp/src/restart-window.ts`), then grep warn-level
      records whose timestamps fall between the window's open and close.
    - Warns outside the window are a different finding; do not fold them in.
 
@@ -284,7 +284,7 @@ met; it is unmeasured.
      `unexpected_query_termination`) rather than written to the workspace log.
      Treat that gap as a finding in its own right — a criterion whose only
      evidence is a DOM node is one page-reload away from being unmeasurable.
-   - Known origin: `agent-shim/claude/shim/src/uds/uds-session.ts`
+   - Known origin: `src/shim/claude/src/uds/uds-session.ts`
      (`UNEXPECTED_QUERY_TERMINATION_REASON`), reached from a store-client
      write rejection (`store-client: write on a down connection`).
 
@@ -326,8 +326,8 @@ them as written; this runbook adds only the verdict.
   masks on the same lie — "the suite did not actually test your change":
 
   ```bash
-  ln -sfn <main-repo>/agent-shim/claude/shim/node_modules \
-          <worktree>/agent-shim/claude/shim/node_modules
+  ln -sfn <main-repo>/src/shim/claude/node_modules \
+          <worktree>/src/shim/claude/node_modules
   bin/build-frontend.sh --force shim
   ```
 

@@ -5,9 +5,9 @@
  * `createLogger("scope")` built.
  */
 import ts from "typescript";
-import { logSiteScan } from "../../src/logging/ts/log-site-scan.js";
+import { logSiteScan } from "../../logging/ts/log-site-scan.js";
 
-export type { ScanResult, ScanSource, ScannedSite } from "../../src/logging/ts/log-site-scan.js";
+export type { ScanResult, ScanSource, ScannedSite } from "../../logging/ts/log-site-scan.js";
 
 /** The webapp's scan: its runtime (src/log.ts `WEBAPP_LOG_RUNTIME`) and call shape. */
 export const scanLogSites = logSiteScan(ts, {

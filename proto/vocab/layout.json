@@ -1,7 +1,7 @@
 {
   "_comment": [
     "THE cross-runtime contract of .zettel/layout.json, the checkout's layout",
-    "file. Go (src/shared/layout), TypeScript (agent-shim/claude/shim/src/",
+    "file. Go (src/shared/layout), TypeScript (src/shim/claude/src/",
     "layout.ts), shell (bin/lib-layout.sh) and elisp (src/emacs/lisp/checkout-layout.el)",
     "each hold one resolver, assert it against these cases, and resolve every",
     "entry below from the checkout's own file.",

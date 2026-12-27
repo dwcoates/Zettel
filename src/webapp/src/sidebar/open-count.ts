@@ -7,7 +7,7 @@
  * indicator instead (`fold-hides.ts`, owner ruling 2026-12-01), and a space
  * its own count of hidden workspaces (`space-count.ts`).
  */
-import type { RosterOpenCount, RosterOpenRow } from "../../../proto/gen/ts/frontend/v1/sidebar_pb";
+import type { RosterOpenCount, RosterOpenRow } from "../../../../proto/gen/ts/frontend/v1/sidebar_pb";
 import { MalformedView } from "../rpc/malformed.js";
 import { requireCase, requireMessage, unreachableArm } from "../rpc/strict.js";
 

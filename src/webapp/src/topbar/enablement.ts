@@ -14,8 +14,8 @@
  * not refused, so a click on a stale chip still ends where the reader meant.
  */
 import { type Control } from "../control.js";
-import { SetWorkspaceDisabledResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_set_workspace_disabled_pb";
-import type { TopbarEnablement } from "../../../proto/gen/ts/frontend/v1/topbar_pb";
+import { SetWorkspaceDisabledResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_set_workspace_disabled_pb";
+import type { TopbarEnablement } from "../../../../proto/gen/ts/frontend/v1/topbar_pb";
 import { createLogger } from "../log.js";
 import type { SentenceTable } from "../rpc/refuse.js";
 import { requireCase, requireMessage, unreachableArm } from "../rpc/strict.js";

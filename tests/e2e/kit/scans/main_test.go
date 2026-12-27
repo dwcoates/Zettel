@@ -11,7 +11,7 @@ import (
 type layout struct {
 	e2eDir  string // .../e2e
 	repoDir string // ...
-	shimDir string // .../agent-shim/claude/shim
+	shimDir string // .../src/shim/claude
 }
 
 var repo layout
@@ -41,7 +41,7 @@ func resolveLayout() (layout, error) {
 	}
 	l := layout{e2eDir: filepath.Clean(filepath.Join(here, "..", ".."))}
 	l.repoDir = filepath.Dir(filepath.Dir(l.e2eDir))
-	l.shimDir = filepath.Join(l.repoDir, "agent-shim", "claude", "shim")
+	l.shimDir = filepath.Join(l.repoDir, "src", "shim", "claude")
 	for name, path := range map[string]string{
 		"the e2e package's scenarios": filepath.Join(l.e2eDir, "scenarios_test.go"),
 		"the shim source":             l.shimDir,

@@ -31,7 +31,7 @@
 ;;
 ;; A COLD-GATED PAGE IS HELD BACK UNTIL THE USER ASKS FOR IT (owner request,
 ;; 2026-10-30).  That hold concerns the cold read, not visibility.  The gate
-;; is the webhost's own (webapp/src/host/gate.ts), so it stands without the
+;; is the webhost's own (src/webapp/src/host/gate.ts), so it stands without the
 ;; page, and a user switching rapidly past cold-gated workspaces would
 ;; otherwise load a whole page for each.  So a cold-gated workspace's slot is
 ;; made with no page, its show loads nothing: the webhost's chrome view draws

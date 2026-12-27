@@ -11,8 +11,8 @@ import {
   type ReportedLatency,
   type ReportedPageStall,
   type ReportLatenciesResponse,
-} from "../../proto/gen/ts/zettel/v1/endpoint_report_latencies_pb";
-import { WorkspaceRefSchema, type WorkspaceRef } from "../../proto/gen/ts/workspace/v1/workspace_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_report_latencies_pb";
+import { WorkspaceRefSchema, type WorkspaceRef } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
 import {
   installDaemonLatencyReport,
   installLatencyReport,

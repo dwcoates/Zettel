@@ -6,7 +6,7 @@ import (
 
 // A workspace's VISIBILITY is whether it gets a number in the sidebar's Open
 // section: an open workspace that no fold has rendered invisible as inactive
-// (webapp/src/sidebar/AGENTS.md, "Visibility"). The selection holds its
+// (src/webapp/src/sidebar/AGENTS.md, "Visibility"). The selection holds its
 // allocations without being visible, so Selected is the third value. It is THE ONE
 // FACT every per-workspace allocation is gated on (owner-settled,
 // 2026-11-21): the editor holds a perspective, a composer, a host stream and

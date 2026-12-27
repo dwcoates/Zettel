@@ -47,7 +47,7 @@ import {
   watchAgentEntry,
 } from "../integration-support/expect.js";
 
-// THE CASES HERE SHARE SHIMS (agent-shim/claude/shim/AGENTS.md "Integration
+// THE CASES HERE SHARE SHIMS (src/shim/claude/AGENTS.md "Integration
 // cases share the canonical shim"): every ask runs on the file's canonical
 // session in its own turn, which each case ends when it finishes (endsTurn).
 // The cases that change the session's permission mode share the

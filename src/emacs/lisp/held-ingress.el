@@ -49,7 +49,7 @@
 ;; page draws them while it cannot reach the daemon, so a prompt sent during
 ;; an outage shows in the feed as taken instead of nowhere, and nobody sends
 ;; it twice; while the page's feed is live the daemon lists them itself
-;; (webapp/src/held/section.ts).
+;; (src/webapp/src/held/section.ts).
 
 ;;; Code:
 
@@ -142,7 +142,7 @@ Its first group is what follows the prefix, which entries are ordered by."
 (defun zettel-workspace-held-ingress--entry-view (ws path)
   "Return WS's entry PATH as its page draws it, or nil when it cannot be read.
 The view is a hash table of the entry's `key', `queuedAt' and `said'
-\(webapp/src/host/protocol.ts `HeldIngressWireEntry').  An entry that cannot
+\(src/webapp/src/host/protocol.ts `HeldIngressWireEntry').  An entry that cannot
 be read is an ERROR naming it, and is left out: the daemon quarantines what
 it cannot read, and the page must not draw a guess at it."
   (condition-case err

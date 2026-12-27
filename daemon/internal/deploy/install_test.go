@@ -134,7 +134,7 @@ func TestLiveNamesWhereTheDaemonRunsFrom(t *testing.T) {
 		wantWebapp string
 	}{
 		{name: "the checkout's own artifacts",
-			wantShim: "agent-shim/claude/shim/dist/main.js", wantWebapp: "webapp/dist"},
+			wantShim: "src/shim/claude/dist/main.js", wantWebapp: "src/webapp/dist"},
 		{name: "the daemon pointed elsewhere", pinned: layout.Places{Shim: "/s/main.js", Webapp: "/w/dist"},
 			wantShim: "/s/main.js", wantWebapp: "/w/dist"},
 	}

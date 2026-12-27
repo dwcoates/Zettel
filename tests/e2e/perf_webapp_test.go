@@ -3,7 +3,7 @@
 // perf_webapp_test.go — the WEBAPP-layer half of PERF-SPEC.md's first eight.
 //
 // ONE WORLD, ONE VITEST CHILD, FIVE ASSERTIONS. The child
-// (`webapp/test/webapp-layer/perf.layer.test.ts`) measures every interval
+// (`src/webapp/test/webapp-layer/perf.layer.test.ts`) measures every interval
 // page-side on the real clock it captured before the harness faked timers
 // (§A4), computes its percentiles with the identical nearest-rank rule (§D1),
 // and ships them here as ONE `ClientLog` record. This file is where those
@@ -54,7 +54,7 @@ const WebappLayerPerfTimeout = 60 * time.Second
 // percentiles under, through the daemon's own ClientLog rpc.
 //
 // Matched VERBATIM against PERF_SAMPLES_OPERATION in
-// `webapp/test/webapp-layer/perf.ts`; the two constants are documented on each
+// `src/webapp/test/webapp-layer/perf.ts`; the two constants are documented on each
 // other and move together.
 const wlPerfSamplesOperation = "webapp-layer.perf.samples"
 

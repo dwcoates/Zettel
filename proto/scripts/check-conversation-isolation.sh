@@ -123,7 +123,7 @@ fi
 
 # The runtimes that consume the external half and must never see the internal
 # one. Producers (shim, sidecar) and the store itself are deliberately absent.
-FORBIDDEN_ROOTS=(daemon webapp)
+FORBIDDEN_ROOTS=(daemon src/webapp)
 
 violations=""
 # walked_sources ROOT-RELATIVE-DIR: every source under it, NUL-ended.

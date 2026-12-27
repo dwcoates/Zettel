@@ -21,7 +21,7 @@
  *   placed by its own cause (`initialPlacement`). A run that ends forgets its
  *   baseline (`reset`), so a reconnect restating `current` fires nothing.
  */
-import type { WorkspaceRoster } from "../../../proto/gen/ts/frontend/v1/sidebar_pb";
+import type { WorkspaceRoster } from "../../../../proto/gen/ts/frontend/v1/sidebar_pb";
 import { createLogger } from "../log.js";
 import { requireMessage } from "../rpc/strict.js";
 

@@ -1961,7 +1961,7 @@ func TestVitestBatchOfGroupOfASuiteWithItsOwnConfig(t *testing.T) {
 }
 
 func TestVitestSuiteWithItsOwnConfig(t *testing.T) {
-	own := roster.Suite{Name: "webapp-rules", Kind: roster.Vitest, Path: "webapp", VitestConfig: "vitest.rules.config.ts", VitestDir: "rules/"}
+	own := roster.Suite{Name: "webapp-rules", Kind: roster.Vitest, Path: "src/webapp", VitestConfig: "vitest.rules.config.ts", VitestDir: "rules/"}
 	tests := []struct {
 		name     string
 		coverage bool
@@ -2006,7 +2006,7 @@ func TestVitestSuiteWithItsOwnConfig(t *testing.T) {
 
 func TestTheSuiteThatOwnsThePackagesLintRunsItSeeded(t *testing.T) {
 	// Arrange
-	own := roster.Suite{Name: "webapp-rules", Kind: roster.Vitest, Path: "webapp", VitestConfig: "vitest.rules.config.ts", VitestDir: "rules/", Lint: true}
+	own := roster.Suite{Name: "webapp-rules", Kind: roster.Vitest, Path: "src/webapp", VitestConfig: "vitest.rules.config.ts", VitestDir: "rules/", Lint: true}
 
 	// Act
 	checks := vitestChecks(Layout{Self: "/testrun"}, own, "/webapp")
@@ -2084,9 +2084,9 @@ func TestEveryVitestUnitStartsVitestItself(t *testing.T) {
 }
 
 func TestCheckVitestOwnership(t *testing.T) {
-	own := roster.Suite{Name: "webapp-rules", Kind: roster.Vitest, Path: "webapp", VitestConfig: "vitest.rules.config.ts", VitestDir: "rules/"}
-	ordinary := roster.Suite{Name: "webapp", Kind: roster.Vitest, Path: "webapp"}
-	elsewhere := roster.Suite{Name: "shim", Kind: roster.Vitest, Path: "agent-shim/claude/shim"}
+	own := roster.Suite{Name: "webapp-rules", Kind: roster.Vitest, Path: "src/webapp", VitestConfig: "vitest.rules.config.ts", VitestDir: "rules/"}
+	ordinary := roster.Suite{Name: "webapp", Kind: roster.Vitest, Path: "src/webapp"}
+	elsewhere := roster.Suite{Name: "shim", Kind: roster.Vitest, Path: "src/shim/claude"}
 	tests := []struct {
 		name  string
 		suite roster.Suite
@@ -2132,7 +2132,7 @@ func soloBatches(files []string) []FileBatch {
 
 func TestUnitTagSpellsSlashesSoTwoDirectoriesNeverShareOne(t *testing.T) {
 	// Act
-	a, b := unitTag("webapp/test/x/a.test.ts#00"), unitTag("webapp/test/y/a.test.ts#00")
+	a, b := unitTag("src/webapp/test/x/a.test.ts#00"), unitTag("src/webapp/test/y/a.test.ts#00")
 
 	// Assert
 	if a == b || strings.Contains(a, "/") {
@@ -2336,7 +2336,7 @@ func TestEveryPlannedGoPackageCountsItsTimersInTheRunsWorkDirectory(t *testing.T
 // contract CoverageLoadedOnlyEnv names: each vitest suite's unit config reads
 // it and leaves coverage.include unset when it is set.
 func TestEveryVitestConfigReportsOnlyLoadedFilesInACoverageChunk(t *testing.T) {
-	for _, config := range []string{"webapp/vitest.config.ts", "agent-shim/claude/shim/vitest.config.ts"} {
+	for _, config := range []string{"src/webapp/vitest.config.ts", "src/shim/claude/vitest.config.ts"} {
 		// Arrange
 		path := filepath.Join("..", "..", "..", "..", "..", config)
 

@@ -26,8 +26,8 @@ COMPONENT_SPECS=(
     'sidecar;go;src/sidecar/claude;\.(Log|LogVerbose)\(;\.LogVerbose\(;@remainder;Level:[[:space:]]*"warn";Level:[[:space:]]*"error";\.LogVerbose\(;required'
     'store;go;src/store;\.(Log|LogVerbose)\(;\.LogVerbose\(;@remainder;Level:[[:space:]]*"warn";Level:[[:space:]]*"error";\.LogVerbose\(;required'
     'logging;go;src/logging/go;\.(Log|LogVerbose)\(;\.LogVerbose\(;@remainder;Level:[[:space:]]*"warn";Level:[[:space:]]*"error";\.LogVerbose\(;allowed-no-own-calls'
-    'shim;typescript;agent-shim/claude/shim/src;\.(debug|info|warn|error|logVerbose)\(;\.(debug|logVerbose)\(;\.info\(;\.warn\(;\.error\(;\.logVerbose\(;required'
-    'webapp;typescript;webapp/src;(^|[^.[:alnum:]_])log\.(debug|info|warn|error)\(;(^|[^.[:alnum:]_])log\.debug\(;(^|[^.[:alnum:]_])log\.info\(;(^|[^.[:alnum:]_])log\.warn\(;(^|[^.[:alnum:]_])log\.error\(;verbosity:[[:space:]]*"verbose";required'
+    'shim;typescript;src/shim/claude/src;\.(debug|info|warn|error|logVerbose)\(;\.(debug|logVerbose)\(;\.info\(;\.warn\(;\.error\(;\.logVerbose\(;required'
+    'webapp;typescript;src/webapp/src;(^|[^.[:alnum:]_])log\.(debug|info|warn|error)\(;(^|[^.[:alnum:]_])log\.debug\(;(^|[^.[:alnum:]_])log\.info\(;(^|[^.[:alnum:]_])log\.warn\(;(^|[^.[:alnum:]_])log\.error\(;verbosity:[[:space:]]*"verbose";required'
     'emacs;elisp;src/emacs/lisp;\(zettel-workspace--(log|log-verbose|info|warn|warn-once|error|fatal)[[:space:]];\(zettel-workspace--(log|log-verbose)[[:space:]];\(zettel-workspace--info[[:space:]];\(zettel-workspace--(warn|warn-once)[[:space:]];\(zettel-workspace--(error|fatal)[[:space:]];\(zettel-workspace--log-verbose[[:space:]];required'
 )
 

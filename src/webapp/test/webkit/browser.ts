@@ -7,7 +7,7 @@
 import { webkit, type Browser } from "playwright-core";
 import { inject } from "vitest";
 
-/** How long connecting may take (webapp/AGENTS.md "Wait/timeout bounds"). */
+/** How long connecting may take (src/webapp/AGENTS.md "Wait/timeout bounds"). */
 const CONNECT_TIMEOUT_MS = 5_000;
 
 /** Connect to the process's WebKit; the caller closes what it is given. */

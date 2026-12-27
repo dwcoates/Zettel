@@ -12,8 +12,8 @@ for working on it are in `AGENTS.md`, and each system's own directory has an
 - `src/tree-sitter-tldr/`: the grammars of the TLDR tree.
 - `assets/`: the images Emacs and the webapp draw.
 - `daemon/`: the resident Go daemon and the `zettel` command.
-- `agent-shim/`: the shim that drives the Claude SDK.
-- `webapp/`: the browser interface.
+- `src/shim/claude/`: the shim that drives the Claude SDK.
+- `src/webapp/`: the browser interface.
 - `src/services/`: the auxiliary services, one directory and Go module each
   (the knowledge graph service is `src/services/learn/`).
 - `src/store/`, `src/sidecar/claude/`: the record store and the file-plane

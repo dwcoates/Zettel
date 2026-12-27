@@ -7,9 +7,9 @@
 import { create, type MessageInitShape } from "@bufbuild/protobuf";
 import { createRouterTransport } from "@connectrpc/connect";
 
-import { ClientLogResponseSchema, type ClientLogRequest } from "../../../proto/gen/ts/zettel/v1/endpoint_client_log_pb";
-import type { WatchPageRequest } from "../../../proto/gen/ts/zettel/v1/endpoint_watch_page_pb";
-import { Zettel } from "../../../proto/gen/ts/zettel/v1/service_pb";
+import { ClientLogResponseSchema, type ClientLogRequest } from "../../../../proto/gen/ts/zettel/v1/endpoint_client_log_pb";
+import type { WatchPageRequest } from "../../../../proto/gen/ts/zettel/v1/endpoint_watch_page_pb";
+import { Zettel } from "../../../../proto/gen/ts/zettel/v1/service_pb";
 import { createZettelClient, type ZettelClient } from "../../src/rpc/client.js";
 
 /** What the recorder answers each request with, or the error it throws. */

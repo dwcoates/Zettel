@@ -19,16 +19,16 @@ import { create } from "@bufbuild/protobuf";
 
 import {
   TopbarAccountSchema,
-} from "../../../proto/gen/ts/frontend/v1/topbar_pb";
-import { SetModelResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_set_model_pb";
-import { SetPermissionModeResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_set_permission_mode_pb";
+} from "../../../../proto/gen/ts/frontend/v1/topbar_pb";
+import { SetModelResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_set_model_pb";
+import { SetPermissionModeResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_set_permission_mode_pb";
 
-import { TokenHeatBand } from "../../../proto/gen/ts/frontend/v1/token_heat_pb";
+import { TokenHeatBand } from "../../../../proto/gen/ts/frontend/v1/token_heat_pb";
 import { cascadedValue, installStylesheet } from "../stylesheet.js";
 import { filedFailureText, sharedMount, startHarness, type Harness } from "./harness";
 import { MODEL_PLACEHOLDER, MODEL_TOOLTIP } from "../../src/topbar/model";
 import { EFFORT_TOOLTIP } from "../../src/topbar/effort";
-import { AgentEffortLevel } from "../../../proto/gen/ts/conversation/v1/api_pb";
+import { AgentEffortLevel } from "../../../../proto/gen/ts/conversation/v1/api_pb";
 import { isKnownTone, RENDER_COLORS } from "./vocab";
 import {
   ACCOUNT_CONFIG_DIR,

@@ -1,13 +1,13 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { create, fromBinary, toBinary } from "@bufbuild/protobuf";
-import { FinishWorkspaceResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_finish_workspace_pb";
+import { FinishWorkspaceResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_finish_workspace_pb";
 import {
   FooterChildRowSchema,
   FooterExpandedSchema,
   type FooterExpanded,
-} from "../../../proto/gen/ts/frontend/v1/footer_pb";
-import type { FeedId } from "../../../proto/gen/ts/frontend/v1/feed_pb";
+} from "../../../../proto/gen/ts/frontend/v1/footer_pb";
+import type { FeedId } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 import { MalformedView } from "../../src/rpc/malformed.js";
 import {
   CHILD_ROW_PANELS,
@@ -46,7 +46,7 @@ import {
 import { createStopControls } from "../../src/footer/stop.js";
 import { captureLogRecords, forwardedRecord } from "../log-capture.js";
 import { cascadedValue, inDocument, installStylesheet } from "../stylesheet.js";
-import type { ClientLogRecord } from "../../../proto/gen/ts/zettel/v1/endpoint_client_log_pb";
+import type { ClientLogRecord } from "../../../../proto/gen/ts/zettel/v1/endpoint_client_log_pb";
 import { settle } from "../settled.js";
 
 const NOW = FOOTER_TEST_NOW;

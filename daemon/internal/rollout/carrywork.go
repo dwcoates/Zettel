@@ -37,7 +37,7 @@ import (
 
 // detachCallBound bounds the DetachSession call. The shim answers within ten
 // seconds of looking for an instant it can let go at (DETACH_BUSY_BOUND_MS,
-// agent-shim/claude/shim/src/engine/detach.ts) and one second for the cut
+// src/shim/claude/src/engine/detach.ts) and one second for the cut
 // (CUT_BOUND_MS, src/sdk/held-child.ts), so its slowest answer takes 11s; 25s
 // is a little over twice that. Measured 2026-12-21, a detach with nothing in
 // its way answers in milliseconds.

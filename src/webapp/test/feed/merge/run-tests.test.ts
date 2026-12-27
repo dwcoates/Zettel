@@ -4,8 +4,8 @@ import { create } from "@bufbuild/protobuf";
 import {
   ReadMergeTestsRunTestsResponseSchema,
   type ReadMergeTestsRunTestsResponse,
-} from "../../../../proto/gen/ts/zettel/v1/endpoint_read_merge_tests_run_tests_pb";
-import { FeedMergeTestLogTokenSchema } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
+} from "../../../../../proto/gen/ts/zettel/v1/endpoint_read_merge_tests_run_tests_pb";
+import { FeedMergeTestLogTokenSchema } from "../../../../../proto/gen/ts/frontend/v1/feed_pb";
 import { createRunTests, NO_FAILURE_OUTPUT, RUN_TESTS_UNRECORDED } from "../../../src/feed/merge/run-tests.js";
 import { harness } from "../harness.js";
 import { settle } from "../../settled.js";

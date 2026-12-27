@@ -213,8 +213,8 @@ outcome_line() {
 make_tree() {
     local root="$1" nogit="${2:-}"
     mkdir -p "$root/bin" \
-             "$root/agent-shim/claude/shim/src" \
-             "$root/agent-shim/claude/shim/dist" \
+             "$root/src/shim/claude/src" \
+             "$root/src/shim/claude/dist" \
              "$root/src/sidecar/claude" \
              "$root/src/store" \
              "$root/src/shim/lock" \
@@ -227,7 +227,7 @@ make_tree() {
              "$root/src/logging/go" \
              "$root/proto/gen/go" \
              "$root/proto/helpers/go" \
-             "$root/webapp/src" "$root/webapp/dist" \
+             "$root/src/webapp/src" "$root/src/webapp/dist" \
              "$root/src/tree-sitter-tldr" \
              "$root/daemon/cmd/zettel" "$root/daemon/bin" "$root/.zettel"
     cp "$THIS_DIR/../.zettel/layout.json" "$root/.zettel/layout.json"
@@ -239,8 +239,8 @@ make_tree() {
     cp "$THIS_DIR/lib-worktrees.sh" "$root/bin/lib-worktrees.sh"
 
     # Sources.
-    echo "export const x = 1" > "$root/agent-shim/claude/shim/src/main.ts"
-    echo "export const y = 1" > "$root/webapp/src/main.ts"
+    echo "export const x = 1" > "$root/src/shim/claude/src/main.ts"
+    echo "export const y = 1" > "$root/src/webapp/src/main.ts"
     echo "package main" > "$root/daemon/cmd/zettel/main.go"
     local svc
     for svc in wifi watcher login chessboard news-digest resources; do
@@ -259,8 +259,8 @@ make_tree() {
     echo "package proto" > "$root/proto/gen/go/proto.go"
     mkdir -p "$root/proto/src/conversation/v1"
     echo 'syntax = "proto3";' > "$root/proto/src/conversation/v1/entry.proto"
-    echo '{"scripts":{"build":"true"}}' > "$root/agent-shim/claude/shim/package.json"
-    echo '{"scripts":{"build":"true"}}' > "$root/webapp/package.json"
+    echo '{"scripts":{"build":"true"}}' > "$root/src/shim/claude/package.json"
+    echo '{"scripts":{"build":"true"}}' > "$root/src/webapp/package.json"
     echo '{"name":"tree-sitter-tldr"}' > "$root/src/tree-sitter-tldr/package.json"
     # Each Go module names the modules it compiles from, as the real go.mod
     # files do: a target's source set follows these `replace` lines (the go
@@ -288,16 +288,16 @@ make_tree() {
     # Sources the old mtime-scanned set never looked at, and which the twelve
     # merges of 2026-09-09 landed in: the shim's tests, and the shared logging
     # module. They are real members of each system's pathspec.
-    mkdir -p "$root/agent-shim/claude/shim/test"
-    echo "test('x', () => {})" > "$root/agent-shim/claude/shim/test/main.test.ts"
+    mkdir -p "$root/src/shim/claude/test"
+    echo "test('x', () => {})" > "$root/src/shim/claude/test/main.test.ts"
 
     # node_modules present, as complete installs (the .package-lock.json a
     # finished `npm ci` writes), so the stubs are never asked to `npm install`.
-    mkdir -p "$root/agent-shim/claude/shim/node_modules" \
-             "$root/webapp/node_modules" \
+    mkdir -p "$root/src/shim/claude/node_modules" \
+             "$root/src/webapp/node_modules" \
              "$root/src/tree-sitter-tldr/node_modules"
-    write_npm_record "$root/agent-shim/claude/shim/node_modules"
-    write_npm_record "$root/webapp/node_modules"
+    write_npm_record "$root/src/shim/claude/node_modules"
+    write_npm_record "$root/src/webapp/node_modules"
     write_npm_record "$root/src/tree-sitter-tldr/node_modules"
 
     [ "$nogit" = "nogit" ] || commit_tree "$root"
@@ -332,8 +332,8 @@ commit_change() {
 # fixture (HOME is redirected to $root/home, so the cache bin is in-fixture).
 tree_stamp_path() {
     case "$2" in
-        shim)                printf '%s' "$1/agent-shim/claude/shim/dist/.source-tree" ;;
-        webapp)              printf '%s' "$1/webapp/dist/.source-tree" ;;
+        shim)                printf '%s' "$1/src/shim/claude/dist/.source-tree" ;;
+        webapp)              printf '%s' "$1/src/webapp/dist/.source-tree" ;;
         daemon)              printf '%s' "$1/daemon/bin/.source-tree" ;;
         *)                   printf '%s' "$1/home/Zettel Home/bin/.$2.source-tree" ;;
     esac
@@ -379,8 +379,8 @@ make_fresh_artifacts() {
 # locations, without the stamps that say what they were built from.
 make_fresh_artifacts_files() {
     local root="$1"
-    echo built > "$root/agent-shim/claude/shim/dist/main.js"
-    write_webapp_index "$root/webapp/dist/index.html"
+    echo built > "$root/src/shim/claude/dist/main.js"
+    write_webapp_index "$root/src/webapp/dist/index.html"
     # The Go binaries are shaped as the go stub builds them (make_stubs): what
     # a build here links, so the stub's build leaves them untouched.
     fake_go_binary "$root" go1.0 "$(daemon_ldflags "$root")" > "$root/daemon/bin/zettel"
@@ -638,7 +638,7 @@ t_one_stale() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     make_fresh_tree "$root"
     : > "$root/stub.log"
-    commit_change "$root" agent-shim/claude/shim/src/main.ts "export const b = 2" "edit shim"
+    commit_change "$root" src/shim/claude/src/main.ts "export const b = 2" "edit shim"
     # Shim is now stale; the other artifacts remain fresh.
     run_script "$root" >/dev/null
     local log; log="$(cat "$root/stub.log")"
@@ -687,9 +687,9 @@ t_deps_linked_from_store() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     make_fresh_tree "$root"
     : > "$root/stub.log"
-    rm -rf "$root/webapp/node_modules"
+    rm -rf "$root/src/webapp/node_modules"
     run_script "$root" deps >/dev/null
-    if [ -L "$root/webapp/node_modules" ] && [ -d "$root/webapp/node_modules" ] &&
+    if [ -L "$root/src/webapp/node_modules" ] && [ -d "$root/src/webapp/node_modules" ] &&
            grep -q "npm install" "$root/stub.log"; then
         pass "deps: absent node_modules is installed once in the store and symlinked"
     else
@@ -701,12 +701,14 @@ t_deps_linked_from_store() {
 t_deps_links_every_npm_package() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     make_fresh_tree "$root"
-    rm -rf "$root/agent-shim/claude/shim/node_modules" "$root/webapp/node_modules" "$root/src/tree-sitter-tldr/node_modules"
+    rm -rf "$root/src/shim/claude/node_modules" "$root/src/webapp/node_modules" "$root/src/tree-sitter-tldr/node_modules"
     run_script "$root" deps >/dev/null 2>&1
     local bad="" dir
-    for dir in agent-shim/claude/shim webapp src/tree-sitter-tldr; do
+    local pair name
+    for pair in src/shim/claude:shim src/webapp:webapp src/tree-sitter-tldr:tree-sitter-tldr; do
+        dir="${pair%:*}" name="${pair#*:}"
         case "$(readlink "$root/$dir/node_modules")" in
-            "$root/store/$(basename "$dir")-"*/node_modules) ;;
+            "$root/store/$name-"*/node_modules) ;;
             *) bad="$bad $dir" ;;
         esac
     done
@@ -725,14 +727,14 @@ t_deps_store_shared_across_worktrees() {
     local second; second="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     make_fresh_tree "$first"
     make_fresh_tree "$second"
-    rm -rf "$first/webapp/node_modules" "$second/webapp/node_modules"
+    rm -rf "$first/src/webapp/node_modules" "$second/src/webapp/node_modules"
     : > "$first/stub.log"; : > "$second/stub.log"
     STORE="$store" run_script "$first" deps >/dev/null
     STORE="$store" run_script "$second" deps >/dev/null
     # The second worktree CHECKS the entry (`npm ls` inside it: the self-healing
     # store judges an entry by its lockfile, not by a directory existing) and
     # installs nothing.
-    if [ -d "$second/webapp/node_modules" ] && ! grep -qE "npm (ci|install)" "$second/stub.log"; then
+    if [ -d "$second/src/webapp/node_modules" ] && ! grep -qE "npm (ci|install)" "$second/stub.log"; then
         pass "deps: second worktree links the populated store, no reinstall"
     else
         fail "deps: second worktree reuses store" "stub.log: $(cat "$second/stub.log")"
@@ -745,11 +747,11 @@ t_deps_lockfile_change_rekeys_store() {
     local store; store="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")/store"
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     make_fresh_tree "$root"
-    rm -rf "$root/webapp/node_modules"
-    echo '{"lockfileVersion":3,"packages":{}}' > "$root/webapp/package-lock.json"
+    rm -rf "$root/src/webapp/node_modules"
+    echo '{"lockfileVersion":3,"packages":{}}' > "$root/src/webapp/package-lock.json"
     STORE="$store" run_script "$root" deps >/dev/null
-    rm -f "$root/webapp/node_modules"
-    echo '{"lockfileVersion":3,"packages":{"x":{}}}' > "$root/webapp/package-lock.json"
+    rm -f "$root/src/webapp/node_modules"
+    echo '{"lockfileVersion":3,"packages":{"x":{}}}' > "$root/src/webapp/package-lock.json"
     : > "$root/stub.log"
     STORE="$store" run_script "$root" deps >/dev/null
     if [ "$(find "$store" -maxdepth 1 -name 'webapp-*' | wc -l)" -eq 2 ] &&
@@ -766,9 +768,9 @@ t_gc_collects_stranded_keeps_referenced() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     local store="$root/store"
     make_fresh_tree "$root"
-    echo '{"lockfileVersion":3,"packages":{"live":{}}}' > "$root/webapp/package-lock.json"
+    echo '{"lockfileVersion":3,"packages":{"live":{}}}' > "$root/src/webapp/package-lock.json"
     local live
-    live="webapp-$(store_key_of "$root/webapp/package-lock.json")"
+    live="webapp-$(store_key_of "$root/src/webapp/package-lock.json")"
     seed_entry "$store" "$live" 64
     seed_entry "$store" "webapp-deadbeefdeadbeef" 512
     age_entries "$store"
@@ -793,22 +795,59 @@ t_gc_protects_symlink_target() {
     make_fresh_tree "$root"
     # The entry the worktree is actually USING.
     seed_entry "$store" "webapp-0000000000000000" 64
-    rm -rf "$root/webapp/node_modules"
+    rm -rf "$root/src/webapp/node_modules"
     # Its lockfile has since moved on to a different (not-yet-built) key.
-    echo '{"lockfileVersion":3,"packages":{"moved-on":{}}}' > "$root/webapp/package-lock.json"
+    echo '{"lockfileVersion":3,"packages":{"moved-on":{}}}' > "$root/src/webapp/package-lock.json"
     age_entries "$store"
 
     # However the link spells the entry's path. A sweep changes nothing it keeps,
     # so the spellings share the store.
     for spelling in /node_modules /node_modules/ //node_modules; do
-        ln -sfn "$store/webapp-0000000000000000$spelling" "$root/webapp/node_modules"
+        ln -sfn "$store/webapp-0000000000000000$spelling" "$root/src/webapp/node_modules"
         WORKTREE_ROOTS="$root" run_script "$root" gc >"$root/gc.log" 2>&1
-        [ -d "$store/webapp-0000000000000000" ] && [ -d "$root/webapp/node_modules" ] || { bad="$spelling"; break; }
+        [ -d "$store/webapp-0000000000000000" ] && [ -d "$root/src/webapp/node_modules" ] || { bad="$spelling"; break; }
     done
     if [ -z "$bad" ]; then
         pass "gc: entry referenced only by a node_modules symlink is protected"
     else
         fail "gc: symlink target protected" "link ending in $bad" "$(cat "$root/gc.log")"
+    fi
+    scrap "$root"
+}
+
+# --- gc protects what a moved package's old place still names ----------------
+# The old place keeps only its untracked node_modules link (a running shim reads
+# through it), or, in a branch from before the move, its manifests too.
+t_gc_protects_retired_package_places() {
+    local root place entry bad=""; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
+    local store="$root/store"
+    make_fresh_tree "$root"
+    for place in agent-shim/claude/shim webapp; do
+        mkdir -p "$root/$place"
+        seed_entry "$store" "linked-${place##*/}" 64
+        ln -sfn "$store/linked-${place##*/}/node_modules" "$root/$place/node_modules"
+    done
+    age_entries "$store"
+
+    WORKTREE_ROOTS="$root" run_script "$root" gc >"$root/gc.log" 2>&1
+    for place in agent-shim/claude/shim webapp; do
+        [ -d "$store/linked-${place##*/}" ] || bad="$bad link:$place"
+        rm "$root/$place/node_modules"
+        echo '{"lockfileVersion":3,"packages":{"old":{}}}' > "$root/$place/package-lock.json"
+        seed_entry "$store" "${place##*/}-$(store_key_of "$root/$place/package-lock.json")" 64
+    done
+    age_entries "$store"
+
+    WORKTREE_ROOTS="$root" run_script "$root" gc >"$root/gc.log" 2>&1
+    for place in agent-shim/claude/shim webapp; do
+        entry="${place##*/}-$(store_key_of "$root/$place/package-lock.json")"
+        [ -d "$store/$entry" ] || bad="$bad manifest:$place"
+    done
+
+    if [ -z "$bad" ]; then
+        pass "gc: entries a moved package's old place names are protected"
+    else
+        fail "gc: retired package places protected" "lost:$bad" "$(cat "$root/gc.log")"
     fi
     scrap "$root"
 }
@@ -820,11 +859,11 @@ t_gc_protects_other_worktrees() {
     local second; second="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     make_fresh_tree "$first"
     make_fresh_tree "$second"
-    echo '{"lockfileVersion":3,"packages":{"a":{}}}' > "$first/webapp/package-lock.json"
-    echo '{"lockfileVersion":3,"packages":{"b":{}}}' > "$second/webapp/package-lock.json"
+    echo '{"lockfileVersion":3,"packages":{"a":{}}}' > "$first/src/webapp/package-lock.json"
+    echo '{"lockfileVersion":3,"packages":{"b":{}}}' > "$second/src/webapp/package-lock.json"
     local key_a key_b
-    key_a="webapp-$(store_key_of "$first/webapp/package-lock.json")"
-    key_b="webapp-$(store_key_of "$second/webapp/package-lock.json")"
+    key_a="webapp-$(store_key_of "$first/src/webapp/package-lock.json")"
+    key_b="webapp-$(store_key_of "$second/src/webapp/package-lock.json")"
     seed_entry "$store" "$key_a" 64
     seed_entry "$store" "$key_b" 64
     age_entries "$store"
@@ -925,7 +964,7 @@ t_gc_goes_on_past_a_tree_it_cannot_remove() {
     local root rc=0; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     local store="$root/store" key stuck
     make_fresh_tree "$root"
-    key="webapp-$(store_key_of "$root/webapp/package.json")"
+    key="webapp-$(store_key_of "$root/src/webapp/package.json")"
     seed_repaired_entry "$store" "$key"
     seed_entry "$store" "webapp-zzzzzzzzzzzzzzzz"; age_entries "$store"
     stuck="$store/$key/.trees/old/node_modules"
@@ -957,7 +996,7 @@ t_gc_removes_only_old_retired_trees() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     local store="$root/store" key trees
     make_fresh_tree "$root"
-    key="webapp-$(store_key_of "$root/webapp/package.json")"
+    key="webapp-$(store_key_of "$root/src/webapp/package.json")"
     seed_repaired_entry "$store" "$key"
 
     WORKTREE_ROOTS="$root" run_script "$root" gc >"$root/gc.log" 2>&1
@@ -976,7 +1015,7 @@ t_gc_dry_run_keeps_retired_trees() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     local store="$root/store" key
     make_fresh_tree "$root"
-    key="webapp-$(store_key_of "$root/webapp/package.json")"
+    key="webapp-$(store_key_of "$root/src/webapp/package.json")"
     seed_repaired_entry "$store" "$key"
 
     WORKTREE_ROOTS="$root" run_script "$root" gc --dry-run >"$root/gc.log" 2>&1
@@ -994,8 +1033,8 @@ t_gc_runs_after_minting_an_entry() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     local store="$root/store"
     make_fresh_tree "$root"
-    rm -rf "$root/webapp/node_modules"
-    echo '{"lockfileVersion":3,"packages":{"fresh":{}}}' > "$root/webapp/package-lock.json"
+    rm -rf "$root/src/webapp/node_modules"
+    echo '{"lockfileVersion":3,"packages":{"fresh":{}}}' > "$root/src/webapp/package-lock.json"
     seed_entry "$store" "webapp-deadbeefdeadbeef" 64
     age_entries "$store"
 
@@ -1098,7 +1137,7 @@ t_stale_source_with_space_in_name() {
     make_fresh_tree "$root"
     : > "$root/stub.log"
     # A source whose name contains a space.
-    printf 'export const z = 1' > "$root/webapp/src/my component.ts"
+    printf 'export const z = 1' > "$root/src/webapp/src/my component.ts"
     run_script "$root" webapp >/dev/null
     if grep -q npm "$root/stub.log"; then
         pass "staleness: a source filename containing a space triggers a rebuild"
@@ -1114,7 +1153,7 @@ t_stale_source_with_glob_chars() {
     : > "$root/stub.log"
     # Glob metacharacters in a source name must be taken literally, never
     # expanded against the cwd on their way to the staleness check.
-    printf 'export const z = 1' > "$root/webapp/src/a[1]*.ts"
+    printf 'export const z = 1' > "$root/src/webapp/src/a[1]*.ts"
     run_script "$root" webapp >/dev/null
     if grep -q npm "$root/stub.log"; then
         pass "staleness: a source filename with glob metacharacters triggers a rebuild"
@@ -1258,8 +1297,8 @@ EOF
     chmod +x "$root/stubs/npm"
     sha="$(git -C "$root" rev-parse HEAD)"
     run_script "$root" shim >/dev/null
-    baked="$(cat "$root/agent-shim/claude/shim/dist/main.js" 2>/dev/null || echo MISSING)"
-    stamped="$(cat "$root/agent-shim/claude/shim/dist/.built-sha" 2>/dev/null || echo MISSING)"
+    baked="$(cat "$root/src/shim/claude/dist/main.js" 2>/dev/null || echo MISSING)"
+    stamped="$(cat "$root/src/shim/claude/dist/.built-sha" 2>/dev/null || echo MISSING)"
     if [ "$baked" = "$sha" ] && [ "$stamped" = "$sha" ]; then
         pass "shim: the bundle is baked with the same revision the stamp records"
     else
@@ -1276,7 +1315,7 @@ t_build_mjs_stales_the_shim() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     make_fresh_tree "$root"
     : > "$root/stub.log"
-    commit_change "$root" agent-shim/claude/shim/build.mjs "// bundler tweak" "edit build.mjs"
+    commit_change "$root" src/shim/claude/build.mjs "// bundler tweak" "edit build.mjs"
     run_script "$root" shim >/dev/null
     if grep -q "npm run build" "$root/stub.log"; then
         pass "shim: a build.mjs edit stales the bundle"
@@ -1293,7 +1332,7 @@ t_webapp_build_id_is_the_entry_hash() {
     local root got; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     make_stubbed_tree "$root"
     WEBAPP_ENTRY_HASH=CafeBabe01 run_script "$root" webapp >/dev/null
-    got="$(cat "$root/webapp/dist/.build-id" 2>/dev/null || echo MISSING)"
+    got="$(cat "$root/src/webapp/dist/.build-id" 2>/dev/null || echo MISSING)"
     if [ "$got" = "CafeBabe01" ]; then
         pass "webapp: the build id is the entry bundle's content hash"
     else
@@ -1309,10 +1348,10 @@ t_webapp_build_id_is_the_entry_hash() {
 t_webapp_build_id_written_by_a_skipped_build() {
     local root got; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     make_fresh_tree "$root"
-    write_webapp_index "$root/webapp/dist/index.html" FreshHash7
+    write_webapp_index "$root/src/webapp/dist/index.html" FreshHash7
     : > "$root/stub.log"
     run_script "$root" webapp >/dev/null
-    got="$(cat "$root/webapp/dist/.build-id" 2>/dev/null || echo MISSING)"
+    got="$(cat "$root/src/webapp/dist/.build-id" 2>/dev/null || echo MISSING)"
     if [ "$got" = "FreshHash7" ] && ! grep -q "npm run build" "$root/stub.log"; then
         pass "webapp: a skipped build still stamps the build id"
     else
@@ -1327,7 +1366,7 @@ t_webapp_build_id_written_by_a_skipped_build() {
 t_webapp_build_id_missing_entry_fails_loudly() {
     local root out rc; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     make_fresh_tree "$root"
-    echo "no entry bundle here" > "$root/webapp/dist/index.html"
+    echo "no entry bundle here" > "$root/src/webapp/dist/index.html"
     set +e
     out="$(run_script "$root" webapp 2>&1)"
     rc=$?
@@ -1392,7 +1431,7 @@ t_committed_change_in_the_shim_sources_stales_the_shim() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     make_fresh_tree "$root"
     : > "$root/stub.log"
-    commit_change "$root" agent-shim/claude/shim/src/main.ts \
+    commit_change "$root" src/shim/claude/src/main.ts \
                   "export const x = 2" "feat(shim): another case"
     run_script "$root" shim >/dev/null
     if grep -q "npm run build" "$root/stub.log"; then
@@ -1410,7 +1449,7 @@ t_committed_change_under_shim_test_keeps_the_shim_fresh() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     make_fresh_tree "$root"
     : > "$root/stub.log"
-    commit_change "$root" agent-shim/claude/shim/test/main.test.ts \
+    commit_change "$root" src/shim/claude/test/main.test.ts \
                   "test('y', () => {})" "test(shim): another case"
     run_script "$root" shim >/dev/null
     if [ ! -s "$root/stub.log" ]; then
@@ -1509,7 +1548,7 @@ t_change_outside_the_pathspec_leaves_the_system_fresh() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     make_fresh_tree "$root"
     : > "$root/stub.log"
-    commit_change "$root" webapp/src/main.ts "export const w = 2" "feat(webapp): edit"
+    commit_change "$root" src/webapp/src/main.ts "export const w = 2" "feat(webapp): edit"
     run_script "$root" daemon >/dev/null
     if [ ! -s "$root/stub.log" ]; then
         pass "staleness: a commit outside the system's pathspec leaves it fresh"
@@ -1865,7 +1904,7 @@ fake_source_tree() {
 # locations, one per line.
 live_files() {
     local root="$1" dir
-    for dir in "$root/agent-shim/claude/shim/dist" "$root/webapp/dist" \
+    for dir in "$root/src/shim/claude/dist" "$root/src/webapp/dist" \
                "$root/daemon/bin" "$root/home/Zettel Home/bin"; do
         [ -d "$dir" ] && find "$dir" -type f
     done
@@ -2035,7 +2074,7 @@ t_out_reuses_every_installed_artifact_of_an_unchanged_tree() {
     # Under macOS's own bash 3.2: a service's reuse check passes no extra flag.
     log="$(SCRIPT_BASH=/bin/bash run_script "$root" --out "$out" shim webapp daemon store sidecar lock)"
     if ! grep -q '^npm run build' "$root/stub.log" && ! grep -q '^go build' "$root/stub.log" &&
-           [ "$(cat "$out/agent-shim/claude/shim/dist/main.js")" = "$(cat "$root/agent-shim/claude/shim/dist/main.js")" ] &&
+           [ "$(cat "$out/agent-shim/claude/shim/dist/main.js")" = "$(cat "$root/src/shim/claude/dist/main.js")" ] &&
            cmp -s "$root/daemon/bin/zettel" "$out/daemon/bin/zettel" &&
            cmp -s "$root/home/Zettel Home/bin/shim-lock" "$out/cache-bin/shim-lock" &&
            [ "$(outcome_of "$log" shim)" = reused ] && [ "$(outcome_of "$log" daemon)" = reused ] &&
@@ -2069,7 +2108,7 @@ t_out_reuse_stamps_the_staged_artifact_like_a_fresh_build() {
 
 t_out_reuse_takes_the_webapp_build_id_from_the_copied_dist() {
     local root out; root="$(new_staging_root fresh)"; STAGING_ROOT="$root"
-    write_webapp_index "$root/webapp/dist/index.html" InstalledHash9
+    write_webapp_index "$root/src/webapp/dist/index.html" InstalledHash9
     out="$root/staging"
     run_script "$root" --out "$out" webapp >/dev/null
     if ! grep -q '^npm run build' "$root/stub.log" &&
@@ -2550,7 +2589,7 @@ t_the_cleared_vitest_cache_is_the_one_every_package_uses() {
     cache="$(in_node_store print_vitest_cache)"
     # The value each module exports, never its source text: how a package
     # spells the path is its own.
-    for pkg in webapp agent-shim/claude/shim; do
+    for pkg in src/webapp src/shim/claude; do
         dir="$(cd "$THIS_DIR/../$pkg" && pwd -P)"
         named="$(node --disable-warning=ExperimentalWarning --input-type=module -e '
             const { vitestModuleCacheDir } = await import(process.argv[1]);
@@ -2732,7 +2771,7 @@ eed_fixture() {
     # /var/folders/.../T/) made this root carry a "//" the scripts' paths do
     # not, and EED_ROOT then stripped nothing.
     root="$(cd "$root" && pwd)"
-    mkdir -p "$root/bin" "$root/agent-shim/claude/shim" "$root/webapp" "$root/tests/e2e"
+    mkdir -p "$root/bin" "$root/src/shim/claude" "$root/src/webapp" "$root/tests/e2e"
     cp "$THIS_DIR/ensure-e2e-deps.sh" "$THIS_DIR/test-e2e.sh" "$root/bin/"
     cat > "$root/bin/ensure-deps.sh" <<'EOF'
 #!/bin/bash
@@ -2760,7 +2799,7 @@ t_ensure_e2e_deps_ensures_every_e2e_package() {
     local rc=0
     eed_run "$root" bash "$root/bin/ensure-e2e-deps.sh" || rc=$?
     if [ "$rc" -eq 0 ] &&
-        [ "$(cat "$root/log")" = "$(printf 'ensure-deps agent-shim/claude/shim\nensure-deps webapp')" ]; then
+        [ "$(cat "$root/log")" = "$(printf 'ensure-deps src/shim/claude\nensure-deps src/webapp')" ]; then
         pass "ensure-e2e-deps: the shim and the webapp are both ensured through ensure-deps.sh"
     else
         fail "ensure-e2e-deps: the shim and the webapp are both ensured through ensure-deps.sh" "rc=$rc log=$(cat "$root/log")"
@@ -2771,11 +2810,11 @@ t_ensure_e2e_deps_ensures_every_e2e_package() {
 t_ensure_e2e_deps_fails_naming_the_package() {
     local root; root="$(eed_fixture)"
     local rc=0
-    EED_FAIL_PACKAGE=agent-shim/claude/shim EED_FAIL_STATUS=5 \
+    EED_FAIL_PACKAGE=src/shim/claude EED_FAIL_STATUS=5 \
         eed_run "$root" bash "$root/bin/ensure-e2e-deps.sh" || rc=$?
     if [ "$rc" -eq 5 ] &&
-        grep -q 'ERROR: ensuring the npm deps of agent-shim/claude/shim .* failed with exit 5' "$root/stderr" &&
-        ! grep -q 'ensure-deps webapp' "$root/log"; then
+        grep -q 'ERROR: ensuring the npm deps of src/shim/claude .* failed with exit 5' "$root/stderr" &&
+        ! grep -q 'ensure-deps src/webapp' "$root/log"; then
         pass "ensure-e2e-deps: a failed package fails with its status, named, and stops there"
     else
         fail "ensure-e2e-deps: a failed package fails with its status, named, and stops there" "rc=$rc stderr=$(cat "$root/stderr")"
@@ -2788,7 +2827,7 @@ t_test_e2e_ensures_deps_before_the_suite() {
     local rc=0
     eed_run "$root" bash "$root/bin/test-e2e.sh" >/dev/null || rc=$?
     if [ "$rc" -eq 0 ] &&
-        [ "$(cat "$root/log")" = "$(printf 'ensure-deps agent-shim/claude/shim\nensure-deps webapp\ngo test ./... in e2e')" ]; then
+        [ "$(cat "$root/log")" = "$(printf 'ensure-deps src/shim/claude\nensure-deps src/webapp\ngo test ./... in e2e')" ]; then
         pass "test-e2e: the suite's npm deps are ensured before go test runs"
     else
         fail "test-e2e: the suite's npm deps are ensured before go test runs" "rc=$rc log=$(cat "$root/log")"
@@ -2799,7 +2838,7 @@ t_test_e2e_ensures_deps_before_the_suite() {
 t_test_e2e_never_runs_the_suite_without_its_deps() {
     local root; root="$(eed_fixture)"
     local rc=0
-    EED_FAIL_PACKAGE=webapp EED_FAIL_STATUS=4 \
+    EED_FAIL_PACKAGE=src/webapp EED_FAIL_STATUS=4 \
         eed_run "$root" bash "$root/bin/test-e2e.sh" >/dev/null || rc=$?
     if [ "$rc" -eq 4 ] && ! grep -q '^go ' "$root/log"; then
         pass "test-e2e: deps that cannot be ensured fail the suite before go test runs"
@@ -2862,19 +2901,19 @@ heal_fixture() {
     local root key entry
     root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     make_stubbed_tree "$root"; make_heal_npm "$root/stubs"
-    key="$(store_key_of "$root/webapp/package.json")"
+    key="$(store_key_of "$root/src/webapp/package.json")"
     entry="$root/store/webapp-$key"
     mkdir -p "$entry/node_modules"
-    cp "$root/webapp/package.json" "$entry/package.json"
-    rm -rf "$root/webapp/node_modules"
-    ln -s "$entry/node_modules" "$root/webapp/node_modules"
+    cp "$root/src/webapp/package.json" "$entry/package.json"
+    rm -rf "$root/src/webapp/node_modules"
+    ln -s "$entry/node_modules" "$root/src/webapp/node_modules"
     : > "$root/stub.log"
     echo "$root"
 }
 
 # heal_entry ROOT — the store entry heal_fixture's webapp links.
 heal_entry() {
-    echo "$1/store/webapp-$(store_key_of "$1/webapp/package.json")"
+    echo "$1/store/webapp-$(store_key_of "$1/src/webapp/package.json")"
 }
 
 # heal_lock ENTRY — the entry's repair lock, as lib-node-store.sh names it.
@@ -2885,8 +2924,8 @@ heal_lock() {
 t_heal_empty_entry_repaired() {
     local root entry; root="$(heal_fixture)"; entry="$(heal_entry "$root")"
     run_script "$root" deps >/dev/null 2>"$root/err"
-    if [ -f "$root/webapp/node_modules/.ok" ] && [ -L "$root/webapp/node_modules" ] &&
-           [ "$(readlink "$root/webapp/node_modules")" = "$entry/node_modules" ] &&
+    if [ -f "$root/src/webapp/node_modules/.ok" ] && [ -L "$root/src/webapp/node_modules" ] &&
+           [ "$(readlink "$root/src/webapp/node_modules")" = "$entry/node_modules" ] &&
            grep -q 'REPAIRING' "$root/err"; then
         pass "heal: an EMPTY store entry is repaired in place, loudly, and the link is kept"
     else
@@ -2956,13 +2995,13 @@ t_heal_removes_a_tree_retired_over_a_day_ago() {
 # package and link it to that lockfile's whole store entry. Echoes the entry.
 heal_lockfile_entry() {
     local root="$1" entry
-    echo '{"lockfileVersion":3,"packages":{"":{"name":"webapp"},"node_modules/a":{"version":"1.0.0","resolved":"r/a","integrity":"sha-a"}}}' > "$root/webapp/package-lock.json"
-    entry="$root/store/webapp-$(store_key_of "$root/webapp/package-lock.json")"
+    echo '{"lockfileVersion":3,"packages":{"":{"name":"webapp"},"node_modules/a":{"version":"1.0.0","resolved":"r/a","integrity":"sha-a"}}}' > "$root/src/webapp/package-lock.json"
+    entry="$root/store/webapp-$(store_key_of "$root/src/webapp/package-lock.json")"
     mkdir -p "$entry"
-    cp "$root/webapp/package.json" "$root/webapp/package-lock.json" "$entry/"
+    cp "$root/src/webapp/package.json" "$root/src/webapp/package-lock.json" "$entry/"
     ed_complete_tree "$entry/node_modules"
     echo mine > "$entry/node_modules/sentinel"
-    rm "$root/webapp/node_modules"; ln -s "$entry/node_modules" "$root/webapp/node_modules"
+    rm "$root/src/webapp/node_modules"; ln -s "$entry/node_modules" "$root/src/webapp/node_modules"
     echo "$entry"
 }
 
@@ -2973,7 +3012,7 @@ t_heal_repairs_a_record_of_another_lockfile() {
     sed -i.bak 's/1\.0\.0/2.0.0/' "$entry/node_modules/.package-lock.json"
     run_script "$root" deps >/dev/null 2>"$root/err"
     if [ ! -e "$entry/node_modules/sentinel" ] && grep -q '"version":"1.0.0"' "$entry/node_modules/.package-lock.json" &&
-           [ "$(readlink "$root/webapp/node_modules")" = "$entry/node_modules" ] &&
+           [ "$(readlink "$root/src/webapp/node_modules")" = "$entry/node_modules" ] &&
            grep -q '^\[node-store\].*node_modules/a is installed at 2.0.0 but package-lock.json names 1.0.0' "$root/err"; then
         pass "heal: an entry whose record is another lockfile's is repaired, naming the first package that differs"
     else
@@ -3005,7 +3044,7 @@ t_heal_a_fresh_install_is_complete_on_the_next_check() {
     : > "$root/stub.log"
     heal_ensure_deps "$root"
     if [ "$installs" -eq 1 ] && ! grep -qE 'npm (ci|install)' "$root/stub.log" && [ ! -s "$root/err" ] &&
-           [ -L "$root/webapp/node_modules" ]; then
+           [ -L "$root/src/webapp/node_modules" ]; then
         pass "heal: a tree npm has just installed is complete, and a second ensure-deps installs nothing"
     else
         fail "heal: a tree npm has just installed is complete, and a second ensure-deps installs nothing" "installs: $installs err: $(cat "$root/err") log: $(cat "$root/stub.log")"
@@ -3046,7 +3085,7 @@ case "${1:-}" in
 esac
 NPM
         LAND_AT="$at" ENTRY="$entry" heal_ensure_deps "$root"
-        if [ ! -L "$root/webapp/node_modules" ] || [ ! -f "$root/webapp/node_modules/.ok" ]; then
+        if [ ! -L "$root/src/webapp/node_modules" ] || [ ! -f "$root/src/webapp/node_modules/.ok" ]; then
             bad="$bad [after check $at: $(cat "$root/err")]"
         fi
         scrap "$root"
@@ -3144,13 +3183,13 @@ LINKS
 t_heal_a_changed_lockfile_relinks() {
     local root old new; root="$(heal_fixture)"; old="$(heal_lockfile_entry "$root")"
     touch -t 202001010000 "$old"
-    sed -i.bak 's/1\.0\.0/2.0.0/' "$root/webapp/package-lock.json"
-    new="$root/store/webapp-$(store_key_of "$root/webapp/package-lock.json")"
+    sed -i.bak 's/1\.0\.0/2.0.0/' "$root/src/webapp/package-lock.json"
+    new="$root/store/webapp-$(store_key_of "$root/src/webapp/package-lock.json")"
     # The run mints an entry, so it sweeps too: the old one, that nothing links
     # any more, stays for its grace window.
     WORKTREE_ROOTS="$root" run_script "$root" deps >"$root/out" 2>"$root/err"
-    if [ "$(readlink "$root/webapp/node_modules")" = "$new/node_modules" ] &&
-           grep -q '"version":"2.0.0"' "$root/webapp/node_modules/.package-lock.json" &&
+    if [ "$(readlink "$root/src/webapp/node_modules")" = "$new/node_modules" ] &&
+           grep -q '"version":"2.0.0"' "$root/src/webapp/node_modules/.package-lock.json" &&
            [ -f "$old/node_modules/sentinel" ] && grep -q "is another lockfile's" "$root/err" &&
            grep -q 'gc:' "$root/out" && ! grep -q 'INSTALL-THROUGH-LINK' "$root/stub.log"; then
         pass "deps: a changed lockfile links its own entry, installed when missing, and leaves the old one"
@@ -3162,10 +3201,10 @@ t_heal_a_changed_lockfile_relinks() {
 
 t_heal_a_changed_lockfile_links_an_entry_already_there() {
     local root old new; root="$(heal_fixture)"; old="$(heal_entry "$root")"; new="$(heal_lockfile_entry "$root")"
-    rm "$root/webapp/node_modules"; ln -s "$old/node_modules" "$root/webapp/node_modules"
+    rm "$root/src/webapp/node_modules"; ln -s "$old/node_modules" "$root/src/webapp/node_modules"
     run_script "$root" deps >/dev/null 2>"$root/err"
     # The old entry is broken, and stays so: nobody asked for its lockfile.
-    if [ "$(readlink "$root/webapp/node_modules")" = "$new/node_modules" ] && [ -f "$new/node_modules/sentinel" ] &&
+    if [ "$(readlink "$root/src/webapp/node_modules")" = "$new/node_modules" ] && [ -f "$new/node_modules/sentinel" ] &&
            [ -z "$(ls -A "$old/node_modules")" ] && ! grep -qE 'npm (ci|install)' "$root/stub.log"; then
         pass "deps: a changed lockfile links an entry another checkout installed, installing nothing"
     else
@@ -3176,9 +3215,9 @@ t_heal_a_changed_lockfile_links_an_entry_already_there() {
 
 t_heal_a_changed_lockfile_that_cannot_install_keeps_the_link() {
     local root old rc=0; root="$(heal_fixture)"; old="$(heal_lockfile_entry "$root")"
-    sed -i.bak 's/1\.0\.0/2.0.0/' "$root/webapp/package-lock.json"
+    sed -i.bak 's/1\.0\.0/2.0.0/' "$root/src/webapp/package-lock.json"
     NPM_FAIL_IN_TREES=1 run_script "$root" deps >/dev/null 2>"$root/err" || rc=$?
-    if [ "$rc" -ne 0 ] && [ "$(readlink "$root/webapp/node_modules")" = "$old/node_modules" ] &&
+    if [ "$rc" -ne 0 ] && [ "$(readlink "$root/src/webapp/node_modules")" = "$old/node_modules" ] &&
            [ -f "$old/node_modules/sentinel" ] && grep -q 'could not be installed' "$root/err"; then
         pass "deps: a changed lockfile whose entry cannot be installed fails loudly and keeps the old link"
     else
@@ -3190,9 +3229,9 @@ t_heal_a_changed_lockfile_that_cannot_install_keeps_the_link() {
 t_heal_a_link_outside_the_store_is_left_alone() {
     local root; root="$(heal_fixture)"
     mkdir -p "$root/elsewhere/node_modules"
-    rm "$root/webapp/node_modules"; ln -s "$root/elsewhere/node_modules" "$root/webapp/node_modules"
+    rm "$root/src/webapp/node_modules"; ln -s "$root/elsewhere/node_modules" "$root/src/webapp/node_modules"
     run_script "$root" deps >/dev/null 2>"$root/err"
-    if [ "$(readlink "$root/webapp/node_modules")" = "$root/elsewhere/node_modules" ] && ! grep -qE 'npm (ci|install)' "$root/stub.log"; then
+    if [ "$(readlink "$root/src/webapp/node_modules")" = "$root/elsewhere/node_modules" ] && ! grep -qE 'npm (ci|install)' "$root/stub.log"; then
         pass "deps: a link to a tree outside the store is left alone"
     else
         fail "deps: a link to a tree outside the store is left alone" "err: $(cat "$root/err")"
@@ -3293,13 +3332,13 @@ t_heal_failed_repair_fails_the_build_loudly() {
 heal_ensure_deps() {
     local root="$1"
     STUB_LOG="$root/stub.log" ZETTEL_NODE_STORE="$root/store" \
-        PATH="$root/stubs:$PATH" bash "$THIS_DIR/ensure-deps.sh" "$root/webapp" 2>"$root/err"
+        PATH="$root/stubs:$PATH" bash "$THIS_DIR/ensure-deps.sh" "$root/src/webapp" 2>"$root/err"
 }
 
 t_ensure_deps_repairs_a_broken_entry_keeping_the_link() {
     local root entry; root="$(heal_fixture)"; entry="$(heal_entry "$root")"
     heal_ensure_deps "$root"
-    if [ -L "$root/webapp/node_modules" ] && [ -f "$entry/node_modules/.ok" ] &&
+    if [ -L "$root/src/webapp/node_modules" ] && [ -f "$entry/node_modules/.ok" ] &&
            grep -q 'repaired the store entry' "$root/err" && ! grep -q 'INSTALL-THROUGH-LINK' "$root/stub.log"; then
         pass "ensure-deps: a broken store entry is repaired in place and the link is kept"
     else
@@ -3311,8 +3350,8 @@ t_ensure_deps_repairs_a_broken_entry_keeping_the_link() {
 t_ensure_deps_falls_back_loudly_when_the_repair_fails() {
     local root; root="$(heal_fixture)"
     NPM_FAIL_IN_TREES=1 heal_ensure_deps "$root"
-    if [ -d "$root/webapp/node_modules" ] && [ ! -L "$root/webapp/node_modules" ] &&
-           [ -f "$root/webapp/node_modules/.ok" ] && grep -q 'REPAIRING the store entry .* FAILED' "$root/err" &&
+    if [ -d "$root/src/webapp/node_modules" ] && [ ! -L "$root/src/webapp/node_modules" ] &&
+           [ -f "$root/src/webapp/node_modules/.ok" ] && grep -q 'REPAIRING the store entry .* FAILED' "$root/err" &&
            grep -q 'removing the LINK only' "$root/err"; then
         pass "ensure-deps: a failed repair falls back to a private install, loudly"
     else
@@ -3342,7 +3381,7 @@ NPM
 # heal_changed_lockfile ROOT — change the package's manifest, so its lockfile's
 # store entry is no longer the one node_modules links.
 heal_changed_lockfile() {
-    printf '{"name":"webapp","devDependencies":{"new":"1"}}\n' > "$1/webapp/package.json"
+    printf '{"name":"webapp","devDependencies":{"new":"1"}}\n' > "$1/src/webapp/package.json"
 }
 
 t_ensure_deps_links_the_changed_lockfiles_entry() {
@@ -3350,13 +3389,13 @@ t_ensure_deps_links_the_changed_lockfiles_entry() {
     for state in whole broken; do
         root="$(heal_fixture)"; old="$(heal_entry "$root")"
         heal_lock_aware_npm "$root"
-        [ "$state" = broken ] || cp "$root/webapp/package.json" "$old/node_modules/.package-lock.json"
+        [ "$state" = broken ] || cp "$root/src/webapp/package.json" "$old/node_modules/.package-lock.json"
         echo mine > "$old/node_modules/sentinel"
         heal_changed_lockfile "$root"
         new="$(heal_entry "$root")"
         heal_ensure_deps "$root"
-        if [ "$old" != "$new" ] && [ "$(readlink "$root/webapp/node_modules")" = "$new/node_modules" ] &&
-               cmp -s "$root/webapp/package.json" "$root/webapp/node_modules/.package-lock.json" &&
+        if [ "$old" != "$new" ] && [ "$(readlink "$root/src/webapp/node_modules")" = "$new/node_modules" ] &&
+               cmp -s "$root/src/webapp/package.json" "$root/src/webapp/node_modules/.package-lock.json" &&
                [ -f "$old/node_modules/sentinel" ] && ! grep -q 'INSTALL-THROUGH-LINK' "$root/stub.log" &&
                [ "$(grep -cE '^npm (ci|install)' "$root/stub.log")" -eq 1 ] && grep -q "is another lockfile's" "$root/err"; then
             pass "ensure-deps: a changed lockfile links its own store entry and leaves the old one, $state, alone"
@@ -3385,7 +3424,7 @@ NPM
     heal_changed_lockfile "$root"
     new="$(heal_entry "$root")"
     heal_ensure_deps "$root"
-    if [ -d "$root/webapp/node_modules" ] && [ ! -L "$root/webapp/node_modules" ] &&
+    if [ -d "$root/src/webapp/node_modules" ] && [ ! -L "$root/src/webapp/node_modules" ] &&
            [ -f "$new/node_modules/.package-lock.json" ] && ! grep -q 'INSTALL-THROUGH-LINK' "$root/stub.log" &&
            grep -q 'the store entry of this lockfile does not satisfy' "$root/err"; then
         pass "ensure-deps: a new link whose tree does not satisfy the package goes private, loudly"
@@ -3402,7 +3441,7 @@ t_ensure_deps_goes_private_when_its_own_lockfiles_entry_does_not_satisfy_it() {
     # The entry of this very lockfile is whole, yet this package's `npm ls`
     # fails through the link: its package.json and lockfile disagree. The
     # marker in the package is how the stub says so.
-    touch "$root/webapp/disagrees"
+    touch "$root/src/webapp/disagrees"
     cat > "$root/stubs/npm" <<'NPM'
 #!/bin/bash
 echo "npm $* @ $PWD" >> "$STUB_LOG"
@@ -3418,7 +3457,7 @@ exit 0
 NPM
     chmod +x "$root/stubs/npm"
     heal_ensure_deps "$root"
-    if [ -f "$entry/node_modules/sentinel" ] && [ ! -L "$root/webapp/node_modules" ] &&
+    if [ -f "$entry/node_modules/sentinel" ] && [ ! -L "$root/src/webapp/node_modules" ] &&
            grep -q 'its own lockfile but not this package' "$root/err"; then
         pass "ensure-deps: an entry of this lockfile that does not satisfy the package is left alone and the package goes private"
     else
@@ -3444,7 +3483,7 @@ seal_fixture() {
 
 # seal_entry_of ROOT — the store entry ROOT's webapp lockfile keys.
 seal_entry_of() {
-    echo "$1/store/webapp-$(store_key_of "$1/webapp/package-lock.json")"
+    echo "$1/store/webapp-$(store_key_of "$1/src/webapp/package-lock.json")"
 }
 
 # seal_unlocked TREE — print what of node_modules TREE may still be written,
@@ -3477,7 +3516,7 @@ EOF2
 # What npm does through a link: rewrite the record, empty a package, replace a
 # file, add a package.
 t_seal_a_write_through_a_link_changes_nothing() {
-    local root link before after bad=""; root="$(seal_fixture)"; link="$root/webapp/node_modules"
+    local root link before after bad=""; root="$(seal_fixture)"; link="$root/src/webapp/node_modules"
     run_script "$root" deps >/dev/null 2>"$root/err"
     before="$(seal_state "$link/")"
     ( echo '{}' > "$link/.package-lock.json" ) 2>/dev/null && bad="$bad record"
@@ -3495,7 +3534,7 @@ t_seal_a_write_through_a_link_changes_nothing() {
 
 t_seal_a_fresh_install_is_read_only() {
     local root entry left; root="$(seal_fixture)"; entry="$(seal_entry_of "$root")"
-    rm -rf "$entry" "$root/webapp/node_modules"
+    rm -rf "$entry" "$root/src/webapp/node_modules"
     run_script "$root" deps >/dev/null 2>"$root/err"
     left="$(seal_unlocked "$entry/node_modules/")"
     if [ -f "$entry/node_modules/.ok" ] && [ -z "$left" ]; then
@@ -3542,7 +3581,7 @@ t_seal_ensure_deps_locks_an_entry_installed_before() {
     heal_ensure_deps "$root"
     left="$(seal_unlocked "$entry/node_modules/")"
     heal_ensure_deps "$root"; again="$(cat "$root/err")"
-    if [ -z "$left" ] && [ -z "$again" ] && [ -L "$root/webapp/node_modules" ] && ! grep -qE 'npm (ci|install)' "$root/stub.log"; then
+    if [ -z "$left" ] && [ -z "$again" ] && [ -L "$root/src/webapp/node_modules" ] && ! grep -qE 'npm (ci|install)' "$root/stub.log"; then
         pass "read-only: ensure-deps makes a whole entry installed before read-only, once"
     else
         fail "read-only: ensure-deps makes a whole entry installed before read-only, once" "writable: $left second run: $again"
@@ -3634,10 +3673,10 @@ t_seal_breaking_a_dead_holders_lock_spares_a_new_one() {
 
 t_seal_a_private_install_stays_writable() {
     local root; root="$(seal_fixture)"
-    rm "$root/webapp/node_modules"
-    ed_complete_tree "$root/webapp/node_modules"
+    rm "$root/src/webapp/node_modules"
+    ed_complete_tree "$root/src/webapp/node_modules"
     heal_ensure_deps "$root"
-    if ( echo mine > "$root/webapp/node_modules/added" ) 2>/dev/null && [ -w "$root/webapp/node_modules/.package-lock.json" ]; then
+    if ( echo mine > "$root/src/webapp/node_modules/added" ) 2>/dev/null && [ -w "$root/src/webapp/node_modules/.package-lock.json" ]; then
         pass "read-only: a checkout's private install is left writable"
     else
         fail "read-only: a checkout's private install is left writable" "err: $(cat "$root/err")"
@@ -3649,14 +3688,14 @@ t_seal_a_changed_lockfile_installs_beside_a_locked_entry() {
     local root old new before; root="$(seal_fixture)"; old="$(seal_entry_of "$root")"
     run_script "$root" deps >/dev/null 2>"$root/err"
     before="$(seal_state "$old/node_modules/")"
-    sed -i.bak 's/1\.0\.0/2.0.0/' "$root/webapp/package-lock.json"; new="$(seal_entry_of "$root")"
+    sed -i.bak 's/1\.0\.0/2.0.0/' "$root/src/webapp/package-lock.json"; new="$(seal_entry_of "$root")"
     run_script "$root" deps >/dev/null 2>"$root/err"
-    if [ "$new" != "$old" ] && [ "$(readlink "$root/webapp/node_modules")" = "$new/node_modules" ] &&
+    if [ "$new" != "$old" ] && [ "$(readlink "$root/src/webapp/node_modules")" = "$new/node_modules" ] &&
            grep -q '"version":"2.0.0"' "$new/node_modules/.package-lock.json" && [ -z "$(seal_unlocked "$new/node_modules/")" ] &&
            [ "$(seal_state "$old/node_modules/")" = "$before" ]; then
         pass "read-only: a changed lockfile installs and links its own entry beside a locked one"
     else
-        fail "read-only: a changed lockfile installs and links its own entry beside a locked one" "link: $(readlink "$root/webapp/node_modules") err: $(cat "$root/err")"
+        fail "read-only: a changed lockfile installs and links its own entry beside a locked one" "link: $(readlink "$root/src/webapp/node_modules") err: $(cat "$root/err")"
     fi
     scrap "$root"
 }
@@ -3730,7 +3769,7 @@ t_seal_gc_keeps_an_entry_linked_during_the_sweep() {
     age_entries "$root/store"
     # The sweep measures an entry once it has judged it unreferenced: a checkout
     # links it right then.
-    printf '#!/usr/bin/env bash\nln -sfn "%s/node_modules" "%s/webapp/node_modules"\necho 1\n' "$dead" "$root" > "$root/stubs/du"
+    printf '#!/usr/bin/env bash\nln -sfn "%s/node_modules" "%s/src/webapp/node_modules"\necho 1\n' "$dead" "$root" > "$root/stubs/du"
     chmod +x "$root/stubs/du"
     WORKTREE_ROOTS="$root" run_script "$root" gc >"$root/gc.log" 2>&1
     if [ -d "$dead/node_modules" ] && grep -q 'keep webapp-deadbeefdeadbeef (referenced since' "$root/gc.log" &&
@@ -3744,10 +3783,10 @@ t_seal_gc_keeps_an_entry_linked_during_the_sweep() {
 
 t_seal_an_install_that_cannot_be_locked_links_nothing() {
     local root entry rc=0; root="$(seal_fixture)"; entry="$(seal_entry_of "$root")"
-    rm -rf "$entry" "$root/webapp/node_modules"
+    rm -rf "$entry" "$root/src/webapp/node_modules"
     seal_failing_chmod "$root/stubs"
     run_script "$root" deps >/dev/null 2>"$root/err" || rc=$?
-    if [ "$rc" -ne 0 ] && [ ! -e "$root/webapp/node_modules" ] && [ ! -e "$entry/node_modules" ] &&
+    if [ "$rc" -ne 0 ] && [ ! -e "$root/src/webapp/node_modules" ] && [ ! -e "$entry/node_modules" ] &&
            [ -z "$(ls -A "$entry/.trees")" ] && [ ! -e "$(heal_lock "$entry")" ] && grep -q 'could not make the fresh tree .* read-only' "$root/err"; then
         pass "read-only: an install that cannot be locked fails loudly and links nothing"
     else
@@ -3806,9 +3845,9 @@ t_looks_fresh_answers() {
     done <<'CASES'
 nothing changed|0|:
 an artifact older than its sources beside a newer stamp|0|touch -t 200001010000 "$ROOT/home/Zettel Home/bin/shim-lock"
-a page source|1|later "$ROOT/webapp/src/main.ts"
-the page itself|1|later "$ROOT/webapp/index.html"
-a shim configuration file|1|later "$ROOT/agent-shim/claude/shim/build-options.mjs"
+a page source|1|later "$ROOT/src/webapp/src/main.ts"
+the page itself|1|later "$ROOT/src/webapp/index.html"
+a shim configuration file|1|later "$ROOT/src/shim/claude/build-options.mjs"
 the generated messages a bundle takes in|1|later "$ROOT/proto/gen/ts/entry_pb.ts"
 the shared vocabulary a page takes in|1|later "$ROOT/proto/vocab/words.json"
 the server helper the page's configuration imports|1|later "$ROOT/bin/vite-server.mjs"
@@ -3816,7 +3855,7 @@ a helper of that helper|1|later "$ROOT/bin/require-background.mjs"
 an image the page draws|1|later "$ROOT/assets/glyphs/idle.svg"
 the deploy configuration the daemon carries|1|later "$ROOT/.zettel/lifecycle.yaml"
 no deploy configuration|0|rm "$ROOT/.zettel/lifecycle.yaml"
-a page test's coverage and caches|0|later "$ROOT/webapp/coverage/a.json" "$ROOT/webapp/.vite-cache/b" "$ROOT/webapp/node_modules/c"
+a page test's coverage and caches|0|later "$ROOT/src/webapp/coverage/a.json" "$ROOT/src/webapp/.vite-cache/b" "$ROOT/src/webapp/node_modules/c"
 a daemon source|1|later "$ROOT/daemon/cmd/zettel/main.go"
 a module the daemon compiles in|1|later "$ROOT/proto/helpers/go/walk.go"
 a module the vendor holder compiles in|1|later "$ROOT/src/logging/go/timestamp.go"
@@ -3905,6 +3944,7 @@ build_group_store_gc() {
     t_gc_collects_stranded_keeps_referenced
     t_gc_protects_symlink_target
     t_gc_protects_other_worktrees
+    t_gc_protects_retired_package_places
     t_gc_skips_when_lock_held
     t_gc_releases_lock
     t_gc_dry_run_deletes_nothing
@@ -4055,7 +4095,7 @@ t_out_reuses_from_the_installed_record() {
     local root out log; root="$(new_staging_root fresh)"; STAGING_ROOT="$root"
     mkdir -p "$root/bin/was"
     mv "$root/daemon/bin/zettel" "$root/daemon/bin/.source-tree" "$root/bin/was/"
-    printf '{"daemon":"bin/was/zettel","shim":"agent-shim/claude/shim/dist/main.js","webapp":"webapp/dist"}\n' \
+    printf '{"daemon":"bin/was/zettel","shim":"src/shim/claude/dist/main.js","webapp":"src/webapp/dist"}\n' \
         >"$root/.zettel/installed.json"
     out="$root/staging"
     log="$(run_script "$root" --out "$out" daemon)"
@@ -4075,7 +4115,7 @@ t_in_place_records_what_it_built() {
         >"$root/.zettel/installed.json"
     run_script "$root" daemon webapp >/dev/null
     recorded="$(jq -c . "$root/.zettel/installed.json")"
-    if [ "$recorded" = '{"daemon":"daemon/bin/zettel","shim":"bin/was/main.js","webapp":"webapp/dist"}' ]; then
+    if [ "$recorded" = '{"daemon":"daemon/bin/zettel","shim":"bin/was/main.js","webapp":"src/webapp/dist"}' ]; then
         pass "record: a build in place records where it installed what it built"
     else
         fail "record: a build in place records where it installed what it built" "record: $recorded"
@@ -4402,7 +4442,7 @@ t_webapp_failed_typecheck_fails_the_build() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     make_stubbed_tree "$root"; : > "$root/stub.log"
     if ! FAKE_TYPECHECK_FAIL=1 run_script "$root" webapp >/dev/null 2>&1 &&
-           [ ! -e "$root/webapp/dist/.source-tree" ]; then
+           [ ! -e "$root/src/webapp/dist/.source-tree" ]; then
         pass "webapp: a failed seeded typecheck fails the build and stamps nothing"
     else
         fail "webapp: a failed seeded typecheck fails the build and stamps nothing" "stub.log: $(cat "$root/stub.log")"

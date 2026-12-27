@@ -4,7 +4,7 @@ import { create } from "@bufbuild/protobuf";
 import {
   ArrangeSidebarResponseSchema,
   type ArrangeSidebarRequest,
-} from "../../../proto/gen/ts/zettel/v1/endpoint_arrange_sidebar_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_arrange_sidebar_pb";
 import { disposeWorkspaceRoster, drawWorkspaceRoster } from "../../src/sidebar/roster.js";
 import {
   bucketOf,
@@ -16,16 +16,16 @@ import {
   subsectionItems,
 } from "../../src/sidebar/subsections.js";
 import { createRosterDrawer } from "../../src/sidebar/roster.js";
-import { type RosterRow } from "../../../proto/gen/ts/frontend/v1/sidebar_pb";
+import { type RosterRow } from "../../../../proto/gen/ts/frontend/v1/sidebar_pb";
 import {
   SetWorkspaceOneShotResponseSchema,
   type SetWorkspaceOneShotRequest,
-} from "../../../proto/gen/ts/zettel/v1/endpoint_set_workspace_one_shot_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_set_workspace_one_shot_pb";
 import {
   SetWorkspaceParentResponseSchema,
   type SetWorkspaceParentRequest,
   type SetWorkspaceParentResponse,
-} from "../../../proto/gen/ts/zettel/v1/endpoint_set_workspace_parent_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_set_workspace_parent_pb";
 import {
   DRAG_GHOST_CLASS,
   DRAG_GHOST_INTO_CLASS,
@@ -38,8 +38,8 @@ import type { RailContext, SidebarContext } from "../../src/sidebar/context.js";
 import { frameQueue } from "../frame-queue.js";
 import { queryAll } from "../../src/dom.js";
 import { spyLog } from "../log-spy.js";
-import { UpdateSidebarViewResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_update_sidebar_view_pb";
-import { SelectInEditorResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_select_in_editor_pb";
+import { UpdateSidebarViewResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_update_sidebar_view_pb";
+import { SelectInEditorResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_select_in_editor_pb";
 import { MalformedView } from "../../src/rpc/malformed.js";
 import { cascadedValue, inRail } from "../stylesheet.js";
 import {
@@ -55,7 +55,7 @@ import {
 } from "./harness.js";
 import { boxAt, boxRect } from "../dom-rect.js";
 import { withRepositoryBlocks } from "../roster-families.js";
-import type { RosterOpenRow } from "../../../proto/gen/ts/frontend/v1/sidebar_pb";
+import type { RosterOpenRow } from "../../../../proto/gen/ts/frontend/v1/sidebar_pb";
 import { REPOSITORY_BLOCK_CLASS } from "../../src/sidebar/row.js";
 import { EMPTY_SUBSECTION_ATTRIBUTE } from "../../src/sidebar/band-fit.js";
 import { FOLD_HIDES_ATTRIBUTE, FOLD_HIDES_CLASS } from "../../src/sidebar/fold-hides.js";

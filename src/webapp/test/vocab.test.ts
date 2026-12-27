@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { RosterRowSchema } from "../../proto/gen/ts/frontend/v1/sidebar_pb";
-import { FooterStatusSchema } from "../../proto/gen/ts/frontend/v1/footer_pb";
+import { RosterRowSchema } from "../../../proto/gen/ts/frontend/v1/sidebar_pb";
+import { FooterStatusSchema } from "../../../proto/gen/ts/frontend/v1/footer_pb";
 import {
   FeedOutcomeMarkerSchema,
   FeedShellSchema,
@@ -9,9 +9,9 @@ import {
   FeedShellCompletedSchema,
   FeedSubagentSchema,
   FeedSubagentSettledSchema,
-} from "../../proto/gen/ts/frontend/v1/feed_pb";
-import renderColors from "../../proto/vocab/render-colors.json";
-import paintClasses from "../../proto/vocab/paint-classes.json";
+} from "../../../proto/gen/ts/frontend/v1/feed_pb";
+import renderColors from "../../../proto/vocab/render-colors.json";
+import paintClasses from "../../../proto/vocab/paint-classes.json";
 import { MalformedView } from "../src/rpc/malformed.js";
 import { ForwardingLogger, setLogger } from "../src/log.js";
 import { mediaBlocksOf } from "./css-text.js";

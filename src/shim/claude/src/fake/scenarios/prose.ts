@@ -35,7 +35,7 @@ export const MARKDOWN_SHOWCASE = [
   // DOTLESS LABELS, because that is the metaprompt's own tree shape: `1 🌳 …`,
   // `├── 1.1 …`. A trailing dot leaves the root line no longer an emoji root
   // to the webapp's own detector — `dottedLabelEnd` in
-  // webapp/src/metaprompt-tree.ts stops at a dot no digit follows — and the
+  // src/webapp/src/metaprompt-tree.ts stops at a dot no digit follows — and the
   // showcase then draws as an ordinary markdown list rather than the tree it
   // exists to demonstrate.
   "1 🌳 A bare Unicode tree, the shape the metaprompt answers in.",
@@ -50,7 +50,7 @@ export const MARKDOWN_SHOWCASE = [
 
 /**
  * A column width at least as wide as any bubble the webapp's test layouts
- * measure a metaprompt tree's budget in (webapp/test/tree-layout.ts). The
+ * measure a metaprompt tree's budget in (src/webapp/test/tree-layout.ts). The
  * showcase carries branches WIDER than this so that the webapp's wrap is
  * exercised by every consumer that draws `!md`; the test beside this scenario
  * pins that the showcase still does.

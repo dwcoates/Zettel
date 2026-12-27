@@ -20,7 +20,7 @@
  */
 import { CONVERSATION_DRAWN_ATTRIBUTE } from "../feed/conversation-drawn.js";
 import { LEVEL_WINDOW_OPERATION, createLogger } from "../log.js";
-import type { AppliedLevel, LevelWindow, WindowLevel } from "../../../src/logging/ts/level-window.js";
+import type { AppliedLevel, LevelWindow, WindowLevel } from "../../../logging/ts/level-window.js";
 import { pageFrame } from "../frame.js";
 import { overlayDismissal } from "../overlay/dismiss.js";
 import type { PresenceSource } from "../presence.js";
@@ -31,7 +31,7 @@ import { createCallAnswers, runQueuedCalls } from "./answers.js";
 import { reportFirstPaint, type FirstPaintEnv } from "./first-paint.js";
 import { pageMutationObserver } from "../dom.js";
 import { fromJson, type JsonObject } from "@bufbuild/protobuf";
-import { UserSaidSchema } from "../../../proto/gen/ts/conversation/v1/user_pb";
+import { UserSaidSchema } from "../../../../proto/gen/ts/conversation/v1/user_pb";
 import type { EditorIngressEntry, EditorIngressView } from "../held/editor-ingress.js";
 import type { EditorNotices } from "../footer/editor-notice.js";
 import type { HeldIngressWireEntry } from "./protocol.js";

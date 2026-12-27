@@ -42,7 +42,7 @@
  * the latch waits for its answer.
  */
 import type { PushShape, StreamCostMeter } from "../stream-cost.js";
-import type { WorkspaceRef } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
+import type { WorkspaceRef } from "../../../../proto/gen/ts/workspace/v1/workspace_pb";
 import type { Ticker } from "../clock.js";
 import type { FailureSink } from "../failure/sink.js";
 import type { PageSeen } from "../page-seen.js";

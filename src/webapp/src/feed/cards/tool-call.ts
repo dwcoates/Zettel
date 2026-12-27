@@ -56,7 +56,7 @@ import {
   type FeedToolCallReturned,
   type FeedToolCallRunning,
   type FeedToolCallTextOutput,
-} from "../../../../proto/gen/ts/frontend/v1/feed_pb";
+} from "../../../../../proto/gen/ts/frontend/v1/feed_pb";
 import { formatTickedAge } from "../../duration.js";
 import { drawFeedImageBlock } from "../rows/blocks.js";
 import { drawFeedShellExit } from "./shell.js";

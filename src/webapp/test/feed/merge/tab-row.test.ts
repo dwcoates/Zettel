@@ -9,7 +9,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { drawFeedMergeTabRow } from "../../../src/feed/merge/tab-row.js";
 import { create } from "@bufbuild/protobuf";
-import { ReadMergeTestsRunOutputResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_read_merge_tests_run_output_pb";
+import { ReadMergeTestsRunOutputResponseSchema } from "../../../../../proto/gen/ts/zettel/v1/endpoint_read_merge_tests_run_output_pb";
 import { harness, rowContext, type FeedScript } from "../harness.js";
 import { FakeSubfeed, tabRow, type TabSpec } from "./fixtures.js";
 

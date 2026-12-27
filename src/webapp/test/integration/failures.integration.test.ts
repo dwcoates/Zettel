@@ -13,8 +13,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   FeedTurnEndedErroredSchema,
   FeedPageErrorSchema,
-} from "../../../proto/gen/ts/frontend/v1/feed_pb";
-import { FailureKindSchema } from "../../../proto/gen/ts/frontend/v1/failure_pb";
+} from "../../../../proto/gen/ts/frontend/v1/feed_pb";
+import { FailureKindSchema } from "../../../../proto/gen/ts/frontend/v1/failure_pb";
 
 import { filedFailureText, sharedMount, startHarness, type Harness } from "./harness";
 import { ROOT_FEED } from "./fake-daemon";

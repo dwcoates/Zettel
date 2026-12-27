@@ -9,7 +9,7 @@
 // someone's feed.
 //
 // THE SHIM'S LIVE TAIL MAPS LINES THE SAME WAY in TypeScript
-// (agent-shim/claude/shim/src/store/reader.ts, toHistoryEntryAt). A page and a
+// (src/shim/claude/src/store/reader.ts, toHistoryEntryAt). A page and a
 // tail must render one stored line identically; history_test.go's golden
 // cases are shared with the shim's reader tests through testdata, so the two
 // copies cannot drift apart unnoticed.

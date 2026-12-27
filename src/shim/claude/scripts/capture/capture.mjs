@@ -76,7 +76,7 @@ import {
   wipeSeededCredentials,
 } from "./auth.mjs";
 
-import { zettelStateDir } from "../../../../../src/logging/ts/home.ts";
+import { zettelStateDir } from "../../../../logging/ts/home.ts";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 

@@ -572,7 +572,7 @@ func indexOf(haystack, needle string) int {
 // metaprompt is one bare Unicode tree; the daemon serves it VERBATIM on the
 // settled arm, exactly as it serves the streaming delta and the failure arm,
 // because only the webapp can wrap the tree to the bubble's true live width
-// and re-flow it on resize (webapp/src/metaprompt-tree.ts).
+// and re-flow it on resize (src/webapp/src/metaprompt-tree.ts).
 
 // settle delivers one settled response carrying markdown and answers what the
 // bubble now holds.

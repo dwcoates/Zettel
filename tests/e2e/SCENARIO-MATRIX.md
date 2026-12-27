@@ -17,8 +17,8 @@ is no longer maintained by hand; it is regenerated:
 ## What is derived, and from where
 
 - **The canonical scenario list** comes from the mocked vendor's own source,
-  `agent-shim/claude/shim/src/fake/scenarios/*.ts`, cross-checked against the
-  registry-GENERATED prompt table in `agent-shim/claude/shim/AGENTS.md` (that
+  `src/shim/claude/src/fake/scenarios/*.ts`, cross-checked against the
+  registry-GENERATED prompt table in `src/shim/claude/AGENTS.md` (that
   table is rendered by `scripts/scenario-table.ts` from `SCENARIOS`, and
   `test/fake/registry.test.ts` asserts the committed copy matches the
   renderer in both directions). Two independent readings of one registry: a
@@ -62,14 +62,14 @@ Two further limits, stated rather than hidden:
   **OR a step retired to a system's own tier pins replacements proving both
   halves** (section (f); owner ruling, 2026-11-13).
   - The e2e columns are Go (`tests/e2e/*_e2e_test.go`) and webapp
-    (`webapp/test/webapp-layer/*.layer.test.ts`, only the files a Go test of
+    (`src/webapp/test/webapp-layer/*.layer.test.ts`, only the files a Go test of
     the e2e package starts by name).
     The Emacs e2e column left with the Emacs e2e layer (removed 2026-11-13,
     `tests/e2e/AGENTS.md`): Emacs's own behavior is ERT's against the fake daemon,
     and no layer here drives Emacs.
   - The halves are goldens in `tests/testdata/scenario-goldens/<scenario>/`:
     `frames.json` is the shim's half, what its fold produces for the scenario
-    (`agent-shim/claude/shim/test/fake/goldens.test.ts`); `feed.json` is the
+    (`src/shim/claude/test/fake/goldens.test.ts`); `feed.json` is the
     daemon's half, what its root feed draws from those same frames
     (`daemon/internal/scenariogolden`). `tree/` is what the scenario's vendor
     writes on disk, which the sidecar converts
@@ -145,7 +145,7 @@ Two further limits, stated rather than hidden:
 | `!fail-hook-stopped` | ungrounded | — | — | ✓ | ✓ | turn-failure | Both halves are pinned by its goldens (frames.json, feed.json); the `turn-failure` seam crosses no process the goldens leave out. | covered |
 | `!fail-image` | ungrounded | — | — | ✓ | ✓ | turn-failure | Both halves are pinned by its goldens (frames.json, feed.json); the `turn-failure` seam crosses no process the goldens leave out. | covered |
 | `!fail-malformed-tool-use` | ungrounded | — | — | ✓ | ✓ | turn-failure | Both halves are pinned by its goldens (frames.json, feed.json); the `turn-failure` seam crosses no process the goldens leave out. | covered |
-| `e2e-fail-this-turn` (marker) | ungrounded | — | — | — | — | — | Retired from e2e (section (f)); both halves are proven at the integration tier by `-vitest agent-shim/claude/shim/test/fake/registry.test.ts=selection selects the failing turn from a marker buried in prose`, `-go daemon/internal/merge=TestPrePromptFailureFailsTheRun`, `-go daemon/internal/merge=TestAFailedPromptHooksTabSettlesFailed`. | covered |
+| `e2e-fail-this-turn` (marker) | ungrounded | — | — | — | — | — | Retired from e2e (section (f)); both halves are proven at the integration tier by `-vitest src/shim/claude/test/fake/registry.test.ts=selection selects the failing turn from a marker buried in prose`, `-go daemon/internal/merge=TestPrePromptFailureFailsTheRun`, `-go daemon/internal/merge=TestAFailedPromptHooksTabSettlesFailed`. | covered |
 | `!fail-max-turns` | grounded | — | — | ✓ | ✓ | turn-failure | Both halves are pinned by its goldens (frames.json, feed.json); the `turn-failure` seam crosses no process the goldens leave out. | covered |
 | `!fail-model` | ungrounded | — | — | ✓ | ✓ | turn-failure | Both halves are pinned by its goldens (frames.json, feed.json); the `turn-failure` seam crosses no process the goldens leave out. | covered |
 | `!fail-prompt-too-long` | ungrounded | — | — | ✓ | ✓ | turn-failure | Both halves are pinned by its goldens (frames.json, feed.json); the `turn-failure` seam crosses no process the goldens leave out. | covered |
@@ -171,7 +171,7 @@ Two further limits, stated rather than hidden:
 | `!hook-failed` | grounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam crosses no process the goldens leave out. | covered |
 | `!hook-success` | grounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam crosses no process the goldens leave out. | covered |
 | `!ide-diagnostics` | grounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam crosses no process the goldens leave out. | covered |
-| `!ide-diagnostics-write` | grounded | — | — | — | — | — | Retired from e2e (section (f)); its shim half is proven at the integration tier and its daemon half by a unit test: `-vitest agent-shim/claude/shim/test/integration/scenario-frames.test.ts=the vendor's diagnostics report after a Write arrives as AgentWrite.diagnostics on the write call's own activity, after its settled success`, `-go daemon/internal/resolve/feed=TestDiagnosticsAmendTheSettledCardTheyFollow`. | covered |
+| `!ide-diagnostics-write` | grounded | — | — | — | — | — | Retired from e2e (section (f)); its shim half is proven at the integration tier and its daemon half by a unit test: `-vitest src/shim/claude/test/integration/scenario-frames.test.ts=the vendor's diagnostics report after a Write arrives as AgentWrite.diagnostics on the write call's own activity, after its settled success`, `-go daemon/internal/resolve/feed=TestDiagnosticsAmendTheSettledCardTheyFollow`. | covered |
 | `!interrupt` | grounded | — | — | ✓ | ✓ | interrupt-live-tool | Both halves are pinned by its goldens (frames.json, feed.json); the `interrupt-live-tool` seam is wired by TestLanding/ADeployOverARunningTurnHandsItOverAndEndsNothing. | covered |
 | `!keepalive` | ungrounded | — | — | ✓ | ✓ | keepalive-marker | Both halves are pinned by its goldens (frames.json, feed.json); the `keepalive-marker` seam is held on each side by the tests seamFamilies pins. | covered |
 | `!max-tokens` | grounded | — | — | ✓ | ✓ | turn-failure | Both halves are pinned by its goldens (frames.json, feed.json); the `turn-failure` seam crosses no process the goldens leave out. | covered |
@@ -190,7 +190,7 @@ Two further limits, stated rather than hidden:
 | `!perm-answered-remotely` | ungrounded | — | — | — | — | — | No counted e2e layer drives this scenario, and its halves are not both pinned and joined. | uncovered |
 | `!perm-deny-policy` | grounded | — | — | ✓ | ✓ | answer-path | Both halves are pinned by its goldens (frames.json, feed.json); the `answer-path` seam is wired by TestLanding/ADeployOverARunningTurnHandsItOverAndEndsNothing. | covered |
 | `!perm-deny-user` | grounded | — | — | ✓ | ✓ | answer-path | Both halves are pinned by its goldens (frames.json, feed.json); the `answer-path` seam is wired by TestLanding/ADeployOverARunningTurnHandsItOverAndEndsNothing. | covered |
-| `!perm-hold` | grounded | daemonstop_e2e_test.go | — | — | — | — | Go: TestDaemonLifecycle/HostRequestedStopLeavesNoProcessBehind parks the workspace on this ask nobody answers and asserts the host's stop leaves no process of the world running. The open card's buttons are pinned in webapp/test/feed/asks/permission.test.ts. Emacs: the attention marker and its blink schedule are pinned in ERT (test-integration-roster.el, test-status.el). | covered |
+| `!perm-hold` | grounded | daemonstop_e2e_test.go | — | — | — | — | Go: TestDaemonLifecycle/HostRequestedStopLeavesNoProcessBehind parks the workspace on this ask nobody answers and asserts the host's stop leaves no process of the world running. The open card's buttons are pinned in src/webapp/test/feed/asks/permission.test.ts. Emacs: the attention marker and its blink schedule are pinned in ERT (test-integration-roster.el, test-status.el). | covered |
 | `!perm-no-standing` | ungrounded | — | — | — | — | — | No counted e2e layer drives this scenario. | uncovered |
 | `!perm-remote-interrupt` | ungrounded | — | — | — | — | — | No counted e2e layer drives this scenario, and its halves are not both pinned and joined. | uncovered |
 | `!perm-undecidable` | ungrounded | — | — | ✓ | ✓ | answer-path | Both halves are pinned by its goldens (frames.json, feed.json); the `answer-path` seam is wired by TestLanding/ADeployOverARunningTurnHandsItOverAndEndsNothing. | covered |
@@ -200,7 +200,7 @@ Two further limits, stated rather than hidden:
 | `!push-sent` | grounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam crosses no process the goldens leave out. | covered |
 | `!push-user-present` | grounded | — | — | ✓ | ✓ | stream-tool-card | Both halves are pinned by its goldens (frames.json, feed.json); the `stream-tool-card` seam crosses no process the goldens leave out. | covered |
 | `!query-eof` | ungrounded | — | — | ✓ | ✓ | query-death | Both halves are pinned by its goldens (frames.json, feed.json); the `query-death` seam crosses no process the goldens leave out. | covered |
-| `!query-eof-mid-ask` | ungrounded | — | — | — | — | — | Retired from e2e (section (f)); its shim half is proven at the integration tier and its daemon half by a unit test: `-vitest agent-shim/claude/shim/test/integration/scenario-frames.test.ts=a query that dies with a permission ask open opens the ask, then settles it abandoned before the turn ends`, `-go daemon/internal/resolve/feed=TestAnAskADyingQuerySettledStaysOneDeniedCardBesideTheTerminal`. | covered |
+| `!query-eof-mid-ask` | ungrounded | — | — | — | — | — | Retired from e2e (section (f)); its shim half is proven at the integration tier and its daemon half by a unit test: `-vitest src/shim/claude/test/integration/scenario-frames.test.ts=a query that dies with a permission ask open opens the ask, then settles it abandoned before the turn ends`, `-go daemon/internal/resolve/feed=TestAnAskADyingQuerySettledStaysOneDeniedCardBesideTheTerminal`. | covered |
 | `!query-fail` | ungrounded | — | — | ✓ | ✓ | query-death | Both halves are pinned by its goldens (frames.json, feed.json); the `query-death` seam crosses no process the goldens leave out. | covered |
 | `!queue-vendor-turn` | ungrounded | — | — | — | — | — | No counted e2e layer drives this scenario, its halves are not both pinned and joined, and no retired step's replacements prove both. | uncovered |
 | `!rate-limit` | ungrounded | — | — | ✓ | ✓ | session-footer | Both halves are pinned by its goldens (frames.json, feed.json); the `session-footer` seam is held on each side by the tests seamFamilies pins. | covered |
@@ -229,9 +229,9 @@ Two further limits, stated rather than hidden:
 | `!stop-on-rewind` | ungrounded | — | — | — | — | — | No counted e2e layer drives this scenario, its halves are not both pinned and joined, and no retired step's replacements prove both. | uncovered |
 | `!subagent` | grounded | — | — | ✓ | ✓ | subagent-frames | Both halves are pinned by its goldens (frames.json, feed.json); the `subagent-frames` seam crosses no process the goldens leave out. | covered |
 | `!subagent-detached` | grounded | — | — | ✓ | ✓ | subagent-file | Both halves are pinned by its goldens (frames.json, feed.json); the `subagent-file` seam crosses no process the goldens leave out. | covered |
-| `!subagent-detached-hold` | ungrounded | — | — | — | — | — | Retired from e2e (section (f)); both halves are proven at the integration tier by `-vitest agent-shim/claude/shim/test/integration/turn.test.ts=KillTurn unforced, it interrupts a turn beside its own live background agent and the agent runs on`, `-go daemon/internal/promptqueue=TestInterjectKillsTheRunningTurnUnforced`. | covered |
+| `!subagent-detached-hold` | ungrounded | — | — | — | — | — | Retired from e2e (section (f)); both halves are proven at the integration tier by `-vitest src/shim/claude/test/integration/turn.test.ts=KillTurn unforced, it interrupts a turn beside its own live background agent and the agent runs on`, `-go daemon/internal/promptqueue=TestInterjectKillsTheRunningTurnUnforced`. | covered |
 | `!subagent-detached-live` | ungrounded | — | — | — | — | — | No counted e2e layer drives this scenario, and its halves are not both pinned and joined. | uncovered |
-| `!subagent-detached-utterance` | grounded-in-shape | — | — | — | — | — | Retired from e2e (section (f)); both halves are proven at the integration tier by `-vitest agent-shim/claude/shim/test/integration/detached.test.ts=reconciliation at session start a subagent the replaced CLI process ran is closed at revival, never re-adopted`, `-go daemon/internal/resolve/feed=TestSubagentFailureOutcomeCarriesEachLostArm`. | covered |
+| `!subagent-detached-utterance` | grounded-in-shape | — | — | — | — | — | Retired from e2e (section (f)); both halves are proven at the integration tier by `-vitest src/shim/claude/test/integration/detached.test.ts=reconciliation at session start a subagent the replaced CLI process ran is closed at revival, never re-adopted`, `-go daemon/internal/resolve/feed=TestSubagentFailureOutcomeCarriesEachLostArm`. | covered |
 | `!subagent-failed` | ungrounded | — | — | ✓ | ✓ | subagent-file | Both halves are pinned by its goldens (frames.json, feed.json); the `subagent-file` seam crosses no process the goldens leave out. | covered |
 | `!subagent-interleaved` | grounded-in-shape | — | — | ✓ | ✓ | subagent-frames | Both halves are pinned by its goldens (frames.json, feed.json); the `subagent-frames` seam crosses no process the goldens leave out. | covered |
 | `!subagent-network-failed` | grounded | — | — | — | — | — | No counted e2e layer drives this scenario; the shim integration suite drives it (test/integration/detached.test.ts). Grounded in the 2026-09-27 outage's production records, not a capture. | uncovered |
@@ -321,7 +321,7 @@ _None._
 
 ## (d) Ungrounded fakes (no real capture backs them)
 
-Reproduced from `agent-shim/claude/shim/AGENTS.md` and
+Reproduced from `src/shim/claude/AGENTS.md` and
 `testdata/captures/MANIFEST.md`; "what a real capture would need" is this
 report's own inference from each scenario's declared shape, not a landed
 plan.
@@ -400,13 +400,13 @@ counts its scenario covered (owner ruling, 2026-11-13).
 
 | Retired step | Scenario | Replacement tests |
 |---|---|---|
-| `TestFaults/QueryEofMidAskDeniesTheOpenAsk` | `!query-eof-mid-ask` | `-vitest agent-shim/claude/shim/test/integration/scenario-frames.test.ts=a query that dies with a permission ask open opens the ask, then settles it abandoned before the turn ends`, `-go daemon/internal/resolve/feed=TestAnAskADyingQuerySettledStaysOneDeniedCardBesideTheTerminal` |
-| `TestFaults/HookBlocked` | `!hook-blocked` | `-vitest agent-shim/claude/shim/test/integration/scenario-frames.test.ts=a blocking PostToolUse hook around an Edit announces its firing and then states the refusal on the same activity`, `-vitest agent-shim/claude/shim/test/integration/scenario-frames.test.ts=a blocking PostToolUse hook around an Edit settles the gated Edit as a failure while the turn still concludes`, `-go daemon/internal/resolve/feed=TestABlockingHookDrawsItsOwnStatedReason` |
-| `TestFaults/HookFailed` | `!hook-failed` | `-vitest agent-shim/claude/shim/test/integration/scenario-frames.test.ts=a failing SessionStart hook states a non-blocking error carrying its exit code and its stderr`, `-vitest agent-shim/claude/shim/test/integration/scenario-frames.test.ts=a failing SessionStart hook blocks nothing: the turn concludes`, `-go daemon/internal/resolve/feed=TestAFailingHookDrawsItsExitChipAndCappedOutput` |
-| `TestTurns/IdeDiagnosticsAfterWrite` | `!ide-diagnostics-write` | `-vitest agent-shim/claude/shim/test/integration/scenario-frames.test.ts=the vendor's diagnostics report after a Write arrives as AgentWrite.diagnostics on the write call's own activity, after its settled success`, `-go daemon/internal/resolve/feed=TestDiagnosticsAmendTheSettledCardTheyFollow` |
-| `TestLanding/FailMarkerFailsAPreDeployHooksDeploy` | `e2e-fail-this-turn` (marker) | `-vitest agent-shim/claude/shim/test/fake/registry.test.ts=selection selects the failing turn from a marker buried in prose`, `-go daemon/internal/merge=TestPrePromptFailureFailsTheRun`, `-go daemon/internal/merge=TestAFailedPromptHooksTabSettlesFailed` |
-| `TestSubagents/SubagentDetachedSurvivesAnInterjection` | `!subagent-detached-hold` | `-vitest agent-shim/claude/shim/test/integration/turn.test.ts=KillTurn unforced, it interrupts a turn beside its own live background agent and the agent runs on`, `-go daemon/internal/promptqueue=TestInterjectKillsTheRunningTurnUnforced` |
-| `TestSubagents/ADetachedSubagentWhoseProcessDiedIsNotLiveAfterAColdBoot` | `!subagent-detached-utterance` | `-vitest agent-shim/claude/shim/test/integration/detached.test.ts=reconciliation at session start a subagent the replaced CLI process ran is closed at revival, never re-adopted`, `-go daemon/internal/resolve/feed=TestSubagentFailureOutcomeCarriesEachLostArm` |
+| `TestFaults/QueryEofMidAskDeniesTheOpenAsk` | `!query-eof-mid-ask` | `-vitest src/shim/claude/test/integration/scenario-frames.test.ts=a query that dies with a permission ask open opens the ask, then settles it abandoned before the turn ends`, `-go daemon/internal/resolve/feed=TestAnAskADyingQuerySettledStaysOneDeniedCardBesideTheTerminal` |
+| `TestFaults/HookBlocked` | `!hook-blocked` | `-vitest src/shim/claude/test/integration/scenario-frames.test.ts=a blocking PostToolUse hook around an Edit announces its firing and then states the refusal on the same activity`, `-vitest src/shim/claude/test/integration/scenario-frames.test.ts=a blocking PostToolUse hook around an Edit settles the gated Edit as a failure while the turn still concludes`, `-go daemon/internal/resolve/feed=TestABlockingHookDrawsItsOwnStatedReason` |
+| `TestFaults/HookFailed` | `!hook-failed` | `-vitest src/shim/claude/test/integration/scenario-frames.test.ts=a failing SessionStart hook states a non-blocking error carrying its exit code and its stderr`, `-vitest src/shim/claude/test/integration/scenario-frames.test.ts=a failing SessionStart hook blocks nothing: the turn concludes`, `-go daemon/internal/resolve/feed=TestAFailingHookDrawsItsExitChipAndCappedOutput` |
+| `TestTurns/IdeDiagnosticsAfterWrite` | `!ide-diagnostics-write` | `-vitest src/shim/claude/test/integration/scenario-frames.test.ts=the vendor's diagnostics report after a Write arrives as AgentWrite.diagnostics on the write call's own activity, after its settled success`, `-go daemon/internal/resolve/feed=TestDiagnosticsAmendTheSettledCardTheyFollow` |
+| `TestLanding/FailMarkerFailsAPreDeployHooksDeploy` | `e2e-fail-this-turn` (marker) | `-vitest src/shim/claude/test/fake/registry.test.ts=selection selects the failing turn from a marker buried in prose`, `-go daemon/internal/merge=TestPrePromptFailureFailsTheRun`, `-go daemon/internal/merge=TestAFailedPromptHooksTabSettlesFailed` |
+| `TestSubagents/SubagentDetachedSurvivesAnInterjection` | `!subagent-detached-hold` | `-vitest src/shim/claude/test/integration/turn.test.ts=KillTurn unforced, it interrupts a turn beside its own live background agent and the agent runs on`, `-go daemon/internal/promptqueue=TestInterjectKillsTheRunningTurnUnforced` |
+| `TestSubagents/ADetachedSubagentWhoseProcessDiedIsNotLiveAfterAColdBoot` | `!subagent-detached-utterance` | `-vitest src/shim/claude/test/integration/detached.test.ts=reconciliation at session start a subagent the replaced CLI process ran is closed at revival, never re-adopted`, `-go daemon/internal/resolve/feed=TestSubagentFailureOutcomeCarriesEachLostArm` |
 
 ## (g) Steps retired to one system's tier
 
@@ -424,16 +424,16 @@ that retired it.
 | Retired step | Scenario | Replacement tests |
 |---|---|---|
 | `TestTurns/ContextUsage` | `!context-usage-drift` | `-go daemon/internal/server=TestPanelsAnswersTheContextPanel`, `-go daemon/internal/prompthandler=TestSubmitAnswersAPanelCommandInline`, `-go daemon/internal/resolve/topbar=TestTheHeaderMovesWithTheNextPushedUsage` |
-| `TestTurns/McpToolCall` | `!mcp-tool` | `-vitest agent-shim/claude/shim/test/integration/scenario-frames.test.ts=an MCP server's tool call is an AgentMcpToolCall that starts and settles with the tool's name and its returned text`, `-vitest agent-shim/claude/shim/test/integration/scenario-frames.test.ts=an MCP server's tool call is never an unmodeled activity` |
+| `TestTurns/McpToolCall` | `!mcp-tool` | `-vitest src/shim/claude/test/integration/scenario-frames.test.ts=an MCP server's tool call is an AgentMcpToolCall that starts and settles with the tool's name and its returned text`, `-vitest src/shim/claude/test/integration/scenario-frames.test.ts=an MCP server's tool call is never an unmodeled activity` |
 | `TestTurns/CronCreateSetsTheFootersCronsChip` | `!cron-create` | `-go daemon/internal/resolve/footer=TestACreatedJobJoinsTheSetAndOutlivesItsTurn` |
-| `TestTurns/SlashShapeAUnnamed` | `!slash-shape-a-unnamed` | `-vitest agent-shim/claude/shim/test/integration/scenario-frames.test.ts=a withheld-unnamed slash-command record puts nothing of the record on the stream: the turn's prose and its terminal are all it carries`, `-vitest agent-shim/claude/shim/test/integration/scenario-frames.test.ts=a withheld-unnamed slash-command record lands in the vendor's own transcript as a user record naming no command` |
+| `TestTurns/SlashShapeAUnnamed` | `!slash-shape-a-unnamed` | `-vitest src/shim/claude/test/integration/scenario-frames.test.ts=a withheld-unnamed slash-command record puts nothing of the record on the stream: the turn's prose and its terminal are all it carries`, `-vitest src/shim/claude/test/integration/scenario-frames.test.ts=a withheld-unnamed slash-command record lands in the vendor's own transcript as a user record naming no command` |
 | `TestTurns/ChessBoard` | `!chess-board` | `-go daemon/integration=TestABoardCallOnADaemonWithNoCheckoutDrawsTheBoardUnavailable` |
 | `TestTurns/AnOpenQuestionIsNamedAndGreenOnTheStripAndTheRail` | `!ask-single` | `-go daemon/internal/resolve/footer=TestAGateDuringARunningTurnIsNamedForTheGate`, `-go daemon/internal/resolve/sidebar=TestAnOpenQuestionDrawsTheRowQuestion`, `-go daemon/internal/resolve/feed=TestTheAnsweredCardCarriesTheChoicesInTheBatchsOrder` |
 | `TestFaults/UnknownAgentOnUpdateAgent` | `!subagent-detached-live` | `-go daemon/internal/workspace=TestAnAnswerTheShimRefusesUnknownAgentKeepsTheShimsArmAndTheCard`, `-go daemon/internal/server=TestAnswerPermissionAnswersAShimUnknownAgentAsUnlanded` |
 | `TestFaults/BubbleRefusedAgentBusy` | `!subagent-detached-utterance` | `-go daemon/internal/workspace=TestSenderPromptAgentCarriesTheShimsRefusal`, `-go daemon/internal/server=TestSubmitPromptAnswersABubbleRefusalWithTheShimsWords` |
 | `TestFaults/BubbleRefusedNotDeliverable` | `!subagent` | `-go daemon/internal/workspace=TestSenderPromptAgentCarriesTheShimsRefusal`, `-go daemon/internal/server=TestBubbleRefusedFoldsNotDeliverable` |
-| `TestKeepAlive/KeepAliveAnswerAfterVendorTurnNeverServed` | `!queue-vendor-turn` | `-vitest agent-shim/claude/shim/test/integration/turn.test.ts=keep-alives a keep-alive stores nothing when the vendor runs a turn of its own first`, `-vitest agent-shim/claude/shim/test/integration/turn.test.ts=keep-alives the vendor's own turn ahead of a keep-alive is still served` |
-| `TestKeepAlive/StopReplayedByEveryRewindNeverLoops` | `!stop-on-rewind` | `-vitest agent-shim/claude/shim/test/integration/turn.test.ts=keep-alives a stop every rewind replays never loops: each rewind resumes at the same real anchor`, `-vitest agent-shim/claude/shim/test/integration/turn.test.ts=keep-alives a stop every rewind replays stores no turn` |
+| `TestKeepAlive/KeepAliveAnswerAfterVendorTurnNeverServed` | `!queue-vendor-turn` | `-vitest src/shim/claude/test/integration/turn.test.ts=keep-alives a keep-alive stores nothing when the vendor runs a turn of its own first`, `-vitest src/shim/claude/test/integration/turn.test.ts=keep-alives the vendor's own turn ahead of a keep-alive is still served` |
+| `TestKeepAlive/StopReplayedByEveryRewindNeverLoops` | `!stop-on-rewind` | `-vitest src/shim/claude/test/integration/turn.test.ts=keep-alives a stop every rewind replays never loops: each rewind resumes at the same real anchor`, `-vitest src/shim/claude/test/integration/turn.test.ts=keep-alives a stop every rewind replays stores no turn` |
 
 ## Sidecar mock-scenario reconciliation (context only — not counted coverage)
 
@@ -478,11 +478,11 @@ either, but none exists on this branch.
   always names its own currently-tracked open turn, so no client input can
   select this arm — with no documented scenario or env lever and no harness
   seam to force the underlying TOCTOU race deterministically. Covered by
-  shim unit/integration tests only: `agent-shim/claude/shim/test/service/failures.test.ts`
+  shim unit/integration tests only: `src/shim/claude/test/service/failures.test.ts`
   (`describe("killTurnFailure", ...)`, the `notTheOpenTurn` case),
-  `agent-shim/claude/shim/test/engine/turn.test.ts` (asserts
+  `src/shim/claude/test/engine/turn.test.ts` (asserts
   `failureKind(response)` is `"notTheOpenTurn"`), and
-  `agent-shim/claude/shim/test/integration/turn.test.ts` ("a TurnId that is
+  `src/shim/claude/test/integration/turn.test.ts` ("a TurnId that is
   not the open turn is refused not_the_open_turn").
 
 - **DetachForeground applied to a foreground subagent** (formerly SPEC.md
@@ -495,7 +495,7 @@ either, but none exists on this branch.
   backgrounds a subagent the way `shell.ts`'s `VENDOR_BACKGROUNDED`
   backgrounds a Bash call. Covered by shim unit tests, now including a
   subagent-shaped activity id:
-  `agent-shim/claude/shim/test/engine/turn.test.ts`
+  `src/shim/claude/test/engine/turn.test.ts`
   (`describe("DetachForeground", ...)` — `unknownUnit`, `alreadyConcluded`,
   success, generic over `AgentActivityId`; `describe("DetachForeground on a
   live foreground unit", ...)` — `unsupported`, the two CONFIRMS cases, over
@@ -505,7 +505,7 @@ either, but none exists on this branch.
   the pinned SDK offers no verb to INITIATE a detachment) and is CONFIRMED
   once `backgroundTasks(unit)` reports the vendor already holds live
   background work for it, while a stale/unknown subagent tool_use id is
-  refused `unknownUnit`) and `agent-shim/claude/shim/test/engine/session.test.ts`.
+  refused `unknownUnit`) and `src/shim/claude/test/engine/session.test.ts`.
   Still no caller-facing `zettel.v1` rpc or daemon-internal trigger, and
   no fake-SDK scenario backgrounds a subagent the way `shell.ts`'s
   `VENDOR_BACKGROUNDED` backgrounds a Bash call, so the deleted e2e test's

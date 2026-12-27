@@ -60,7 +60,7 @@ func TestNoDaemonOrWebappSourceImportsTheStoresOwnHalf(t *testing.T) {
 	if len(packages) == 0 {
 		t.Fatal("the check names no package, so no source could be a candidate")
 	}
-	trees := []string{"daemon/", "webapp/"}
+	trees := []string{"daemon/", "src/webapp/"}
 	candidates, count, err := naming(root, files, trees, packages)
 	if err != nil {
 		t.Fatal(err)

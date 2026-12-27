@@ -240,17 +240,17 @@ func TestTheDigestSpellsEachLineWithItsLengths(t *testing.T) {
 }
 
 func TestIsGeneratedNamesEveryPathInAGeneratedSubtree(t *testing.T) {
-	h := hasher{generated: []string{"webapp/node_modules", "webapp/.vite-cache"}}
+	h := hasher{generated: []string{"src/webapp/node_modules", "src/webapp/.vite-cache"}}
 	tests := []struct {
 		rel  string
 		want bool
 	}{
-		{"webapp/.vite-cache", true},
-		{"webapp/.vite-cache/deps/x.js", true},
-		{"webapp/node_modules", true},
-		{"webapp/.vite-cache-old", false},
-		{"webapp/src/main.ts", false},
-		{"webapp", false},
+		{"src/webapp/.vite-cache", true},
+		{"src/webapp/.vite-cache/deps/x.js", true},
+		{"src/webapp/node_modules", true},
+		{"src/webapp/.vite-cache-old", false},
+		{"src/webapp/src/main.ts", false},
+		{"src/webapp", false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.rel, func(t *testing.T) {
@@ -434,10 +434,10 @@ func TestATrackedFileBesideAnIgnoredOneStillMovesTheKey(t *testing.T) {
 
 func TestParseIgnoredReadsEveryNULSeparatedPathBesideGitsOwnDirectory(t *testing.T) {
 	// Act
-	got := parseIgnored(".claude/emacs/\x00webapp/dist/\x00daemon/cmd/zettel/zettel\x00")
+	got := parseIgnored(".claude/emacs/\x00src/webapp/dist/\x00daemon/cmd/zettel/zettel\x00")
 
 	// Assert
-	want := Ignored{".git/", ".claude/emacs/", "webapp/dist/", "daemon/cmd/zettel/zettel"}
+	want := Ignored{".git/", ".claude/emacs/", "src/webapp/dist/", "daemon/cmd/zettel/zettel"}
 	if len(got) != len(want) {
 		t.Fatalf("parseIgnored = %v, want %v", got, want)
 	}

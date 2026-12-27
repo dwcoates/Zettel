@@ -27,7 +27,7 @@ import {
   FeedRowSchema,
   FeedShellSchema,
   FeedSimpleToolCallSchema,
-} from "../../../proto/gen/ts/frontend/v1/feed_pb";
+} from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 import { createBubbleBody } from "../../src/bubble/body.js";
 import { BUBBLE_BOX_CLASS, BUBBLE_SCROLL_CLASS, bubbleBox } from "../../src/feed/bubble-scroll.js";
 import { agenticBubble } from "../../src/feed/cards/controls.js";
