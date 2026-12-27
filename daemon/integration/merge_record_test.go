@@ -144,8 +144,8 @@ func TestABatchThroughAConflictAndAFailingTestIsDrawnAlikeEverywhere(t *testing.
 	repo.WriteDeployConfig(harness.ZettelDeploy + "deploy_checks:\n  remediations_before_escalation: 4\n")
 	d := harness.StartDaemon(t, harness.Opts{DurableState: true, Timeout: harness.MergeChainTimeout})
 	// The landed batch's deploy check reads the daemon's logs through its own
-	// bin/logs.sh, which answers nothing here.
-	logs := filepath.Join(filepath.Dir(d.PromptsDir), "bin", "logs.sh")
+	// checkout's bin/logs.sh, which answers nothing here.
+	logs := filepath.Join(d.Checkout, "bin", "logs.sh")
 	if err := os.MkdirAll(filepath.Dir(logs), 0o755); err != nil {
 		t.Fatalf("making the log reader's directory: %v", err)
 	}

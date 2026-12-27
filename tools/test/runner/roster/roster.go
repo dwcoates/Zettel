@@ -853,8 +853,11 @@ var Suites = []Suite{
 			// knip takes package.json's "main", dist/main.js, back to its source
 			// by the tsconfig's outDir and rootDir. The rootDir is the checkout,
 			// so it looks for that source at the checkout's root.
-			Lookups: []string{"main.js", "main.mjs", "main.cjs", "main.jsx", "main.ts", "main.tsx", "main.mts", "main.cts"},
-			Units:   shimUnitInputs}},
+			// The last two are the layout resolver's, which looks for its file
+			// upward from the module that asks and finds it at the root.
+			Lookups: []string{"main.js", "main.mjs", "main.cjs", "main.jsx", "main.ts", "main.tsx", "main.mts", "main.cts",
+				"agent-shim/claude/shim/src/.zettel/layout.json", "agent-shim/claude/shim/test/.zettel/layout.json"},
+			Units: shimUnitInputs}},
 	// Its check-generated runs the host's one protoc-gen-swift
 	// (bin/swift-store.sh), which stands outside every checkout and is built
 	// from the launcher's package. The key holds all that names the copy: the
@@ -1164,7 +1167,9 @@ var shimUnitInputs = func() map[string][]string {
 	out["test/engine/subagent-output.test.ts"] = []string{captures + "subagent-sync-nested-activity/"}
 	out["test/engine/vendor-spend.test.ts"] = []string{captures + "write-created-and-updated/stream.jsonl"}
 	// The metaprompts, by the test that reads the committed files back.
-	out["test/metaprompt.test.ts"] = metapromptFiles
+	// The layout file says where each stands, so whoever reads one reads it too.
+	composed := append([]string{".zettel/layout.json"}, metapromptFiles...)
+	out["test/metaprompt.test.ts"] = composed
 	// The resolver's contract test resolves this checkout's own layout file.
 	out["test/layout.test.ts"] = []string{".zettel/layout.json"}
 	// The integration files that start a shim, which composes each session's
@@ -1173,7 +1178,7 @@ var shimUnitInputs = func() map[string][]string {
 		"test/integration/session.test.ts", "test/integration/transport.test.ts", "test/integration/turn.test.ts",
 		"test/integration/gate.test.ts", "test/integration/task-board.test.ts", "test/integration/hosted-shim.test.ts",
 		"test/integration/scenario-frames.test.ts"} {
-		out[f] = append([]string{standIn}, metapromptFiles...)
+		out[f] = append([]string{standIn}, composed...)
 	}
 	// The files that run a helper the integration build compiles from its own
 	// module and the logging module it imports. The module that names a helper
@@ -1302,10 +1307,10 @@ var e2eInputs = append([]string{
 }, metapromptFiles...)
 
 // metapromptFiles are every metaprompt file the shim composes a session's
-// metaprompt from (agent-shim/claude/shim/src/metaprompt.ts), and the layout
-// file that says where each stands: a test reads each back, so each is an input of the shim's files that read them
-// (shimUnitInputs) and a region every run reads.
-var metapromptFiles = []string{"metaprompt.md", "metaprompt-merge-queue.md", "metaprompt-queue-bypass.md", "metaprompt-lead.md", ".zettel/layout.json"}
+// metaprompt from (agent-shim/claude/shim/src/metaprompt.ts): a test reads each
+// back, so each is an input of the shim's files that read them (shimUnitInputs)
+// and a region every run reads.
+var metapromptFiles = []string{"metaprompt.md", "metaprompt-merge-queue.md", "metaprompt-queue-bypass.md", "metaprompt-lead.md"}
 
 // AlwaysRunRegions are the parts of the repository placed as a whole rather
 // than by a keyed suite's input set: chiefly what the never-reused suites

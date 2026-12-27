@@ -14,6 +14,7 @@ import (
 	"zettel/logging/zettelhome"
 	"zettel/shared/dlog"
 	"zettel/shared/features"
+	"zettel/shared/layout/layouttest"
 )
 
 // writeManifests writes the root manifest and its includes under a fresh
@@ -21,6 +22,7 @@ import (
 func writeManifests(t *testing.T, files map[string]string) string {
 	t.Helper()
 	root := t.TempDir()
+	layouttest.Write(t, root)
 	for rel, body := range files {
 		path := filepath.Join(root, rel)
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -97,8 +99,11 @@ func TestDeclaredReadsEveryHolderTheManifestsDeclareForThisPlatform(t *testing.T
 }
 
 func TestDeclaredReadsWithNoRootManifestIsAnError(t *testing.T) {
+	// Arrange
+	root := writeManifests(t, nil)
+
 	// Act
-	_, err := Declared(t.TempDir(), zettelhome.At("/z"), features.Set{})
+	_, err := Declared(root, zettelhome.At("/z"), features.Set{})
 
 	// Assert
 	if err == nil {

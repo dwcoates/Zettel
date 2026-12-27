@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"zettel/shared/layout/layouttest"
 )
 
 // vectorFile is the cross-language vector Emacs's ERT suite asserts too.
@@ -66,6 +68,7 @@ func readVector(t *testing.T) vector {
 func writeModuleRoot(t *testing.T, names []string, contents map[string]string) string {
 	t.Helper()
 	root := t.TempDir()
+	layouttest.Write(t, root)
 	var config strings.Builder
 	config.WriteString(";;; loader.el\n")
 	for _, name := range names {
@@ -148,6 +151,7 @@ func TestElispModules(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
 			root := t.TempDir()
+			layouttest.Write(t, root)
 			if err := os.MkdirAll(filepath.Join(root, "lisp"), 0o755); err != nil {
 				t.Fatal(err)
 			}
@@ -178,6 +182,7 @@ func TestElispModules(t *testing.T) {
 func TestElispRefusesAMissingLoader(t *testing.T) {
 	// Arrange
 	root := t.TempDir()
+	layouttest.Write(t, root)
 
 	// Act
 	_, err := Elisp(root)
