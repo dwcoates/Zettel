@@ -432,7 +432,7 @@ func TestANewTurnResetsTheCellAndTheAlarm(t *testing.T) {
 	if cell.GetAlarm() != nil {
 		t.Fatalf("the alarm survived into the next turn")
 	}
-	if cell.GetInput().GetText() != "0 new input" {
+	if cell.GetInput().GetText() != "0 in" {
 		t.Fatalf("cell = %q, want a reset figure", cell.GetInput().GetText())
 	}
 }
@@ -689,7 +689,7 @@ func cellText(t *testing.T, h *harness) string {
 }
 
 // panelGrowth is the panel's context-growth line: the main agent's context
-// growth, the cell's context element.
+// growth, which the cell does not show.
 func panelGrowth(t *testing.T, h *harness) string {
 	t.Helper()
 	return h.view(t).GetExpanded().GetTokens().GetContextGrowth().GetValue()
@@ -713,7 +713,7 @@ func TestTheCellIsTheMainAgentsFreshInput(t *testing.T) {
 				h.r.SetTurn(testWS, &TurnStarted{At: instant})
 				h.r.OnActivity(testWS, mainAgent, responseFrame("main-1", "success", usage(0, 18_000, 200, 0, 0)))
 			},
-			want: "18.2k new input",
+			want: "18.2k in",
 		},
 		{
 			name: "cache reads and output never count",
@@ -721,7 +721,7 @@ func TestTheCellIsTheMainAgentsFreshInput(t *testing.T) {
 				h.r.SetTurn(testWS, &TurnStarted{At: instant})
 				h.r.OnActivity(testWS, mainAgent, responseFrame("main-1", "success", usage(90_000, 1_000, 0, 5_000, 0)))
 			},
-			want: "1k new input",
+			want: "1k in",
 		},
 		{
 			name: "every main API response of the turn is summed",
@@ -730,7 +730,7 @@ func TestTheCellIsTheMainAgentsFreshInput(t *testing.T) {
 				h.r.OnActivity(testWS, mainAgent, responseFrame("main-1", "success", usage(0, 10_000, 0, 0, 0)))
 				h.r.OnActivity(testWS, mainAgent, responseFrame("main-2", "success", usage(0, 8_200, 0, 0, 0)))
 			},
-			want: "18.2k new input",
+			want: "18.2k in",
 		},
 		{
 			name: "the context window's growth is not the figure",
@@ -740,7 +740,7 @@ func TestTheCellIsTheMainAgentsFreshInput(t *testing.T) {
 				readContext(h, 140_000)
 				h.r.OnActivity(testWS, mainAgent, responseFrame("main-1", "success", usage(0, 18_200, 0, 0, 0)))
 			},
-			want: "18.2k new input",
+			want: "18.2k in",
 		},
 		{
 			name: "an in-turn subagent's spend is excluded",
@@ -750,7 +750,7 @@ func TestTheCellIsTheMainAgentsFreshInput(t *testing.T) {
 				h.r.OnActivity(testWS, detachedAgent, responseFrame("sub-1", "success", usage(0, 50_000, 0, 0, 0)))
 				h.r.OnActivity(testWS, mainAgent, responseFrame("main-1", "success", usage(0, 18_200, 0, 0, 0)))
 			},
-			want: "18.2k new input",
+			want: "18.2k in",
 		},
 		{
 			name: "a detached agent's spend is excluded",
@@ -761,14 +761,14 @@ func TestTheCellIsTheMainAgentsFreshInput(t *testing.T) {
 				h.r.OnActivity(testWS, detachedAgent, responseFrame("det-2", "success", usage(0, 70_000, 0, 0, 0)))
 				h.r.OnActivity(testWS, mainAgent, responseFrame("main-1", "success", usage(0, 18_200, 0, 0, 0)))
 			},
-			want: "18.2k new input",
+			want: "18.2k in",
 		},
 		{
 			name: "a turn whose main agent stated no usage yet reads zero",
 			arrange: func(h *harness) {
 				h.r.SetTurn(testWS, &TurnStarted{At: instant})
 			},
-			want: "0 new input",
+			want: "0 in",
 		},
 		{
 			name: "the previous turn's main spend does not carry over",
@@ -778,7 +778,7 @@ func TestTheCellIsTheMainAgentsFreshInput(t *testing.T) {
 				h.r.SetTurn(testWS, &TurnStarted{At: instant})
 				h.r.OnActivity(testWS, mainAgent, responseFrame("main-2", "success", usage(0, 1_000, 0, 0, 0)))
 			},
-			want: "1k new input",
+			want: "1k in",
 		},
 	}
 	for _, tt := range tests {
@@ -841,8 +841,8 @@ func TestThePanelsContextGrowthMovesWithEachMidTurnReading(t *testing.T) {
 		readings []int64
 		want     string
 	}{
-		{name: "the first reading after one response", readings: []int64{110_000}, want: "+10k"},
-		{name: "a later reading replaces it", readings: []int64{110_000, 125_000}, want: "+25k"},
+		{name: "the first reading after one response", readings: []int64{110_000}, want: "10k"},
+		{name: "a later reading replaces it", readings: []int64{110_000, 125_000}, want: "25k"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -873,19 +873,19 @@ func TestAContextCutRebasesTheGrowth(t *testing.T) {
 		{
 			name:         "a reading below the baseline is a cut, and the growth restarts from it",
 			act:          func(h *harness) { readContext(h, 150_000, 30_000) },
-			wantGrowth:   "+0",
+			wantGrowth:   "0",
 			wantSinceCut: true,
 		},
 		{
 			name:         "growth after the cut is measured from the post-cut size",
 			act:          func(h *harness) { readContext(h, 150_000, 30_000, 35_000) },
-			wantGrowth:   "+5k",
+			wantGrowth:   "5k",
 			wantSinceCut: true,
 		},
 		{
 			name:         "a reading at the baseline is no cut",
 			act:          func(h *harness) { readContext(h, 100_000) },
-			wantGrowth:   "+0",
+			wantGrowth:   "0",
 			wantSinceCut: false,
 		},
 		{
@@ -894,7 +894,7 @@ func TestAContextCutRebasesTheGrowth(t *testing.T) {
 				readContext(h, 150_000, 30_000)
 				h.r.SetTurn(testWS, &TurnStarted{At: instant})
 			},
-			wantGrowth:   "+0",
+			wantGrowth:   "0",
 			wantSinceCut: false,
 		},
 	}
@@ -1001,39 +1001,39 @@ func TestTheLastTurnsFigureStandsUntilTheNextSubmission(t *testing.T) {
 		{
 			name: "the turn completed",
 			act:  func(h *harness) { h.r.OnAgentTerminal(testWS, mainAgent, &turn, completed(), nil) },
-			want: "18.2k new input",
+			want: "18.2k in",
 		},
 		{
 			name: "the turn failed",
 			act:  func(h *harness) { failTurn(h, overloaded(time.Minute)) },
-			want: "18.2k new input",
+			want: "18.2k in",
 		},
 		{
 			name: "the user interrupted the turn",
 			act: func(h *harness) {
 				h.r.OnAgentTerminal(testWS, mainAgent, &turn, interruptedByUserStop(), nil)
 			},
-			want: "18.2k new input",
+			want: "18.2k in",
 		},
 		{
 			name: "the vendor query died under the turn",
 			act:  func(h *harness) { h.r.OnSessionUpdate(testWS, queryDied()) },
-			want: "18.2k new input",
+			want: "18.2k in",
 		},
 		{
 			name: "the prompt queue closed the turn with no terminal",
 			act:  func(h *harness) { h.r.SetTurnEnded(testWS, promptstate.CloseFailed) },
-			want: "18.2k new input",
+			want: "18.2k in",
 		},
 		{
 			name: "the shim died under the turn",
 			act:  func(h *harness) { h.r.OnLink(testWS, shimapi.LinkDead) },
-			want: "18.2k new input",
+			want: "18.2k in",
 		},
 		{
 			name: "a compaction's cut ended the turn",
 			act:  func(h *harness) { h.r.OnContextCut(testWS, mainAgent, compactedCut()) },
-			want: "18.2k new input",
+			want: "18.2k in",
 		},
 		{
 			name: "the next prompt is held in the queue after the turn ended",
@@ -1041,7 +1041,7 @@ func TestTheLastTurnsFigureStandsUntilTheNextSubmission(t *testing.T) {
 				h.r.OnAgentTerminal(testWS, mainAgent, &turn, completed(), nil)
 				h.r.OnSubmission(testWS, Submission{Stage: StageHeld, Position: 1, Queued: 1})
 			},
-			want: "18.2k new input",
+			want: "18.2k in",
 		},
 		{
 			name: "the next prompt is submitted after the turn ended",
@@ -1049,7 +1049,7 @@ func TestTheLastTurnsFigureStandsUntilTheNextSubmission(t *testing.T) {
 				h.r.OnAgentTerminal(testWS, mainAgent, &turn, completed(), nil)
 				h.r.SetTurn(testWS, &TurnStarted{At: instant})
 			},
-			want: "0 new input",
+			want: "0 in",
 		},
 	}
 	for _, tt := range tests {
@@ -1109,7 +1109,7 @@ func TestTheIdleCellStillOpensAPopulatedPanel(t *testing.T) {
 		{
 			name: "the panel holds the most recent turn's growth",
 			check: func(t *testing.T, view *frontendv1.FooterView) {
-				if got := view.GetExpanded().GetTokens().GetContextGrowth().GetValue(); got != "+18.2k" {
+				if got := view.GetExpanded().GetTokens().GetContextGrowth().GetValue(); got != "18.2k" {
 					t.Fatalf("context growth = %q, want the ended turn's 18.2k", got)
 				}
 			},
@@ -1169,61 +1169,6 @@ func TestThePanelsContextGrowthIsUnsetBeforeAnyTurn(t *testing.T) {
 	// Assert
 	if v := h.view(t).GetExpanded().GetTokens().GetContextGrowth().Value; v != nil {
 		t.Fatalf("context growth = %q before any turn opened, want the empty slot", *v)
-	}
-}
-
-// TestTheCellStatesTheContextGrowth: the cell's context element says how far
-// the turn has grown the context since it opened or was last cut.
-func TestTheCellStatesTheContextGrowth(t *testing.T) {
-	turn := testTurnID
-	tests := []struct {
-		name string
-		act  func(h *harness)
-		want string
-	}{
-		{name: "growth since the turn opened", act: func(h *harness) { readContext(h, 182_000) }, want: "+82k context"},
-		{name: "growth since a cut", act: func(h *harness) { readContext(h, 182_000, 30_000, 42_000) }, want: "+12k context"},
-		{name: "no growth yet", act: func(*harness) {}, want: "+0 context"},
-		{name: "the ended turn's growth stands with its figure", act: func(h *harness) {
-			readContext(h, 182_000)
-			h.r.OnActivity(testWS, mainAgent, responseFrame("main-1", "success", usage(0, 1_000, 0, 0, 0)))
-			h.r.OnAgentTerminal(testWS, mainAgent, &turn, completed(), nil)
-		}, want: "+82k context"},
-		{name: "an ended turn that spent nothing states none", act: func(h *harness) {
-			readContext(h, 182_000)
-			h.r.OnAgentTerminal(testWS, mainAgent, &turn, completed(), nil)
-		}},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// Arrange
-			h := newHarness(t)
-			connected(h)
-			readContext(h, 100_000)
-			h.r.SetTurn(testWS, &TurnStarted{At: instant})
-
-			// Act
-			tt.act(h)
-
-			// Assert
-			if got := h.view(t).GetStrip().GetTokens().GetContext().GetText(); got != tt.want {
-				t.Fatalf("cell context = %q, want %q", got, tt.want)
-			}
-		})
-	}
-}
-
-func TestTheCellStatesNoContextGrowthWithoutAReading(t *testing.T) {
-	// Arrange
-	h := newHarness(t)
-	connected(h)
-
-	// Act
-	h.r.SetTurn(testWS, &TurnStarted{At: instant})
-
-	// Assert
-	if got := h.view(t).GetStrip().GetTokens().GetContext(); got != nil {
-		t.Fatalf("cell context = %v, want none", got)
 	}
 }
 
@@ -1445,28 +1390,28 @@ func TestContextReadingsAreRecorded(t *testing.T) {
 			},
 			level:      dlog.LevelWarn,
 			operation:  "daemon.footer.context_usage_unreadable",
-			wantGrowth: "+10k",
+			wantGrowth: "10k",
 		},
 		{
 			name:       "a negative reading is refused at WARN and the growth stands",
 			act:        func(h *harness) { readContext(h, -5) },
 			level:      dlog.LevelWarn,
 			operation:  "daemon.footer.context_usage_unreadable",
-			wantGrowth: "+10k",
+			wantGrowth: "10k",
 		},
 		{
 			name:       "a cut is recorded at INFO",
 			act:        func(h *harness) { readContext(h, 20_000) },
 			level:      dlog.LevelInfo,
 			operation:  "daemon.footer.context_cut_rebased",
-			wantGrowth: "+0",
+			wantGrowth: "0",
 		},
 		{
 			name:       "an ordinary reading is recorded at DEBUG",
 			act:        func(h *harness) { readContext(h, 112_000) },
 			level:      dlog.LevelDebug,
 			operation:  "daemon.footer.context_held",
-			wantGrowth: "+12k",
+			wantGrowth: "12k",
 		},
 	}
 	for _, tt := range tests {
