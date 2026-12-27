@@ -1184,7 +1184,7 @@ func tsCallArgs(text string) []tsArgSpan {
 //   - tree/, what the scenario's vendor writes on disk, which the sidecar
 //     converts (its own golden test keeps the rows fresh);
 //   - feed.json, what the daemon's root feed draws from those frames
-//     (daemon/internal/scenariogolden keeps it fresh);
+//     (src/daemon/internal/scenariogolden keeps it fresh);
 //   - meta.json's `seam`, the family of scenarios the two halves meet in.
 //
 // The daemon's half is projected from the very frames.json the shim's half
@@ -2077,7 +2077,7 @@ func TestEveryGoTestAMatrixCellNamesExists(t *testing.T) {
 func TestUnresolvedCellTestsNamesOnlyTheUnknown(t *testing.T) {
 	known := map[string]bool{"TestTurns/SkillInvocation": true, "TestFaults": true}
 	pinned := map[retiredPin]bool{
-		{flag: "-go", path: "daemon/internal/x", name: "TestX"}:    true,
+		{flag: "-go", path: "src/daemon/internal/x", name: "TestX"}:    true,
 		{flag: "-vitest", path: "a.test.ts", name: "a TestB case"}: true,
 	}
 	tests := []struct {
@@ -2090,9 +2090,9 @@ func TestUnresolvedCellTestsNamesOnlyTheUnknown(t *testing.T) {
 		{name: "an unknown step path is named whole", cell: "Go: TestTurns/Gone asserts it.", want: []string{"TestTurns/Gone"}},
 		{name: "every unknown name is named, in order", cell: "TestB and TestA", want: []string{"TestB", "TestA"}},
 		{name: "a word merely starting with Test is no test", cell: "Testing shows Tests pass.", want: nil},
-		{name: "a pin resolves in the package it names", cell: "Proven by `-go daemon/internal/x=TestX`."},
-		{name: "a pin whose package has no such test is named whole", cell: "Proven by `-go daemon/internal/y=TestX`.", want: []string{"`-go daemon/internal/y=TestX`"}},
-		{name: "a known bare name is no excuse for a pin elsewhere", cell: "Proven by `-go daemon/internal/x=TestFaults`.", want: []string{"`-go daemon/internal/x=TestFaults`"}},
+		{name: "a pin resolves in the package it names", cell: "Proven by `-go src/daemon/internal/x=TestX`."},
+		{name: "a pin whose package has no such test is named whole", cell: "Proven by `-go src/daemon/internal/y=TestX`.", want: []string{"`-go src/daemon/internal/y=TestX`"}},
+		{name: "a known bare name is no excuse for a pin elsewhere", cell: "Proven by `-go src/daemon/internal/x=TestFaults`.", want: []string{"`-go src/daemon/internal/x=TestFaults`"}},
 		{name: "a vitest pin's words are no Go test's name", cell: "Proven by `-vitest a.test.ts=a TestB case`."},
 		{name: "a vitest pin whose file has no such case is named whole", cell: "Proven by `-vitest a.test.ts=gone`.", want: []string{"`-vitest a.test.ts=gone`"}},
 		{name: "a cell naming no test resolves", cell: "Web: cards.layer asserts [data-state] present."},

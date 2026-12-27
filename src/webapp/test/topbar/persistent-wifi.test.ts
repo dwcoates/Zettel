@@ -9,14 +9,14 @@ import { create } from "@bufbuild/protobuf";
 import {
   TopbarPersistentWifiSchema,
   type TopbarPersistentWifi,
-} from "../../../../proto/gen/ts/frontend/v1/topbar_pb";
+} from "../../../proto/gen/ts/frontend/v1/topbar_pb";
 import {
   UpdatePersistentWifiModeErrorSchema,
   UpdatePersistentWifiModeResponseSchema,
   UpdatePersistentWifiModeSuccessSchema,
   type UpdatePersistentWifiModeRequest,
   type UpdatePersistentWifiModeResponse,
-} from "../../../../proto/gen/ts/zettel/v1/endpoint_update_persistent_wifi_mode_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_update_persistent_wifi_mode_pb";
 import { MalformedView } from "../../src/rpc/malformed.js";
 import { DISC_RADIUS } from "../../src/topbar/disc-glyph.js";
 import { drawTopbarPersistentWifi, stepOutcomeArm } from "../../src/topbar/persistent-wifi.js";

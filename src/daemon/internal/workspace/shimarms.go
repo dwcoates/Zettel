@@ -10,7 +10,7 @@ import (
 
 // The shim's own refusal arm names, spelled exactly as the shim.v1 failure
 // oneofs spell them. They are constants because each one becomes a row in
-// daemon/ERROR-ARMS.md and a verb's answer to the caller, and the three must
+// src/daemon/ERROR-ARMS.md and a verb's answer to the caller, and the three must
 // not drift.
 const (
 	// ArmShimAnswerMismatch is an answer whose shape the shim rejected.

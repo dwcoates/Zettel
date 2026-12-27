@@ -2,7 +2,7 @@
 
 The daemon reaches this service over its socket and never links its code. Paths are from the repository root. What every auxiliary service keeps is `src/services/AGENTS.md`, and what the daemon and the services share is `src/shared/`.
 
-## The Resource Manager is its own service (`src/services/resources`, `src/services/resources/internal/resourcesrpc`, `daemon/internal/resourcesclient`)
+## The Resource Manager is its own service (`src/services/resources`, `src/services/resources/internal/resourcesrpc`, `src/daemon/internal/resourcesclient`)
 
 - THE DAEMON DOES NOT MEASURE OR SWEEP. The process collector and its restart
   windows (`src/shared/procmetrics`), the web-content sampler
@@ -12,11 +12,11 @@ The daemon reaches this service over its socket and never links its code. Paths 
   `docs/design/protobuf-design/resource-manager.md` is the record.
 - ITS CLOSURE REACHES NO CORE PROTO: it reads the workspace and repository
   records through `src/services/resources/internal/wsrecord` (a read-only connection of its own over
-  named columns), never `daemon/internal/wsm`, and its own package is
-  `resourcemanager.v1`. `go list -deps ./cmd/zettel-resources | grep proto/`
+  named columns), never `src/daemon/internal/wsm`, and its own package is
+  `resourcemanager.v1`. `go list -deps ./cmd/zettel-resources | grep src/proto/`
   names only `resourcemanager/v1`.
 - THE DAEMON IS A PASSTHROUGH. `PruneStorage` and `ReapWorktrees` are translated
-  one to one (`daemon/internal/server` `storage.go`, `reap.go`), the memory popups and
+  one to one (`src/daemon/internal/server` `storage.go`, `reap.go`), the memory popups and
   the stall beat read the service's `Snapshot` (`resourcesclient.Processes`,
   `resourcesclient.Web`), and every restart window goes to the service
   (`runtimemetrics.Surface.SetWindows`). The daemon serves the service one host
@@ -341,7 +341,7 @@ its log link inside a worktree mid-removal left behind (eight under
 holding nothing, or named by an OPEN workspace is kept (`not_only_log_links`,
 `open_workspace`). INFO `daemon.worktreereap.leftover` per removal. The
 directory of ready-made worktrees (`worktreedir.ReadyDirName`) is passed over
-by name: `daemon/internal/readyworktrees` alone empties it.
+by name: `src/daemon/internal/readyworktrees` alone empties it.
 
 **On request** (`ReapWorktrees`, `zettel runtime reap-worktrees
 [-preview] [-force]`): `SweepWith` runs one sweep now under the same guard

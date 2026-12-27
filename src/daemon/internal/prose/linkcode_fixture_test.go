@@ -21,8 +21,8 @@ import (
 // package whose tests read and write the webapp's fixtures (the test roster's
 // declared inputs), as its own parsed-prose fixture does.
 const (
-	linkCodeInputsPath  = "../../../src/webapp/test/fixtures/link-code-inputs.json"
-	linkCodeFixturePath = "../../../src/webapp/test/fixtures/link-code.json"
+	linkCodeInputsPath  = "../../../webapp/test/fixtures/link-code-inputs.json"
+	linkCodeFixturePath = "../../../webapp/test/fixtures/link-code.json"
 )
 
 // linkCodeEntry is one corpus text: the markdown, the spans it is marked with,

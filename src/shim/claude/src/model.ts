@@ -1,6 +1,6 @@
 /** Model-value normalization shared by shim launch, control, and stream data. */
 
-import { syntheticModelLiteral } from "../../../../proto/ts/schema-literals.js";
+import { syntheticModelLiteral } from "../../../proto/ts/schema-literals.js";
 
 /**
  * Claude's marker for "not running a real, nameable model".

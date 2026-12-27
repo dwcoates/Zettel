@@ -23,7 +23,7 @@ package filestate
 // "ADDITIVE" IS PROVED, NOT DECLARED: the merge queue's handover check runs
 // the serving build's probe against a file this build joined, and the
 // landing fails when the serving build cannot read or write it
-// (handoverprobe.go, daemon/internal/handovercheck). Layout 245, declared
+// (handoverprobe.go, src/daemon/internal/handovercheck). Layout 245, declared
 // additive, wrote a row the layout-244 build refused (2026-12-05).
 type MigrationKind int
 

@@ -6,7 +6,7 @@
 # linked worktree after it, each as a `worktree <path>` line. Every script that
 # asks which worktree is the main one, or which are linked, reads that list
 # here, so the parsing cannot drift between them, and so does every script
-# that asks which worktree holds a branch. daemon/reposcans/selection fails
+# that asks which worktree holds a branch. src/daemon/reposcans/selection fails
 # any script that parses the list itself again.
 #
 # Each function answers non-zero when git does: a caller decides whether that

@@ -44,7 +44,7 @@ separate manual step that an orchestrating agent forgot in practice:
     the parent arrives as a `WorkspaceRef`, so its echoed dir can disagree too.
   - `no_merge_layout`: the merge target is NOT `wsm.Workspace.Parent`; it is
     the creation job's `MergeLayout.TargetDir`
-    (`daemon/internal/merge/subject.go` `resolveSubject`). A workspace the
+    (`src/daemon/internal/merge/subject.go` `resolveSubject`). A workspace the
     editor registered has no creation job, so there is nothing to retarget,
     and the merge orchestrator already refuses such a workspace's merge.
   - `standing_down` is NOT carried: on the sibling host endpoints it exists
@@ -52,7 +52,7 @@ separate manual step that an orchestrating agent forgot in practice:
     is a queued prompt, which a session that is not up holds until bring-up.
   - `cold_gate` (tag 10): the notice goes through the prompt queue, which
     refuses any prompt while the session is parked at its cold gate
-    (`daemon/internal/promptqueue/submit.go`, `ColdGateRefusal`). By the
+    (`src/daemon/internal/promptqueue/submit.go`, `ColdGateRefusal`). By the
     one-operation principle a notice that cannot be queued means no
     retarget, so the gate is answered by name rather than as a failure.
 - **Unset parent arm is InvalidArgument, never "top-level"**: clearing a parent
@@ -93,7 +93,7 @@ separate manual step that an orchestrating agent forgot in practice:
 ## Open question for the owner (not a contract dispute)
 
 - Clearing `Parent` hands a workspace's roster nesting back to the branch
-  lineage fallback (`daemon/internal/resolve/sidebar/nest.go`), which nests by
+  lineage fallback (`src/daemon/internal/resolve/sidebar/nest.go`), which nests by
   `ParentBranch`. A workspace cut from a branch NAME another workspace holds
   would still nest under that workspace after a top-level retarget. Today's
   producers write the default branch (rpc creates) or a commit SHA (the skill's

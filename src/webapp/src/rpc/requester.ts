@@ -8,7 +8,7 @@
  * by a slip.
  */
 import type { MessageInitShape } from "@bufbuild/protobuf";
-import type { WorkspaceRequesterSchema } from "../../../../proto/gen/ts/zettel/v1/workspace_topology_pb";
+import type { WorkspaceRequesterSchema } from "../../../proto/gen/ts/zettel/v1/workspace_topology_pb";
 
 /** The user, the one asker the webapp acts for. */
 export function userRequester(): MessageInitShape<typeof WorkspaceRequesterSchema> {

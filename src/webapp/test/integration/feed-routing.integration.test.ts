@@ -10,8 +10,8 @@
  * compare the two rpc sequences directly.
  */
 import { fireIntersection } from "../intersection-observer";
-import type { FeedPage, FeedRow } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
-import type { GetFeedPageRequest } from "../../../../proto/gen/ts/zettel/v1/endpoint_get_feed_page_pb";
+import type { FeedPage, FeedRow } from "../../../proto/gen/ts/frontend/v1/feed_pb";
+import type { GetFeedPageRequest } from "../../../proto/gen/ts/zettel/v1/endpoint_get_feed_page_pb";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { actOnce, sharedMount, startHarness, type Harness } from "./harness";

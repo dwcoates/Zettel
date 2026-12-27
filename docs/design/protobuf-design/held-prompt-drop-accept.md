@@ -19,22 +19,22 @@ nothing already means accepting the wait, and asked for it to be removed.
   The action only recorded that the user saw a hold, and nothing read that
   record except the card that drew it.
 - **Verification.** A repository-wide search found the accepted flag read
-  only by the daemon's prompt queue and store (`daemon/internal/promptqueue`,
-  `daemon/internal/wsm`), the held-section resolver, and the webapp card.
+  only by the daemon's prompt queue and store (`src/daemon/internal/promptqueue`,
+  `src/daemon/internal/wsm`), the held-section resolver, and the webapp card.
   The classifier, the shim and the elisp read none of it. That rules out the
   concern that the classifier learned from acceptances.
 - **Consequences.**
   - The daemon's held-prompt store keeps its `accepted` column for now, under
     the store's two-deploy rule for breaking layout changes
-    (`daemon/internal/wsm/migrate.go`). This landing stops reading it and
+    (`src/daemon/internal/wsm/migrate.go`). This landing stops reading it and
     writes 0 on every write path, including the classification, edit and
     coalescence updates. That way the previous build, whose decoder refuses
     an acceptance beside any verdict but hold_for_turn_end, keeps working
     across a hand-over.
   - OUTSTANDING: once no running build reads the column, a breaking
     migration step drops `held_prompts.accepted`. It also deletes the `= 0`
-    writes in `daemon/internal/wsm/heldprompts.go` and the column's
-    "RETIRED" note in `daemon/internal/wsm/schema.go`.
+    writes in `src/daemon/internal/wsm/heldprompts.go` and the column's
+    "RETIRED" note in `src/daemon/internal/wsm/schema.go`.
   - The fold, edit and re-hold paths no longer reset an acceptance, because
     there is none to reset.
   - The UpdateHeldPrompt dispatch now has two actions, release and drop.

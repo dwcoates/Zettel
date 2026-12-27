@@ -7,7 +7,7 @@
 ;; Elisp's call-time function resolution means forward references between
 ;; defuns are safe.  `zettel.el' loads this file, once it knows the Emacs is
 ;; Zettel's build.  The daemon reads the module list below to know the build a
-;; checkout holds (daemon/internal/buildid), and so does a running Emacs's
+;; checkout holds (src/daemon/internal/buildid), and so does a running Emacs's
 ;; reload (elisp-build.el).
 
 ;;; Code:
@@ -594,7 +594,7 @@ returning the SHA string (or the sentinel \"unknown\" when undetermined)."
 ;; above.
 (zettel-workspace--load-module "notes")
 ;; WHY: profiling.el is Emacs's corner of the runtime profiling session
-;; (proto/vocab/profile-session.json); tools/diagnose/profile-zettel.sh calls its
+;; (src/proto/vocab/profile-session.json); tools/diagnose/profile-zettel.sh calls its
 ;; reconcile through emacsclient.  It reads only core.el's log ladder.
 (zettel-workspace--load-module "profiling")
 (zettel-workspace--load-module "prompt-summary")

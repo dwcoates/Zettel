@@ -40,9 +40,9 @@ shapes below were decided in-session rather than iterated with the owner.
     a caller never compares counts to learn whether `limit` cut it short.
   - Finding nothing is a complete extent with no workspaces, never an error;
     the only error arm is an unknown repository ref.
-  - Implementation: `daemon/internal/workspacefind` is the pure filter, fed by
+  - Implementation: `src/daemon/internal/workspacefind` is the pure filter, fed by
     `wsm.ListWorkspaces`, `wsm.ListRepositories` and the new
-    `wsm.ListWorkspaceSummaries`; `daemon/internal/server/findworkspaces.go`
+    `wsm.ListWorkspaceSummaries`; `src/daemon/internal/server/findworkspaces.go`
     serves it; `zettel workspace find` calls it.
 
 ### Login by account root, and the turn filter (2026-11-24)

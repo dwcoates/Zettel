@@ -9,7 +9,7 @@ import {
   FeedMergeTestSuiteRunningSchema,
   FeedMergeTestSuiteSchema,
   type FeedMergeTestSuite,
-} from "../../../../../proto/gen/ts/frontend/v1/feed_pb";
+} from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 import { harness } from "../harness.js";
 import { MalformedView } from "../../../src/rpc/malformed.js";
 import { PAINT_CLASS_NAMES } from "../../../src/vocab.js";

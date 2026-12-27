@@ -20,7 +20,7 @@
 //     answer it makes itself must hold one.
 //   - A failure to decode a JSON answer names Message, not the message.
 //
-// The generated clients carry their unary calls (proto/scripts/
+// The generated clients carry their unary calls (src/proto/scripts/
 // carry-unary-clients.sh). Their server streams keep connect's client, whose
 // stream type no other package can make.
 package carry

@@ -7,7 +7,7 @@
 ;; writes it to `env' in Zettel's state directory: a Lisp list of
 ;; "NAME=value" strings.  init.el gives it to this Emacs, and so to everything
 ;; Emacs starts, and each new daemon reads the file again
-;; (daemon/internal/userenv).
+;; (src/daemon/internal/userenv).
 
 ;;; Code:
 

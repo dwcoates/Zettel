@@ -31,7 +31,7 @@
 # boot finds the store and the sidecar running an older build than the one
 # just installed and restarts them, in the recorded safe order, BEFORE it lets
 # any shim start (deploy.Restarter.EnsureCurrent and the spawn latch,
-# daemon/AGENTS.md). Stopped from here instead, the services went down under
+# src/daemon/AGENTS.md). Stopped from here instead, the services went down under
 # whatever the freshly relaunched daemon had already started.
 #
 # Every process it signals is matched by THIS checkout's own paths, by the
@@ -90,7 +90,7 @@ build() {
         "$ZETTEL_BOUNCE_BUILDER"
         return
     fi
-    make -C "$ROOT/proto" all
+    make -C "$ROOT/src/proto" all
     BUILD_SCRIPT="$(zettel_source "$ROOT" build_script)"
     bash "$BUILD_SCRIPT" --force shim webapp daemon store sidecar lock vendor-holder
 }

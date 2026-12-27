@@ -10,7 +10,7 @@ plan does specify, or by the frozen `.proto` comments the plan points at).
 A FINDING is a real, currently-shipping user-facing feature with **no**
 accounting of either kind.
 
-Contract evidence is cited from `proto/src/` (the plan names the protos as
+Contract evidence is cited from `src/proto/src/` (the plan names the protos as
 authoritative); no design-record or `docs/design/protobuf-design/` material outside
 this file was consulted.
 
@@ -35,10 +35,10 @@ this file was consulted.
   **no** lifecycle or turn axis: `session{none|existing}` →
   `standing{live|terminal}` → `generation`, `shim_attached`, `vendor_info`,
   `backfill`, `composer`, `faults`, plus `naming`
-  (`proto/src/zettel/v1/endpoint_watch_host_workspace.proto:69-82`,
+  (`src/proto/src/zettel/v1/endpoint_watch_host_workspace.proto:69-82`,
   `:100-138`). `composer=open` is equally true while a turn runs and while the
   agent is idle. The roster *does* carry the dot
-  (`proto/src/frontend/v1/sidebar.proto:184` region), but the plan explicitly
+  (`src/proto/src/frontend/v1/sidebar.proto:184` region), but the plan explicitly
   says "The roster is READ-ONLY for Emacs: Emacs consumes it, **if at all**,
   only for tab bookkeeping" and never lists `WatchWorkspaceRoster` among
   Emacs's streams. So the plan's dead-code entry ("the palette contracts to
@@ -159,7 +159,7 @@ this file was consulted.
   the command list; the only place the vendor's supported-commands answer
   appears on the contract is the `/help` **panel**, which is explicitly
   webapp-owned ("Daemon-resolved; the WEBAPP owns the rendering" —
-  `proto/src/frontend/v1/help_panel.proto:7-8`). No host-section rpc or
+  `src/proto/src/frontend/v1/help_panel.proto:7-8`). No host-section rpc or
   `HostWorkspace` field exposes it.
 - **Confidence.** High.
 
@@ -262,7 +262,7 @@ this file was consulted.
 - **Evidence.** `lisp/keybindings.el:323`, `:304`, `:275`;
   `lisp/status.el:13`, `:181`, `:1061`; `lisp/worktree.el:1339`;
   `lisp/session.el:120`.
-- **Why unaccounted.** No priority field exists anywhere in `proto/src/`
+- **Why unaccounted.** No priority field exists anywhere in `src/proto/src/`
   (grep: only ordering prose in `sidebar.proto`), no verb sets it, and the
   plan neither ports nor removes it. Note the tab-bar renderer's own comment
   already says the priority "was announced by the daemon"
@@ -450,7 +450,7 @@ this file was consulted.
   says "connection death is detected at the transport, and unary calls fail
   loudly" — that specifies *detection*, not the standing user-visible
   indicator or its retraction. `FailureDaemonUnreachable`
-  (`proto/src/frontend/v1/failure.proto:125`) covers the classified card, but
+  (`src/proto/src/frontend/v1/failure.proto:125`) covers the classified card, but
   a card is a settled fact while the banner is a live condition, which is
   exactly the distinction `connection-notice.el` exists to make.
 - **Confidence.** Medium.
@@ -527,7 +527,7 @@ Features verified as covered — explicitly or implicitly — and therefore NOT 
   code; the transport re-points at Connect rpcs.
 - The `FailureKind` triage lists (`lisp/failure.el:145-190`) — named dead code,
   re-derived from the frozen 17-arm vocabulary
-  (`proto/src/frontend/v1/failure.proto:93-130`).
+  (`src/proto/src/frontend/v1/failure.proto:93-130`).
 - Durable merged / merge-failed memory across restart, and the
   re-classification probe (`lisp/session.el:258-276`) — REMOVED by ruling.
 - Merged-tab hiding/greying and sidebar greying of merged workspaces
@@ -552,7 +552,7 @@ Features verified as covered — explicitly or implicitly — and therefore NOT 
 - Blink-on-notification and the OS banner with its click-raises-and-selects
   behavior (`lisp/notifications.el:249`, `:331`, `:429`, `lisp/session.el:685`)
   → the `notification` push plus the three-treatment policy; cadence pinned to
-  `RosterRowAttention` (`proto/src/frontend/v1/sidebar.proto:69-76`), whose
+  `RosterRowAttention` (`src/proto/src/frontend/v1/sidebar.proto:69-76`), whose
   comment carries the two-blink / 500 ms spec verbatim.
 - Notification backend selection, coalescing, the 60 s clickable window, the
   10 s hung-tool kill, and the lazy Emacs server
@@ -584,7 +584,7 @@ Features verified as covered — explicitly or implicitly — and therefore NOT 
   `AnswerPermissionDenyReason{text}`
   (`endpoint_answer_permission.proto:35-41`).
 - Clipboard-image attach (`lisp/clipboard-image.el:183`) → `UserContentBlock`'s
-  `ImageBlock` arm (`proto/src/conversation/v1/user.proto:44`).
+  `ImageBlock` arm (`src/proto/src/conversation/v1/user.proto:44`).
 - AI conversation title in the mode line (`lisp/ai-title.el:191`) →
   `HostWorkspaceNaming.title`
   (`endpoint_watch_host_workspace.proto:169-175`).
@@ -599,7 +599,7 @@ Features verified as covered — explicitly or implicitly — and therefore NOT 
   boot/decode faults (`lisp/failure.el:60`, `:467`) → the client-owned arms
   `daemon_unreachable`, `boot_failed`, `control_plane_failed`,
   `frame_undecodable`, `stale_bundle`
-  (`proto/src/frontend/v1/failure.proto:125-130`).
+  (`src/proto/src/frontend/v1/failure.proto:125-130`).
 - Terminal-continuity fencing and its once-only retry
   (`lisp/open-fence.el:63`, `:95`, `:119`) → the `terminal {rehydratable}`
   standing arm.
@@ -628,7 +628,7 @@ Features verified as covered — explicitly or implicitly — and therefore NOT 
 - Opening a file/plan/finding location in a right-side half-width popup, dired
   for a directory (`lisp/tasks.el:200`, `lisp/explain-config.el:104`) → the
   shared editor-popup subroutine, mandated by both the plan and
-  `proto/src/frontend/v1/feed.proto:323`, `:1497`, `:1530`.
+  `src/proto/src/frontend/v1/feed.proto:323`, `:1497`, `:1530`.
 - The 1 Hz tab repaint (`lisp/status.el:979`) → superseded by the stated push
   cadence: event-driven, whole-replace, no ticks; clients tick clocks locally.
 - Roster reads for tab bookkeeping generally → "Emacs consumes it, if at all,

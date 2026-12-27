@@ -1,9 +1,9 @@
-/** The resolve aliases that pin every package to one protobuf runtime (proto/ts/protobuf-runtime-aliases.mjs). */
+/** The resolve aliases that pin every package to one protobuf runtime (src/proto/ts/protobuf-runtime-aliases.mjs). */
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
-import { protobufRuntimeAliases } from "../../../../proto/ts/protobuf-runtime-aliases.mjs";
+import { protobufRuntimeAliases } from "../../../proto/ts/protobuf-runtime-aliases.mjs";
 import { protobufRuntimeAliases as shimAliases } from "../protobuf-runtime-aliases.js";
 
 const shimRoot = path.resolve(import.meta.dirname, "..");

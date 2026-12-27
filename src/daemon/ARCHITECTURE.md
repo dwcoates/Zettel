@@ -2,27 +2,27 @@
 
 This is the daemon teamlead's binding package map and seam catalog for the
 rebuilt daemon. Every implementation agent reads it before touching code.
-The contract is `proto/src/` (its comments are the documentation); the
+The contract is `src/proto/src/` (its comments are the documentation); the
 architecture prescriptions are `docs/archive/overhaul/daemon.md`; the standing
 conventions are `docs/archive/overhaul/prompts/TEAMLEAD.md`. This document only
 fixes what those leave open: where code lives, what each package exports,
 and how the packages meet.
 
 Nothing from the old daemon tree is copied. Three areas may be consulted via
-`git show e1eb8ca18:daemon/<path>` as behavioral
+`git show e1eb8ca18:src/daemon/<path>` as behavioral
 reference only: `internal/workspace/merge/` (git edge cases),
 `internal/sessioncontroller/classify.go` (hold/classification policy),
 `internal/errclass/` (the errclass taxonomy).
 
 ## Module and toolchain
 
-- Module `zettel/daemon` at `daemon/`, Go 1.24. Dependencies: `connectrpc.com/connect`,
+- Module `zettel/daemon` at `src/daemon/`, Go 1.24. Dependencies: `connectrpc.com/connect`,
   `golang.org/x/net/http2` (+ `h2c`), `modernc.org/sqlite`,
   `github.com/google/uuid`, `github.com/creack/pty` (login pty),
   `google.golang.org/protobuf`. Replace directives stay:
   `zettel/proto => ../proto/gen/go`, `zettel/logging =>
-  ../src/logging/go`.
-- `proto/gen/go/go.mod` requires `connectrpc.com/connect v1.17.0` (landed by
+  ../logging/go`.
+- `src/proto/gen/go/go.mod` requires `connectrpc.com/connect v1.17.0` (landed by
   the project lead); the daemon pins the same version.
 - store.v1 is never imported (the codegen gate enforces it).
 - Build: `cd daemon && go build ./... && go vet ./... && go test ./...`.
@@ -30,7 +30,7 @@ reference only: `internal/workspace/merge/` (git edge cases),
 ## Package map
 
 ```
-daemon/
+src/daemon/
   cmd/zettel/main.go        boot only: flags, env contracts, pprof (before deps), log
                                   surfaces, state root, addr claim + daemon.addr, WSM open,
                                   joining mode, wire the graph, serve, orderly exit
@@ -45,7 +45,7 @@ daemon/
                    still loading (`zettel -start-as-recorded`)
     pprofsurface/  opt-in local-only profiling listener
     daemonaddr/    the loopback listener claim + daemon.addr write/remove (atomic)
-    vocab/         readers + assertions for proto/vocab/render-colors.json and paint-classes.json
+    vocab/         readers + assertions for src/proto/vocab/render-colors.json and paint-classes.json
     paint/         ANSI escape parser -> paint spans; syntax highlighter -> paint spans
     ids/           the identity newtypes shared by every package (WorkspaceID, RepoID, InstanceID,
                    LeaseID, TurnID, TaskID, FaultID) — a leaf below wsm and feedid; both alias them
@@ -681,7 +681,7 @@ over live work moves the running session to the fresh shim instead, where it can
 build)` / `CheckStaleness(ws, force)` (a shim's reported content hash against
 the installed bundle's; a stale shim goes to the registry), and the
 `ReloadWebapp(ws)` push. The DEPLOY (`internal/deploy`) builds, judges and
-installs, and acts through this controller; see daemon/AGENTS.md "Deploy".
+installs, and acts through this controller; see src/daemon/AGENTS.md "Deploy".
 A REGISTRY WRITE CROSSES A HANDOVER THROUGH WSM: both daemons serve a roster
 while the handover is open, and a select, a rename or any other change lands on
 whichever owns the workspace. Triggers move the registry's revision in the
@@ -770,7 +770,7 @@ UpdateAgent.stop / StopBash; all_agents → fan-wide), `AnswerPermission`,
   unknown ids) whose message is exactly `intended arm: <RpcName>Error.<arm_name>: <reason>`,
   and log the intended arm at WARNING with operation
   `daemon.refusal.unlanded_arm`. Collect every such site in
-  `daemon/ERROR-ARMS.md` (rpc, arm name, condition) — the teamlead batches
+  `src/daemon/ERROR-ARMS.md` (rpc, arm name, condition) — the teamlead batches
   them to the project lead.
 - Logging: only `src/shared/dlog`. Every logical branch logs (DEBUG on the
   ordinary path, WARN for warnings, ERROR for errors), with `operation`
@@ -817,9 +817,9 @@ UpdateAgent.stop / StopBash; all_agents → fan-wide), `AnswerPermission`,
   FeedIds from (workspace, a per-workspace monotonically increasing
   synthesized sequence) so re-pushes upsert. Roster `closed = true` on
   merged, closed AND killed rows; a nuked row leaves the roster. Emacs
-  launches `daemon/bin/zettel` with NO argv (state via env); the
+  launches `src/daemon/bin/zettel` with NO argv (state via env); the
   joining successor is spawned with `-joining <incumbent address>`
-  (documented in daemon/AGENTS.md).
+  (documented in src/daemon/AGENTS.md).
 - RULINGS (project lead landing, 2026-08-29):
   - Q1: `/agents` and `/help` ARE recognized and never forwarded to the shim;
     they answer as `command_refused` (the add-support card, "not supported").
@@ -866,7 +866,7 @@ row (`Kind=activity, ID=<spawn unit>, Sub=<created agent id>`) decodes to
 the sub-feed address `Feed{Agent: created}`; a merge head decodes to
 `Feed{Merge: lease}`. The plan bubble keys on `Kind=activity, ID=plan:<agent>:<episode>`.
 
-## Paint classes (`proto/vocab/paint-classes.json`)
+## Paint classes (`src/proto/vocab/paint-classes.json`)
 
 The closed inventory of `paint_class` names for `FeedCodeSpan` and
 `FeedMergeTestSpan`. ANSI parsing maps SGR codes to `ansi-*` classes
@@ -908,9 +908,9 @@ generated arms when the landing merges (one place each):
 
 - There is no deploy chain script: the daemon builds into staging with
   `tools/build/build-frontend.sh --out`, judges staleness by content hash, installs,
-  and restarts what is out of date (`internal/deploy`; daemon/AGENTS.md
+  and restarts what is out of date (`internal/deploy`; src/daemon/AGENTS.md
   "Deploy").
-- `build-frontend.sh` without `--out` builds `daemon/bin/zettel` from
+- `build-frontend.sh` without `--out` builds `src/daemon/bin/zettel` from
   `./cmd/zettel` for Emacs's cold start.
 
 ## Standing-stream mechanics (connect-go v1.17.0, system-wide rule)
@@ -1065,7 +1065,7 @@ Rulings already binding; code swaps to the generated arms when it lands:
   rather than re-entering a tab: accepted as an override (recorded in
   docs/archive/overhaul/daemon.md). SUPERSEDED 2026-10-06 (owner): a merge always
   resumes at the step its durable progress record names, in the same bubble;
-  see daemon/AGENTS.md "A MERGE ALWAYS RESUMES WHERE IT LEFT OFF".
+  see src/daemon/AGENTS.md "A MERGE ALWAYS RESUMES WHERE IT LEFT OFF".
 - Terminal ordering post-prompt → terminal → release → worktree removal →
   displaced turn → rollout trigger: accepted.
 
@@ -1248,7 +1248,7 @@ twice.
 
 ## The editor opens workspaces with OpenTabs; only visible ones run
 
-Design record: `../docs/design/protobuf-design/open-tabs.md`. The implicit startup
+Design record: `../../docs/design/protobuf-design/open-tabs.md`. The implicit startup
 run a new Emacs used to trigger on its WatchDaemon stream is gone; the editor
 asks for the workspaces it wants open with the `OpenTabs` server stream.
 

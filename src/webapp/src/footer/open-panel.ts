@@ -21,12 +21,12 @@
  * it is told, so two calls in flight could land in the wrong order.
  */
 import { create, type MessageInitShape } from "@bufbuild/protobuf";
-import type { WebWorkspacePageFooterPanel } from "../../../../proto/gen/ts/zettel/v1/endpoint_adopt_web_workspace_pb";
+import type { WebWorkspacePageFooterPanel } from "../../../proto/gen/ts/zettel/v1/endpoint_adopt_web_workspace_pb";
 import {
   SetFooterPanelRequestSchema,
   SetFooterPanelResponseSchema,
-} from "../../../../proto/gen/ts/zettel/v1/endpoint_set_footer_panel_pb";
-import type { FooterPanelSchema } from "../../../../proto/gen/ts/frontend/v1/footer_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_set_footer_panel_pb";
+import type { FooterPanelSchema } from "../../../proto/gen/ts/frontend/v1/footer_pb";
 import { createLogger } from "../log.js";
 import type { AppContext } from "../rpc/context.js";
 import { controlCall } from "../rpc/control-call.js";

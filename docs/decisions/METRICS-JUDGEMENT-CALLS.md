@@ -125,7 +125,7 @@ Each entry says what was decided, why, and what it departs from.
     daemon started without a metrics root would have no process table, with
     no honest substitute.
 - What was consolidated instead: the profile report's latency budgets now
-  come from `proto/vocab/latencies.json`, and `webfootprint` reads the
+  come from `src/proto/vocab/latencies.json`, and `webfootprint` reads the
   kernel through the collector's reader.
 
 ## 8. Emacs reports no latencies yet
@@ -206,7 +206,7 @@ Each entry says what was decided, why, and what it departs from.
 - Decided: closing a metrics surface pushes everything its registry holds to
   the store's import endpoint, labeled exactly as its scrapes are (`job`,
   `instance`, `run`). The endpoint and job are one installed file,
-  `metrics/store.json`, which `daemon/reposcans` pins to the plist's port and
+  `metrics/store.json`, which `src/daemon/reposcans` pins to the plist's port and
   `scrape.yml`'s job. A push that fails is recorded through the runtime's
   canonical logger and never holds the exit.
 - Not chosen: keeping the outgoing daemon scraped until it exits. Its target

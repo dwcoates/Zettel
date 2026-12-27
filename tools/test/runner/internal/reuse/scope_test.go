@@ -22,7 +22,7 @@ func TestAVitestUnitIsKeyedOnTheScopeFilesAboveWhatItReads(t *testing.T) {
 	write(t, f.d.Repo, ".gitignore", "dist")
 	write(t, f.d.Repo, "aside/package.json", "{}")
 	write(t, f.d.Repo, "listed/only/data.json", "{}")
-	write(t, f.d.Repo, "proto/gen/stub.ts", "export {}")
+	write(t, f.d.Repo, "src/proto/gen/stub.ts", "export {}")
 	s.Reuse.Inputs = []string{"listed/only/data.json"}
 	write(t, f.d.Repo, "web/test/a.test.ts", `import { a } from "../src/a.js"; import "../../gen/ts/deep/stub"; import "../../proto/gen/stub";`)
 	const input, absent, refused = "an input", "known to be absent", "refused"
@@ -39,7 +39,7 @@ func TestAVitestUnitIsKeyedOnTheScopeFilesAboveWhatItReads(t *testing.T) {
 		{"aside/package.json", refused},
 		{"aside/tsconfig.json", refused},
 		{"listed/only/tsconfig.json", refused},
-		{"proto/node_modules/dep/index.js", refused},
+		{"src/proto/node_modules/dep/index.js", refused},
 	}
 
 	// Act

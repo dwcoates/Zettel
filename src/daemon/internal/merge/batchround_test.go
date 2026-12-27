@@ -122,7 +122,7 @@ func TestTheLeadIsToldOfWhatIsNewInTheQueue(t *testing.T) {
 	changes := func(name string, paths ...string) {
 		h.git.changedIn[b.git.ref("master")+"..."+b.git.ref(name)] = [][]string{paths}
 	}
-	changes("beta", "daemon/internal/merge/a.go", "daemon/internal/merge/b.go", "lisp/x.el")
+	changes("beta", "src/daemon/internal/merge/a.go", "src/daemon/internal/merge/b.go", "lisp/x.el")
 	changes("gamma", "lisp/x.el")
 	b.entry("gamma", func(e *mergestate.MergeQueueEntry) { e.Source.Front = true })
 	b.setMode(t, func(m *mergestate.QueueBatching) {
@@ -136,7 +136,7 @@ func TestTheLeadIsToldOfWhatIsNewInTheQueue(t *testing.T) {
 
 	// Assert
 	want := map[string]string{
-		"new": "- `beta` (child of `sidebar-work`; 3 files; in daemon/internal/merge, lisp; shares files with `gamma` (1)): Draws the row anew.\n" +
+		"new": "- `beta` (child of `sidebar-work`; 3 files; in src/daemon/internal/merge, lisp; shares files with `gamma` (1)): Draws the row anew.\n" +
 			"- `gamma` (no parent; 1 files; in lisp; placed at the front; shares files with `beta` (1)): Only short",
 		"left":    "delta",
 		"waiting": "`alpha` (child of `sidebar-work`)",
@@ -517,7 +517,7 @@ func TestAreasOf(t *testing.T) {
 		want  []string
 	}{
 		{name: "none"},
-		{name: "the most changed first, three levels deep", paths: []string{"README.md", "daemon/internal/merge/x/a.go", "daemon/internal/merge/b.go"}, want: []string{"daemon/internal/merge", "the root"}},
+		{name: "the most changed first, three levels deep", paths: []string{"README.md", "src/daemon/internal/merge/x/a.go", "src/daemon/internal/merge/b.go"}, want: []string{"src/daemon/internal/merge", "the root"}},
 		{name: "past five, how many more", paths: []string{"a/x", "b/x", "c/x", "d/x", "e/x", "f/x", "g/x"}, want: []string{"a", "b", "c", "d", "e", "2 more"}},
 	}
 	for _, tt := range tests {
@@ -752,7 +752,7 @@ func TestTheBatchBriefsHoldThePlacesTheirRequestsFill(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			// Arrange: the harness holds each brief to the values its request gives.
 			want := slices.Sorted(slices.Values(batching(t).h.briefs[name]))
-			brief, err := LoadBrief(filepath.Join("..", "..", "..", "harness", "prompts"), name)
+			brief, err := LoadBrief(filepath.Join("..", "..", "..", "..", "harness", "prompts"), name)
 			if err != nil {
 				t.Fatal(err)
 			}

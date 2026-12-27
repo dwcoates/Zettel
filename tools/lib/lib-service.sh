@@ -6,8 +6,8 @@
 # Every script that asks whether a service runs, stops, starts or (re)loads one
 # does it through these functions, so a script never speaks launchctl or
 # systemctl itself and every one of them works on both platforms
-# (daemon/reposcans/selection fails a script that calls either tool directly). The
-# daemon's own driver is daemon/internal/deploy's ServiceManager.
+# (src/daemon/reposcans/selection fails a script that calls either tool directly). The
+# daemon's own driver is src/daemon/internal/deploy's ServiceManager.
 #
 # A sourcing script sets SERVICE_PLATFORM (darwin or linux) before calling any
 # function, from its own reading of the platform or from service_host_platform.

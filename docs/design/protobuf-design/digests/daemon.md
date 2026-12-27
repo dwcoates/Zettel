@@ -741,7 +741,7 @@ untyped exception, written verbatim to the daemon's on-disk log; Emacs never cal
   request_too_large, not_found, internal, plus billing, oauth_org_not_allowed,
   model_not_found, max_output_tokens, and `unmodeled{type}`), with `retry_after_ms` optional
   and confined to the two arms it applies to. It is an AGENT-LEVEL failure that ends the
-  agent's stream, not a property of one prose block. `daemon/internal/errclass` classifies
+  agent's stream, not a property of one prose block. `src/daemon/internal/errclass` classifies
   API failures into this record's kind, NOT into ten `FailureKind` arms.
 - `FailureKind` shrank to the entry-less residue: machinery (session/shim/internal) plus
   client-local. Every entry-correlated arm left the oneof; its EVIDENCE MESSAGES survive and

@@ -52,7 +52,7 @@ this record is written without per-increment selections.
   prefixing applies (`suppliedBranch`): a bare slug takes the configured
   workspace-name prefix.
 - WHY NAMES AND BRANCHES ARE ONE NAMESPACE FOR THE TAKEN CHECK:
-  - `takenLocked` (`daemon/internal/workspace/mergenames.go`) is the existing
+  - `takenLocked` (`src/daemon/internal/workspace/mergenames.go`) is the existing
     uniqueness rule minted names and async merge names follow. It is global
     across repositories and covers open and closed workspaces.
   - It read only registered NAMES, which was the same as reading their

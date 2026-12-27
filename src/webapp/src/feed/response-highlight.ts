@@ -37,11 +37,11 @@
  * highlight), so the page restates them.
  */
 import { create, type MessageInitShape } from "@bufbuild/protobuf";
-import type { FeedResponseHighlight } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
+import type { FeedResponseHighlight } from "../../../proto/gen/ts/frontend/v1/feed_pb";
 import {
   SelectResponseTextRequestSchema,
   SelectResponseTextResponseSchema,
-} from "../../../../proto/gen/ts/zettel/v1/endpoint_select_response_text_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_select_response_text_pb";
 import { createLogger } from "../log.js";
 import type { AppContext } from "../rpc/context.js";
 import { controlCall } from "../rpc/control-call.js";

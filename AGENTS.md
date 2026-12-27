@@ -1,6 +1,6 @@
 # Zettel
 
-A workspace app for Claude Code agents: an Emacs frontend (`src/emacs/lisp/*.el`), a resident Go daemon (`daemon/`), a
+A workspace app for Claude Code agents: an Emacs frontend (`src/emacs/lisp/*.el`), a resident Go daemon (`src/daemon/`), a
 per-session TypeScript shim driving the Claude SDK (`src/shim/claude/`), a
 browser GUI (`src/webapp/`), two OS-managed services carrying the file plane
 (`src/store/`, `src/sidecar/claude/`), and learn
@@ -48,13 +48,13 @@ Zettel's own files stand. These files are living documents.
 
 ## Tests NEVER run real git or a real vendor
 
-Owner rule, reaffirmed 2026-10-06: no test of any form — unit, integration, e2e, harness, hook test — runs real `git` or reaches a real vendor (the Claude API, the Agent SDK against Anthropic, any network vendor). Git is the fake git executable (`tools/test/fake-git.sh`, `daemon/integration/fakegit`); the vendor is the mocked SDK. A test that needs either and cannot use the fake is a gap to report, never an exception to take.
+Owner rule, reaffirmed 2026-10-06: no test of any form — unit, integration, e2e, harness, hook test — runs real `git` or reaches a real vendor (the Claude API, the Agent SDK against Anthropic, any network vendor). Git is the fake git executable (`tools/test/fake-git.sh`, `src/daemon/integration/fakegit`); the vendor is the mocked SDK. A test that needs either and cannot use the fake is a gap to report, never an exception to take.
 
 ## A system's integration tests run that system alone; every other system is a mock
 
 Owner rule, 2026-10-14. A system's unit and integration tests run exactly one real Zettel system: the one under test. Every other system it talks to (daemon, shim, store, sidecar, webapp, Emacs), and every external dependency (git, the vendor), is a mock of that system. Only the e2e suite (`tests/e2e/`) runs several real systems together.
 
-- Why: a system's suite then depends only on that system's own source, its mocks and the shared contracts (`proto/`, the shared Go modules). A change confined to one system can be shown, from the paths it touches, to leave every other system's unit and integration suites unaffected, so a run may skip them. One real peer system inside an integration suite breaks that proof for the whole suite.
+- Why: a system's suite then depends only on that system's own source, its mocks and the shared contracts (`src/proto/`, the shared Go modules). A change confined to one system can be shown, from the paths it touches, to leave every other system's unit and integration suites unaffected, so a run may skip them. One real peer system inside an integration suite breaks that proof for the whole suite.
 - Each test directory's own `AGENTS.md` names the mocks it uses for each peer.
 - A test that needs a real peer to say anything useful belongs in `tests/e2e/`, never in the system's integration suite.
 
@@ -121,8 +121,8 @@ Owner rule, 2026-10-14. A table test runs the cases that reach distinct behavior
   - `library/` holds the user's own documents: the knowledge graph, the threads and the settings.
   - `bin/`, `log/`, `sock/`, `run/`, `store/`, `metrics/` and `profiles/` are the services'.
 - The daemon sets `ZETTEL_HOME` for every process it starts, so a session's shell always has it.
-- `proto/vocab/home.json` is the contract, and each runtime has ONE resolver asserted against it: `zettelhome` (Go), `home.ts`, `lib-home.sh`, `home.el`, `Home.swift`. A manifest writes `{zettel}`, `{state}` and `{metrics-port}`.
-  - No other file spells a default path, which `daemon/reposcans/checkoutscans` (`homepaths_test.go`) scans for.
+- `src/proto/vocab/home.json` is the contract, and each runtime has ONE resolver asserted against it: `zettelhome` (Go), `home.ts`, `lib-home.sh`, `home.el`, `Home.swift`. A manifest writes `{zettel}`, `{state}` and `{metrics-port}`.
+  - No other file spells a default path, which `src/daemon/reposcans/checkoutscans` (`homepaths_test.go`) scans for.
 - The macOS default holds a space, so every shell expansion of a path is quoted.
 
 ### An install in a home of its own stands beside the default one
@@ -212,7 +212,7 @@ How each kind of entry point routes through it:
 - The live runtime and the deploy builds (the daemon's deploy, `build-frontend.sh`,
   the services `tools/install/requirements.sh` renders, the non-test `src/emacs/lisp/*.el`, npm `build`/`dev`) are NEVER demoted.
 
-`daemon/reposcans/checkoutscans` (`background_test.go`, in the `repo-scans`
+`src/daemon/reposcans/checkoutscans` (`background_test.go`, in the `repo-scans`
 suite) scans the repository and fails on any entry point that bypasses the
 helper, and on any live-runtime or deploy path that references it. The helper's
 own cases are `tools/test/test-background.sh` (the `background-harness` suite).
@@ -258,7 +258,7 @@ skill's.
 - A SYSTEM'S SUITE IS ITS UNIT AND INTEGRATION TESTS TOGETHER. The roster
   entry carries both (`tools/test/runner/roster/roster.go`), so `--suites daemon` runs
   the daemon's packages and its `-tags integration` package
-  (`daemon/integration`), and `webapp` and
+  (`src/daemon/integration`), and `webapp` and
   `shim` run their default vitest config and their
   `vitest.integration.config.ts` (formerly only `npm run test:integration`;
   the shim's builds what its files spawn first, with its
@@ -539,7 +539,7 @@ unit".
   its pass is recorded. The checkout's personal-value scan declares the
   machine's own values, and `background-harness` the CPU clamp it runs under.
 - **Generated protobuf code is keyed by the symbols the generated files hold**
-  (`reuse.ReadBindings`), each file's own descriptor and never `proto/src`: a
+  (`reuse.ReadBindings`), each file's own descriptor and never `src/proto/src`: a
   unit is keyed on what it compiles, though the sources were edited and not
   regenerated. They are read again when a pass is recorded. Swift's generated
   files and the generated module's `go.mod` hold no descriptor and are keyed by
@@ -571,7 +571,7 @@ unit".
   ignores, so build output (`src/webapp/dist/`, `node_modules/`) can neither be
   read nor change a verdict. The runner writes what git ignores to a file its
   chunks are named (`testenv.IgnoredFile`), and every enumeration of its scans
-  goes through `daemon/reposcans/internal/repofiles`, which leaves those paths
+  goes through `src/daemon/reposcans/internal/repofiles`, which leaves those paths
   out; `TestEveryScanEnumeratesThroughRepofiles` refuses any other.
 - **`--no-reuse` runs everything** and still records. `--record` and
   `--coverage` imply it. A targeted run, narrowed below whole units (a
@@ -1075,7 +1075,7 @@ unreachable from a live process.
     `sqlite3_deserialize`: modernc v1.46.1 hands SQLite a TLS-stack buffer
     with FREEONCLOSE and the close segfaults.
   - Migration tests still migrate old files, each distinct file once
-    (`daemon/AGENTS.md`, "Testing a layout step").
+    (`src/daemon/AGENTS.md`, "Testing a layout step").
 - TESTS WHOSE SUBJECT IS THE FILE STAY ON FILES: migrating or reopening a file,
   read-only and joining opens, two handles on one file (leases, the boot tests' previous-process lease and
   the rollout tests' joining handle, each `newFileHarness`),
@@ -1149,7 +1149,7 @@ unreachable from a live process.
     member, and a session id a live stranger now leads is not used. The
     command line and environment match (`TMPDIR`, the mount) is the second
     net, for the one known escape: the daemon rollout's successor, which
-    `daemon/internal/rollout/spawn.go` starts with `Setsid` in the handover
+    `src/daemon/internal/rollout/spawn.go` starts with `Setsid` in the handover
     tests.
 - THE RUN'S ROOT IS A RAM DISK on macOS (`tools/test/runner/internal/ramdisk`).
   - Mounted at `/tmp/artr-<pid>` (APFS), so paths stay temporary to the
@@ -1301,7 +1301,7 @@ key and a deploy's source id read a module's own `go.mod` and `go.sum` and never
   - A narrowed run lists only what it names, and a whole run a module under
     build tags no other suite's module uses, each module alone (`GOWORK=off`),
     where the go command itself refuses the module.
-- `TestEveryGoModuleIsInTheWorkspace` (`daemon/reposcans`) finds a module
+- `TestEveryGoModuleIsInTheWorkspace` (`src/daemon/reposcans`) finds a module
   `go.work` does not list.
 
 The rules:
@@ -1596,7 +1596,7 @@ Owner rulings, 2026-10-14 and 2026-11-20. An integration test tests the API cont
 - **Wait bounds are measured under sharing.** A shared process is busier than a fresh one, so a bound is sized from the healthy time measured with its siblings running, per "Every timeout is sized deliberately".
 - **Each suite states its own mechanics in its AGENTS.md:**
   - The shim's: `src/shim/claude/AGENTS.md`, "Integration cases share the canonical shim".
-  - The daemon's: `daemon/AGENTS.md`, "The integration suite's canonical daemon".
+  - The daemon's: `src/daemon/AGENTS.md`, "The integration suite's canonical daemon".
   - The webapp's: `src/webapp/AGENTS.md`, "Integration cases share one mounted app".
   - The ERT integration suite's: this file's "ONE fake daemon serves a whole suite run".
   - The e2e suite's: `tests/e2e/AGENTS.md`, "Scenario steps share one World per precondition".
@@ -1856,7 +1856,7 @@ rule (step 2): every forced stop is an emergency last resort.
 
 Design record: `docs/design/protobuf-design/zettel-api.md`. Every operation an
 agent performs on Zettel is one `zettel <noun> <verb>` command over
-the serving daemon's RPCs (`daemon/cmd/zettel/agentcli.go`). No agent
+the serving daemon's RPCs (`src/daemon/cmd/zettel/agentcli.go`). No agent
 operation writes a command file; that ingress is retired.
 
 - **The daemon owns each command's meaning, flags and refusals.** A skill says
@@ -1876,11 +1876,11 @@ operation writes a command file; that ingress is retired.
   gather-status` (`internal/gather`, `zettel.v1.GatherWorkspaces`) bring
   every target's answer back as one notice; how an agent uses them is
   `/zettel-workspaces`', and how the daemon follows each answer is
-  `daemon/AGENTS.md`'s turn successions section.
+  `src/daemon/AGENTS.md`'s turn successions section.
 - **A workspace that asked another for an update once a condition is met is
   sent that update when the condition is met, without asking the user.** The
   asking workspace's request is the authorization (`/zettel-workspaces`).
-- **`daemon/cmd/zettel/skillsurface_test.go` keeps the surface whole**:
+- **`src/daemon/cmd/zettel/skillsurface_test.go` keeps the surface whole**:
   every command a skill or a brief names exists, every agent command is
   reachable from a skill, and every skill that calls the CLI carries the
   front door. A command added, renamed or retired updates its skill in the
@@ -1899,7 +1899,7 @@ lands is `/zettel-merge-queue`'s. This section is the code that holds it.
   for a workspace made off the main checkout, its PARENT's checkout for a child
   workspace (one created explicitly as a child of another). A child reaches
   master only when its parent lands. The verb finds a child's own row wherever
-  the roster nests it (`proto/helpers/go/rosterwalk`).
+  the roster nests it (`src/proto/helpers/go/rosterwalk`).
 - `.githooks/reference-transaction` refuses any move of master the queue did
   not make (its fast-forward runs git with `ZETTEL_MERGE_QUEUE=1`), and names
   the skill in its refusal. `ZETTEL_OWNER_OVERRIDE=1` is the owner's escape
@@ -1916,7 +1916,7 @@ releases unless the user explicitly REQUESTS it" (owner, 2026-12-27).
 - NOTHING PUSHES A RELEASE AUTOMATICALLY: no lifecycle stage, hook, script,
   daemon or schedule. A repository scan fails when `.zettel/lifecycle.yaml`, or
   anything it runs, reaches `tools/deploy/push-release.sh` or pushes
-  (`daemon/reposcans/checkoutscans/releasepush_test.go`).
+  (`src/daemon/reposcans/checkoutscans/releasepush_test.go`).
 - A workspace never runs `tools/deploy/push-release.sh`, and never pushes master or a
   release tag (`release-<version>`) to origin, unless the user explicitly
   requests that push in the current conversation. A request in an earlier
@@ -1932,8 +1932,8 @@ releases unless the user explicitly REQUESTS it" (owner, 2026-12-27).
 
 ## A request that fails before it is in line stands off its queue
 
-Code: `daemon/internal/merge/finish.go` (`withdrawUnqueued`),
-`daemon/internal/merge/request.go` (`withdrawEnqueueFailed`).
+Code: `src/daemon/internal/merge/finish.go` (`withdrawUnqueued`),
+`src/daemon/internal/merge/request.go` (`withdrawEnqueueFailed`).
 
 - A merge request is recorded, then waits for its turn's end, runs its finish
   stage, and is compacted for the queue before it goes in line. A failure of
@@ -1951,9 +1951,9 @@ Code: `daemon/internal/merge/finish.go` (`withdrawUnqueued`),
 
 ## An imperative prompt steps a waiting merge off its queue
 
-Owner request, 2026-11-30. Code: `daemon/internal/prompthandler/handler.go`
-(`openWithStepAside`), `daemon/internal/merge/stepaside.go`,
-`daemon/internal/classifier/imperative.go`, `harness/prompts/queue-step-aside.md`,
+Owner request, 2026-11-30. Code: `src/daemon/internal/prompthandler/handler.go`
+(`openWithStepAside`), `src/daemon/internal/merge/stepaside.go`,
+`src/daemon/internal/classifier/imperative.go`, `harness/prompts/queue-step-aside.md`,
 `harness/prompts/imperative-prompt-classifier.md`.
 
 - A prompt that carries a directive (the user's, or another workspace's agent's)
@@ -1983,7 +1983,7 @@ brief, rerun until they pass). THIS IS THE INTENDED DESIGN. Do not change any ru
 below without a conversation with the owner first; a change that only looks
 like an improvement still needs that conversation. Code:
 `tools/test/runner/gatesuites/gatesuites.go` (which suites a change selects),
-`daemon/internal/merge/suiteselect.go` (how the gate asks), `gate.go`,
+`src/daemon/internal/merge/suiteselect.go` (how the gate asks), `gate.go`,
 `failingtests.go`, `process.go`, `chain.go`, `queue.go`.
 
 - **THE TESTED TREE SAYS WHAT ITS OWN SUITES ARE** (owner approval,
@@ -2012,7 +2012,7 @@ like an improvement still needs that conversation. Code:
   names; they failed 44 of the 93 failed gates between 2026-11-22 and
   2026-11-25. A gate whose selection holds rule suites and others runs the
   rule suites alone first, and the rest only once they pass (`gatePhases`,
-  `rulesFirst` in `daemon/internal/merge/gate.go`), so a rule failure goes to
+  `rulesFirst` in `src/daemon/internal/merge/gate.go`), so a rule failure goes to
   its fixing attempt without the cost of the whole run.
   - ONE START OF THE SCRIPT RUNS BOTH (2026-12-24,
     `docs/investigations/2026-12-24-one-runner-for-both-gate-phases.md`).
@@ -2044,7 +2044,7 @@ like an improvement still needs that conversation. Code:
     queued merge owns them now, so the call answers at once, and a failure
     reaches the workspace as the gate's fixing attempt.
   - EVERY RULE TEST LIVES IN ITS LANGUAGE'S RULE SUITE, never beside the code
-    it holds: the daemon's in `daemon/reposcans/daemonrules` (through
+    it holds: the daemon's in `src/daemon/reposcans/daemonrules` (through
     `reposcans/internal/sourcescan`), the elisp's in `src/emacs/lisp/test-rules-*.el`
     (`ert-rules`), the webapp's in `src/webapp/rules/` (`webapp-rules`). Each
     suite holds a scan that fails a source-reading test anywhere else.
@@ -2077,10 +2077,10 @@ like an improvement still needs that conversation. Code:
     test the systems together:
     - Emacs elisp (`src/emacs/lisp/` and the module-root `.el` files): `ert` and
       `ert-rules`;
-    - `daemon/`: `daemon`, `e2e-kit` (the e2e world is built on the daemon's
+    - `src/daemon/`: `daemon`, `e2e-kit` (the e2e world is built on the daemon's
       integration harness) and `e2e`;
-    - `daemon/internal/builtconfig/` and `daemon/internal/checkout/`, what
-      `tools/build/build-frontend.sh` puts into the daemon: everything `daemon/` runs,
+    - `src/daemon/internal/builtconfig/` and `src/daemon/internal/checkout/`, what
+      `tools/build/build-frontend.sh` puts into the daemon: everything `src/daemon/` runs,
       plus `build-frontend-harness`;
     - the shim, the sidecar and the store: `shim`, `sidecar` and `store`,
       each with `e2e`, and the shim also `sidecar`, whose
@@ -2097,7 +2097,7 @@ like an improvement still needs that conversation. Code:
       `Reuse.Scripts`);
   - a change to something several systems share fans out to its consumers and
     the end-to-end suites:
-    - `proto/` (the contract and its Go helpers): every suite;
+    - `src/proto/` (the contract and its Go helpers): every suite;
     - `src/logging/`: `logging`, `logging-density`, and every consumer
       of its Go half (`daemon`, `store`, `sidecar`, `lock`) and its TS half
       (`shim`, the webapp's suites, `build-frontend-harness`), with `e2e-kit` and `e2e`;
@@ -2107,11 +2107,11 @@ like an improvement still needs that conversation. Code:
   - two tests keep the map honest: every local module a Go suite's `go.mod`
     replaces, and every tree a Vitest suite imports outside itself, must select
     that suite. They, the mock-rule source scan and every rule test of the
-    daemon (`daemonrules`) are the `repo-scans` suite (`daemon/reposcans`, its
+    daemon (`daemonrules`) are the `repo-scans` suite (`src/daemon/reposcans`, its
     own module so no system's reuse key covers the other systems' trees),
     which a change to any system selects. Its packages are grouped by the
     trees their scans read, so a landing reruns only those it can affect
-    (`daemon/reposcans/doc.go` says where a new scan goes);
+    (`src/daemon/reposcans/doc.go` says where a new scan goes);
   - the runner itself (`tools/test/runner/`, `tools/test/test-all.sh` and the two report
     scripts it delegates to) runs every suite;
   - the briefs (`harness/prompts/`) run `daemon` and `e2e`: the daemon
@@ -2175,7 +2175,7 @@ like an improvement still needs that conversation. Code:
   of one test agrees with the gate's batch of many files. A test that failed
   in a gate and then passed on the same digest, in the repair's rerun or any
   later gate, failed for no change of the code it ran: the daemon records it
-  as the repository's race finding (`daemon/internal/merge/racefindings.go`),
+  as the repository's race finding (`src/daemon/internal/merge/racefindings.go`),
   one per test, and every open one is put to the merge queue lead's next check,
   which dispatches its fix. A fixing attempt that commits nothing while every
   test its gate failed is such a finding, and no unit of it was cut short, runs
@@ -2214,8 +2214,8 @@ like an improvement still needs that conversation. Code:
   handover's hold never takes back a workspace its transfer already handed on
   (`lockMove`, `errAlreadyHandedOn`).
 - **The handover check runs beside the suites** (owner request,
-  2026-12-05; `daemon/internal/merge/handovergate.go`,
-  `daemon/internal/handovercheck`). Every deploy is a handover in which the
+  2026-12-05; `src/daemon/internal/merge/handovergate.go`,
+  `src/daemon/internal/handovercheck`). Every deploy is a handover in which the
   successor applies its additive wsm steps while the incumbent still serves,
   and no test can prove the two builds agree: each runs one build's reader on
   both sides. On 2026-12-05 layout 245 (additive) wrote a row the layout-244
@@ -2223,7 +2223,7 @@ like an improvement still needs that conversation. Code:
   for every landing whose changed paths select the `daemon` suite (a queued
   merge's and a merge queue lead's direct remediation), the gate builds the
   target tip's state probe (the incumbent, since every landing deploys) and
-  the branch's (`daemon/cmd/zettel-wsm-probe`), and against one fresh
+  the branch's (`src/daemon/cmd/zettel-wsm-probe`), and against one fresh
   file runs: the tip seeding its corpus, the branch joining with its additive
   steps, the tip reading, writing and reading again on the handle it opened
   before the join, and the branch reading what the tip wrote.
@@ -2257,7 +2257,7 @@ like an improvement still needs that conversation. Code:
 - **After remediation, the selected suites run again**, selected afresh from
   the branch's whole diff, fixing commits included.
 - **A rebase that conflicts is finished whole, in one turn** (owner ruling,
-  2026-12-25; `daemon/internal/merge/rebasehandover.go`). At the first
+  2026-12-25; `src/daemon/internal/merge/rebasehandover.go`). At the first
   conflict the daemon hands the rebase over to the merge's own workspace, in a
   batch too: that turn resolves every stop and continues to the end. The daemon
   only draws how far it is, from the state git keeps, and starts no git in that
@@ -2293,14 +2293,14 @@ like an improvement still needs that conversation. Code:
 ## The merge queue lands merges in batches when it is told to
 
 Owner rulings, 2026-12-25. Off unless turned on, per repository
-(`zettel merge-queue batching on|off`). Code: `daemon/internal/merge/batching.go`
+(`zettel merge-queue batching on|off`). Code: `src/daemon/internal/merge/batching.go`
 (the mode), `batchgrow.go` (where a batch stands, and where a waiting merge can
 go), `batchround.go` (asking the lead), `batchwalk.go` (which merge runs next),
 `batchplace.go` (what a merge does differently in a batch),
 `batchahead.go` (the batches behind the head),
 `batchmediator.go` (the workspace that repairs a batch), `batchbubble.go` (the
 bubble a batch's merges share),
-`daemon/internal/wsm/queuebatching.go` (what is recorded).
+`src/daemon/internal/wsm/queuebatching.go` (what is recorded).
 
 - **A BATCH IS ORDINARY MERGES, RUN BY THE ORDINARY MACHINERY.** Each is rebased
   in its own worktree onto the merge before it and gets its own merge commit,
@@ -2380,7 +2380,7 @@ bubble a batch's merges share),
   - An addition that leaves out the first merge it could take passes it over, and
     the fourth must take it.
 - **ITS MERGES CONCLUDE AS IT LANDS**, whatever its deploy is at
-  (`daemon/AGENTS.md`, "A landed merge is no longer in its queue").
+  (`src/daemon/AGENTS.md`, "A landed merge is no longer in its queue").
 - **A BATCH LANDS ONLY AS IT WAS TESTED.** A main branch that moved, a branch that
   changed or a merge that left has the merges after it brought in again.
 - **A BATCH THAT CANNOT BE REPAIRED ENDS**: its merges stay in line, and the
@@ -2450,7 +2450,7 @@ breath" bullet of the section above, carried out by the landing itself.
 What carries the cleanup out today:
 
 - **The landing closes the workspace and removes its worktree.**
-  `daemon/internal/merge/terminal.go`: the teardown runs only for a merge
+  `src/daemon/internal/merge/terminal.go`: the teardown runs only for a merge
   that landed (`out.landed` set, `out.failed` and `out.abandoned` empty), and
   for each workspace the landing closes (`closings`: the requester's own
   one-shot, and the workspace its `-close-after` names) `closeLanded` stops the
@@ -2479,7 +2479,7 @@ the parent's feed and no second kind of queue member; the one-shot effects
 (`-close-after`, `-cleanup-source-worktree`, `-compact-requester-after`,
 `-profile-gate`) ride the create.
 
-- **`daemon/internal/children` is the ONE tracker of a parent's children.** It
+- **`src/daemon/internal/children` is the ONE tracker of a parent's children.** It
   draws each as a `frontend.v1.FeedChild` row (`feedid.KindChild`) in the
   parent's root feed, in the footer's `⇄` chip and panel while the child is
   open, and in the topbar summary's click menu once it is not open. A child is
@@ -2506,8 +2506,8 @@ the parent's feed and no second kind of queue member; the one-shot effects
 
 Owner design, standing (2026-09-23; supersedes the 2026-09-21 "deploy
 immediately with bin/deploy-all.sh" ruling). THERE IS NO DEPLOY SCRIPT. The
-daemon owns deploys (`daemon/internal/deploy`, `Deploy{force}` in
-`proto/src/zettel/v1/endpoint_deploy.proto`): it builds, decides what is
+daemon owns deploys (`src/daemon/internal/deploy`, `Deploy{force}` in
+`src/proto/src/zettel/v1/endpoint_deploy.proto`): it builds, decides what is
 out of date, and restarts what is, WHEN it may.
 
 - A COMPLETE CHANGE landing on master — a merge commit — gets exactly ONE
@@ -2517,7 +2517,7 @@ out of date, and restarts what is, WHEN it may.
     landed, and never waits on the build.
   - A change merged onto master by hand is followed by ONE deploy, in the same
     breath and never behind a question:
-    `daemon/bin/zettel deploy` (or
+    `src/daemon/bin/zettel deploy` (or
     `M-x zettel-workspace-deploy` in Emacs).
 - A change whose tests are red is not landed, so it is not deployed.
 - The deploy's answer is its DECISIONS, one per component; what follows
@@ -2528,7 +2528,7 @@ out of date, and restarts what is, WHEN it may.
 ## The `wsm schema version` goes up only for a breaking table change
 
 The `wsm schema version` is the version of the daemon database's schema
-(`wsm.db`, today's `wsm.LayoutVersion` in `daemon/internal/wsm/open.go`; older
+(`wsm.db`, today's `wsm.LayoutVersion` in `src/daemon/internal/wsm/open.go`; older
 docs call it the "state layout"). Owner ruling, 2026-10-01:
 
 - It goes up ONLY for a BREAKING table change, one the running daemon cannot
@@ -2539,7 +2539,7 @@ docs call it the "state layout"). Owner ruling, 2026-10-01:
 - An ADDITIVE change (a new table or column) does not raise it: the new daemon
   applies it once it is the only writer and does not touch the new tables
   before then, and the old daemon ignores what it does not know.
-- The same rule holds for protobuf package versions (`proto/AGENTS.md`).
+- The same rule holds for protobuf package versions (`src/proto/AGENTS.md`).
 
 ## A deploy never ends a turn unless it is FORCED
 
@@ -2593,7 +2593,7 @@ How the daemon puts each component into service:
      shim, not live work), is force-killed at the window's end.
      A shim replacement and a handover transfer asked of one workspace
      coalesce into TWO stages, replacement then transfer, and never one in
-     place of the other (daemon/AGENTS.md, "A coalesced bounce runs every
+     place of the other (src/daemon/AGENTS.md, "A coalesced bounce runs every
      kind it was asked");
    - a stale Emacs is pushed `reload_elisp`. A child Emacs compiles the
      modules that changed into the cache of compiled modules
@@ -2635,7 +2635,7 @@ banner; a successor that will not start is the `successor_spawn_failed` fault.
 A successor that could not spawn a successor of its own refuses before it
 serves, so the deploy fails while its incumbent keeps serving, instead of
 landing a daemon no later deploy can roll out from; a fresh daemon in that
-state serves with the same fault open (daemon/AGENTS.md, "A successor proves
+state serves with the same fault open (src/daemon/AGENTS.md, "A successor proves
 it can spawn ITS successor before it serves").
 A build, install or service restart that FAILS takes the line down and stands
 as the daemon-scoped `deploy_failed` fault (non-escalating: the running build
@@ -2932,7 +2932,7 @@ who wrote it, and no person's value is a default.
   - These include account emails, Chrome profiles, the phone hotspot and branch prefixes.
   - A new per-user value lands with its row in that table, in the same change.
   - A missing or unmatched value fails loudly and points at that section. In the daemon, build the error with `usersetup.Errorf`.
-- Missing configuration a workspace meets is told to it by the Configuration Monitor (`daemon/internal/configmonitor`), a red-bordered item in its feed.
+- Missing configuration a workspace meets is told to it by the Configuration Monitor (`src/daemon/internal/configmonitor`), a red-bordered item in its feed.
   - The rule and how to add a watched value are `/zettel-install`'s, section "Missing configuration is told to the workspace that meets it".
 - Home paths are never written into code or tests.
   - Code finds the home at run time.
@@ -2944,7 +2944,7 @@ who wrote it, and no person's value is a default.
 - `tools/lint/check-personal-values.mjs` fails on any home path, home slug or account email of whoever runs it, anywhere in the module.
   - It also fails, on every machine, on a home directory, an email address or a Slack workspace that is not one of the made-up ones it lists: Zettel is public.
   - Names are checked only when `$CAPTURE_PERSONAL_NAMES` lists them, because a login can be an ordinary word.
-  - `tools/lint/test-check-personal-values.sh` (the `personal-values-harness` suite) covers the check, and `daemon/reposcans/checkoutscans` (`personalvalues_test.go`) runs it over every file git holds.
+  - `tools/lint/test-check-personal-values.sh` (the `personal-values-harness` suite) covers the check, and `src/daemon/reposcans/checkoutscans` (`personalvalues_test.go`) runs it over every file git holds.
   - That scan reads this machine's own values, so its reuse key holds their digest (`Reuse.HostFacts`).
 - `docs/` is checked like any other file. One line is exempt.
   - A skill's `lineage_root:` line is the GNS address it was first published under, and stays as published.
@@ -2970,7 +2970,7 @@ Every commit, whether made by an agent, a merge, or a hook, is authored and comm
   - Why: on 2026-10-14 a self-test run from inside a git hook inherited `GIT_DIR` and wrote `Test <test@example.com>` into this repository's `.git/config`, authoring thousands of commits as `Test` until history was rewritten.
 - Two guards enforce it, both comparing against `git config --global user.name` / `user.email` and refusing when no global identity is set.
   - `.githooks/pre-commit` refuses a commit whose `git var GIT_AUTHOR_IDENT` or `GIT_COMMITTER_IDENT` differs, naming every environment variable and `git config --show-origin` value that could have set it. A cherry-pick or rebase keeps its replayed author, so the hook checks only its committer.
-  - The merge queue checks every commit from the target's tip to the merge commit just before the fast-forward (`daemon/internal/merge/identity.go`), and a mismatch fails the merge with the target unmoved.
+  - The merge queue checks every commit from the target's tip to the merge commit just before the fast-forward (`src/daemon/internal/merge/identity.go`), and a mismatch fails the merge with the target unmoved.
   - An outside contributor's commit is refused by the local merge (`pre_deploy.local_merge` in `.zettel/lifecycle.yaml`), which lands only this machine's work. A repository whose deploy has no local merge lands its commits through its own upstream, which recorded their identities, so its deploys are not checked.
 
 ## Linux runs on freedesktop standards, and some of it is untested on real hardware (owner ruling, 2026-11-14)
@@ -3031,7 +3031,7 @@ plain Emacs, with only the packages Zettel uses.
   `config/init-directory` under the home names one.
 - Given no arguments, `bin/zettel-emacs` also starts the daemon beside Emacs, so
   the two boot at once: `zettel -start-as-recorded`
-  (`daemon/internal/earlystart`), which becomes the daemon Emacs last recorded
+  (`src/daemon/internal/earlystart`), which becomes the daemon Emacs last recorded
   in `daemon-launch.json` or stands aside. Emacs waits for that process
   (`ZETTEL_EARLY_DAEMON_PID`) before it would start a daemon itself.
 - `packages.json` is the one list of packages. Each has its git repository and
@@ -3062,7 +3062,7 @@ manifest, and `tools/install/requirements.sh` is the one program that reads them
   - The daemon reads the module root's `requirements.json` at boot (`paths.RequirementsManifest`): its `env` entries are the per-user settings every daemon it spawns refreshes from Emacs's env file (`internal/userenv`, which reads its path from `env-file` in the state root, where Emacs records it at every link), so a checkout without a readable one refuses the daemon's boot rather than its first deploy.
   - The same read names the configured Emacs app (`install.source.<platform>.app` of the `emacs` entry, `internal/emacsapp`), whose executables every merge gate's PATH names first (`gateEnv`; the test runner reads the same entry through the same parse, `tools/test/runner/emacsapp`, for the `PATH` its units run with): the daemon's own PATH is the one the env file held when Emacs started, and after the app's rename (2026-12-19) it named a directory that no longer existed, so every ERT gate failed on `execvp() of 'emacs'` (2026-12-21). A manifest naming no Emacs refuses the boot; a configured app with no executable is a `daemon.merge.gate_emacs` WARN.
   - Every daemon reader of a manifest reads it through `internal/reqmanifest.Read`, never its own `os.ReadFile` and `json.Unmarshal`.
-  - Each system keeps its own `requirements.json` beside its code (`src/emacs/lisp/`, `daemon/`, `src/webapp/`, `proto/`, `tests/e2e/`, `src/shim/claude/`, `src/shim/lock/`, `src/shim/vendor-holder/`, `src/store/`, `src/sidecar/claude/`, `src/services/learn/`), and the root's `includes` names every one of them.
+  - Each system keeps its own `requirements.json` beside its code (`src/emacs/lisp/`, `src/daemon/`, `src/webapp/`, `src/proto/`, `tests/e2e/`, `src/shim/claude/`, `src/shim/lock/`, `src/shim/vendor-holder/`, `src/store/`, `src/sidecar/claude/`, `src/services/learn/`), and the root's `includes` names every one of them.
   - An id two systems share (a toolchain like `go` or `node`) is declared identically in each, and the runner refuses any difference.
 - **Packages come from the platform's own package manager.**
   - macOS uses Homebrew (`brew`, `brew_cask`).
@@ -3116,7 +3116,7 @@ manifest, and `tools/install/requirements.sh` is the one program that reads them
 - A change that adds, drops or re-versions anything a machine must provide updates the manifest of the system that needs it, in the same change.
   - Examples are a program a script runs, a minimum version, an environment variable, a launchd service, a skill, or a hook.
   - A person-level value also gets its row in the Setup section of `docs/user/USER-GUIDE.md` (see the section above).
-- `tools/install/test-requirements-manifests.sh` checks the real manifests against the contract, and `daemon/reposcans/checkoutscans` (`packages_test.go`) that every system manifest is included.
+- `tools/install/test-requirements-manifests.sh` checks the real manifests against the contract, and `src/daemon/reposcans/checkoutscans` (`packages_test.go`) that every system manifest is included.
 
 ### A run that finds a manifest inadequate fixes it, generically
 
@@ -3173,7 +3173,7 @@ is refused, never created. It shares its display with `zettel-workspace-popup-sh
 Every file or directory an agent names in a prompt, a response, a plan, a
 report or a commit message is written as its full path on disk, starting at
 the home directory: `~/workspace/Zettel/src/webapp/src/footer/footer.ts`,
-with an optional `:<line>` suffix (`~/workspace/Zettel/daemon/internal/workspace/links.go:193`).
+with an optional `:<line>` suffix (`~/workspace/Zettel/src/daemon/internal/workspace/links.go:193`).
 This holds for an agent's visible reasoning as much as for its answer, because
 the feed renders both and both are clicked. Files TRACKED in the repository
 (this file, code comments, design docs) keep naming paths relative to the
@@ -3187,16 +3187,16 @@ those paths are read in the source, not clicked in a bubble.
   file, so a master path opens master's copy rather than the one the
   reader's workspace holds.
 - **Never** a bare file name (`footer.ts`), a path relative to your working
-  directory (`daemon/internal/workspace/links.go` while in
+  directory (`src/daemon/internal/workspace/links.go` while in
   `~/workspace/Zettel`), a path relative to the repository
   root, or an absolute path through a user's home (`/Users/<name>/...`).
 
 Why:
 
 - **It names exactly one file.** The feed link resolver
-  (`daemon/internal/workspace/links.go`, `resolveFeedLink`) expands a leading
+  (`src/daemon/internal/workspace/links.go`, `resolveFeedLink`) expands a leading
   `~/` to the daemon's home and opens that file, first in its order
-  (`OpenInEditorFeedLink` in `proto/src/zettel/v1/endpoint_open_in_editor.proto`).
+  (`OpenInEditorFeedLink` in `src/proto/src/zettel/v1/endpoint_open_in_editor.proto`).
   A bare name is looked for in two fixed places only, so a file anywhere
   deeper fails to open (2026-10-08: a bare `footer.ts` in a bubble resolved to
   `footer.ts` and the repository root, and the real
@@ -3318,7 +3318,7 @@ The reason is how often each program rebuilds. A frontend's protos change
 often, and the daemon is the program meant to rebuild and redeploy with them.
 A service connected to a frontend directly would rebuild and redeploy on each
 of those changes, which is the cost moving code out of the daemon exists to
-remove. How a service is cut off from the core protos is `proto/AGENTS.md`'s
+remove. How a service is cut off from the core protos is `src/proto/AGENTS.md`'s
 "An auxiliary service's protos are its own, and import no core package"; the
 rest of its isolation is `src/services/AGENTS.md`'s "An auxiliary service is
 isolated from the daemon". Moving code out of the daemon follows
@@ -3329,7 +3329,7 @@ isolated from the daemon". Moving code out of the daemon follows
 Owner ruling, standing (2026-10-26). AN INTENTIONAL FEATURE: DO NOT CHANGE IT.
 Every http(s) link in the Zettel feed or anywhere else on a page opens in
 Chrome, in the profile the workspace's Zettel login signs in as (work or
-personal), through `OpenExternal` (`daemon/internal/externalbrowser`). It
+personal), through `OpenExternal` (`src/daemon/internal/externalbrowser`). It
 NEVER opens in the xwidget.
 
 - Every click on such a link is claimed: modified (meta, ctrl, shift, alt)
@@ -3345,7 +3345,7 @@ NEVER opens in the xwidget.
 - A Slack permalink is the one link that skips Chrome (owner ruling,
   2026-11-09): on a subdomain `ZETTEL_SLACK_TEAMS` names, `OpenExternal`
   hands it to the Slack app as a `slack://` deep link
-  (`daemon/internal/externalbrowser/slack.go`). Chrome would open a tab whose
+  (`src/daemon/internal/externalbrowser/slack.go`). Chrome would open a tab whose
   page redirects to the app and stays behind, and landing on that tab later
   sends the app back to the link.
 
@@ -3451,7 +3451,7 @@ other than `info` holds only with `ZETTEL_LOG_LEVEL_UNTIL`, the Unix second
 it ends at, no more than five minutes ahead; every runtime then reverts to
 `info` by itself and records the revert at info, and a runtime started with a
 leftover level and no live window comes up at `info` (`docs/developer/logging-contract.md`,
-`proto/vocab/log-level-window.json`). Turn debug on everywhere with
+`src/proto/vocab/log-level-window.json`). Turn debug on everywhere with
 `launchctl setenv ZETTEL_LOG_LEVEL debug` plus
 `launchctl setenv ZETTEL_LOG_LEVEL_UNTIL "$(( $(date +%s) + 300 ))"`, then
 bounce what should pick it up; Emacs alone also takes
@@ -3675,7 +3675,7 @@ BLANK for as long as a session-less state stood.
 
 **The title is the workspace SUMMARY its own agent sets**
 (`zettel.v1.SetWorkspaceSummary`, `zettel workspace summary`). The
-daemon distills nothing: `daemon/internal/wssummary` stores what the agent
+daemon distills nothing: `src/daemon/internal/wssummary` stores what the agent
 set (`wsm` `workspace_summaries`), draws it in the topbar
 (`topbar.Resolver.SetSummary`), draws it again at every registration, and
 drops it at a `/clear`, which ends the conversation it described (a
@@ -3719,7 +3719,7 @@ three words name them. They name DIFFERENT BUBBLES, never stages of one.
   BEFORE the final response, between its tool calls. There are usually
   several per turn. The daemon calls a response interim once a later row of
   the same turn lands after it (`FeedResponse.interim`,
-  `daemon/internal/resolve/feed/interim.go`), because only then is it proven
+  `src/daemon/internal/resolve/feed/interim.go`), because only then is it proven
   not to be the one the turn ends on. Drawn collapsed to one line ending in
   an ellipsis, on the page's own background, its text half way between the
   tool card's header grey and the body text (`--interim-text` is an even
@@ -3870,7 +3870,7 @@ and a reader who does not know the code cannot.
 | tab bar | Emacs's row of workspace tabs | tab strip |
 | webhost | the chrome view: the web view a workspace's slot shows while it has no page loaded, drawing its gate and load button (`src/emacs/lisp/webhost.el`, `src/webapp/src/host/host.ts`, the webapp at `?host=1`) | host, host page, wrapper, shell page |
 | spare page | the one page Emacs keeps loaded ahead and tied to no workspace, which the next first switch takes (`src/emacs/lisp/spare-page.el`, `src/webapp/src/host/spare.ts`, the webapp at `?spare=1` until it is taken) | preloaded page, pool, warm page |
-| daemon, shim, sidecar, store, webapp | the cooperating programs (`daemon/`, `src/shim/claude/`, `shim-claude-sidecar`, `shim-store`, `src/webapp/`) | backend, server, agent process |
+| daemon, shim, sidecar, store, webapp | the cooperating programs (`src/daemon/`, `src/shim/claude/`, `shim-claude-sidecar`, `shim-store`, `src/webapp/`) | backend, server, agent process |
 
 "HOST" ALONE NAMES NOTHING, so it is never written bare (owner ruling,
 2026-10-13). It has meant three things here, and a reader cannot tell which:
@@ -3956,18 +3956,18 @@ A prompt never answers the gate (judgement call 11; owner, re-affirmed
 2026-10-10). A NEW prompt is refused `cold_gate`. One already held when a
 revival parks at the gate waits in the held tray, drawn at the gate (badge
 "awaiting cold gate") exactly while the gate stands, and is sent once the
-gate is gone, unless the answer cleared the context (`daemon/AGENTS.md`, "A prompt waits at the cold gate").
+gate is gone, unless the answer cleared the context (`src/daemon/AGENTS.md`, "A prompt waits at the cold gate").
 
 ## What each status color means
 
 Owner ruling, 2026-09-28. A workspace's status color answers ONE question on
 every surface — the Emacs tab bar, the webapp sidebar dot and the footer
-strip: what state is this workspace in, and can I use it? `proto/vocab/render-colors.json`
+strip: what state is this workspace in, and can I use it? `src/proto/vocab/render-colors.json`
 is where the assignment is executable (Go, TypeScript and elisp each assert
 against it), and this table is what it means.
 
 ONE RESOLVER DECIDES THE STATUS (owner ruling, 2026-10-08). The footer
-resolver alone walks the status ladder (`daemon/internal/resolve/ladder`),
+resolver alone walks the status ladder (`src/daemon/internal/resolve/ladder`),
 over every fact the daemon holds about a workspace; the roster row, and so the
 tab bar, is a projection of the footer's resolved status
 (`resolve/sidebar/status.go`, `statusArm`). A fact told to only one resolver
@@ -4056,7 +4056,7 @@ exactly ONE of three domains, named for whose services are failing.
 
 - **Precedence is `zettel_fault` > `network_fault` > `vendor_fault`**, on
   the footer, the roster, the health wire and the ladder alike
-  (`daemon/internal/resolve/ladder`: `ZettelFault` above `NetworkFault`
+  (`src/daemon/internal/resolve/ladder`: `ZettelFault` above `NetworkFault`
   above `VendorFault`). A vendor that cannot be reached because the machine is
   offline is a network fault, and a network that cannot be judged because the
   shim is down is a Zettel fault. The one exception is an IMPAIRED
@@ -4088,7 +4088,7 @@ exactly ONE of three domains, named for whose services are failing.
   answered, the retried turn ending, Zettel scheduling its own retry) the
   held prompts are popped in order and classified THEN, each against what is
   ahead of it, and delivered per the verdict
-  (`daemon/internal/promptqueue/vendorblock.go`).
+  (`src/daemon/internal/promptqueue/vendorblock.go`).
 - **A daemon notice or an agent's prompt to a workspace is delivered on
   arrival and never held** (owner rulings, 2026-11-14 and 2026-11-21). Every
   origin `promptorigin.DeliveredOnArrival` names goes the moment it arrives,
@@ -4099,7 +4099,7 @@ exactly ONE of three domains, named for whose services are failing.
   that takes no join, an agent's prompt sent deferred) waits under a named
   arrival wait (`wsm.ArrivalWait`) that the one event it waits on drives, never
   as a held prompt: the store refuses such a hold
-  (`daemon/internal/promptqueue/arrival.go`).
+  (`src/daemon/internal/promptqueue/arrival.go`).
 - **A turn the vendor failed is retried by Zettel, and a prompt sent
   meanwhile is the retry** (owner ruling, 2026-10-20). The vendor runs with
   its own API retries off (`CLAUDE_CODE_MAX_RETRIES=0`); the shim retries a
@@ -4114,7 +4114,7 @@ exactly ONE of three domains, named for whose services are failing.
   (`zettel.v1.RetryVendorError` → `shim.v1.RetryVendorErrorNow`), with
   nothing sent as content. The rule lives in
   `src/shim/claude/src/engine/vendor-error-retry.ts`; the footer's
-  half in `daemon/internal/resolve/footer/vendorretry.go`.
+  half in `src/daemon/internal/resolve/footer/vendorretry.go`.
 - **`network_unreachable` is recorded at INFO**, in the shim and the daemon:
   the machine being offline is the environment, not a Zettel defect.
 
@@ -4125,7 +4125,7 @@ The rules that keep this true:
   tab are blue, and the same for every color. Every footer status that claims
   a ladder rung has a roster arm on the same rung, both resolvers are fed the
   same facts, and `TestTheFooterAndTheRosterAlwaysMakeTheSameCoarseClaim`
-  (`daemon/internal/resolve/sidebar/onestatus_test.go`) holds the two
+  (`src/daemon/internal/resolve/sidebar/onestatus_test.go`) holds the two
   together; a fact only one resolver sees is a defect to close by feeding the
   other.
 - **A turn whose API call the vendor is retrying is a vendor fault,
@@ -4167,7 +4167,7 @@ The rules that keep this true:
   draws the event as an OUTCOME MARKER (`frontend.v1.FeedOutcomeMarker`), never
   a bubble.
 - **The status ladder ranks every unusable rung above every usable one**
-  (`daemon/internal/resolve/ladder`), so a blue claim is never hidden under a
+  (`src/daemon/internal/resolve/ladder`), so a blue claim is never hidden under a
   turquoise one, with one exception: an impaired daemon (`daemon_impaired`)
   outranks only idle (owner ruling, 2026-11-13), so a turn, a gate, a
   degraded view or a vendor fault is drawn over it, and it is blue only on a
@@ -4300,7 +4300,7 @@ The `working` status's step says what the main agent is doing now, sync only —
 `writing`, `searching`, `fetching`, `delegating`, beside `submitting`,
 `clearing` and `compacting`. The latest of the main agent's running calls names
 it; a subagent's calls and detached work never do. The daemon's footer resolver
-reads it (`daemon/internal/resolve/footer/workstep.go`).
+reads it (`src/daemon/internal/resolve/footer/workstep.go`).
 
 The activity cell never carries a line composed from the feed item that landed
 last (owner ruling, 2026-10-01: too chatty, next to no information). What it
@@ -4315,11 +4315,11 @@ Cache reads are not fresh; output is not fresh (it comes back as input on the
 next request, and is counted there). Cache writes ARE fresh on purpose: they
 are the expensive part of a turn, so a cold cache re-writing the whole prefix
 must show up as a big figure. The daemon computes it in exactly one place,
-`daemon/internal/freshinput`, and a test fails any other site that sums the two
+`src/daemon/internal/freshinput`, and a test fails any other site that sums the two
 misses by hand.
 
 **A unit's usage arrives twice by design**, and the daemon reconciles the two
-reports in exactly one place, `daemon/internal/tokenusage`. The shim's stream
+reports in exactly one place, `src/daemon/internal/tokenusage`. The shim's stream
 plane writes the vendor's in-flight snapshot while a response streams
 (`conversation.v1.TokenUsage.provisional` true); the sidecar's file plane
 writes the settled usage from the record the vendor wrote (provisional false).
@@ -4360,8 +4360,8 @@ reached the strip, by bespoke paths beside the fault rather than derived from
 it; the other sixteen rode only `WatchHostWorkspace`, which Emacs subscribes to
 and the webapp does not.
 
-**THE MAPPING IS DECIDED IN ONE PLACE**, `daemon/internal/health/footer.go`, and
-stated normatively in `proto/src/frontend/v1/footer.proto`'s `FooterStatus`
+**THE MAPPING IS DECIDED IN ONE PLACE**, `src/daemon/internal/health/footer.go`, and
+stated normatively in `src/proto/src/frontend/v1/footer.proto`'s `FooterStatus`
 header. The resolver TAKES that verdict and draws it; it derives no mapping of
 its own, and a new fault kind added to the vocabulary without a row in that
 table draws nothing at all.
@@ -4446,7 +4446,7 @@ line stands until something closes its record, and before the plan several
 kinds had no closer at all: `bounce_unknown` stood on a strip for over 30
 minutes on a workspace that was serving.
 
-**THE LIFETIME IS DECLARED IN ONE TABLE**, `daemon/internal/health/lifetime.go`,
+**THE LIFETIME IS DECLARED IN ONE TABLE**, `src/daemon/internal/health/lifetime.go`,
 beside the footer partition. Each kind is either STANDING until one of its
 named recovery edges (a healthy attach, a started session, the next turn, a
 serving successor, a deploy step that got through, a boot, ...) or MOMENTARY
@@ -4619,7 +4619,7 @@ pids, the views told, the roster republished):
   ending. A session start, a keep-alive and its turn, a deploy's bounce and a
   successor's adoption never move it, and never the cache clock a keep-alive
   moves: measured on the cache clock, a pinged session would never have been
-  idle at all (`daemon/internal/wsm/lastwork.go`).
+  idle at all (`src/daemon/internal/wsm/lastwork.go`).
 
 ONLY A PROMPT, A SETTINGS PICK, A KEEP-ALIVE RESTORE, A COLD GATE'S ANSWER, A
 RESTART OR A MERGE BRINGS A SHIM UP (owner rulings, 2026-10-28 and
@@ -4629,17 +4629,17 @@ session parked, because every conversation is read from the store.
 `docs/developer/shim-lifecycle.md` is the reference for when a shim runs.
 A WORKSPACE AT ITS COLD GATE RUNS NO SHIM until the user answers the gate: the
 gate is recorded and raised from the record, and only the answer spawns a shim
-(daemon/AGENTS.md "A workspace at its cold gate runs no shim"). A WORKSPACE
+(src/daemon/AGENTS.md "A workspace at its cold gate runs no shim"). A WORKSPACE
 WHOSE REMOTE CONTROL IS ON NEVER PARKS AND IS NEVER COLD GATED (owner ruling,
 2026-11-27, reversing the 2026-11-02 parked bridge and the 2026-11-09 idle
 park): claude.ai reaches it only through a live shim, so the daemon holds two
-session lifecycles, the ordinary one (`daemon/internal/lifecycle/ordinary`:
+session lifecycles, the ordinary one (`src/daemon/internal/lifecycle/ordinary`:
 park, cold gate, a parked shim's keep-alive restore) and the remote one
-(`daemon/internal/lifecycle/remote`: in-session keep-alives, a cache lapse left to
+(`src/daemon/internal/lifecycle/remote`: in-session keep-alives, a cache lapse left to
 be paid by the next remote prompt, no park, no gate and no automatic
 compaction, owner ruling 2026-12-19), and a workspace
 holds exactly the one its remote-control mode names
-(`daemon/internal/lifecycle`, `docs/developer/remote-control.md`, "The two
+(`src/daemon/internal/lifecycle`, `docs/developer/remote-control.md`, "The two
 lifecycles"). The cost of one idle CLI process per remote-control workspace is
 accepted.
 A BOOT OR A DEPLOY BRINGS BACK ONLY THE SHIMS THAT WERE UP when the last
@@ -4655,13 +4655,13 @@ a running session is handed over running, its shim dialed; a parked session
 stays parked and a workspace with no session stays without one, each drawing
 its feed from the store. A record that reads running behind a free lock is a
 session whose end went unrecorded: the takeover records the end and starts
-nothing (`daemon/internal/rollout/sessionless.go`).
+nothing (`src/daemon/internal/rollout/sessionless.go`).
 EVERY PATH THAT ENDS A SHIM RECORDS ITS SESSION'S END BEFORE IT RETURNS, so a
 session record with a conversation and no terminal is a session that is
 running or was running when its daemon stopped: an ordered stop, a shim found
 gone and a death the watcher saw are each recorded as a park with the cause in
 its detail, a kill as `killed`, and only the daemon's own exit and a handover
-leave the record running (`daemon/internal/workspace/terminalrecord.go`).
+leave the record running (`src/daemon/internal/workspace/terminalrecord.go`).
 
 ## One canonical token shape, and the daemon owns every judgment taken from it
 
@@ -4709,7 +4709,7 @@ prefix surfaces the other way round.
 
 **Rates are DERIVED, never stored.** The cache-hit / cache-write / fresh-input
 partition is three quotients over these same counters. It is computed at the
-point of use (`daemon/internal/tokenusage.DeriveRates`) and never persisted
+point of use (`src/daemon/internal/tokenusage.DeriveRates`) and never persisted
 beside the counters it comes from. The three sum to 1, one per disjoint bucket,
 so the fresh-input rate is a SHARE and the expensive share is fresh + write.
 
@@ -4723,7 +4723,7 @@ so the fresh-input rate is a SHARE and the expensive share is fresh + write.
   raise is about a usage key the typed contract cannot express, which is a
   TRANSLATION defect and therefore its own business.)
 - **The daemon is the sole owner of token judgment.** One boundary conversion
-  (`daemon/internal/tokenusage`) produces the canonical shape, and one accessor
+  (`src/daemon/internal/tokenusage`) produces the canonical shape, and one accessor
   answers each question: `ExpensiveInput` (both misses), `ContextInput` (misses
   plus the hit), `DeriveRates`. A second independent derivation anywhere is a
   defect — that is precisely how two subsystems come to disagree about whether
@@ -4888,8 +4888,8 @@ the staleness judgement and the recorded safe order, and they are how a
 service ends up running a binary no build report accounts for.
 
 ```sh
-daemon/bin/zettel deploy          # decisions, one line per component
-daemon/bin/zettel deploy -force   # ENDS RUNNING TURNS
+src/daemon/bin/zettel deploy          # decisions, one line per component
+src/daemon/bin/zettel deploy -force   # ENDS RUNNING TURNS
 ```
 
 `tools/build/build-frontend.sh` (no `--out`) is still how Emacs's cold start builds a
@@ -4914,11 +4914,11 @@ state — for the sidecar, `store link UP`, not a repeating `store link DOWN`.
 ## No real Claude/Anthropic calls from tests
 
 `ZETTEL_FORBID_VENDOR_CALLS`, set to any non-empty value, makes every
-vendor entry point refuse loudly: `daemon/internal/vendorguard` returns an
+vendor entry point refuse loudly: `src/daemon/internal/vendorguard` returns an
 error at the queue classifier's `claude -p` exec and at the login pty, and
 `src/shim/claude/src/vendor-guard.ts` throws at the one chokepoint that
 can import the real SDK. The harnesses set it for you — `TestMain` in
-`daemon/e2e` and `daemon/internal/sessioncontroller`, and the shim's vitest
+`daemon/e2e` and `src/daemon/internal/sessioncontroller`, and the shim's vitest
 setup — and children inherit it, so a new test needs no opt-in. Production must
 never set it.
 
@@ -5442,7 +5442,7 @@ The comment must explain *why*, not *what*. "Calls foo before bar" describes the
 
 ## Never commit build output
 
-Compiled binaries and other build artifacts are never tracked in git: they are platform-specific, large, and rebuilt from source. A bare `go build` inside a package directory drops a binary named after that directory right there, so it is easy to stage by accident; `daemon/.gitignore` lists the known spots. Before committing, check that `git status` shows no binary, and add any new build output location to the nearest `.gitignore` rather than committing it. (2026-10-01: three Mach-O binaries, the largest 42MB, had been committed under `daemon/` and were untracked.)
+Compiled binaries and other build artifacts are never tracked in git: they are platform-specific, large, and rebuilt from source. A bare `go build` inside a package directory drops a binary named after that directory right there, so it is easy to stage by accident; `daemon/.gitignore` lists the known spots. Before committing, check that `git status` shows no binary, and add any new build output location to the nearest `.gitignore` rather than committing it. (2026-10-01: three Mach-O binaries, the largest 42MB, had been committed under `src/daemon/` and were untracked.)
 
 ## Never commit personal or private data
 
@@ -5464,7 +5464,7 @@ Session GC is DAEMON-side, on purpose: the Emacs orphan reaper (client-driven `d
 
 ## The protocol schema is TREATED as vendor-agnostic
 
-The `agentshim.data.v1` shapes were derived from the Claude harness, so the schema is not factually vendor-agnostic — but it is BELIEVED and TREATED as vendor-agnostic everywhere: no consumer special-cases a vendor. When adding a new vendor (e.g. a `codex-shim`), RESOLVE any incongruity by revising the API (a breaking change is the expected remedy, gated on the approval rule above) — never by bolting vendor side-channels onto the protocol. See `proto/AGENTS.md`.
+The `agentshim.data.v1` shapes were derived from the Claude harness, so the schema is not factually vendor-agnostic — but it is BELIEVED and TREATED as vendor-agnostic everywhere: no consumer special-cases a vendor. When adding a new vendor (e.g. a `codex-shim`), RESOLVE any incongruity by revising the API (a breaking change is the expected remedy, gated on the approval rule above) — never by bolting vendor side-channels onto the protocol. See `src/proto/AGENTS.md`.
 
 ## The shim ecosystem exclusively facilitates agent-backend interaction
 

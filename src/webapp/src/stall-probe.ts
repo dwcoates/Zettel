@@ -6,7 +6,7 @@
  * view of its own, in a web content process of its own, as are the webhost's
  * two documents (the chrome host and the sidebar), so each document's stalls
  * are its own process's. The daemon reads each document's stalls against its
- * own beat (daemon/internal/stallbeat): a page's are `page.stall` records on
+ * own beat (src/daemon/internal/stallbeat): a page's are `page.stall` records on
  * its workspace's log, a webhost document's `webhost.stall` records on the
  * central log (host/load-census.ts).
  *

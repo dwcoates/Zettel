@@ -8,7 +8,7 @@
  * picking the current one follows again, and so does the control under the
  * panel. Old top tabs fold behind "+N earlier".
  */
-import type { MergeRecord, MergeSpan, MergeStep, MergeTab, MergeWorkspace } from "../../../../../proto/gen/ts/frontend/v1/merge_record_pb";
+import type { MergeRecord, MergeSpan, MergeStep, MergeTab, MergeWorkspace } from "../../../../proto/gen/ts/frontend/v1/merge_record_pb";
 import { msOf, requireCase, requireMessage, unreachableArm } from "../../rpc/strict.js";
 import { MalformedView } from "../../rpc/malformed.js";
 import type { TabStanding } from "./tab-strip.js";

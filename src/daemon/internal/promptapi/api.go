@@ -284,7 +284,7 @@ var (
 	// vendor query is gone for good (StartTurnFailure.query_dead): a query only
 	// being replaced is waited for inside the shim. Nothing in the shim brings
 	// a lost query back, so the daemon restarts the session for the death
-	// (daemon/AGENTS.md, "A dead vendor query is restarted by the daemon"). The
+	// (src/daemon/AGENTS.md, "A dead vendor query is restarted by the daemon"). The
 	// sender's typed refusal answers errors.Is against it, and like a
 	// no_session refusal it is HELD under the reconnect hold, which the
 	// restarted session's coming up releases.

@@ -30,17 +30,17 @@ func TestSelectNarrowsByBlastRadius(t *testing.T) {
 		},
 		{
 			name:  "a daemon change selects the daemon suite and the end-to-end suites",
-			paths: []string{"daemon/internal/merge/run.go"},
+			paths: []string{"src/daemon/internal/merge/run.go"},
 			want:  []string{"daemon", "resources", "watcher", "e2e-kit", "e2e", "repo-scans", "requirements-manifests-harness"},
 		},
 		{
 			name:  "a change to the config the daemon's binary carries selects the daemon's suites and the build harness",
-			paths: []string{"daemon/internal/builtconfig/builtconfig.go"},
+			paths: []string{"src/daemon/internal/builtconfig/builtconfig.go"},
 			want:  []string{"build-frontend-harness", "daemon", "resources", "watcher", "e2e-kit", "e2e", "repo-scans", "requirements-manifests-harness"},
 		},
 		{
 			name:  "a change to the checkout the daemon's binary names selects the daemon's suites and the build harness",
-			paths: []string{"daemon/internal/checkout/checkout.go"},
+			paths: []string{"src/daemon/internal/checkout/checkout.go"},
 			want:  []string{"build-frontend-harness", "daemon", "resources", "watcher", "e2e-kit", "e2e", "repo-scans", "requirements-manifests-harness"},
 		},
 		{
@@ -239,14 +239,14 @@ func TestSelectNarrowsByBlastRadius(t *testing.T) {
 }
 
 // TestSelectTheDaemonsBuiltConfigKeepsEveryDaemonSuite holds the two
-// directories the build harness checks to everything daemon/ selects, and the
+// directories the build harness checks to everything src/daemon/ selects, and the
 // harness to those directories alone.
 func TestSelectTheDaemonsBuiltConfigKeepsEveryDaemonSuite(t *testing.T) {
-	daemon := Select([]string{"daemon/internal/merge/run.go"}).Suites
+	daemon := Select([]string{"src/daemon/internal/merge/run.go"}).Suites
 	if slices.Contains(daemon, "build-frontend-harness") {
 		t.Fatalf("another daemon path selects the build harness: %v", daemon)
 	}
-	for _, dir := range []string{"daemon/internal/builtconfig/", "daemon/internal/checkout/"} {
+	for _, dir := range []string{"src/daemon/internal/builtconfig/", "src/daemon/internal/checkout/"} {
 		t.Run(dir, func(t *testing.T) {
 			// Act.
 			got := Select([]string{dir + "changed.go"}).Suites
@@ -254,7 +254,7 @@ func TestSelectTheDaemonsBuiltConfigKeepsEveryDaemonSuite(t *testing.T) {
 			// Assert.
 			for _, suite := range daemon {
 				if !slices.Contains(got, suite) {
-					t.Errorf("%s selects %v, without daemon/'s %s", dir, got, suite)
+					t.Errorf("%s selects %v, without src/daemon/'s %s", dir, got, suite)
 				}
 			}
 		})
@@ -353,8 +353,8 @@ func TestSelectRunnerScriptSelectsEverything(t *testing.T) {
 		"tools/test/runner/internal/sched/plan.go",
 		"tools/test/runner/roster/roster.go",
 		"tools/lint/report-logging-density.sh",
-		"proto/src/frontend/v1/feed.proto",
-		"proto/helpers/go/rosterwalk/rosterwalk.go",
+		"src/proto/src/frontend/v1/feed.proto",
+		"src/proto/helpers/go/rosterwalk/rosterwalk.go",
 	}
 	for _, path := range tests {
 		t.Run(path, func(t *testing.T) {
@@ -450,7 +450,7 @@ func TestSelectABinScriptSelectsEveryHarness(t *testing.T) {
 		also []string
 	}{
 		{path: "tools/lib/lib-stat.sh"},
-		{path: "tools/test/background.sh", also: append([]string{"proto"}, roster.ScriptReaders("proto/scripts/")...)},
+		{path: "tools/test/background.sh", also: append([]string{"proto"}, roster.ScriptReaders("src/proto/scripts/")...)},
 		{path: "tools/build/swift-store.sh", also: []string{"proto"}},
 		{path: "tools/lib/lib-home.sh", also: []string{"proto"}},
 		{path: "tools/lib/lib-bounded.sh", also: []string{"proto"}},

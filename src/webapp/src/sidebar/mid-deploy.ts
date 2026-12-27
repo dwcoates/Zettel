@@ -23,7 +23,7 @@
  * The state is an expected handover state: its entry and its exit are each
  * recorded once, at INFO, never as a warning.
  */
-import type { WorkspaceRoster } from "../../../../proto/gen/ts/frontend/v1/sidebar_pb";
+import type { WorkspaceRoster } from "../../../proto/gen/ts/frontend/v1/sidebar_pb";
 import { createLogger } from "../log.js";
 
 const log = createLogger("webapp.sidebar.mid-deploy");

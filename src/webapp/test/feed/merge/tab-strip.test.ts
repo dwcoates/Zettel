@@ -7,7 +7,7 @@ import {
   FeedMergeTabSettledSchema,
   FeedRowSchema,
   type FeedRow,
-} from "../../../../../proto/gen/ts/frontend/v1/feed_pb";
+} from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 import { createTicker } from "../../../src/clock.js";
 import { MalformedView } from "../../../src/rpc/malformed.js";
 import {

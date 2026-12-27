@@ -26,7 +26,7 @@
 #
 # What it does, in order:
 #   1. Resolve the repository's main worktree from $PWD.
-#   2. Locate this checkout's zettel binary (daemon/bin/zettel, the
+#   2. Locate this checkout's zettel binary (src/daemon/bin/zettel, the
 #      artifact path build-frontend.sh owns), building it if it is missing.
 #   3. `zettel list-workspaces --git-root <main worktree>` and either
 #      match the named workspace or prompt with a numbered menu.
@@ -45,7 +45,7 @@
 # Environment:
 #   ZETTEL_CLAUDE_BIN            the claude CLI to exec (default `claude`).
 #   ZETTEL_DAEMON_BIN            the zettel to run (default this
-#                                    checkout's daemon/bin/zettel).
+#                                    checkout's src/daemon/bin/zettel).
 #   ZETTEL_WORKSPACE_STATE_DB    state database holding the merge geometry
 #                                    (default the daemon's own).
 #   ZETTEL_INCLUDE_UNMANAGED     set to 1 to also list linked worktrees with

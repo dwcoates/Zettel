@@ -35,11 +35,11 @@ what an implementer must know that the schema does not say.
 - CONSEQUENCES:
   - The tier model is three tiers (salient, transient, enduring). Every
     document that states four tiers is updated with the code:
-    `AGENTS.md`, `daemon/AGENTS.md`, `webapp/AGENTS.md`.
-  - Daemon: `daemon/internal/resolve/footer/quietstretch.go` and its test go
+    `AGENTS.md`, `src/daemon/AGENTS.md`, `webapp/AGENTS.md`.
+  - Daemon: `src/daemon/internal/resolve/footer/quietstretch.go` and its test go
     away; the quiet-stretch plumbing in `activity.go`, `api.go`, `state.go`,
-    `status.go`, `transient.go`, `daemon/internal/resolve/feed/api.go` and
-    `daemon/internal/sessionwatcher/api.go` is removed, not stubbed.
+    `status.go`, `transient.go`, `src/daemon/internal/resolve/feed/api.go` and
+    `src/daemon/internal/sessionwatcher/api.go` is removed, not stubbed.
   - Webapp: `webapp/src/footer/quiet-hold.ts` and the paint-tracking it
     needed in `webapp/src/feed/painted.ts` go away, unless `painted.ts` has
     another consumer. `footer.ts` and `activity.ts` draw `unpinned` with the
@@ -127,7 +127,7 @@ what an implementer must know that the schema does not say.
   the compaction bar, in its normal collapsed bubble form, with no
   "Summary" disclosure. A fold state nobody draws is an obviated field.
 - CONSEQUENCES:
-  - The daemon stops setting it (`daemon/internal/resolve/feed/separation.go`).
+  - The daemon stops setting it (`src/daemon/internal/resolve/feed/separation.go`).
   - The webapp stops requiring it in its decoder. The bubble's own expand
     toggle is the only fold the summary has.
 

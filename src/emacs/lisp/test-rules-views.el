@@ -513,7 +513,7 @@ through `zettel-workspace-roster-move-frame', and neither switches on its own."
 ;;;; ---- status.el ----
 
 (ert-deftest zettel-workspace-test-status-priority-labels-are-the-shared-vocabulary ()
-  "The labels are proto/vocab/priority-labels.json's, never spelled in status.el."
+  "The labels are src/proto/vocab/priority-labels.json's, never spelled in status.el."
   (let ((vocab (zettel-workspace-vocab-read "priority-labels.json" "labels")))
     (should (= (hash-table-count vocab) (length zettel-workspace-status--priority-labels)))
     (dolist (cell zettel-workspace-status--priority-labels)

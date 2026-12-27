@@ -4,7 +4,7 @@ import { create } from "@bufbuild/protobuf";
 import {
   FeedSubagentHandbackBadgeLabelSchema,
   FeedSubagentHandbackBadgeSchema,
-} from "../../../../../proto/gen/ts/frontend/v1/feed_pb";
+} from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 import {
   SUBAGENT_HANDBACK_BADGE_CLASS,
   drawFeedSubagentHandback,

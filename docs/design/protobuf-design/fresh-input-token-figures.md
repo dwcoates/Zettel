@@ -66,7 +66,7 @@ context-window figure is unchanged.
   usage arrives leaves that usage to the next bubble; the partition and the
   final total are unaffected.
 - IMPLEMENTATION NOTE: the green border is applied at turn end
-  (`daemon/internal/resolve/feed/selection.go` `restampFinalAnswer`), after the
+  (`src/daemon/internal/resolve/feed/selection.go` `restampFinalAnswer`), after the
   bubble already landed with its delta, so the turn-total re-stamp rides that
   same site.
 

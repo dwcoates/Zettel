@@ -32,7 +32,7 @@ import (
 //
 //	ErrOriginRequired      → Connect InvalidArgument (a validation failure, never an arm)
 //	ErrFeedNotInWorkspace  → SubmitPromptError.feed_not_in_workspace
-//	ErrDuplicateSubmission → no landed arm; see daemon/ERROR-ARMS.md
+//	ErrDuplicateSubmission → no landed arm; see src/daemon/ERROR-ARMS.md
 //
 // `feed_undecodable` is deliberately NOT produced here: the server decodes a
 // FeedId before it reaches this package, so a value that does not decode never

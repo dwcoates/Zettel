@@ -160,7 +160,7 @@ func TestNoPackageTakesAMovedNameFromTheStore(t *testing.T) {
 		t.Fatalf("read %d files that import the store: %v", read, err)
 	}
 	if len(uses) != 0 {
-		t.Errorf("name each by the package it is of, never through internal/wsm (daemon/AGENTS.md, \"The daemon's components and their boundaries\"):\n%s", strings.Join(uses, "\n"))
+		t.Errorf("name each by the package it is of, never through internal/wsm (src/daemon/AGENTS.md, \"The daemon's components and their boundaries\"):\n%s", strings.Join(uses, "\n"))
 	}
 }
 

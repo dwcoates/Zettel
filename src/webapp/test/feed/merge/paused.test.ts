@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { create } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
-import { FeedMergeQueueSchema } from "../../../../../proto/gen/ts/frontend/v1/feed_pb";
+import { FeedMergeQueueSchema } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 import { drawFeedMerge } from "../../../src/feed/merge/merge.js";
 import { drawPausedMark, PAUSED_MARK_CLASS } from "../../../src/feed/merge/paused.js";
 import { createFeedMergeQueueTable } from "../../../src/feed/merge/queue.js";

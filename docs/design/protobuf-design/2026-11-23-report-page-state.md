@@ -62,7 +62,7 @@ carried forward with `ReportPageUnloading`'s refusal arms), then the one shape.
   stale only until the next report or restatement (accepted cost: fire and
   forget, like `MarkWorkspaceViewed`).
 - IMPLEMENTATION: the daemon's handler is `server.ReportPageState`
-  (`daemon/internal/server/streams.go`), the state table is
+  (`src/daemon/internal/server/streams.go`), the state table is
   `runtimemetrics` pages, forgotten in `server.holdParticipant` when the last
   host stream ends. The elisp encoder is in `lisp/wire-host.el`, the sender in
   `lisp/page-report.el`.
@@ -96,5 +96,5 @@ report's reason (`unreported` for a frame Emacs reports no load of).
   the count itself follows the host either way).
 - IMPLEMENTATION: `pageheld.Table` (`HostAttached`, `HostGone`,
   `HostReported`, `Snapshot`, `Reported`); `server.observeHostFrames`
-  (`daemon/internal/server/webprocess.go`); `server.holdWebhostPage` scopes the
+  (`src/daemon/internal/server/webprocess.go`); `server.holdWebhostPage` scopes the
   frames; `webapp/src/host/load-census.ts` (`heldFrames`, `reportsFrames`).

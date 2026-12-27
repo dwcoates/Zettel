@@ -7,7 +7,7 @@
 #     grammar.js generates, so no consumer compiles a stale parser.
 #
 # The tldr grammar's answers are held to the old webapp parser's by the
-# daemon suite (daemon/internal/prose/golden_test.go over tldr/test/golden).
+# daemon suite (src/daemon/internal/prose/golden_test.go over tldr/test/golden).
 #
 # Run with:   bash src/tree-sitter-tldr/test-tree-sitter-tldr.sh
 # Tests run only at background priority: re-exec once through tools/test/background.sh.

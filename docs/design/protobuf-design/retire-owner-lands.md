@@ -32,8 +32,8 @@ because of it, file by file.
 - WHAT: the bool is gone; `WorkspaceStatusOwner` names only the owner.
 - WHY: no workspace's landing is reserved to its owner any more, so the fact
   has no true value.
-- CONSEQUENCES: `daemon/internal/workspace/status.go` stops setting it;
-  `daemon/internal/workspacesubs/workspacesubs.go` stops writing "and is landed
+- CONSEQUENCES: `src/daemon/internal/workspace/status.go` stops setting it;
+  `src/daemon/internal/workspacesubs/workspacesubs.go` stops writing "and is landed
   by its owner" into a subscriber's status line.
 
 ### 2. `zettel.v1.FinishWorkspaceError.owner_lands` and `FinishWorkspaceOwnerLands` retired (tag 12 reserved)
@@ -41,7 +41,7 @@ because of it, file by file.
 - WHAT: the refusal arm and its message are gone.
 - WHY: the refusal it carried no longer exists.
 - CONSEQUENCES: `merge.ArmOwnerLands` and its `checkAsker` case go; the CLI
-  refusal text (`daemon/cmd/zettel/workspacerefusal.go`), the lisp
+  refusal text (`src/daemon/cmd/zettel/workspacerefusal.go`), the lisp
   decoder (`lisp/wire-verbs.el`) and the webapp's sidebar refusal text
   (`webapp/src/sidebar/verbs.ts`) drop the arm.
 
@@ -70,7 +70,7 @@ because of it, file by file.
 
 - WHAT: the enum value stays, its comment now says no producer sends it.
 - WHY: conversations recorded before this change hold prompts with this
-  origin, and the feed still draws them (`daemon/internal/resolve/feed/prompt.go`
+  origin, and the feed still draws them (`src/daemon/internal/resolve/feed/prompt.go`
   labels them "Owner notice"). Reserving the value would make those recorded
   prompts decode as an unknown origin.
 
@@ -82,7 +82,7 @@ because of it, file by file.
 
 ## Implementation consequences
 
-- A create no longer reopens a CLOSED owner (`daemon/internal/workspace/create.go`,
+- A create no longer reopens a CLOSED owner (`src/daemon/internal/workspace/create.go`,
   the former owner-lands block of its derivation checks). The reopen existed so
   the owner could receive the owner notice and land the child; with neither
   owed, a closed owner stays closed, exactly as it already did for a child
@@ -93,11 +93,11 @@ because of it, file by file.
   derived-workspace notice (`harness/prompts/derived-workspace-notice.md`), as every
   other source does, unless it asked for the create itself.
 - A `workspace subscribe` status line no longer says "and is landed by its
-  owner" (`daemon/internal/workspacesubs`).
+  owner" (`src/daemon/internal/workspacesubs`).
 
 ## Storage
 
-The `workspaces.owner_lands` column (`daemon/internal/wsm/derivation.go`) is
+The `workspaces.owner_lands` column (`src/daemon/internal/wsm/derivation.go`) is
 left in place and INERT: nothing reads it after this change, and new rows
 write its default. No migration drops it, because the daemon's layout
 migrations are additive and a previous build still reads the table during a

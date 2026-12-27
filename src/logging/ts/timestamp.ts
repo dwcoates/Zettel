@@ -6,7 +6,7 @@
  * records are read together, so the representation lives here rather than in
  * each package. `src/logging/go` holds the same answer for Go and
  * `zettel-workspace--log-timestamp-format` in `core.el` holds it for elisp;
- * `proto/vocab/log-timestamp.json` is the seam the three are asserted against.
+ * `src/proto/vocab/log-timestamp.json` is the seam the three are asserted against.
  */
 
 function pad(value: number, width: number): string {

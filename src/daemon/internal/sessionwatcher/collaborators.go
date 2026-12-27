@@ -10,7 +10,7 @@ import (
 
 // This file is what the package calls of the other components, each as an interface
 // of the methods it calls and no others. cmd/zettel hands it the real ones
-// (daemon/AGENTS.md, "The daemon's components and their boundaries").
+// (src/daemon/AGENTS.md, "The daemon's components and their boundaries").
 
 // Client is one shim connection as a watcher follows it.
 type Client interface {

@@ -7,7 +7,7 @@ package logging
 // that wants warnings and errors opens the small warnings files alone. Reading
 // them out of every record ever written made the deploy intake's read of a
 // 20-minute window outlive its bound over 10 GB of logs (2026-11-17).
-// proto/vocab/log-warnings-sink.json is the contract every language asserts.
+// src/proto/vocab/log-warnings-sink.json is the contract every language asserts.
 
 import (
 	"bytes"

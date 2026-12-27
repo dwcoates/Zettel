@@ -657,7 +657,7 @@ func TestNoteWithAMissingBriefIsTheBriefsFailure(t *testing.T) {
 
 func TestTheShippedBriefLoadsAndNamesTheVerb(t *testing.T) {
 	// Arrange
-	dir := filepath.Join("..", "..", "..", "harness", "prompts")
+	dir := filepath.Join("..", "..", "..", "..", "harness", "prompts")
 
 	// Act
 	brief, err := prompts.Load(dir, BriefOwed)

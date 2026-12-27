@@ -9,7 +9,7 @@ import { create } from "@bufbuild/protobuf";
 import {
   ReadMergeCommitFilesRequestSchema,
   ReadMergeCommitFilesResponseSchema,
-} from "../../../../../proto/gen/ts/zettel/v1/endpoint_read_merge_commit_files_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_read_merge_commit_files_pb";
 import { createControl, onOwnClick } from "../../control.js";
 import { controlPlaneFailed } from "../../failure/sink.js";
 import { createLogger } from "../../log.js";

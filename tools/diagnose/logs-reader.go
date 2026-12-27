@@ -95,7 +95,7 @@ type sink struct {
 	workspaceDir     string
 	canonicalSymlink bool
 	// logsDir is the directory every workspace target is written in
-	// (daemon/internal/dlog/sink.go createTarget), read by the workspace's ID
+	// (src/daemon/internal/dlog/sink.go createTarget), read by the workspace's ID
 	// when its canonical link is gone with its directory.
 	logsDir string
 	// format is "jsonl" for the contract's structured records, "stderr" for
@@ -116,7 +116,7 @@ type sink struct {
 // warningsSuffix ends every warnings file: logging.WarningsPath
 // (src/logging/go/warnings.go) inserts ".warn" before a final ".log".
 // This reader is one standalone file built without the module, so the rule
-// is restated here; proto/vocab/log-warnings-sink.json is the contract and
+// is restated here; src/proto/vocab/log-warnings-sink.json is the contract and
 // tools/diagnose/test-logs.sh reads fixtures named by it.
 const warningsSuffix = ".warn.log"
 
@@ -132,7 +132,7 @@ func warningsPath(path string) string {
 //
 // WARN AND ERROR RECORDS LIVE ONLY IN WARNINGS FILES. Every runtime writes its
 // warn and error records to a warnings file beside its log and nothing else
-// there (proto/vocab/log-warnings-sink.json), so a read of warnings and errors
+// there (src/proto/vocab/log-warnings-sink.json), so a read of warnings and errors
 // opens each JSONL sink's warnings twin INSTEAD of the sink: the deploy
 // intake's read of a window outlived its 18s bound filtering 10 GB of every
 // record ever written (2026-11-17). A read below warn opens both. A stderr or
@@ -651,7 +651,7 @@ func generationFiles(selectedSink sink) ([]string, string, []sinkFinding, int) {
 // retention.go): every log file is removed three days after its last write.
 // This reader is one standalone file built without the module, so the number
 // is restated here and pinned to the library's by
-// daemon/reposcans/agreements/retention_test.go.
+// src/daemon/reposcans/agreements/retention_test.go.
 const sinkRetention = 72 * time.Hour
 
 // linkAgedOut answers whether a canonical link is older than the retention, so
@@ -668,7 +668,7 @@ func linkAgedOut(link os.FileInfo, now time.Time) bool {
 // instance minted for this same workspace sink before append-on-restart
 // (docs/developer/logging-contract.md) replaced per-restart minting. Every daemon-owned
 // workspace target is named "zettel-<workspaceID>-<runtime>-*.log"
-// (daemon/internal/dlog/sink.go createTarget); a workspace bounced across
+// (src/daemon/internal/dlog/sink.go createTarget); a workspace bounced across
 // several daemon instances before that fix can carry several such files
 // beside the one the canonical symlink currently names. They are distinct
 // files, never generations of one another, so every match is included and
@@ -1097,7 +1097,7 @@ func parseRecord(raw []byte, sequence int64) (record, error) {
 
 // A COUNT RECORD stands for records its writer did not write, because each said
 // what one already written said (docs/developer/logging-contract.md "Repeated records"). These
-// name its context's fields; proto/vocab/log-repeats.json is the contract, and
+// name its context's fields; src/proto/vocab/log-repeats.json is the contract, and
 // this standalone file's tests hold it to that.
 const (
 	fieldRepeats     = "repeats"

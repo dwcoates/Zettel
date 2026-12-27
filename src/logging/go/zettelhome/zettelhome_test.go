@@ -27,7 +27,7 @@ type contract struct {
 
 func readContract(t *testing.T) contract {
 	t.Helper()
-	raw, err := os.ReadFile("../../../../proto/vocab/home.json")
+	raw, err := os.ReadFile("../../../proto/vocab/home.json")
 	if err != nil {
 		t.Fatal(err)
 	}

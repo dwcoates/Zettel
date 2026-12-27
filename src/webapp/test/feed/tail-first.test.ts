@@ -2,7 +2,7 @@
 /** Which of a page's rows are placed before its first frame. See src/feed/tail-first.ts. */
 import { describe, expect, it } from "vitest";
 
-import type { FeedRow } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
+import type { FeedRow } from "../../../proto/gen/ts/frontend/v1/feed_pb";
 import { OPENING_ROWS, OPENING_VIEWS, WaitingRows, piecesOf, rowsMissing, type PageRow } from "../../src/feed/tail-first.js";
 import { finalResponseRow, responseRow, toolCallRow, turnEndedRow, userPromptRow } from "./harness.js";
 

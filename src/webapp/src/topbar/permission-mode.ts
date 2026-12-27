@@ -16,11 +16,11 @@
 import { createControl, type Control } from "../control.js";
 import {
   SetPermissionModeResponseSchema,
-} from "../../../../proto/gen/ts/zettel/v1/endpoint_set_permission_mode_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_set_permission_mode_pb";
 import type {
   TopbarPermissionModeOption,
   TopbarPermissionModePicker,
-} from "../../../../proto/gen/ts/frontend/v1/topbar_pb";
+} from "../../../proto/gen/ts/frontend/v1/topbar_pb";
 import { createLogger } from "../log.js";
 import { requireMessage } from "../rpc/strict.js";
 import type { TopbarContext } from "./context.js";

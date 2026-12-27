@@ -6,7 +6,7 @@
  * reveal is a property of the STRIP, not of the control that opened it: only
  * one may be open, and it must outlive the redraw its own push causes.
  */
-import type { WorkspaceRef } from "../../../../proto/gen/ts/workspace/v1/workspace_pb";
+import type { WorkspaceRef } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
 import type { AppContext } from "../rpc/context.js";
 import type { RevealLayer } from "./reveal.js";
 

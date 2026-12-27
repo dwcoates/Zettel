@@ -418,10 +418,10 @@ no-op while it is set:
 ;; install resolves alike.  `ZETTEL_STATE_DIR' overrides it, so the test suite
 ;; isolates its state in a temp dir.
 
-;; ---- The shared vocabulary (proto/vocab/) ----
+;; ---- The shared vocabulary (src/proto/vocab/) ----
 ;;
 ;; A value two runtimes must agree on lives in one JSON file under
-;; proto/vocab/, and the elisp side reads it at load rather than spelling it.
+;; src/proto/vocab/, and the elisp side reads it at load rather than spelling it.
 
 (defvar zettel-workspace--vocab-dir nil
   "A directory to read the vocabulary from, or nil for the checkout's own.
@@ -591,7 +591,7 @@ kill-switch at runtime."
   "The longest a durable log level other than `info' may last, in seconds.
 A level other than `info' is a WINDOW, never a standing setting: it holds
 until its end and then reverts to `info' by itself.  The same rule binds
-every runtime (proto/vocab/log-level-window.json).")
+every runtime (src/proto/vocab/log-level-window.json).")
 
 (defvar zettel-workspace--log-level-clock #'float-time
   "Function answering the current time in seconds, for level windows.
@@ -2621,7 +2621,7 @@ A nil SIZE is a file that is not there.  Return non-nil when it rotated."
   "Return non-nil when a record at LEVEL belongs in its log's warnings file.
 Every runtime writes its warn and error records ONLY to a warnings file
 beside its log, and the rest only to the log, so a reader of warnings
-opens the small warnings files alone (proto/vocab/log-warnings-sink.json).
+opens the small warnings files alone (src/proto/vocab/log-warnings-sink.json).
 An unknown LEVEL is a call-site bug and signals."
   (pcase level
     ((or "warn" "error") t)
@@ -2631,7 +2631,7 @@ An unknown LEVEL is a call-site bug and signals."
 (defun zettel-workspace--log-warnings-path (path)
   "Return the warnings file of the log at PATH.
 `.warn' goes before a final `.log', or `.warn.log' is appended to a path
-with no such extension (proto/vocab/log-warnings-sink.json)."
+with no such extension (src/proto/vocab/log-warnings-sink.json)."
   (if (string-suffix-p ".log" path)
       (concat (substring path 0 (- (length ".log"))) ".warn.log")
     (concat path ".warn.log")))

@@ -19,7 +19,7 @@ import (
 // the client reads that arm — so it is recorded at INFO. Only a genuinely
 // unlanded arm warns, and it does so once, at the transport, through
 // server.UnlandedArm under "daemon.refusal.unlanded_arm"; that operation stays
-// usable for reconciling daemon/ERROR-ARMS.md precisely because this one does
+// usable for reconciling src/daemon/ERROR-ARMS.md precisely because this one does
 // not borrow it.
 const opRefusal = "daemon.refusal.typed"
 
@@ -28,7 +28,7 @@ const opRefusal = "daemon.refusal.typed"
 const opTemporarySeam = "daemon.refusal.temporary_seam_missing"
 
 // The arm names this package refuses under. They exist as constants because
-// each one is a row in daemon/ERROR-ARMS.md and the two must not drift.
+// each one is a row in src/daemon/ERROR-ARMS.md and the two must not drift.
 const (
 	// ArmUngatedWithoutConsent is a model/mode combination that disables the
 	// permission gate with no consent recorded.

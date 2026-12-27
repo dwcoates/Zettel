@@ -20,7 +20,7 @@
  * loaded in that instant would.
  */
 import type { MessageInitShape } from "@bufbuild/protobuf";
-import type { WatchPageRequestSchema, WatchPageResponse } from "../../../../proto/gen/ts/zettel/v1/endpoint_watch_page_pb";
+import type { WatchPageRequestSchema, WatchPageResponse } from "../../../proto/gen/ts/zettel/v1/endpoint_watch_page_pb";
 import { startPageRuntime } from "../document-runtime.js";
 import { errorCause } from "../error-cause.js";
 import { bindLogContext, createLogger, type ForwardingLogger } from "../log.js";

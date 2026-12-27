@@ -6,7 +6,7 @@
  * test/fixtures/parsed-prose.json. That file is written by the daemon's prose
  * package from test/fixtures/prose-inputs.json, and a daemon test fails while
  * it is stale, so the two parsers cannot drift. A text a test needs is added
- * to the inputs and the fixture regenerated, from daemon/:
+ * to the inputs and the fixture regenerated, from src/daemon/:
  *
  *   go test ./internal/prose -run WebappFixture -update
  *
@@ -20,7 +20,7 @@ import { unparsedProse } from "../src/bubble/body.js";
 import {
   ParsedProseSchema,
   type ParsedProse,
-} from "../../../proto/gen/ts/frontend/v1/prose_pb";
+} from "../../proto/gen/ts/frontend/v1/prose_pb";
 import fixture from "./fixtures/parsed-prose.json";
 
 type FixtureEntry = { text: string; arriving?: boolean; prompt?: boolean; prose: JsonValue };
@@ -29,7 +29,7 @@ type FixtureEntry = { text: string; arriving?: boolean; prompt?: boolean; prose:
 // FixtureEntry, the daemon test's webappEntry.
 const ENTRIES = fixture as unknown as readonly FixtureEntry[];
 
-/** The lowest code point a root's marker opens on (daemon/internal/prose markerFloor). */
+/** The lowest code point a root's marker opens on (src/daemon/internal/prose markerFloor). */
 const MARKER_FLOOR = 0x2190;
 
 /** The daemon's parse of TEXT, settled or still ARRIVING. */
@@ -50,7 +50,7 @@ function fixtureParse(text: string, { arriving, prompt }: { arriving: boolean; p
   if (entry === undefined) {
     throw new Error(
       `no daemon parse of ${JSON.stringify(text)} (arriving: ${arriving}, prompt: ${prompt}) in test/fixtures/parsed-prose.json: ` +
-        "add it to test/fixtures/prose-inputs.json and run `go test ./internal/prose -run WebappFixture -update` from daemon/",
+        "add it to test/fixtures/prose-inputs.json and run `go test ./internal/prose -run WebappFixture -update` from src/daemon/",
     );
   }
   return fromJson(ParsedProseSchema, entry.prose);
@@ -68,7 +68,7 @@ export function servedProse(text: string, { arriving = false } = {}): ParsedPros
 /** Whether TEXT holds a connector line or a labelled root line. */
 function treeShaped(text: string): boolean {
   // A marker opens on a code point at or above the floor, or on one the emoji
-  // presentation selector follows (daemon/internal/prose opensMarker).
+  // presentation selector follows (src/daemon/internal/prose opensMarker).
   const rootLike = [...text.matchAll(/^[0-9]+(?:\.[0-9]+)* (.)(\u{fe0f})?/gmu)].some(
     (m) => (m[1].codePointAt(0) ?? 0) >= MARKER_FLOOR || m[2] !== undefined,
   );

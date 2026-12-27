@@ -73,12 +73,12 @@ func TestEveryRestatementOfTheStorageSweepWindowsMatchesThePackage(t *testing.T)
 		{name: "the runtime skill, the build cache window", file: "skills/zettel-runtime/SKILL.md", want: "build cache's entries nothing used for two business days"},
 		{name: "the runtime skill, the build cache cadence", file: "skills/zettel-runtime/SKILL.md", want: "also trims alone as the cache grows, and at least every hour"},
 		{name: "the runtime skill, the build cache bound and target", file: "skills/zettel-runtime/SKILL.md", want: "back to 56 GiB\n  once it is past 64 GiB"},
-		{name: "the contract, the build cache window", file: "proto/src/zettel/v1/endpoint_prune_storage.proto", want: "nothing used for two\n  // business days"},
-		{name: "the contract, the build cache cadence", file: "proto/src/zettel/v1/endpoint_prune_storage.proto", want: "trims the build cache alone as that cache grows,\n// at least once an hour"},
-		{name: "the contract, the landed window", file: "proto/src/zettel/v1/endpoint_prune_storage.proto", want: "more than three days ago: the whole directory"},
-		{name: "the contract, the closed window", file: "proto/src/zettel/v1/endpoint_prune_storage.proto", want: "every workspace closed more than five\n  // days ago"},
-		{name: "the contract, the aged window", file: "proto/src/zettel/v1/endpoint_prune_storage.proto", want: "A cache directory's entry older than five days."},
-		{name: "the contract, the logs window", file: "proto/src/zettel/v1/endpoint_prune_storage.proto", want: "of a workspace nobody touched for five days"},
+		{name: "the contract, the build cache window", file: "src/proto/src/zettel/v1/endpoint_prune_storage.proto", want: "nothing used for two\n  // business days"},
+		{name: "the contract, the build cache cadence", file: "src/proto/src/zettel/v1/endpoint_prune_storage.proto", want: "trims the build cache alone as that cache grows,\n// at least once an hour"},
+		{name: "the contract, the landed window", file: "src/proto/src/zettel/v1/endpoint_prune_storage.proto", want: "more than three days ago: the whole directory"},
+		{name: "the contract, the closed window", file: "src/proto/src/zettel/v1/endpoint_prune_storage.proto", want: "every workspace closed more than five\n  // days ago"},
+		{name: "the contract, the aged window", file: "src/proto/src/zettel/v1/endpoint_prune_storage.proto", want: "A cache directory's entry older than five days."},
+		{name: "the contract, the logs window", file: "src/proto/src/zettel/v1/endpoint_prune_storage.proto", want: "of a workspace nobody touched for five days"},
 	}
 	root := sourcescan.RepoRoot(t)
 	for _, tc := range cases {
@@ -109,7 +109,7 @@ func TestEveryRestatementOfTheClosedWorkspaceExpiryMatchesTheReaper(t *testing.T
 		{name: "the window", file: "src/services/resources/internal/worktreereap/reaper.go", want: "DefaultClosedExpireAfter = 3 * 24 * time.Hour"},
 		{name: "AGENTS.md", file: "src/services/resources/AGENTS.md", want: "`ZETTEL_WORKTREE_REAP_CLOSED_EXPIRE` (default 3 days"},
 		{name: "the runtime skill", file: "skills/zettel-runtime/SKILL.md", want: "the worktree of every closed workspace nobody\n  touched for three days"},
-		{name: "the contract", file: "proto/src/zettel/v1/endpoint_reap_worktrees.proto", want: "closed and nobody has touched it for three days"},
+		{name: "the contract", file: "src/proto/src/zettel/v1/endpoint_reap_worktrees.proto", want: "closed and nobody has touched it for three days"},
 	}
 	root := sourcescan.RepoRoot(t)
 	for _, tc := range cases {

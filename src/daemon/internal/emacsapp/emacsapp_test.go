@@ -100,7 +100,7 @@ func TestBinDirReadsTheModulesOwnManifest(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.goos, func(t *testing.T) {
 			// Act
-			got, err := BinDir(filepath.Join("..", "..", "..", "requirements.json"), tt.goos, defaultHome(t))
+			got, err := BinDir(filepath.Join("..", "..", "..", "..", "requirements.json"), tt.goos, defaultHome(t))
 
 			// Assert
 			if err != nil || got != tt.want {

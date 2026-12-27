@@ -1,7 +1,7 @@
 /**
  * Where Zettel's own files stand in its checkout, as the tracked file
  * `.zettel/layout.json` names them. This is the TypeScript resolver of
- * `proto/vocab/layout.json`'s contract, which every other runtime's resolver is
+ * `src/proto/vocab/layout.json`'s contract, which every other runtime's resolver is
  * asserted against too.
  *
  * The same file marks a directory as a checkout of Zettel, so the root is found

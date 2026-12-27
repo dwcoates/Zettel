@@ -41,7 +41,7 @@ lands the merge.
 - **Why the `v` lost:** Go's module tooling is the only consumer here that
   requires `v`. It reads tags only as module versions, and this repository's
   Go modules live in subdirectories, so their version tags would have to be
-  path-prefixed anyway (`proto/gen/go/v0.1.0`). A product tag can never
+  path-prefixed anyway (`src/proto/gen/go/v0.1.0`). A product tag can never
   serve as a Go module version, so the prefix buys nothing. MELPA Stable
   accepts either form.
 - **Consequence:** the queue and the build look for the highest tag that
@@ -74,7 +74,7 @@ lands the merge.
 - **Older records:** a stored or handed-over minor or patch still decodes and
   lands under this rule; only a stored major is kept.
 - **Agent's ask travels as a command-file entry, not this rpc:** the
-  command-file `Entry` (daemon/internal/commandfile/entry.go) carries the same
+  command-file `Entry` (src/daemon/internal/commandfile/entry.go) carries the same
   two facts in JSON; the ingress maps it onto the same `merge.Request` the rpc
   builds, so both paths share one validation site in `merge.Enqueue`.
 - **Consequences:**

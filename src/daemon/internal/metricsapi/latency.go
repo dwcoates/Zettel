@@ -9,7 +9,7 @@ import (
 )
 
 // LatencyKind is one live-reported latency: its vocabulary name and its
-// histogram buckets. proto/vocab/latencies.json is the record both tables
+// histogram buckets. src/proto/vocab/latencies.json is the record both tables
 // are tested against.
 type LatencyKind struct {
 	Name    string

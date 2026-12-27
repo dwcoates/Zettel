@@ -239,7 +239,7 @@ func (in invocation) logContext() dlog.Context {
 // gitBinary is the git executable every invocation runs: "git", found on PATH,
 // unless the build named another. Test builds of the daemon link the mocked git
 // in here (`-ldflags -X zettel/shared/gitclient.gitBinary=<path>`,
-// daemon/integration/harness), so a test daemon cannot reach the host's git
+// src/daemon/integration/harness), so a test daemon cannot reach the host's git
 // whatever its PATH holds.
 var gitBinary = "git"
 

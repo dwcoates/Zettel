@@ -23,7 +23,7 @@
 //     defers nothing, since a workspace may have some for hours.
 //
 // OUTSIDE A LANDING, A DAEMON NEVER CHANGES THE FILES OF A WORKSPACE IT DOES
-// NOT SERVE (daemon/AGENTS.md, "A workspace's files are its serving
+// NOT SERVE (src/daemon/AGENTS.md, "A workspace's files are its serving
 // daemon's"). While several daemons run, an older one may still serve the main
 // workspace, and a turn running there is one this daemon cannot see. Its sync
 // is put off until this daemon serves it: the next sweep asks again, so a

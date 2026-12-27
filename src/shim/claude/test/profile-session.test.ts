@@ -1,7 +1,7 @@
 /**
  * The owner suite for the shared TypeScript profiling session contract at
  * `src/logging/ts/profile-session.ts`, asserted against
- * `proto/vocab/profile-session.json`, the contract Go and elisp answer too.
+ * `src/proto/vocab/profile-session.json`, the contract Go and elisp answer too.
  */
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -33,7 +33,7 @@ interface SessionFixture {
 }
 
 const fixture = JSON.parse(
-  readFileSync(fileURLToPath(new URL("../../../../proto/vocab/profile-session.json", import.meta.url)), "utf8"),
+  readFileSync(fileURLToPath(new URL("../../../proto/vocab/profile-session.json", import.meta.url)), "utf8"),
 ) as SessionFixture;
 
 describe("the shared profiling session contract", () => {

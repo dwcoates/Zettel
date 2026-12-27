@@ -2,16 +2,16 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError, createRouterTransport } from "@connectrpc/connect";
-import { Zettel } from "../../../../proto/gen/ts/zettel/v1/service_pb";
+import { Zettel } from "../../../proto/gen/ts/zettel/v1/service_pb";
 import {
   ClassifierRoute,
   UpdateClassifierPromptErrorSchema,
   UpdateClassifierPromptResponseSchema,
   type UpdateClassifierPromptRequest,
   type UpdateClassifierPromptResponse,
-} from "../../../../proto/gen/ts/zettel/v1/endpoint_update_classifier_prompt_pb";
-import { WorkspaceRefSchema } from "../../../../proto/gen/ts/workspace/v1/workspace_pb";
-import type { FailureKind } from "../../../../proto/gen/ts/frontend/v1/failure_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_update_classifier_prompt_pb";
+import { WorkspaceRefSchema } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
+import type { FailureKind } from "../../../proto/gen/ts/frontend/v1/failure_pb";
 import { createZettelClient } from "../../src/rpc/client.js";
 import type { AppContext } from "../../src/rpc/context.js";
 import { testAppContext } from "../rpc/app-context.js";

@@ -92,8 +92,8 @@ git_c() {
 # build input.
 system_source_file() {
     case "$1" in
-        proto)                       printf 'proto/gen/go/proto.go' ;;
-        daemon)                      printf 'daemon/cmd/zettel/main.go' ;;
+        proto)                       printf 'src/proto/gen/go/proto.go' ;;
+        daemon)                      printf 'src/daemon/cmd/zettel/main.go' ;;
         webapp)                      printf 'src/webapp/src/main.ts' ;;
         src/shim/claude)      printf 'src/shim/claude/src/main.ts' ;;
         launcher)                    printf 'src/launcher/Sources/Zettel/main.swift' ;;
@@ -122,7 +122,7 @@ relpath_to() {
 # number rather than whatever the clock did during the run.
 make_repo() {
     local root="$1" n=0 d
-    mkdir -p "$root/tools/build" "$root/tools/diagnose" "$root/tools/lib" "$root/daemon/bin" "$root/proto" \
+    mkdir -p "$root/tools/build" "$root/tools/diagnose" "$root/tools/lib" "$root/src/daemon/bin" "$root/src/proto" \
              "$root/src/store" \
              "$root/src/shim/claude/dist" \
              "$root/src/sidecar/claude" \
@@ -156,9 +156,9 @@ make_repo() {
         fi
         case "$d" in
             daemon|src/store|src/sidecar/claude|src/services/*)
-                printf 'module m\nreplace zettel/proto => %s\n' "$(relpath_to "$d" proto/gen/go)" > "$root/$(go_module_dir "$d")/go.mod"
+                printf 'module m\nreplace zettel/proto => %s\n' "$(relpath_to "$d" src/proto/gen/go)" > "$root/$(go_module_dir "$d")/go.mod"
                 # Only the daemon compiles the test runner's roster in.
-                [ "$d" != daemon ] || printf 'replace zettel/testrun => %s\n' "$(relpath_to "$d" tools/test/runner)" >> "$root/daemon/go.mod" ;;
+                [ "$d" != daemon ] || printf 'replace zettel/testrun => %s\n' "$(relpath_to "$d" tools/test/runner)" >> "$root/src/daemon/go.mod" ;;
         esac
         git_c "$root" add -A
         n=$((n + 1))
@@ -341,7 +341,7 @@ t_an_error_naming_a_quoted_path_is_valid_json() {
 }
 
 # --- 1a. every artifact is read where a build stamps it --------------------
-# proto/vocab/staged-build.json states each artifact's name and stamps, which
+# src/proto/vocab/staged-build.json states each artifact's name and stamps, which
 # the build script and the daemon's deploy are held to as well. The socket
 # holder is not reported: it is one process per held socket, and no one
 # process or build answers for it.
@@ -376,7 +376,7 @@ for a in json.load(open(sys.argv[1]))["artifacts"]:
     if path:
         stamp = (path if a["name"] == "webapp" else posixpath.dirname(path)) + "/."
     print(a["name"], stamp, sep="\t")
-' "$THIS_DIR/../../proto/vocab/staged-build.json" "$THIS_DIR/../../.zettel/layout.json")
+' "$THIS_DIR/../../src/proto/vocab/staged-build.json" "$THIS_DIR/../../.zettel/layout.json")
     run_report "$root"
     want="$(LC_ALL=C sort <<<"${want%$'\n'}")"
     if [ "$RC" -eq 0 ] && [ "$n" -gt 0 ] \
@@ -489,7 +489,7 @@ t_proto_commit_stales_the_systems_that_compile_from_it() {
     # The fixture's go.mod files say who compiles the generated Go: the daemon,
     # the store, the sidecar and learn `replace` it. Every other system's
     # build reads none of it (the shim-lock speaks no wire, the launcher reads
-    # only proto/gen/swift, the shim and the webapp import none of it here), so
+    # only src/proto/gen/swift, the shim and the webapp import none of it here), so
     # a proto regeneration genuinely cannot stale them.
     if report_says "sorted(s['name'] for s in d['systems'] if s['source_sha'] == '$want')" "['daemon', 'learn', 'shim-claude-sidecar', 'shim-store', 'zettel-chessboard', 'zettel-login', 'zettel-newsdigest', 'zettel-resources', 'zettel-watcher', 'zettel-wifi']"; then
         pass "a proto commit becomes the source revision of exactly the systems that compile from it"
@@ -525,16 +525,16 @@ t_runner_roster_commit_stales_only_the_daemon() {
 }
 
 # --- 7b. proto review artifacts are not build inputs ------------------------
-# A commit touching only proto/figma-idl-draft/ or the sketch must not advance
+# A commit touching only src/proto/figma-idl-draft/ or the sketch must not advance
 # any system's source revision: no build reads them, so the staleness check
 # never rebuilds for them and a gate counting them can never be satisfied.
 t_proto_review_artifact_commit_stales_nothing() {
     local root before; root="$(new_root)"
     before="$(head_sha "$root")"
-    mkdir -p "$root/proto/figma-idl-draft"
-    echo "draft round" > "$root/proto/figma-idl-draft/feed.proto"
-    echo "sketch note" >> "$root/proto/SKETCH-figma-idl.md"
-    git_c "$root" add proto/figma-idl-draft proto/SKETCH-figma-idl.md
+    mkdir -p "$root/src/proto/figma-idl-draft"
+    echo "draft round" > "$root/src/proto/figma-idl-draft/feed.proto"
+    echo "sketch note" >> "$root/src/proto/SKETCH-figma-idl.md"
+    git_c "$root" add src/proto/figma-idl-draft src/proto/SKETCH-figma-idl.md
     git_c "$root" commit -qm "draft review round"
     run_report "$root"
     local draft; draft="$(head_sha "$root")"
@@ -560,7 +560,7 @@ private=127.0.0.1:59159"
 # answers with whichever came first.
 t_the_daemon_is_the_advertised_one_never_a_command() {
     local root; root="$(new_root)"
-    echo binary > "$root/daemon/bin/zettel"
+    echo binary > "$root/src/daemon/bin/zettel"
     advertise_daemon "$root" 999
     FAKE_PROC_MATCH="zettel" FAKE_PROC_PID=75626 run_report "$root"
     if report_says 'sysmap["daemon"]["running"]["pid"]' "999"; then
@@ -576,7 +576,7 @@ t_no_advertised_daemon_reports_none_running() {
     local case root
     for case in "no advertisement" "a dead advertiser"; do
         root="$(new_root)"
-        echo binary > "$root/daemon/bin/zettel"
+        echo binary > "$root/src/daemon/bin/zettel"
         [ "$case" = "no advertisement" ] || advertise_daemon "$root" 999
         FAKE_DEAD_PID=999 FAKE_PROC_MATCH="zettel" FAKE_PROC_PID=75626 run_report "$root"
         if report_says 'sysmap["daemon"]["running"]' "None"; then
@@ -591,7 +591,7 @@ t_no_advertised_daemon_reports_none_running() {
 
 t_an_advertisement_naming_no_pid_is_not_ready() {
     local root; root="$(new_root)"
-    stamp "$root/daemon/bin/.built-sha" "$(head_sha "$root")"
+    stamp "$root/src/daemon/bin/.built-sha" "$(head_sha "$root")"
     stamp_tree "$root" daemon
     stamp "$root/home/Zettel Home/state/daemon.addr" "127.0.0.1:56622"
     run_report "$root"
@@ -608,8 +608,8 @@ t_an_advertisement_naming_no_pid_is_not_ready() {
 # --- 8. a running daemon older than its binary is stale ---------------------
 t_daemon_binary_newer_than_process_is_stale() {
     local root; root="$(new_root)"
-    stamp "$root/daemon/bin/.built-sha" "$(head_sha "$root")"
-    echo binary > "$root/daemon/bin/zettel"   # written just now
+    stamp "$root/src/daemon/bin/.built-sha" "$(head_sha "$root")"
+    echo binary > "$root/src/daemon/bin/zettel"   # written just now
     advertise_daemon "$root" 999
     set +e
     HOME="$root/home" ZETTEL_HOME="$root/home/Zettel Home" PATH="$root/stubs:$PATH" \
@@ -632,10 +632,10 @@ t_daemon_binary_newer_than_process_is_stale() {
 # --- 9. a running daemon newer than its binary is not stale -----------------
 t_daemon_started_after_binary_is_fresh() {
     local root; root="$(new_root)"
-    stamp "$root/daemon/bin/.built-sha" "$(head_sha "$root")"
+    stamp "$root/src/daemon/bin/.built-sha" "$(head_sha "$root")"
     stamp_tree "$root" daemon
-    echo binary > "$root/daemon/bin/zettel"
-    touch -t 202001010000 "$root/daemon/bin/zettel"
+    echo binary > "$root/src/daemon/bin/zettel"
+    touch -t 202001010000 "$root/src/daemon/bin/zettel"
     advertise_daemon "$root" 1001
     set +e
     HOME="$root/home" ZETTEL_HOME="$root/home/Zettel Home" PATH="$root/stubs:$PATH" \
@@ -692,7 +692,7 @@ stub_program_answer() {
 }
 t_an_unreadable_commit_time_ends_the_report() {
     local root; root="$(new_root)"
-    stamp "$root/daemon/bin/.built-sha" "$(head_sha "$root")"
+    stamp "$root/src/daemon/bin/.built-sha" "$(head_sha "$root")"
     touch_system "$root" daemon "daemon change"
     stub_program_answer "$root" git "show -s --format=%ct" "1700000000 1700000001"
     run_report "$root"
@@ -706,12 +706,12 @@ t_an_unreadable_commit_time_ends_the_report() {
 }
 t_an_unreadable_binary_time_ends_the_report() {
     local root; root="$(new_root)"
-    echo binary > "$root/daemon/bin/zettel"
-    stub_program_answer "$root" stat "daemon/bin/zettel" ""
+    echo binary > "$root/src/daemon/bin/zettel"
+    stub_program_answer "$root" stat "src/daemon/bin/zettel" ""
     advertise_daemon "$root" 1003
     run_report "$root"
     if [ "$RC" -eq 1 ] \
-       && grep -qF 'daemon/bin/zettel is "", which is not a number' "$root/err.txt"; then
+       && grep -qF 'src/daemon/bin/zettel is "", which is not a number' "$root/err.txt"; then
         pass "a binary's modification time that is no number ends the report"
     else
         fail "a binary's modification time that is no number ends the report" "rc=$RC err: $(cat "$root/err.txt")"
@@ -1222,7 +1222,7 @@ t_the_not_installed_systems_are_the_manifests_gated_services() {
 import json, sys
 m = json.load(open(sys.argv[1]))
 print(sorted("zettel-" + r["label"].removeprefix("com.zettel.").replace("-", "") for r in m["requirements"] if r.get("kind") == "service" and r.get("enabled_by")))
-' "$THIS_DIR/../../daemon/requirements.json")"
+' "$THIS_DIR/../../src/daemon/requirements.json")"
     ZETTEL_CHESSCOM=off run_report "$root"
     if report_says 'sorted(s["name"] for s in d["systems"] if s.get("installed") is False)' "$want"; then
         pass "the systems reported not installed are the manifest's feature-gated services"

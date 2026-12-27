@@ -10,7 +10,7 @@ import {
   ReportUserInteractionTransferringAwaySchema,
   type ReportUserInteractionRequest,
   type ReportUserInteractionResponse,
-} from "../../../../proto/gen/ts/zettel/v1/endpoint_report_user_interaction_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_report_user_interaction_pb";
 import {
   INTERACTION_REPORT_SPACING_MS,
   READER_SCROLL_WINDOW_MS,

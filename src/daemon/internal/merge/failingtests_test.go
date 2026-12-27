@@ -1350,7 +1350,7 @@ func TestACutOffTestIsRecordedForTheRerun(t *testing.T) {
 	got := readFailing(t, out, caseWorktree(t)).cases()
 
 	// Assert.
-	want := []*testrunv1.TestSelection{testcases.GoPackage("daemon/internal/merge", []string{"TestA"}), testcases.GoPackage("daemon/internal/merge", []string{"TestHung"})}
+	want := []*testrunv1.TestSelection{testcases.GoPackage("src/daemon/internal/merge", []string{"TestA"}), testcases.GoPackage("src/daemon/internal/merge", []string{"TestHung"})}
 	if !slices.EqualFunc(got, want, func(a, b *testrunv1.TestSelection) bool { return testcases.Key(a) == testcases.Key(b) }) {
 		t.Fatalf("cases = %v, want %v", got, want)
 	}
@@ -1491,7 +1491,7 @@ func caseWorktree(t *testing.T) string {
 }
 
 func TestAFailingRunsCasesAreEachTestItNamesAndEachUnitItCouldNot(t *testing.T) {
-	const merge = "daemon/internal/merge"
+	const merge = "src/daemon/internal/merge"
 	tests := []struct {
 		name string
 		out  string
@@ -1565,7 +1565,7 @@ func TestWriteFailingTestsRecordsTheRunsCasesForTheWorkspace(t *testing.T) {
 	_, err := r.writeFailingTests(context.Background(), archive, realRoster(t))
 
 	// Assert
-	want := []*testrunv1.TestSelection{testcases.GoPackage("daemon/internal/merge", []string{"TestA"})}
+	want := []*testrunv1.TestSelection{testcases.GoPackage("src/daemon/internal/merge", []string{"TestA"})}
 	got := h.db.testCases[r.ws]
 	if err != nil || !slices.EqualFunc(got, want, func(a, b *testrunv1.TestSelection) bool { return testcases.Key(a) == testcases.Key(b) }) {
 		t.Fatalf("err %v, recorded %v; want %v", err, got, want)

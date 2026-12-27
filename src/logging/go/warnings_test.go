@@ -11,7 +11,7 @@ import (
 )
 
 // warningsFixturePath is the cross-language warnings-sink contract.
-const warningsFixturePath = "../../../proto/vocab/log-warnings-sink.json"
+const warningsFixturePath = "../../proto/vocab/log-warnings-sink.json"
 
 type warningsFixture struct {
 	WarningsLevels []string `json:"warnings_levels"`

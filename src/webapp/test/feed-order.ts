@@ -19,7 +19,7 @@ import {
   FeedRowSchema,
   type FeedRow,
   type FeedRowOrder,
-} from "../../../proto/gen/ts/frontend/v1/feed_pb";
+} from "../../proto/gen/ts/frontend/v1/feed_pb";
 import { orderKeyOf } from "./order-keys.js";
 
 /** The order fixture row ID carries. */

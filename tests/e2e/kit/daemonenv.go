@@ -18,12 +18,12 @@ func WorldDaemonEnv(extra []string, spoolRoot, lockBin string) []string {
 // CheckoutEnv is zettel's checkout-root override (checkout.Env).
 //
 // THE CHECKOUT IS WHERE A DEPLOY INSTALLS. The daemon's own deploy judges and
-// installs against it: the daemon binary lands at <checkout>/daemon/bin, and
+// installs against it: the daemon binary lands at <checkout>/src/daemon/bin, and
 // the fresh elisp build is hashed from <checkout>/lisp. A Go world therefore
 // never names this worktree — harness.StartDaemon pins its own throwaway
 // checkout (harness.BuildIdentityEnv), whose elisp is the build every harness
 // WatchDaemon stream reports — or a landing's deploy would install a test
-// daemon over this worktree's daemon/bin.
+// daemon over this worktree's src/daemon/bin.
 const CheckoutEnv = "ZETTEL_CHECKOUT"
 
 // ValueOf answers the value of name in a KEY=VALUE list, or "" when absent.

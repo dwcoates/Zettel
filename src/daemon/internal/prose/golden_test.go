@@ -14,7 +14,7 @@ import (
 // The old webapp line parser's own answers, recorded before the grammar
 // replaced it (src/tree-sitter-tldr/tldr/test/golden/generate.mjs). read.go is
 // held to every one of them.
-const goldenPath = "../../../src/tree-sitter-tldr/tldr/test/golden/golden.json"
+const goldenPath = "../../../tree-sitter-tldr/tldr/test/golden/golden.json"
 
 type goldenRegion struct {
 	Top   int `json:"top"`

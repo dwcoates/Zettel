@@ -6,7 +6,7 @@ Every message belongs to exactly one. **The package boundary IS the surface
 boundary** — nothing straddles, so which surface a message is on is a fact a
 compiler can check rather than a convention a reviewer has to hold. All six are
 ROOT namespaces with a `v1` suffix and no umbrella prefix, one directory each
-under `proto/src/`.
+under `src/proto/src/`.
 
 | package | directory | holds | importable by |
 |---|---|---|---|
@@ -74,7 +74,7 @@ are protocols.
 **`gen/` and `go_package` deliberately did NOT move.** The Go import path is
 still `zettel/proto/<pkg>/v1`, so roughly 300 consumer files across the
 daemon, shim, sidecar, store and webapp need no edits at all. Only the SOURCE
-location moved, into `proto/src/<pkg>/v1/`. That is the whole reason a rename of
+location moved, into `src/proto/src/<pkg>/v1/`. That is the whole reason a rename of
 this size was affordable: the thing every consumer names is the generated import
 path, and it was left alone.
 
@@ -202,7 +202,7 @@ from a page that lost a durable one, which is data loss reported as normal.
 ## Implementation and integration status
 
 **The proto tree is restructured onto the five surfaces; no consumer has been
-migrated.** `daemon/`, `src/webapp/` and `agent-shim/` are mid-rewrite and do not
+migrated.** `src/daemon/`, `src/webapp/` and `agent-shim/` are mid-rewrite and do not
 build against it, which is the expected steady state until the gaps below are
 reconciled.
 
@@ -388,7 +388,7 @@ recorded the contradiction.
 
 Applied rather than batched with the other gaps because it is not an open
 question: the routing test gives one answer, and the evidence confirmed the move
-costs nothing. No `daemon/` or `src/webapp/` source references any of the four, and
+costs nothing. No `src/daemon/` or `src/webapp/` source references any of the four, and
 the sole cross-package proto reference is `agentshim`'s own `EntryBatch`, so the
 move REMOVES an import rather than inverting one.
 
@@ -503,7 +503,7 @@ the daemon boundary, which is exactly why the cursor messages moved to
 
 They are NOT moved, because the case is not as clean as the cursors'. The shim's
 UDS server ANSWERS `HealthCheck` (`server.ts:730`) and
-`daemon/internal/shimclient/bringupgate_test.go` references it, so a daemon→shim
+`src/daemon/internal/shimclient/bringupgate_test.go` references it, so a daemon→shim
 probe was clearly intended even though no production daemon code sends one
 today. Moving them would foreclose that. Resolve the bring-up gate's intent
 first.
@@ -868,7 +868,7 @@ sets `TypingDelta.Delta` — a field that does not exist — which is the daemon
 being written against a pre-reshape schema rather than a working path.
 
 **The other half is equally dead.** `conversation.v1.ContentArriving` has ZERO
-non-test references in `daemon/`: no producer, no consumer. So live typing is
+non-test references in `src/daemon/`: no producer, no consumer. So live typing is
 broken from BOTH ends right now, and deleting the frontend spelling removes an
 empty box rather than a working feature.
 
@@ -973,7 +973,7 @@ and `frontend.v1.Message.durability` — with `MessageDurable` and
 contiguously, as everywhere in this tree.
 
 **`RosterNotice` was dead outright.** No field in any proto carried it, and no
-source in `daemon/` or `src/webapp/` named it. The only matches were stale compiled
+source in `src/daemon/` or `src/webapp/` named it. The only matches were stale compiled
 binaries. The rail's notice line was designed and never wired; nothing regresses
 because nothing ever consumed one.
 
@@ -995,7 +995,7 @@ onto `DetachedWorkOutputAppend` rather than being lost.
 
 ### A frontend has no conception of durability
 
-**The field was write-only.** `daemon/internal/frontend/durability.go` sets it.
+**The field was write-only.** `src/daemon/internal/frontend/durability.go` sets it.
 Nothing reads it. The webapp's decoder assigns `frame.durability` and no renderer,
 router, or state transition ever consults the result; Emacs never looks at all.
 It computed a fact, put it on the wire, and no client used it for anything.
@@ -1013,7 +1013,7 @@ client holds neither side of the comparison, which is why none was ever written.
 a wire fact. The classification, and the loud failure when a durable message is
 missing from the store, remain daemon-internal — where the evidence already is.
 
-**What this costs.** `daemon/internal/frontend/durability.go` exists solely to
+**What this costs.** `src/daemon/internal/frontend/durability.go` exists solely to
 compute the deleted field, and the webapp decoder's two loud checks against it
 (both arms set; an ephemeral message naming a parent) lose the input they
 validate. Those are consumer-side consequences of a contract change, resolved in
@@ -1148,9 +1148,9 @@ is nothing to compare it to. That is accepted: one copy that can be wrong is
 strictly better than two copies that can disagree, but it is not free, and it is
 not the same as being checked.
 
-**Stranded, not compensated for.** `daemon/internal/frontend/lineage.go` audits
+**Stranded, not compensated for.** `src/daemon/internal/frontend/lineage.go` audits
 the two-field invariant and three of its four defect classes no longer exist.
-`daemon/internal/frontend/detachedwork.go:240` (`FeedRowLineage`) constructs the
+`src/daemon/internal/frontend/detachedwork.go:240` (`FeedRowLineage`) constructs the
 deleted message. Neither is touched here — this wave is proto and docs — and
 neither is deleted quietly during implementation without saying so. See the
 report accompanying this change for the full list.
@@ -1170,7 +1170,7 @@ split is for readers, who look for verbs in one place and payloads in another,
 and it keeps `frame.proto` from becoming the file where everything is.
 
 **The oneof was already a method table, badly.** Thirty-five arms dispatched by
-a type switch in `daemon/internal/frontend/commands.go`, with a `default:` at
+a type switch in `src/daemon/internal/frontend/commands.go`, with a `default:` at
 `:305` returning "the command oneof was empty or unrecognized". That default is
 what an unimplemented method costs today: a runtime refusal a client discovers
 in production. Under a service an unimplemented method does not compile. The
@@ -1204,7 +1204,7 @@ it would have broken three separate things.** The ack answers the call, but a
 command's EFFECT arrives later on the push stream — `ConversationHistoryPage`,
 `DaemonHealthView` and `SessionHealthView` all carry the id back so a client can
 match an effect to the request that caused it. It is also the DURABLE TURN KEY:
-`daemon/internal/statedb/promptreceipt.go:293` refuses a turn claim with no
+`src/daemon/internal/statedb/promptreceipt.go:293` refuses a turn claim with no
 request id, and `sessioncontroller/promptdispatch.go:513` refuses a prompt with
 none, because the id becomes the shim's `turn_id`. And the alternative —
 daemon-minted ids returned on the ack — loses a race the client-minted scheme
@@ -1256,7 +1256,7 @@ a real cost rather than a technicality.
 
 Under the WebSocket, one socket carried the commands AND the pushes, so "which
 reader is this" was the socket itself and no field had to say it —
-`daemon/internal/frontend/commands.go:351` reads a connection-minted reader
+`src/daemon/internal/frontend/commands.go:351` reads a connection-minted reader
 identity out of the request context and REFUSES a paging call that arrives
 without one. A service splits the two: a `NextPage` call is its own HTTP request
 with no inherent relationship to any stream. Without a reader name, "the daemon
@@ -1354,18 +1354,18 @@ list, and plain `protoc` emits its messages and silently drops the service
 block — which is exactly the intended state until the plugins land.
 
 **Daemon.** The type switch and `CommandHandler` interface in
-`daemon/internal/frontend/commands.go:14-308` become a generated service
+`src/daemon/internal/frontend/commands.go:14-308` become a generated service
 implementation, and its `default:` arm at `:305` disappears along with the
 class of bug it caught. The two "this frame must be a `FrontendCommand`"
-decoders — `daemon/internal/frontend/server.go:2336` and
-`daemon/internal/server/server.go:2030` — lose their subject; Connect does the
+decoders — `src/daemon/internal/frontend/server.go:2336` and
+`src/daemon/internal/server/server.go:2030` — lose their subject; Connect does the
 routing and the decoding. The workspace canonicalization choke point
-(`daemon/internal/frontend/workspacekey.go`, called once at
+(`src/daemon/internal/frontend/workspacekey.go`, called once at
 `server.go:1612`) currently rewrites one envelope field for every command; it
 must become a per-method step, and `checkWorkspaceKey`
-(`daemon/internal/server/frontendcmd.go:796`, eight call sites) must keep
+(`src/daemon/internal/server/frontendcmd.go:796`, eight call sites) must keep
 refusing a display name where a key belongs. The lane keying at
-`daemon/internal/frontend/lanes.go:114` reads the envelope's workspace to pick a
+`src/daemon/internal/frontend/lanes.go:114` reads the envelope's workspace to pick a
 serialization domain and needs the same treatment. The reader identity at
 `commands.go:351` moves from connection context to `client_id`.
 
@@ -1657,10 +1657,10 @@ how a create came to claim a healthy shim for a session that had none.
 
 `<Method>Error`'s arms are the failures that method can actually produce, read
 off the daemon: the create-over-wire refusal and the nil-retainer in
-`daemon/internal/frontend/commands.go`; the unwired-dependency family, the
+`src/daemon/internal/frontend/commands.go`; the unwired-dependency family, the
 `checkWorkspaceKey` sites and the semantic gates in
-`daemon/internal/server/frontendcmd.go`; the nine `CreateSessionCmd` rules in
-`daemon/internal/server/createestablish.go`.
+`src/daemon/internal/server/frontendcmd.go`; the nine `CreateSessionCmd` rules in
+`src/daemon/internal/server/createestablish.go`.
 
 Most of those refusals had no wire spelling at all. They were `fmt.Errorf` text
 that reached Emacs as an echo and the webapp as nothing, which is why the

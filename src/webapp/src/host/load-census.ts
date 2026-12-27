@@ -15,11 +15,11 @@
  *   (`webhost.census`).
  * - THE STALL PROBE (stall-probe.ts): each stall of its own process, with its
  *   size at that instant and what held it (`webhost.stall`, stall-cause.ts). The daemon keeps a beat window per
- *   document (daemon/internal/stallbeat).
+ *   document (src/daemon/internal/stallbeat).
  *
  * Which pages Emacs's web views hold is no longer the host's to say: the
  * daemon counts the workspace page views whose page streams stand
- * (daemon/internal/pageheld).
+ * (src/daemon/internal/pageheld).
  */
 import { createLogger } from "../log.js";
 import { pageSize, type PageSize } from "../page-size.js";

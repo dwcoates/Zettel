@@ -60,10 +60,10 @@ func (e excuse) covers(name string) bool {
 // their waits from the standard library, each with why.
 var ownWaits = map[string]excuse{
 	"src/logging/go/clock/":                     {why: "the one home of every wait"},
-	"daemon/integration/":                       {why: "the daemon's integration harness, which keeps its bounds on grantedclock"},
+	"src/daemon/integration/":                       {why: "the daemon's integration harness, which keeps its bounds on grantedclock"},
 	"src/shared/heldlistenertest/":              {why: "helpers of tests"},
-	"daemon/internal/sessionwatcher/watchtest/": {why: "helpers of tests"},
-	"daemon/internal/turnpath/turnpathtest/":    {why: "helpers of tests"},
+	"src/daemon/internal/sessionwatcher/watchtest/": {why: "helpers of tests"},
+	"src/daemon/internal/turnpath/turnpathtest/":    {why: "helpers of tests"},
 	"src/emacs/lisp/testsupport/":               {why: "the fake daemon of the elisp tests"},
 	"tools/diagnose/logs-reader.go":             {why: "built as one file outside every module, so it can import nothing of the repository"},
 }
@@ -73,16 +73,16 @@ var ownWaits = map[string]excuse{
 var ownPolls = map[string]excuse{
 	"src/logging/go/clock/system_test.go":            {names: []string{"time.NewTicker"}, why: "holds the shared clock's ticker to time.NewTicker itself"},
 	"src/store/integration/helpers_test.go":          {names: []string{"time.NewTicker"}, why: "reads a live store's CPU against its failure bound, and the kernel raises no event for CPU spent"},
-	"daemon/integration/grantedclock/beat.go":        {names: []string{"time.NewTicker"}, why: "the granted clock itself, a reading of the kernel's CPU accounting, which raises no event as it grows"},
-	"daemon/integration/harness/daemon.go":           {names: []string{"runtime.Gosched"}, why: "an exited process leaves the kernel's listing with no event"},
-	"daemon/integration/harness/procstate.go":        {names: []string{"time.NewTicker"}, why: "a stop taking hold of every thread raises no event"},
-	"daemon/integration/harness/proctable_darwin.go": {names: []string{"time.NewTicker"}, why: "a process stopped before its exec ends raises no event, and its argv is unreadable until then"},
-	"daemon/internal/wsm/passstore_test.go":          {names: []string{"runtime.Gosched"}, why: "a semaphore tells nobody that a caller has joined its queue"},
+	"src/daemon/integration/grantedclock/beat.go":        {names: []string{"time.NewTicker"}, why: "the granted clock itself, a reading of the kernel's CPU accounting, which raises no event as it grows"},
+	"src/daemon/integration/harness/daemon.go":           {names: []string{"runtime.Gosched"}, why: "an exited process leaves the kernel's listing with no event"},
+	"src/daemon/integration/harness/procstate.go":        {names: []string{"time.NewTicker"}, why: "a stop taking hold of every thread raises no event"},
+	"src/daemon/integration/harness/proctable_darwin.go": {names: []string{"time.NewTicker"}, why: "a process stopped before its exec ends raises no event, and its argv is unreadable until then"},
+	"src/daemon/internal/wsm/passstore_test.go":          {names: []string{"runtime.Gosched"}, why: "a semaphore tells nobody that a caller has joined its queue"},
 }
 
 // testSupport are the directories of code only tests run, beside every _test.go
 // file and every package named as a test's (a directory ending in "test").
-var testSupport = []string{"daemon/integration/", "tests/e2e/", "src/emacs/lisp/testsupport/"}
+var testSupport = []string{"src/daemon/integration/", "tests/e2e/", "src/emacs/lisp/testsupport/"}
 
 // isTestCode reports whether FILE, a path from the repository's root, is a test
 // or code only tests run.
@@ -410,10 +410,10 @@ func TestIsTestCode(t *testing.T) {
 		file string
 		want bool
 	}{
-		{"daemon/internal/merge/transfer_test.go", true},
-		{"daemon/internal/merge/transfer.go", false},
-		{"daemon/integration/grantedclock/beat.go", true},
-		{"daemon/internal/sessionwatcher/watchtest/watchtest.go", true},
+		{"src/daemon/internal/merge/transfer_test.go", true},
+		{"src/daemon/internal/merge/transfer.go", false},
+		{"src/daemon/integration/grantedclock/beat.go", true},
+		{"src/daemon/internal/sessionwatcher/watchtest/watchtest.go", true},
 		{"src/logging/go/kernelevent/awaittest/awaittest.go", true},
 		{"src/logging/go/kernelevent/follower.go", false},
 		{"tests/e2e/kit/stack/world.go", true},
@@ -503,9 +503,9 @@ func TestExcuseNamesTheEntryAFileFallsUnder(t *testing.T) {
 	for _, tc := range []struct{ file, want string }{
 		{"src/logging/go/clock/system.go", "src/logging/go/clock/"},
 		{"src/logging/go/clockwork/x.go", ""},
-		{"daemon/internal/merge/transfer.go", ""},
+		{"src/daemon/internal/merge/transfer.go", ""},
 		{"tools/diagnose/logs-reader.go", "tools/diagnose/logs-reader.go"},
-		{"daemon/bin/logs-reader.go", ""},
+		{"src/daemon/bin/logs-reader.go", ""},
 	} {
 		t.Run(tc.file, func(t *testing.T) {
 			// Act.

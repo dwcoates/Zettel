@@ -2,7 +2,7 @@
 // passthrough of every agent API verb the Watcher owns, and the host service
 // (watcher.v1.WatcherHost) the daemon serves to it alone.
 //
-// THE DAEMON HOLDS NO WATCHER LOGIC (proto/AGENTS.md, "An auxiliary service's
+// THE DAEMON HOLDS NO WATCHER LOGIC (src/proto/AGENTS.md, "An auxiliary service's
 // protos are its own"). It resolves what only it knows (a workspace's id and
 // life, a `#<number>`, a repository), calls the Watcher, and answers the
 // Watcher's answer translated one to one.

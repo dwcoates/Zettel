@@ -1,8 +1,8 @@
 // Package layout resolves where Zettel's own files stand in its checkout, as
 // the tracked file .zettel/layout.json names them. It is the Go resolver of
-// proto/vocab/layout.json's contract, which every other runtime's resolver is
+// src/proto/vocab/layout.json's contract, which every other runtime's resolver is
 // asserted against too. No other Go code joins the path of a listed location
-// (daemon/reposcans/checkoutscans).
+// (src/daemon/reposcans/checkoutscans).
 //
 // Nothing here has a default: a missing or malformed file, or a missing entry,
 // is an error naming the file.

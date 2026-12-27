@@ -100,7 +100,7 @@ Prior art: `~/workspace/notertame` (a question-and-answer card app with
   layout (names not settled):
 
   ```text
-  proto/
+  src/proto/
   services/  daemon, shim, store, sidecar, learn, relay
   clients/   emacs, webapp, desktop, mobile
   ```
@@ -193,7 +193,7 @@ Prior art: `~/workspace/notertame` (a question-and-answer card app with
   prompt is sent.
 - The daemon owns the highlight, as it already owns the whole-response
   selection (`frontend.v1.FeedSelectionResponse`, see
-  `proto/src/zettel/v1/endpoint_submit_prompt.proto`). A text highlight
+  `src/proto/src/zettel/v1/endpoint_submit_prompt.proto`). A text highlight
   becomes a second kind of selection beside it.
 - Every view uses one shared highlight component, so building highlights for
   answers also builds them for books.

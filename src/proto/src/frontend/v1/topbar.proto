@@ -873,12 +873,12 @@ message TopbarEffortOption {
 
 // The connectivity indicator, fully resolved: a literal glyph, a literal
 // tooltip, and a tone naming a color class from the shared render-colors
-// vocabulary (proto/vocab/render-colors.json — the one deliberate shared
+// vocabulary (src/proto/vocab/render-colors.json — the one deliberate shared
 // authority, so the topbar and the footer paint one condition one color).
 // The STATE it derives from is the session's connectivity, resolved by the
 // daemon; the client never maps that state itself.
 message TopbarConnectivity {
-  // Vocabulary color-class name: one of proto/vocab/render-colors.json's
+  // Vocabulary color-class name: one of src/proto/vocab/render-colors.json's
   // `topbar_tones` ("none" plus the five live colors; teal died with the
   // hibernated state, which is now the one park, drawn as the live idle
   // session it stands in for).

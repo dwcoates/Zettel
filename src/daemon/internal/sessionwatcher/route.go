@@ -2366,7 +2366,7 @@ func ActivityToolName(act *conversationv1.AgentActivity) string {
 }
 
 // ShowChessBoardToolName is Zettel's own board tool as the agent names
-// it, pinned across languages by proto/vocab/zettel-tools.json.
+// it, pinned across languages by src/proto/vocab/zettel-tools.json.
 const ShowChessBoardToolName = "mcp__zettel__show_chess_board"
 
 // mcpToolName is the tool an MCP call named, from whichever of its frames

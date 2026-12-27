@@ -165,9 +165,9 @@ queue notice is not about a followed pull request.
 
 CONSEQUENCE found while placing it: `PROMPT_ORIGIN_PULL_REQUEST_NOTICE` is
 documented "drawn as a workspace notice is", but
-`daemon/internal/promptorigin/promptorigin.go:54` (`Unseen`),
-`daemon/internal/promptqueue/submit.go:331` (`waitsOutColdGate`) and
-`daemon/internal/resolve/feed/prompt.go:404` (`AuthorLabel`) never list it,
+`src/daemon/internal/promptorigin/promptorigin.go:54` (`Unseen`),
+`src/daemon/internal/promptqueue/submit.go:331` (`waitsOutColdGate`) and
+`src/daemon/internal/resolve/feed/prompt.go:404` (`AuthorLabel`) never list it,
 so a pull-request notice was drawn as a prompt the user said. The
 implementation lists both origins in all three.
 
@@ -177,7 +177,7 @@ Every change is additive, so nothing is obviated.
 
 ## Implementation notes (2026-11-06)
 
-- Reads (`daemon/internal/prwatch/queueread.go`): each tick, the queue facts
+- Reads (`src/daemon/internal/prwatch/queueread.go`): each tick, the queue facts
   of every followed pull request asking for the merge queue are read in
   ONE GraphQL query per repository, each pull request under its own alias.
   Unlike REST reads, which a 304 makes free, every GraphQL query spends the

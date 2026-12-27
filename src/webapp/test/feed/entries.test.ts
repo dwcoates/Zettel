@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import { create } from "@bufbuild/protobuf";
-import { FeedResponseAnswerSchema } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
+import { FeedResponseAnswerSchema } from "../../../proto/gen/ts/frontend/v1/feed_pb";
 import {
   ANSWERED_BY_ATTRIBUTE,
   ANSWER_PROMPT_ATTRIBUTE,

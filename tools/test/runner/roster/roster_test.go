@@ -181,7 +181,7 @@ func TestResolve(t *testing.T) {
 	tests := []struct {
 		name, path, want string
 	}{
-		{"a file", "daemon/go.mod", "/r/daemon/go.mod"},
+		{"a file", "src/daemon/go.mod", "/r/daemon/go.mod"},
 		{"a hidden directory's file", ".githooks/pre-commit", "/r/.githooks/pre-commit"},
 		{"a subtree keeps no trailing slash", "prompts/", "/r/prompts"},
 	}
@@ -627,7 +627,7 @@ func TestNoTestFileIsKeyedOnTheWholeVocabularyOrTheInstallScripts(t *testing.T) 
 			}
 			for _, in := range s.Reuse.Inputs {
 				at := path.Clean(in)
-				if confine.Under(at, "proto/vocab") || confine.Under("proto/vocab", at) {
+				if confine.Under(at, "src/proto/vocab") || confine.Under("src/proto/vocab", at) {
 					t.Errorf("%s declares %s for every file; import the file in the test that reads it", name, in)
 				}
 				for _, script := range []string{"tools/build/ensure-deps.sh", "tools/lib/lib-node-store.sh", "tools/lib/lib-home.sh", "tools/lib/lib-bounded.sh", "tools/test/background.sh"} {
@@ -971,14 +971,14 @@ func TestSwiftProtobufIsBuiltInTheHostsStoreAlone(t *testing.T) {
 	}
 
 	// Act
-	makefile, store := read("proto/Makefile"), read("tools/build/swift-store.sh")
+	makefile, store := read("src/proto/Makefile"), read("tools/build/swift-store.sh")
 
 	// Assert
 	if strings.Contains(makefile, "swift build ") {
-		t.Error("proto/Makefile runs swift build itself; tools/build/swift-store.sh builds the one plugin")
+		t.Error("src/proto/Makefile runs swift build itself; tools/build/swift-store.sh builds the one plugin")
 	}
 	if !strings.Contains(makefile, "../tools/build/swift-store.sh plugin") {
-		t.Error("proto/Makefile does not ask tools/build/swift-store.sh for its plugin")
+		t.Error("src/proto/Makefile does not ask tools/build/swift-store.sh for its plugin")
 	}
 	if !strings.Contains(store, `--scratch-path "$SCRATCH/build" -c release --product protoc-gen-swift`) {
 		t.Error("tools/build/swift-store.sh builds outside a scratch directory of its own")
@@ -1071,10 +1071,10 @@ func TestTheRepoScansReadSourcesAloneAndDeclareTheirTrees(t *testing.T) {
 	}{
 		{unit: ".", reads: []string{"./"}},
 		{unit: "goscans", reads: GoTrees},
-		{unit: "selection", reads: append([]string{"src/webapp/src/", "src/webapp/test/", "src/emacs/lisp/", "daemon/integration/"}, ShellcheckRoots...)},
+		{unit: "selection", reads: append([]string{"src/webapp/src/", "src/webapp/test/", "src/emacs/lisp/", "src/daemon/integration/"}, ShellcheckRoots...)},
 		{unit: "agreements", reads: []string{"src/emacs/lisp/core.el", "src/metrics/store.json", "skills/zettel-workspaces/"}},
 		{unit: "wiredecoders", reads: []string{"src/emacs/lisp/"}},
-		{unit: "daemonrules", reads: []string{"daemon/"}},
+		{unit: "daemonrules", reads: []string{"src/daemon/"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.unit, func(t *testing.T) {

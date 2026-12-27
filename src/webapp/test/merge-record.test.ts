@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { create } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
-import { MergeRecordSchema } from "../../../proto/gen/ts/frontend/v1/merge_record_pb";
+import { MergeRecordSchema } from "../../proto/gen/ts/frontend/v1/merge_record_pb";
 import { MERGE_STALE_ATTRIBUTE, liveMerge, markMergeStatusStale, mergeRecordWord } from "../src/merge-record.js";
 import { clearClientFailures, reportClientFailure } from "../src/rpc/link.js";
 import { MalformedView } from "../src/rpc/malformed.js";

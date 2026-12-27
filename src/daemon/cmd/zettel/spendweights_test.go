@@ -13,7 +13,7 @@ import (
 // grants this package skills/.
 func TestTheSkillsWeightsStateTheCachePrices(t *testing.T) {
 	// Arrange
-	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "skills", "zettel-metrics", "spend-weights.json"))
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "skills", "zettel-metrics", "spend-weights.json"))
 	if err != nil {
 		t.Fatalf("read the weights: %v", err)
 	}

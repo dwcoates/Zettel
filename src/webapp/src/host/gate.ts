@@ -25,9 +25,9 @@ import {
   FeedRowSchema,
   type FeedColdGate,
   type FeedId,
-} from "../../../../proto/gen/ts/frontend/v1/feed_pb";
-import type { RosterColdGate } from "../../../../proto/gen/ts/frontend/v1/sidebar_pb";
-import type { WorkspaceRef } from "../../../../proto/gen/ts/workspace/v1/workspace_pb";
+} from "../../../proto/gen/ts/frontend/v1/feed_pb";
+import type { RosterColdGate } from "../../../proto/gen/ts/frontend/v1/sidebar_pb";
+import type { WorkspaceRef } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
 import { drawFeedColdGate } from "../feed/asks/cold-gate.js";
 import type { RowContext } from "../feed/cards/context.js";
 import { clearDockHeight, DOCKED_CARD_CLASS, setDockHeight } from "../feed/gate-dock.js";

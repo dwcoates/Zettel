@@ -11,7 +11,7 @@ for working on it are in `AGENTS.md`, and each system's own directory has an
 - `src/emacs/doom/`: what loads Zettel in a Doom Emacs of the user's own.
 - `src/tree-sitter-tldr/`: the grammars of the TLDR tree.
 - `assets/`: the images Emacs and the webapp draw.
-- `daemon/`: the resident Go daemon and the `zettel` command.
+- `src/daemon/`: the resident Go daemon and the `zettel` command.
 - `src/shim/claude/`: the shim that drives the Claude SDK.
 - `src/webapp/`: the browser interface.
 - `src/services/`: the auxiliary services, one directory and Go module each
@@ -24,7 +24,7 @@ for working on it are in `AGENTS.md`, and each system's own directory has an
 - `src/shared/`: the Go module the daemon and the services share.
 - `src/launcher/`: the macOS app.
 - `src/metrics/`: the metrics store's manifest and scrape config.
-- `proto/`: the wire contract, and the code generated from it.
+- `src/proto/`: the wire contract, and the code generated from it.
 - `tools/`: the scripts, each with its test beside it: `build/`, `deploy/`,
   `install/`, `diagnose/`, `lint/`, `lib/` (the shell libraries) and `test/`,
   which also holds the test runner (`runner/`), the test service (`service/`)

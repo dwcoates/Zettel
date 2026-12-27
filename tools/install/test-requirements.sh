@@ -1697,7 +1697,7 @@ LOCATION='{"id": "helper-location", "kind": "location_permission", "why": "w", "
 
 # The file in the helper's app that holds its sources' hash, which the helper's
 # real build writes (tools/test/test-wifi-helper.sh) and the runner reads.
-SOURCE_HASH_FILE="$(jq -er '.wifi_helper_source_hash' "$MODULE/proto/vocab/staged-build.json")"
+SOURCE_HASH_FILE="$(jq -er '.wifi_helper_source_hash' "$MODULE/src/proto/vocab/staged-build.json")"
 
 # helper_build HASH: the case's helper build script, answering HASH under
 # --source-hash and otherwise building the app stamped with it.

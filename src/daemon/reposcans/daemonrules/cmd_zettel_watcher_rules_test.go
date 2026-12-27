@@ -8,7 +8,7 @@ import (
 )
 
 // watcherProtos are the only proto packages the Watcher service may link:
-// its own (proto/AGENTS.md, "An auxiliary service's protos are its own, and
+// its own (src/proto/AGENTS.md, "An auxiliary service's protos are its own, and
 // import no core package").
 var watcherProtos = map[string]bool{
 	"zettel/proto/watcher/v1":                  true,

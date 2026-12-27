@@ -119,7 +119,7 @@ func TestTheStoreAndEveryFakeValidateThroughThisPackage(t *testing.T) {
 }
 
 // TestTestsNameArmsOnlyThroughOneofarm pins the call sites: a test under tests/e2e/
-// or daemon/integration/ that reads WhichOneof by hand is a drifted copy of
+// or src/daemon/integration/ that reads WhichOneof by hand is a drifted copy of
 // Name.
 func TestTestsNameArmsOnlyThroughOneofarm(t *testing.T) {
 	// Arrange: the Zettel root, two directories up.

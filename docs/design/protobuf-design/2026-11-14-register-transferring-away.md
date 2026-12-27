@@ -31,7 +31,7 @@ had no arm that could say "this workspace is served elsewhere now".
   `string address`, the successor's `127.0.0.1:<port>`. It mirrors every other
   endpoint's `<Rpc>TransferringAway{address}` (SelectWorkspace,
   CreateWorkspace, ...), so the server's one refusal path
-  (`daemon/internal/server/refuse.go`, `fill` supplying `address`) sets it by
+  (`src/daemon/internal/server/refuse.go`, `fill` supplying `address`) sets it by
   arm name with no new mapping.
 - RegisterWorkspaces needs no change of its own: its per-dir `refused` arm IS a
   `RegisterWorkspaceError`, so the batch answers the same arm per dir.
@@ -50,7 +50,7 @@ had no arm that could say "this workspace is served elsewhere now".
     given the arm: it is reached only when the repository's main-worktree row
     exists and was handed away, which Emacs's onboarding never re-announces
     mid-handover. It answers through the unlanded-arm path with the successor
-    in the `Zettel-Successor` metadata, recorded in `daemon/ERROR-ARMS.md`.
+    in the `Zettel-Successor` metadata, recorded in `src/daemon/ERROR-ARMS.md`.
   - Emacs decodes the arm as `:transferring-away` with `:address` and hands it
     to `zettel-workspace-host-handle-refusal`, which already walks a workspace onto
     the successor.

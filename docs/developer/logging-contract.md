@@ -215,7 +215,7 @@ outlive its 18s bound over 10 GB of logs (2026-11-17).
   file), created on the first warn or error record.
 - The shim inherits its warnings file as fd 6 (`--warnings-fd 6`) beside its
   log on fd 3.
-- `proto/vocab/log-warnings-sink.json` is the contract the Go
+- `src/proto/vocab/log-warnings-sink.json` is the contract the Go
   (`src/logging/go/warnings.go`), TypeScript
   (`src/logging/ts/warnings.ts`) and elisp (`core.el`) writers each
   assert.
@@ -541,7 +541,7 @@ was written. A bucket is an hour, split at every mark inside it: an instant a
 window is later read from or to, recorded as it is taken (a landing's start,
 the end of what a deploy check read). `ListLogSites` and the production checks
 answer a window of time from those rows, not from the logs
-(`daemon/internal/logsites`, `daemon/internal/wsm/logsites.go`).
+(`src/daemon/internal/logsites`, `src/daemon/internal/wsm/logsites.go`).
 
 - A WINDOW IS READ EXACTLY AT AN EDGE THE ROWS SPLIT AT: a whole hour, a mark,
   or a deploy's start. Any other edge widens to its whole hour, and the answer
@@ -670,7 +670,7 @@ included, each under its own page's or process's identity) and every runtime on
 `recordlog`. `src/emacs/lisp/log-repeats.el` folds for Emacs, whose calls declare a field
 as measuring only by its value: `:ms (zettel-workspace-log-measuring MS)`. The
 shim and the webapp do not fold yet.
-`proto/vocab/log-repeats.json` is the contract each writer asserts itself
+`src/proto/vocab/log-repeats.json` is the contract each writer asserts itself
 against, with the cases a new one must pass.
 
 ## Operation queries
@@ -716,7 +716,7 @@ The layout has one owner per language, not one per runtime:
   the webapp.
 - Emacs: `zettel-workspace--log-timestamp-format` in `core.el`.
 
-Three languages cannot compile one source, so `proto/vocab/log-timestamp.json`
+Three languages cannot compile one source, so `src/proto/vocab/log-timestamp.json`
 is the seam holding the three to the same answer, and each language asserts
 against it. See `src/logging/AGENTS.md`.
 
@@ -807,7 +807,7 @@ an address whose window ended boots at `info`. Every level window record uses
 the runtime's `level-window` operation (`elisp.core.log-level-window`,
 `daemon.dlog.level_window`, `shim.logging.level-window`,
 `webapp.log.level-window`, `sidecar.logging.level-window`,
-`store.logging.level-window`). `proto/vocab/log-level-window.json` is the
+`store.logging.level-window`). `src/proto/vocab/log-level-window.json` is the
 cross-language contract the Go (`src/logging/go/window.go`),
 TypeScript (`src/logging/ts/level-window.ts`) and elisp (`core.el`)
 selections are each asserted against.

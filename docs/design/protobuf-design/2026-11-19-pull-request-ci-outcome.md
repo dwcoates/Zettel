@@ -44,7 +44,7 @@ Designed autonomously (no collaborative design was asked for).
   outcome.
 - Consequences:
   - The daemon's told snapshot records the outcome last read per commit
-    (`daemon/internal/prwatch/diff.go` `told.ChecksOutcome`,
+    (`src/daemon/internal/prwatch/diff.go` `told.ChecksOutcome`,
     `told.GroupChecksOutcome`) instead of each run's id. Rows written before
     this change carry a `checks` map the decoder ignores, so a live
     subscription whose run already finished is told its outcome once after
@@ -70,7 +70,7 @@ Designed autonomously (no collaborative design was asked for).
   reading them needs administrator rights the `gh` login may not hold; and a
   failing check that is not required is still worth telling.
 - WHERE IT IS READ: from GitHub, from the file at the pull request's head
-  commit (`daemon/internal/prwatch/read.go` `reader.gateChecks`), through one
+  commit (`src/daemon/internal/prwatch/read.go` `reader.gateChecks`), through one
   GraphQL query (`LifecycleConfigAt`), because a REST contents read of a
   missing file is a 404 the GitHub client records at ERROR, on every new head
   of every repository without the file. A commit's file never changes, so

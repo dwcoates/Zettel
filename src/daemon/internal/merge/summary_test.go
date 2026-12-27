@@ -71,7 +71,7 @@ func versionedStatus(t *testing.T, changed ...string) *harness {
 
 func TestSummaryTellsEachMergeWithItsMarks(t *testing.T) {
 	// Arrange
-	h := versionedStatus(t, "proto/src/a.proto")
+	h := versionedStatus(t, "src/proto/src/a.proto")
 	at := time.Unix(1_700_000_000, 0)
 	setEntry(h, theWorkspace, func(e *mergestate.MergeQueueEntry) {
 		e.Clock = mergestate.MergeClock{Phase: mergestate.MergeClockActive, Since: at}
@@ -148,7 +148,7 @@ func TestSummaryForecastsTheVersionTheLandingWillTag(t *testing.T) {
 		changed []string
 		want    string
 	}{
-		{name: "a proto changed", changed: []string{"proto/src/a.proto"}, want: "0.5.0"},
+		{name: "a proto changed", changed: []string{"src/proto/src/a.proto"}, want: "0.5.0"},
 		{name: "no proto", changed: []string{"daemon/x.go"}, want: "0.4.8"},
 		{name: "a major asked for", said: aMajor(), changed: []string{"daemon/x.go"}, want: "1.0.0"},
 	}

@@ -116,7 +116,7 @@ func TestSuccessorEnvironRecordsAnUnusableRecordAtError(t *testing.T) {
 func TestSuccessorEnvironReadsTheManifestOfTheRealModuleRoot(t *testing.T) {
 	// Arrange: this package sits at <module root>/daemon/cmd/zettel, and
 	// the module root is what paths.Checkout names.
-	moduleRoot, err := filepath.Abs(filepath.Join("..", "..", ".."))
+	moduleRoot, err := filepath.Abs(filepath.Join("..", "..", "..", ".."))
 	if err != nil {
 		t.Fatal(err)
 	}

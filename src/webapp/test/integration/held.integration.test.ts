@@ -14,13 +14,13 @@ import {
   FeedHeldItemSchema,
   HeldIngressPromptBadgeSchema,
   HeldPromptSchema,
-} from "../../../../proto/gen/ts/frontend/v1/feed_held_pb";
+} from "../../../proto/gen/ts/frontend/v1/feed_held_pb";
 import {
   UpdateHeldPromptRequestSchema,
   UpdateHeldPromptResponseSchema,
-} from "../../../../proto/gen/ts/zettel/v1/endpoint_update_held_prompt_pb";
-import { FoldHeldPromptResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_fold_held_prompt_pb";
-import { ClassifierRoute } from "../../../../proto/gen/ts/zettel/v1/endpoint_update_classifier_prompt_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_update_held_prompt_pb";
+import { FoldHeldPromptResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_fold_held_prompt_pb";
+import { ClassifierRoute } from "../../../proto/gen/ts/zettel/v1/endpoint_update_classifier_prompt_pb";
 import { create } from "@bufbuild/protobuf";
 
 import { sharedMount, type Harness } from "./harness";

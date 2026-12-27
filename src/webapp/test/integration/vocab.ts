@@ -1,5 +1,5 @@
 /**
- * THE VOCABULARY, read straight from `proto/vocab/*.json`.
+ * THE VOCABULARY, read straight from `src/proto/vocab/*.json`.
  *
  * The suites assert the app's painted classes against THIS, not against a
  * table copied into the test: a copy would drift with the app's own copy and
@@ -10,8 +10,8 @@
  * do NOT import that module, so a bug in the app's accessors cannot make its
  * own assertions pass.
  */
-import paintClasses from "../../../../proto/vocab/paint-classes.json";
-import renderColors from "../../../../proto/vocab/render-colors.json";
+import paintClasses from "../../../proto/vocab/paint-classes.json";
+import renderColors from "../../../proto/vocab/render-colors.json";
 
 interface RenderColors {
   colors: string[];

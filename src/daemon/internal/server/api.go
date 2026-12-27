@@ -1536,7 +1536,7 @@ func (s *server) awaitAnnouncement(waiting []*daemonWatcher) int {
 // whose message is exactly "intended arm: <RpcName>Error.<arm_name>: <reason>",
 // and logs the intended arm at WARN with operation
 // "daemon.refusal.unlanded_arm". Every call site is recorded in
-// daemon/ERROR-ARMS.md.
+// src/daemon/ERROR-ARMS.md.
 func UnlandedArm(log dlog.Logger, rpc, arm, reason string, notFound bool) *connect.Error {
 	message := fmt.Sprintf("intended arm: %sError.%s: %s", rpc, arm, reason)
 	code := connect.CodeFailedPrecondition
@@ -1552,7 +1552,7 @@ func UnlandedArm(log dlog.Logger, rpc, arm, reason string, notFound bool) *conne
 }
 
 // opUnlandedArm is the operation every unlanded-arm refusal is logged under, so
-// the ledger in daemon/ERROR-ARMS.md reconciles against the log.
+// the ledger in src/daemon/ERROR-ARMS.md reconciles against the log.
 const opUnlandedArm = "daemon.refusal.unlanded_arm"
 
 // TransportClosed answers a refused open of a STANDING STREAM. A Watch* rpc has

@@ -36,7 +36,7 @@
 # "<suite>: N units planned" line, one "unit <id> [<suite>] ok|FAILED|..." line
 # per unit, one "<suite>: passed in Ns" / "<suite> failed after Ns with exit
 # code N" line per suite, then the summaries.
-# The merge gate (daemon/internal/merge/testgate.go) parses those lines, and
+# The merge gate (src/daemon/internal/merge/testgate.go) parses those lines, and
 # counts each suite's unit verdicts against its planned total.
 #
 # The roster is tools/test/runner/roster/roster.go — the one list --suites is validated
@@ -83,7 +83,7 @@ err() {
 # nothing of the tree was judged. The merge gate reads it as a fault of the
 # HOST, never as a test failure. The runner itself exits it for a failed run
 # during which the host's file table was full (tools/test/runner/internal/hostfiles).
-# The gate (daemon/internal/merge/gate.go
+# The gate (src/daemon/internal/merge/gate.go
 # gateRunnerUnavailable): it holds the queue naming the cause, and spends no
 # fixing attempt (2026-11-14 20:47:31: the build hit "too many open files in
 # system", and the queue sent the merge to fix tests that never ran). 75 is
@@ -98,7 +98,7 @@ RUNNER_UNAVAILABLE=75
 # RUNNER_UNAVAILABLE and the whole queue was held for a branch's own error).
 # It is a status of its own, which no runner exits, so the daemon tells it
 # from a runner that compiled and died before reporting its end
-# (daemon/internal/mergeapi/gate.go TestRunnerDoesNotCompile). 65 is sysexits'
+# (src/daemon/internal/mergeapi/gate.go TestRunnerDoesNotCompile). 65 is sysexits'
 # EX_DATAERR.
 RUNNER_DOES_NOT_COMPILE=65
 

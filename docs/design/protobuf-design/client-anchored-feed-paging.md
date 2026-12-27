@@ -56,7 +56,7 @@ hole. This change moves the walk's position to the reader.
 - CONSEQUENCES: the daemon's per-reader walk table (`readers`,
   `maxStandingWalks`, `CloseReader`, the `ErrNoWalk` refusal) has no reader left
   and goes. The daemon decides an older page by key order alone
-  (`daemon/internal/resolve/feed/pages.go`, `walk.end` and `olderThan` already
+  (`src/daemon/internal/resolve/feed/pages.go`, `walk.end` and `olderThan` already
   work from a key), so the named row need not be held by the daemon. A
   `no_source` answer serves nothing older while claiming more, and the reader
   asks again with the same anchor.
@@ -77,7 +77,7 @@ hole. This change moves the walk's position to the reader.
 - WHY: LoadFeedThrough advanced the same daemon-held walk, so a freed page
   would have streamed from below what it holds. It now begins exactly where
   `older_than` would.
-- CONSEQUENCES: `daemon/internal/resolve/feed/loadthrough.go` builds its walk
+- CONSEQUENCES: `src/daemon/internal/resolve/feed/loadthrough.go` builds its walk
   from the named key, and the webapp passes its oldest held row.
 
 ## Implementation consequences

@@ -1,4 +1,4 @@
-<!-- used by: daemon/internal/merge (orchestrator.compactForQueue: the instructions of the /compact the daemon runs on a workspace whose own merge is about to enter the merge queue, before its session switches to Sonnet); placeholders: none -->
+<!-- used by: src/daemon/internal/merge (orchestrator.compactForQueue: the instructions of the /compact the daemon runs on a workspace whose own merge is about to enter the merge queue, before its session switches to Sonnet); placeholders: none -->
 This workspace's work is finished and its merge is about to enter the merge queue. From here on, this conversation is read only when the queue hands the workspace a problem to fix: a test the merge gate found failing, or a conflict when the branch is rebased onto the main branch. A smaller model will fix it from this summary alone, so the summary must carry what that fix needs.
 
 Keep, in this order:

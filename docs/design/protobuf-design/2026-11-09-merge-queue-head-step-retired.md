@@ -12,7 +12,7 @@ Design mode: autonomous (the change was handed over, not co-designed).
 
 - Objective: the head's card is its name line and its stage strip, nothing
   more; the remediating card is one line.
-- Systems: the roster resolver (`daemon/internal/resolve/sidebar`, producer),
+- Systems: the roster resolver (`src/daemon/internal/resolve/sidebar`, producer),
   the webapp sidebar's merge-queue view and the Emacs roster decoder
   (`lisp/wire-roster.el`), both consumers.
 - Non-additive changes: one field retired. The remediating reason's words stay

@@ -29,7 +29,7 @@ import buildConfig from "../vite.config";
  *
  * EVERY CHUNK URL IS ORIGIN-ABSOLUTE (`/assets/<name>`). The webview loads the
  * page from `http://ws-<id>.localhost:<port>/`, and the daemon's asset origin
- * (daemon/internal/server/assets.go) serves dist/ at "/" whatever the Host
+ * (src/daemon/internal/server/assets.go) serves dist/ at "/" whatever the Host
  * header, so an origin-absolute URL lands on the same daemon under every
  * workspace's host.
  */

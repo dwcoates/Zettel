@@ -3,9 +3,9 @@
 import { create } from "@bufbuild/protobuf";
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { ReportedLatencyKind } from "../../../../proto/gen/ts/zettel/v1/endpoint_report_latencies_pb";
-import { RosterCurrentWorkspaceSchema, type RosterCurrentWorkspace } from "../../../../proto/gen/ts/frontend/v1/sidebar_pb";
-import { WorkspaceRefSchema, type WorkspaceRef } from "../../../../proto/gen/ts/workspace/v1/workspace_pb";
+import { ReportedLatencyKind } from "../../../proto/gen/ts/zettel/v1/endpoint_report_latencies_pb";
+import { RosterCurrentWorkspaceSchema, type RosterCurrentWorkspace } from "../../../proto/gen/ts/frontend/v1/sidebar_pb";
+import { WorkspaceRefSchema, type WorkspaceRef } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
 import { frameQueue, type FrameQueue } from "../frame-queue.js";
 import { captureLogRecords, forwardedRecords, type LogCapture } from "../log-capture.js";
 import { createSelectionPaint, type SelectionPaint } from "../../src/sidebar/selection-paint.js";

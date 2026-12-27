@@ -28,7 +28,7 @@
  * takes a tab draws its number in a tab slot, as a row does.
  */
 import { createControl, onOwnClick } from "../control.js";
-import type { RosterOpenRow, RosterRepoDivergence } from "../../../../proto/gen/ts/frontend/v1/sidebar_pb";
+import type { RosterOpenRow, RosterRepoDivergence } from "../../../proto/gen/ts/frontend/v1/sidebar_pb";
 import { childrenMatching } from "../dom.js";
 import { guardMalformed } from "../rpc/guard.js";
 import { requireCase, requireMessage, unreachableArm } from "../rpc/strict.js";

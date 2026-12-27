@@ -1567,7 +1567,7 @@ func TestAGateWhoseRuleSuitesFailRunsNoOtherSuite(t *testing.T) {
 func TestAGateSelectingOnlyRuleSuitesRunsThemOnce(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	r := phasedGateRun(t, h, []string{"daemon/reposcans/scan_test.go"})
+	r := phasedGateRun(t, h, []string{"src/daemon/reposcans/scan_test.go"})
 	h.gatePasses("repo-scans")
 	round := r.openTab(context.Background(), TabTests)
 

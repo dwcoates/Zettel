@@ -6,7 +6,7 @@
  * its own (2026-12-14), so a page's stalls are its process's alone: the daemon
  * reads them against that page's own beat and names the page and its process's
  * footprint when they fall on WebKit's memory-pressure cycle
- * (daemon/internal/stallbeat). The probe is stall-probe.ts's.
+ * (src/daemon/internal/stallbeat). The probe is stall-probe.ts's.
  *
  * EACH RECORD SAYS WHAT HELD THE PAGE: the work the page's ledger timed inside
  * the blocked window, cause by cause, and the milliseconds it cannot account

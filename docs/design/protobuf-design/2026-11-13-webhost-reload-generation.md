@@ -47,7 +47,7 @@ message.
   `reload=<n>`); the webapp reads it (`readReloadGeneration`,
   `webapp/src/host/document.ts`) and states it (`startPageStreams`). A
   malformed parameter fails the document's start loudly.
-- Consumer: `daemon/internal/server/page.go` holds the whole stated message per
+- Consumer: `src/daemon/internal/server/page.go` holds the whole stated message per
   stream (`holdWebhostPage`), `server.WebhostPages` answers clones in attach
   order, and `deploy.ReconcileWebhost` judges (`judgeStaleWebhosts`). The
   deploy's `Clients` interface takes the proto message itself

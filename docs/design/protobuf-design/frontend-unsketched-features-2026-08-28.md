@@ -6,10 +6,10 @@ Audit date: 2026-08-28. Read-only pass; nothing but this file was written.
 
 1. `docs/design/protobuf-design/digests/webapp.md` read in full (876 lines) as the
    agreed-treatment baseline.
-2. Every `proto/src/frontend/v1/*.proto` read in full — feed (1841), footer
+2. Every `src/proto/src/frontend/v1/*.proto` read in full — feed (1841), footer
    (1219), failure (533), sidebar (399), daemon_hold (269), topbar (255), and
    the six panel files.
-3. Cross-checked against `proto/src/zettel/v1/*.proto` (36 endpoint files
+3. Cross-checked against `src/proto/src/zettel/v1/*.proto` (36 endpoint files
    + `service.proto`) to find proto-implied affordances with no verb, and
    against `webapp/src/` for the mechanisms that exist today.
 4. `figma-to-idl-redesign.md` grepped and section-read at every point where
@@ -55,7 +55,7 @@ Audit date: 2026-08-28. Read-only pass; nothing but this file was written.
 - **Proto evidence**: `failure.proto:93-132` (`FailureKind`, 18 arms),
   `failure.proto:528-533` (`FailureCardRef`).
 - **Unspecified**: `FailureKind` is referenced by NO message in any package
-  (verified by grep across `proto/src`). The record's `FeedFailure` row —
+  (verified by grep across `src/proto/src`). The record's `FeedFailure` row —
   the message that used to embed it (record §"feed.proto kind ⑤") — is not
   an arm of today's `FeedRow`. So the six client-local arms
   (`daemon_unreachable`, `workspace_gone`, `boot_failed`,

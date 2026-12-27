@@ -51,13 +51,13 @@ replace zettel/proto => ../proto/gen/go
 
 replace zettel/protohelpers => ../proto/helpers/go
 
-replace zettel/logging => ../src/logging/go
+replace zettel/logging => ../logging/go
 
-replace zettel/testrun => ../tools/test/runner
+replace zettel/testrun => ../../tools/test/runner
 
-replace zettel/tldr => ../src/tree-sitter-tldr/tldr/src
+replace zettel/tldr => ../tree-sitter-tldr/tldr/src
 
-replace zettel/tldrprompt => ../src/tree-sitter-tldr/tldr_prompt/src
+replace zettel/tldrprompt => ../tree-sitter-tldr/tldr_prompt/src
 
 require (
 	zettel/services/chessboard v0.0.0
@@ -68,16 +68,16 @@ require (
 	zettel/shared v0.0.0
 )
 
-replace zettel/shared => ../src/shared
+replace zettel/shared => ../shared
 
-replace zettel/services/chessboard => ../src/services/chessboard
+replace zettel/services/chessboard => ../services/chessboard
 
-replace zettel/services/login => ../src/services/login
+replace zettel/services/login => ../services/login
 
-replace zettel/services/news-digest => ../src/services/news-digest
+replace zettel/services/news-digest => ../services/news-digest
 
-replace zettel/services/resources => ../src/services/resources
+replace zettel/services/resources => ../services/resources
 
-replace zettel/services/watcher => ../src/services/watcher
+replace zettel/services/watcher => ../services/watcher
 
-replace zettel/services/wifi => ../src/services/wifi
+replace zettel/services/wifi => ../services/wifi

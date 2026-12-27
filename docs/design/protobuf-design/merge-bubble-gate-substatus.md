@@ -67,7 +67,7 @@ states the default. A row recorded before the oneof existed is treated as the
 daemon's and repainted with the default on restore.
 
 The default is decided at one site, `mergeFoldDefault` in
-`daemon/internal/resolve/feed/mergefold.go`; the merge orchestrator composes
+`src/daemon/internal/resolve/feed/mergefold.go`; the merge orchestrator composes
 its heads with no fold.
 
 ## 3. Suite counts and the running suite's dot

@@ -2,7 +2,7 @@
 //
 // Empty is OFF and is the default: there is no always-on listener, and a
 // wildcard or routable bind is refused at construction. The decision is
-// recorded either way. See daemon/AGENTS.md "Telemetry" (`-pprof`).
+// recorded either way. See src/daemon/AGENTS.md "Telemetry" (`-pprof`).
 package pprofsurface
 
 import (

@@ -22,7 +22,7 @@ stay at the bottom while newer rows arrive. This change amends that contract.
   the bottom while queued or merging; when it lands or fails it stays where it
   is and new output flows below it. The rejected alternatives were "pinned
   until the next prompt" and "pinned forever".
-- The 2026-10-08 gate in `daemon/internal/merge/queue.go:358` ("ONLY A MERGE
+- The 2026-10-08 gate in `src/daemon/internal/merge/queue.go:358` ("ONLY A MERGE
   THAT STARTED HAS A BUBBLE") existed because a bubble placed at queue time is
   overtaken by every row the workspace writes while it waits. Pinning the
   bubble to the tail removes that reason, so the gate is removed.

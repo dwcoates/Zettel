@@ -1,7 +1,7 @@
 # Codegen for the agent-shim protobuf protocol.
 #
 # Outputs:
-#   Go    → gen/go/...    (consumed by daemon/, src/store/, src/sidecar/claude/)
+#   Go    → gen/go/...    (consumed by src/daemon/, src/store/, src/sidecar/claude/)
 #   TS    → gen/ts/...    (consumed by src/shim/claude/, src/webapp/)
 #   Swift → gen/swift/... (consumed by src/launcher/, Zettel.app; SWIFT_PROTOS only)
 #
@@ -42,8 +42,8 @@ PROTOC_GEN_ES := ./node_modules/.bin/protoc-gen-es
 # EVERY TEST RECIPE RUNS UNDER $(BACKGROUND), tools/test/background.sh: the run and
 # every process it starts go to background priority, so test load cannot
 # starve the owner's live runtime. The repository scan
-# daemon/reposcans/checkoutscans fails a test recipe that does not.
-BACKGROUND := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))../tools/test/background.sh)
+# src/daemon/reposcans/checkoutscans fails a test recipe that does not.
+BACKGROUND := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))../../tools/test/background.sh)
 
 # The proto set is DISCOVERED from src/ so the Makefile can never hold a
 # stale hand-maintained list: every .proto under the seven surface roots is
@@ -70,7 +70,7 @@ ISOLATION_ROOT ?= ..
 # generation route leaves it, checks I7 and I8 both. The proto suite passes
 # --contract-only (scripts/test-validate.sh), so it reads neither the daemon nor
 # the webapp and no change to them reruns it; the repository scan
-# (daemon/reposcans/checkoutscans) holds them to I7 in every merge gate.
+# (src/daemon/reposcans/checkoutscans) holds them to I7 in every merge gate.
 ISOLATION_FLAGS ?=
 # What `swift build` is given beside the package. The proto suite passes
 # --disable-sandbox, since the test runner's own sandbox refuses SwiftPM's
@@ -99,14 +99,14 @@ go: codegen-gate
 
 # THE SWIFT BINDINGS ARE THE LAUNCHER'S, AND ONLY WHAT IT SPEAKS: launcher.v1,
 # the click it reports on zettel.v1, and their imports, never the whole
-# tree. The launcher (../src/launcher, Zettel.app) serves one exchange and makes
+# tree. The launcher (../launcher, Zettel.app) serves one exchange and makes
 # one call; compiling every surface into it would be thousands of types it
 # never touches. A file those come to import is added here.
 # protoc-gen-swift is BUILT FROM THE LAUNCHER'S OWN PINNED swift-protobuf
-# (../src/launcher/Package.resolved), never taken from PATH, so the generator and
+# (../launcher/Package.resolved), never taken from PATH, so the generator and
 # the runtime library the launcher links are one version by construction.
 #
-# IT IS THE HOST'S ONE COPY (../tools/build/swift-store.sh), built once for each set of
+# IT IS THE HOST'S ONE COPY (../../tools/build/swift-store.sh), built once for each set of
 # pins and toolchain and shared by every checkout. Compiling it cost each new
 # worktree about 37 CPU-seconds, and each compile's bytes are its own, where one
 # copy gives the generators' identity below the same hash everywhere. A recipe
@@ -114,7 +114,7 @@ go: codegen-gate
 # toolchain. PROTOC_GEN_SWIFT names another plugin in its place, which is how a
 # self-test stubs it.
 PROTOC_GEN_SWIFT ?=
-swift_plugin = plugin="$(PROTOC_GEN_SWIFT)"; [ -n "$$plugin" ] || plugin="$$(../tools/build/swift-store.sh plugin)"
+swift_plugin = plugin="$(PROTOC_GEN_SWIFT)"; [ -n "$$plugin" ] || plugin="$$(../../tools/build/swift-store.sh plugin)"
 export SWIFT_BUILD_FLAGS
 SWIFT_PROTOS ?= launcher/v1/launcher.proto \
 	zettel/v1/desktop_banner.proto \

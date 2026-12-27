@@ -109,7 +109,7 @@ var corpusEditorAndAccounts = []corpusStep{
 	}},
 	{"a workspace's test case", func(ctx context.Context, db DB, c *corpus) error {
 		return db.RecordTestCases(ctx, c.feature.ID, []*testrunv1.TestSelection{
-			testcases.GoPackage("daemon/internal/wsm", []string{"TestTheCorpusFillsEveryTable"}),
+			testcases.GoPackage("src/daemon/internal/wsm", []string{"TestTheCorpusFillsEveryTable"}),
 		}, editorAccountsInstant.UnixNano())
 	}},
 	// One section sized and one fitted, so a height is stored both ways.

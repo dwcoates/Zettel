@@ -43,7 +43,7 @@ import { resolve } from "node:path";
 import { Agent, fetch as undiciFetch } from "undici";
 import { afterAll, afterEach, beforeAll, vi } from "vitest";
 import { frameQueue } from "../frame-queue.js";
-import type { FeedId, FeedRow } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
+import type { FeedId, FeedRow } from "../../../proto/gen/ts/frontend/v1/feed_pb";
 
 import { composerClosedFor } from "../../src/vocab.js";
 import { shellElements, type ShellElements } from "../../src/shell";
@@ -60,7 +60,7 @@ import {
 } from "../../src/log";
 import { ARM_HEADLINE, createLocalFailures, evidenceRows, type LocalFailures } from "../../src/failure/local";
 import { bootFailed, type ClientFailureArm } from "../../src/failure/sink";
-import type { FailureKind } from "../../../../proto/gen/ts/frontend/v1/failure_pb";
+import type { FailureKind } from "../../../proto/gen/ts/frontend/v1/failure_pb";
 import { mountFeed, type FeedHandle } from "../../src/feed/feed";
 import { installProseLinkRouting } from "../../src/link";
 import { createRowRenderers } from "../../src/feed/row-renderers";
@@ -80,7 +80,7 @@ import { mountLoginOverlay, type LoginHandle } from "../../src/login/login";
 import type { TerminalFactory } from "../../src/login/terminal";
 import { adoptAtBoot, startLifecycle, type AdoptedPage } from "../../src/lifecycle/lifecycle";
 import { mountNewsDigest } from "../../src/news-digest/news-digest";
-import type { SubmitPromptCommandPanel } from "../../../../proto/gen/ts/zettel/v1/endpoint_submit_prompt_pb";
+import type { SubmitPromptCommandPanel } from "../../../proto/gen/ts/zettel/v1/endpoint_submit_prompt_pb";
 
 import { resetPageState } from "../page-state";
 import { createFakeDaemon, FAKE_DAEMON_WEBAPP_BUILD, type FakeDaemon, type FeedKey } from "./fake-daemon";

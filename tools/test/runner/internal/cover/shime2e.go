@@ -30,7 +30,7 @@ import (
 )
 
 // ShimReachDir is the directory each spawned shim writes its v8 profiles to,
-// under its coverage root (daemon/integration/harness.NodeCoverageDirName).
+// under its coverage root (src/daemon/integration/harness.NodeCoverageDirName).
 const ShimReachDir = "shim"
 
 // Exec runs name with args in dir and returns its stdout.

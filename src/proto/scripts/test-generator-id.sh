@@ -15,7 +15,7 @@
 # EVERY ROW RUNS. Failures are collected and reported together.
 
 # Tests run only at background priority: re-exec once through tools/test/background.sh.
-[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/../../tools/test/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/../../../tools/test/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -uo pipefail
 
@@ -146,16 +146,16 @@ fi
 # plugin named through PROTOC_GEN_SWIFT (so no swift build runs).
 MAKEFILE="$THIS_DIR/../Makefile"
 root="$(newFixture make-target)"
-mkdir -p "$root/proto/scripts" "$root/proto/node_modules"
-cp "$MAKEFILE" "$root/proto/Makefile"
-cp "$SCRIPT" "$root/proto/scripts/generator-id.sh"
-printf '{"devDependencies": {"@bufbuild/protoc-gen-es": "0.0.0"}}\n' >"$root/proto/package.json"
-cp "$root/package-lock.json" "$root/proto/package-lock.json"
-cp "$root/package-lock.json" "$root/proto/node_modules/.package-lock.json"
-touch -t 200001010000 "$root/proto/package.json" "$root/proto/package-lock.json"
-want="$(PATH="$root/bin:/usr/bin:/bin" "$SCRIPT" "$root/proto/node_modules/.package-lock.json" "$root/protoc-gen-swift")"
+mkdir -p "$root/src/proto/scripts" "$root/src/proto/node_modules"
+cp "$MAKEFILE" "$root/src/proto/Makefile"
+cp "$SCRIPT" "$root/src/proto/scripts/generator-id.sh"
+printf '{"devDependencies": {"@bufbuild/protoc-gen-es": "0.0.0"}}\n' >"$root/src/proto/package.json"
+cp "$root/package-lock.json" "$root/src/proto/package-lock.json"
+cp "$root/package-lock.json" "$root/src/proto/node_modules/.package-lock.json"
+touch -t 200001010000 "$root/src/proto/package.json" "$root/src/proto/package-lock.json"
+want="$(PATH="$root/bin:/usr/bin:/bin" "$SCRIPT" "$root/src/proto/node_modules/.package-lock.json" "$root/protoc-gen-swift")"
 out_file="$root/identity"
-make_out="$(PATH="$root/bin:$PATH" make -s -C "$root/proto" generator-id PROTOC_GEN_SWIFT="$root/protoc-gen-swift" GENERATOR_ID_OUT="$out_file" 2>&1)"
+make_out="$(PATH="$root/bin:$PATH" make -s -C "$root/src/proto" generator-id PROTOC_GEN_SWIFT="$root/protoc-gen-swift" GENERATOR_ID_OUT="$out_file" 2>&1)"
 status=$?
 if [ "$status" -eq 0 ] && [ -n "$want" ] && [ "$(cat "$out_file" 2>/dev/null)" = "$want" ]; then
     ok "make generator-id writes the script's identity of the Makefile's own generators to GENERATOR_ID_OUT"
@@ -163,7 +163,7 @@ else
     not_ok "make generator-id writes the script's identity of the Makefile's own generators to GENERATOR_ID_OUT" "exit $status; make: $make_out; wrote: $(cat "$out_file" 2>&1); want: $want"
 fi
 
-make_out="$(PATH="$root/bin:$PATH" make -s -C "$root/proto" generator-id PROTOC_GEN_SWIFT="$root/protoc-gen-swift" 2>&1)"
+make_out="$(PATH="$root/bin:$PATH" make -s -C "$root/src/proto" generator-id PROTOC_GEN_SWIFT="$root/protoc-gen-swift" 2>&1)"
 status=$?
 if [ "$status" -ne 0 ] && grep -q 'GENERATOR_ID_OUT names no file' <<<"$make_out"; then
     ok "make generator-id without GENERATOR_ID_OUT is refused"
@@ -175,7 +175,7 @@ fi
 # ../tools/build/swift-store.sh for it, a stub here (tools/build/test-swift-store.sh covers the
 # real one), and hands generator-id.sh the very file it answers.
 mkdir -p "$root/module/tools/build"
-cp -R "$root/proto" "$root/module/proto"
+cp -R "$root/src/proto" "$root/module/proto"
 cat >"$root/module/tools/build/swift-store.sh" <<'EOS'
 #!/usr/bin/env bash
 echo "$* flags=${SWIFT_BUILD_FLAGS:-}" >>"$STORE_LOG"

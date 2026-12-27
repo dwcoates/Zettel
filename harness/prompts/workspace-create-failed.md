@@ -1,4 +1,4 @@
-<!-- used by: daemon/internal/workspace/createfailed.go (Create, the request a failed workspace create sends its repository's main-worktree workspace); placeholders: {{repository}}, {{request}}, {{cause}}, {{zettel_dir}} -->
+<!-- used by: src/daemon/internal/workspace/createfailed.go (Create, the request a failed workspace create sends its repository's main-worktree workspace); placeholders: {{repository}}, {{request}}, {{cause}}, {{zettel_dir}} -->
 A workspace I asked Zettel to create in this repository (`{{repository}}`) failed to be created.
 
 What the create asked for:

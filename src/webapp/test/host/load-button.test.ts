@@ -3,13 +3,13 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { create } from "@bufbuild/protobuf";
 import { ConnectError, Code, createRouterTransport } from "@connectrpc/connect";
-import { Zettel } from "../../../../proto/gen/ts/zettel/v1/service_pb";
+import { Zettel } from "../../../proto/gen/ts/zettel/v1/service_pb";
 import {
   LoadPageInEditorResponseSchema,
   type LoadPageInEditorRequest,
   type LoadPageInEditorResponse,
-} from "../../../../proto/gen/ts/zettel/v1/endpoint_load_page_in_editor_pb";
-import { WorkspaceRefSchema } from "../../../../proto/gen/ts/workspace/v1/workspace_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_load_page_in_editor_pb";
+import { WorkspaceRefSchema } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
 import { createTicker } from "../../src/clock.js";
 import { createZettelClient } from "../../src/rpc/client.js";
 import { CONTROL_SELECTOR, type Control } from "../../src/control.js";

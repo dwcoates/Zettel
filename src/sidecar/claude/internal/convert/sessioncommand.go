@@ -6,7 +6,7 @@ package convert
 // SessionCommand enum carries each command's literal, its aliases and whether
 // text after it is an argument as the `session_command_spec` enum-value
 // option, and this reads it back by reflection exactly as the daemon's own
-// recognizer does (daemon/internal/sessioncommand). The two readers live in
+// recognizer does (src/daemon/internal/sessioncommand). The two readers live in
 // different Go modules and the daemon's is `internal`, so the parse is restated
 // here; the FACTS are not, and a corrected spelling in the proto is a corrected
 // spelling in both.

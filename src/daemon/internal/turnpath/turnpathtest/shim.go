@@ -25,7 +25,7 @@ import (
 // watches, the delivery surface its prompt queue sends through, and the store
 // its feed reads history from, over one book.
 //
-// IT ANSWERS AS THE FAKE SHIM DOES (daemon/integration/fakeshim): the same
+// IT ANSWERS AS THE FAKE SHIM DOES (src/daemon/integration/fakeshim): the same
 // opening frames, a start that opens or joins a turn, and a killed turn that
 // ends on the stream. A frame it serves by itself goes through SERVES, so it is
 // routed in the step that caused it. A session comes up once and stays up

@@ -22,7 +22,7 @@ type Entries struct {
 func Standard() Entries {
 	return Entries{
 		Sources: map[string]string{
-			"vocab": "proto/vocab", "prompts": "harness/prompts", "metaprompt": "harness/metaprompt/base.md",
+			"vocab": "src/proto/vocab", "prompts": "harness/prompts", "metaprompt": "harness/metaprompt/base.md",
 			"metaprompt_lead": "harness/metaprompt/lead.md", "metaprompt_merge_queue": "harness/metaprompt/merge-queue.md",
 			"metaprompt_queue_bypass": "harness/metaprompt/queue-bypass.md", "elisp": "src/emacs/lisp", "emacs_init": "src/emacs/init",
 			"doom": "src/emacs/doom", "images": "assets", "tldr_grammar": "src/tree-sitter-tldr/tldr_prompt/src",
@@ -35,7 +35,7 @@ func Standard() Entries {
 			"bounce_script":         "tools/deploy/bounce-zettel-forcefully.sh", "shim_doctor_script": "tools/diagnose/agent-shim-doctor.sh",
 		},
 		Artifacts: map[string]string{
-			"daemon": "daemon/bin/zettel", "shim": "src/shim/claude/dist/main.js", "webapp": "src/webapp/dist",
+			"daemon": "src/daemon/bin/zettel", "shim": "src/shim/claude/dist/main.js", "webapp": "src/webapp/dist",
 		},
 	}
 }

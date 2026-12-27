@@ -5,11 +5,11 @@ import { create } from "@bufbuild/protobuf";
 import {
   SetPermissionModeErrorSchema,
   SetPermissionModeResponseSchema,
-} from "../../../../proto/gen/ts/zettel/v1/endpoint_set_permission_mode_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_set_permission_mode_pb";
 import {
   TopbarPermissionModeOptionSchema,
   TopbarPermissionModePickerSchema,
-} from "../../../../proto/gen/ts/frontend/v1/topbar_pb";
+} from "../../../proto/gen/ts/frontend/v1/topbar_pb";
 import { MalformedView } from "../../src/rpc/malformed.js";
 import {
   drawTopbarPermissionModePicker,

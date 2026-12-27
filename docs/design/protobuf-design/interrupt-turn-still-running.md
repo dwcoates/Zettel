@@ -18,7 +18,7 @@ A workspace (test-suite-duration-metrics, 2026-11-20) ran `zettel workspace inte
   - Making `all_agents` also stop the turn would change what the fan-wide stop does. The footer's "stop all" sits in the agents panel and must leave the turn running.
   - Adding a `turn_running` bool to `InterruptNothingRunning` would be a bool that selects how the arm is read, which the protobuf conventions forbid.
 - Consequences:
-  - The daemon decides `turn_still_running` versus `nothing_running` in one helper, `zettel.internal.workspace.noDetachedWork()` in `daemon/internal/workspace/interrupt.go`. It covers three cases:
+  - The daemon decides `turn_still_running` versus `nothing_running` in one helper, `zettel.internal.workspace.noDetachedWork()` in `src/daemon/internal/workspace/interrupt.go`. It covers three cases:
     - the all-agents stop with no live work;
     - the all-agents sweep that reached nothing (stopped == 0);
     - a benign shim refusal on a single detached bubble (`shimOutcome`).

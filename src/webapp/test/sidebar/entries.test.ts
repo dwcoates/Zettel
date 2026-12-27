@@ -7,7 +7,7 @@ import {
   RosterSubsectionKeySchema,
   type RosterOpenRow,
   type RosterRepositoryView,
-} from "../../../../proto/gen/ts/frontend/v1/sidebar_pb";
+} from "../../../proto/gen/ts/frontend/v1/sidebar_pb";
 import {
   familyRows,
   isSubsectionKind,

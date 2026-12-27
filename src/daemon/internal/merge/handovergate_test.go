@@ -20,7 +20,7 @@ import (
 )
 
 // daemonChange is a change the state probe builds from.
-const daemonChange = "daemon/internal/wsm/x.go"
+const daemonChange = "src/daemon/internal/wsm/x.go"
 
 // handoverMerge is a merge of Zettel's own repository whose suites pass
 // on CHANGED, with the handover check answering V and ERR.

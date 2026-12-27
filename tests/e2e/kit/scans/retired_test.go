@@ -70,7 +70,7 @@ func (p retiredPin) tier() string {
 	switch {
 	case p.flag == "-vitest" && strings.HasPrefix(p.path, "src/shim/claude/"):
 		return tierShim
-	case p.flag == "-go" && strings.HasPrefix(p.path, "daemon/"):
+	case p.flag == "-go" && strings.HasPrefix(p.path, "src/daemon/"):
 		return tierDaemon
 	}
 	return ""
@@ -168,7 +168,7 @@ func checkPins(t errorReporter, s retiredStep, canonical map[string]bool, live f
 	for _, p := range s.pins {
 		tier := p.tier()
 		if tier == "" {
-			t.Errorf("%s: %s names %s, which is in neither the shim's tier (-vitest src/shim/claude/...) nor the daemon's (-go daemon/...)", where, s.step, p)
+			t.Errorf("%s: %s names %s, which is in neither the shim's tier (-vitest src/shim/claude/...) nor the daemon's (-go src/daemon/...)", where, s.step, p)
 			ok = false
 			continue
 		}

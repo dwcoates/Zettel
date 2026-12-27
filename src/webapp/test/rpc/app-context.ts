@@ -11,7 +11,7 @@
  */
 import type { ServiceImpl } from "@connectrpc/connect";
 import { createRouterTransport } from "@connectrpc/connect";
-import { Zettel } from "../../../../proto/gen/ts/zettel/v1/service_pb";
+import { Zettel } from "../../../proto/gen/ts/zettel/v1/service_pb";
 import { createTicker } from "../../src/clock.js";
 import { createZettelClient } from "../../src/rpc/client.js";
 import { createAppContext, type AppContext, type AppContextInit } from "../../src/rpc/context.js";

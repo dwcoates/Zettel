@@ -2,7 +2,7 @@
 
 ;;; Commentary:
 
-;; Emacs's corner of the contract in proto/vocab/log-timestamp.json.
+;; Emacs's corner of the contract in src/proto/vocab/log-timestamp.json.
 ;;
 ;; That file is the ONE answer to how a Zettel record writes down the
 ;; instant it observed.  Go asserts against it from `src/logging/go',
@@ -26,7 +26,7 @@
 
 (defconst zettel-workspace-test--timestamp-fixture
   (let* ((dir (file-name-directory (or load-file-name buffer-file-name)))
-         (path (expand-file-name "../../../proto/vocab/log-timestamp.json" dir)))
+         (path (expand-file-name "../../proto/vocab/log-timestamp.json" dir)))
     (with-temp-buffer
       (insert-file-contents path)
       (let ((json-object-type 'alist)

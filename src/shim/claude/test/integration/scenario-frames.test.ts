@@ -5,7 +5,7 @@
  * Each case drives the real shim process with one `--fake` scenario and asserts
  * the frames it puts on its own surfaces: the WatchAgent stream, the
  * WatchSession stream and the store's inbox. What the DAEMON draws from those
- * frames is the daemon integration suite's to assert (`daemon/integration`),
+ * frames is the daemon integration suite's to assert (`src/daemon/integration`),
  * with the fake shim speaking these same frames.
  */
 import { create } from "@bufbuild/protobuf";

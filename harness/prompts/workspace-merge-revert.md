@@ -1,4 +1,4 @@
-<!-- used by: daemon/internal/workspace (OpenToRevertMerge, the brief a reopened merged workspace is given to revert its merge); placeholders: {{branch}}, {{parent_branch}}, {{landed_commit}}, {{merged_at}} -->
+<!-- used by: src/daemon/internal/workspace (OpenToRevertMerge, the brief a reopened merged workspace is given to revert its merge); placeholders: {{branch}}, {{parent_branch}}, {{landed_commit}}, {{merged_at}} -->
 This workspace was reopened to REVERT the merge it landed. The user asked for the revert from the sidebar's Recently Merged section, and follows its progress here.
 
 - This workspace's branch `{{branch}}` was merged into {{parent_branch}} at {{merged_at}}.

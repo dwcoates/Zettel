@@ -104,7 +104,7 @@ func newOutside(t *testing.T) *Outside {
 	}
 }
 
-// vocabularyDir is the repository's vocabulary (proto/vocab), which the views
+// vocabularyDir is the repository's vocabulary (src/proto/vocab), which the views
 // and the painter are built from: the one of the nearest directory above the
 // test's own package, which its binary runs in, that holds one.
 func vocabularyDir() (string, error) {
@@ -118,7 +118,7 @@ func vocabularyDir() (string, error) {
 			return vocabulary, nil
 		}
 		if dir == filepath.Dir(dir) {
-			return "", fmt.Errorf("no directory above %s holds proto/vocab/%s", start, vocab.RenderColorsFile)
+			return "", fmt.Errorf("no directory above %s holds src/proto/vocab/%s", start, vocab.RenderColorsFile)
 		}
 	}
 }

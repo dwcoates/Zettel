@@ -1,4 +1,4 @@
-# daemon/ — the rebuilt Zettel daemon (Go)
+# src/daemon/ — the rebuilt Zettel daemon (Go)
 
 Read `ARCHITECTURE.md` first: the package map, the seams, the conventions.
 `integration/SPEC.md` is the integration suite's specification;
@@ -382,7 +382,7 @@ ws.Expect("once the first turn ended", turnpathtest.Shown{...})
   by the component and its method (`"CacheKeeper.SessionUp"`).
 - **A test of one dependency** changes it with `turnpathtest.NewWith`.
 - A package that uses the driver runs its tests under
-  `tempdirstest.Main` (its `TestMain`) and declares `proto/vocab/` in
+  `tempdirstest.Main` (its `TestMain`) and declares `src/proto/vocab/` in
   `tools/test/runner/roster/roster.go`.
 - A new callback between two parts lands with a test in
   `internal/turnpath/turnpath_test.go` that fails without it.
@@ -487,7 +487,7 @@ by the daemon reruns every importer's tests each time one of them needs a method
 
 ## Command line (binding spellings; Go's flag package accepts one or two dashes)
 
-Emacs launches `daemon/bin/zettel` with NO argv — state comes from the
+Emacs launches `src/daemon/bin/zettel` with NO argv — state comes from the
 environment. Every flag is optional.
 
 | flag | meaning | default |
@@ -858,7 +858,7 @@ ending row, live and on replay.
 | `ZETTEL_APPLICATIONS_DIR` / `ZETTEL_LSREGISTER` | operator/test | where a macOS deploy installs the launcher app (default `~/Applications`) and the `lsregister` its restart registers the bundle with (default LaunchServices' own); `tools/build/build-launcher.sh` honors both. The integration harness points them at a directory of the test's and a recorder, so no test reaches `~/Applications` or LaunchServices |
 | `ZETTEL_PROMPTS_DIR` | operator | the prompts directory (the `--prompts-dir` flag beats it) |
 | `SHIM_BUILD_SHA` | operator/test | the shim build stated for a checkout with NO bundle on disk. In production every spawn is stamped with the CONTENT HASH (sha256) of the installed bundle it runs, held from the hash to the shim's answer so an install cannot swap the bytes between them (`buildid.ShimBundle`); this variable answers only while no bundle exists at `--shim-main`. With neither, the SPAWN refuses (`spawn_failed`), naming both — an unstamped shim cannot be judged for staleness. It has no flag |
-| `ZETTEL_CHECKOUT` | operator | the root of the Zettel checkout the binary was deployed from. It is resolved without this: the executable's own ancestors are walked first, and the root `tools/build/build-frontend.sh` stamped into the binary answers when it was built outside the tree; an unstamped one there (a hand-run `go build -o <tmp>`) refuses to start. `--shim-main`, `--webapp-dist` and `--prompts-dir` default beneath it; `proto/vocab/` (the render colors and paint classes) and `daemon/bin/.built-sha` are read from it and have NO flag |
+| `ZETTEL_CHECKOUT` | operator | the root of the Zettel checkout the binary was deployed from. It is resolved without this: the executable's own ancestors are walked first, and the root `tools/build/build-frontend.sh` stamped into the binary answers when it was built outside the tree; an unstamped one there (a hand-run `go build -o <tmp>`) refuses to start. `--shim-main`, `--webapp-dist` and `--prompts-dir` default beneath it; `src/proto/vocab/` (the render colors and paint classes) and `src/daemon/bin/.built-sha` are read from it and have NO flag |
 
 ## The daemon posts every desktop banner (`internal/desktopnotify`)
 
@@ -1033,7 +1033,7 @@ and every callback between them. `turnpath.New(turnpath.Deps)` is the one
 composition of them, in production and in tests, and refuses a missing
 dependency by name; its package comment holds the boundary and the order. Only
 `cmd/zettel` and the package's own tests may import it
-(`daemon/reposcans/daemonrules`). A callback between two of those parts is
+(`src/daemon/reposcans/daemonrules`). A callback between two of those parts is
 wired there, never in `graph.go`; what one of them reaches outside arrives as
 a field of `turnpath.Deps`.
 
@@ -1425,7 +1425,7 @@ starting or gone, and none is started to show it
 
 ## A page carries the prompts of the turns it touches
 
-Design record: `../docs/design/protobuf-design/complete-pages.md`. A reader's load
+Design record: `../../docs/design/protobuf-design/complete-pages.md`. A reader's load
 draws a page's `heads` (the prompt entries of the turns its entries are
 stamped with whose prompts sit below it) BEFORE its own entries
 (`resolve/feed/heads.go`), so no entry is withheld (`withholds`) and an
@@ -1524,7 +1524,7 @@ landing however many commits it carries) run `deploy.Deployer.Deploy`:
 
 1. build into `<state>/deploy/staging/<nonce>` (`ScriptBuilder`:
    `tools/build/build-frontend.sh proto`, then `tools/build/build-frontend.sh --out <staging> <target>` for
-   each target `proto/vocab/staged-build.json` lists with what it stages, the
+   each target `src/proto/vocab/staged-build.json` lists with what it stages, the
    launcher on macOS alone, and on macOS the Wi-Fi helper's own build by the
    command that file states). THE STAGED LAYOUT ONLY GROWS, which
    `TestTheStagedBuildOnlyGrows` holds that file to: the deploy is run by the running daemon, built from the
@@ -1539,7 +1539,7 @@ landing however many commits it carries) run `deploy.Deployer.Deploy`:
    log.
 2. hash every staged artifact (`buildid`: binaries and the shim bundle by
    sha256, the webapp by its entry bundle's hash, elisp by the module-set hash
-   held to `proto/vocab/elisp-build.json`);
+   held to `src/proto/vocab/elisp-build.json`);
 3. install atomically (copy beside, rename over; the shim bundle only while no
    spawn holds it; the launcher app's bundle swapped whole into
    `~/Applications`, `Live.LauncherApp`, and a stray `Zettel.app` in the live cache bin from an
@@ -1608,7 +1608,7 @@ daemon must exist before it can deploy anything).
 ## A merge runs in the workspace that asked for it, and nothing parks
 
 Owner rulings, 2026-09-30 (`internal/merge`; the contract is
-`../docs/design/protobuf-design/merge-landing.md`, landed change 1).
+`../../docs/design/protobuf-design/merge-landing.md`, landed change 1).
 
 - **THE REQUESTER RUNS THE MERGE.** `Orchestrator.Enqueue` takes the requesting
   workspace and a `mergestate.MergeSource`: its own branch (`keep_open` or closed on
@@ -2961,7 +2961,7 @@ profile splits by test.
 `src/shared/dlog` owns the daemon's logging function and exposes `Logger.Debug`,
 `Logger.Info`, `Logger.Warn`, and `Logger.Error`. Every logical branch records
 `operation = daemon.<package>.<verb>` plus structured context, per
-`../docs/developer/logging-contract.md`. `ZETTEL_LOG_LEVEL` selects the minimum persisted
+`../../docs/developer/logging-contract.md`. `ZETTEL_LOG_LEVEL` selects the minimum persisted
 and terminal-mirrored level (`debug`, `info`, `warn`, or `error`) and defaults
 to `info`; any other value is a boot error. A level other than `info` is a
 window that holds only with an unexpired `ZETTEL_LOG_LEVEL_UNTIL` at most
@@ -2989,7 +2989,7 @@ gone, because the open's `MkdirAll` would resurrect the deleted worktree as a
 bare `.claude/emacs` tree; sinks already open keep writing to their targets.
 
 AN INFO RECORD THAT REPEATS ONE OF THE LAST MINUTE IS COUNTED, NOT WRITTEN
-(`dlog/folding.go`, `../docs/developer/logging-contract.md` "Repeated records"), in the
+(`dlog/folding.go`, `../../docs/developer/logging-contract.md` "Repeated records"), in the
 run log and in every per-workspace log the daemon writes, the webapp's and the
 sidecar's included. `shim.log` is the shim's own and is never folded here. A
 call that means a field only as a measurement says so with
@@ -3061,7 +3061,7 @@ daemon records one workspace error and sends a `ShimRollRequest` to the
 freeness-aware `rollout.Controller`, which forces that process roll at the next
 turn boundary. Reaching either threshold is not sink poison, and neither is a
 roll that fails: the sink goes on with the file it holds and records
-`daemon.dlog.roll_failed` (`dlog/rollfailure.go`, `../docs/developer/logging-contract.md`
+`daemon.dlog.roll_failed` (`dlog/rollfailure.go`, `../../docs/developer/logging-contract.md`
 "Persistence layout"). `surfaces.reopening` resolves a record's file, writes it and
 records the file's rolls, so every new way to write a record goes through it. A record the file refuses is poison, and so is a canonical
 link that no longer names the target.
@@ -3072,8 +3072,8 @@ explicitly counted bootstrap, terminal-mirror self-report, and injected CLI
 reporting sites. New diagnostics go through `src/shared/dlog`, never by growing
 that allowlist.
 
-Read daemon records and harvest run windows through `../bin/logs.sh`; the full
-path, rotation, attribution, and level-switch table is in `../AGENTS.md`.
+Read daemon records and harvest run windows through `../../bin/logs.sh`; the full
+path, rotation, attribution, and level-switch table is in `../../AGENTS.md`.
 
 ## Workspace-mutation progress (stages on WatchDaemon)
 
@@ -3611,7 +3611,7 @@ It is durable: `noteViewed` hands every change to the viewed sink
 (`rosterViewed`, `wsm.SetViewedStatus`), so a restart draws the row as it
 stood. The store makes it, like the last result, the status change instant and the
 visibility, only while no other daemon serves the workspace
-(`daemon/internal/wsm/servedwrite.go`), and
+(`src/daemon/internal/wsm/servedwrite.go`), and
 a daemon that gives a workspace up first waits for its own
 (`rollout.Deps.FlushRoster`). The interaction instant (`wsm.SetInteractedAt`) is the row's
 `RosterRowLastInteracted`, the later of it and the live one
@@ -3752,7 +3752,7 @@ and `TestSelectPublishesARegistryCarryingTheSelectionInstant`.
 - **AN AMBIGUOUS CLOSE IS REOPENED.** A claimed turn closed as orphaned or agent-died (a boot, an adoption or a dying shim closing a turn nobody saw end, accepted or not) has its close cleared in the claim's transaction (`reopenAmbiguousClose`, the one statement the door guard lets clear a close), so the re-driven turn reads open again.
 - **A SUBMISSION OF THE TURN IN FLIGHT STARTS NOTHING** (`promptqueue.Submit`, `SubmitSessionAct`): finding the re-driven turn running means the original reached the shim, so it is answered as the delivery the original was, never held or queued behind itself, and recorded at ERROR.
 - **ONE KEY'S SUBMISSIONS ARE SERIALIZED IN-PROCESS** (`prompthandler/claim.go`): a retry arriving while its original is still inside the queue waits for it (or for its own context), so a hung original is never re-driven beside itself.
-- **THE CRASH WINDOW** (a process death after the shim accepted `StartTurn` for a prompt or a context cut, and before the stamp commits) is closed by the shim: a repeated `StartTurn` of a turn id it already accepted starts nothing and answers success (`proto/src/shim/v1/endpoint_start_turn.proto`, `StartTurnRequest.turn`). Residual gaps: a shim that died with the daemon has no memory of the id; `UpdateAgent.prompt` (a bubble-addressed prompt) carries no turn id at all; and a re-driven turn that ALREADY ENDED on an adopted shim is answered success for a turn no terminal will follow.
+- **THE CRASH WINDOW** (a process death after the shim accepted `StartTurn` for a prompt or a context cut, and before the stamp commits) is closed by the shim: a repeated `StartTurn` of a turn id it already accepted starts nothing and answers success (`src/proto/src/shim/v1/endpoint_start_turn.proto`, `StartTurnRequest.turn`). Residual gaps: a shim that died with the daemon has no memory of the id; `UpdateAgent.prompt` (a bubble-addressed prompt) carries no turn id at all; and a re-driven turn that ALREADY ENDED on an adopted shim is answered success for a turn no terminal will follow.
 
 ## No queue lock is held across a call to the shim
 
@@ -3963,7 +3963,7 @@ Owner ruling, 2026-10-06 (`internal/promptqueue/vendorblock.go`,
 
 ## The footer's activity cell has one source per status, and the daemon composes it
 
-The rule is `../AGENTS.md` "Each footer status shows exactly one activity
+The rule is `../../AGENTS.md` "Each footer status shows exactly one activity
 source"; `internal/resolve/footer/activity.go` composes it.
 
 - **NO LINE IS COMPOSED FROM A LANDED FEED ITEM.** `workstep.go` reads the

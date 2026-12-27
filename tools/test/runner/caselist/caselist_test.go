@@ -83,7 +83,7 @@ func TestReadDeleteSet(t *testing.T) {
 // deletion set: a measurement chooses its own.
 func TestTheDaemonsRedundancyCommandReadsItsListsHere(t *testing.T) {
 	// Arrange
-	src, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "daemon", "cmd", "zettel", "testredundancycli.go"))
+	src, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "src", "daemon", "cmd", "zettel", "testredundancycli.go"))
 	if err != nil {
 		t.Fatal(err)
 	}

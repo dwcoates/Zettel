@@ -664,7 +664,7 @@ func TestQueueStateStatesTheQueueInAFewWords(t *testing.T) {
 // spliced is the shipped brief spliced with the values of one notice.
 func spliced(t *testing.T, ended bool, sentences []string, latest mergeapi.QueueChange) string {
 	t.Helper()
-	brief, err := prompts.Load("../../../harness/prompts", BriefNotice)
+	brief, err := prompts.Load("../../../../harness/prompts", BriefNotice)
 	if err != nil {
 		t.Fatalf("load the shipped brief: %v", err)
 	}

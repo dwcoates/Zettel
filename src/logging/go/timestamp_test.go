@@ -13,7 +13,7 @@ import (
 // beside the protos rather than inside any one language's tree, because it is a
 // contract among three runtimes and giving it a home inside one of them would
 // make that one the author of the other two's representation.
-const fixturePath = "../../../proto/vocab/log-timestamp.json"
+const fixturePath = "../../proto/vocab/log-timestamp.json"
 
 // timestampFixture is the shape of log-timestamp.json. The `_comment` keys are
 // prose for a reader and are deliberately not decoded.

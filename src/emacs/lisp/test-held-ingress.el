@@ -10,7 +10,7 @@
 ;; `temporary-file-directory', so the ingress directory is real and the
 ;; writes, names and counts are the ones production makes.  Nothing here
 ;; talks to a daemon: ingestion is the daemon's, pinned by its own suites
-;; (daemon/internal/heldingress, daemon/integration/heldingress_test.go).
+;; (src/daemon/internal/heldingress, src/daemon/integration/heldingress_test.go).
 
 ;;; Code:
 

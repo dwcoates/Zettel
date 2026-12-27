@@ -19,7 +19,7 @@ fork carries only finished turns, so that fork used to be refused
 - The hold is the pending-create set's, beside the network hold: one durable
   row, one join rule, one dequeued notice to the requester (skipped once the
   requester has closed).
-- It resumes on a LATCH (`daemon/internal/turnlatch`), released by the
+- It resumes on a LATCH (`src/daemon/internal/turnlatch`), released by the
   requester's turn-end and close edges (`wsedges`). The latch is taken before
   the turn is looked at again, so a turn that ends in between is never
   missed. A resumed attempt that meets a still-running first turn is held

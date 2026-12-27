@@ -50,7 +50,7 @@ describe("SHOW_CHESS_BOARD_TOOL_NAME", () => {
 
 describe("the cross-language vocabulary", () => {
   const vocab = JSON.parse(
-    readFileSync(new URL("../../../../../proto/vocab/zettel-tools.json", import.meta.url), "utf8"),
+    readFileSync(new URL("../../../../proto/vocab/zettel-tools.json", import.meta.url), "utf8"),
   ) as { server: string; tools: { tool: string; qualified: string }[] };
 
   it("names the server as the vocabulary does", () => {

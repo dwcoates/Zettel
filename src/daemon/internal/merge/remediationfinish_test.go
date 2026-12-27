@@ -237,7 +237,7 @@ func TestARemediationFinishSendsTheWorkspaceBackToWork(t *testing.T) {
 			arrange: func(h *harness) { h.runner.runs = []scriptedRun{{Output: "FAIL", Code: 1}} }},
 		{name: "a branch whose build cannot hand over to the tip's is fixed", wantBrief: BriefRemediationGateFailed, wantGates: 1,
 			arrange: func(h *harness) {
-				h.git.changed = []string{"daemon/internal/wsm/x.go"}
+				h.git.changed = []string{"src/daemon/internal/wsm/x.go"}
 				h.handover.answer(handovercheck.Verdict{Failed: "the tip's incumbent could not read the joined file"}, nil)
 			}},
 		{name: "a branch that does not merge cleanly rebases first", wantBrief: BriefRemediationBehind, wantGates: 1,
@@ -727,7 +727,7 @@ func TestTheRemediationsResumeBriefsTakeTheValuesTheResumeSupplies(t *testing.T)
 			tt.values["attempt"], tt.values["max_attempts"] = "1", fmt.Sprint(MaxFixAttempts)
 
 			// Act
-			_, err := BriefsFrom(prompts.Fixed("../../../harness/prompts"))(tt.brief, tt.values)
+			_, err := BriefsFrom(prompts.Fixed("../../../../harness/prompts"))(tt.brief, tt.values)
 
 			// Assert
 			if err != nil {

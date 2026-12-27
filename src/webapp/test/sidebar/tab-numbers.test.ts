@@ -8,7 +8,7 @@ import {
   type RosterRepositoryView,
   RosterOpenRowRepositoryBlockSchema,
   RosterOpenRowTabSchema,
-} from "../../../../proto/gen/ts/frontend/v1/sidebar_pb";
+} from "../../../proto/gen/ts/frontend/v1/sidebar_pb";
 import { MalformedView } from "../../src/rpc/malformed.js";
 import {
   TAB_NUMBER_ATTRIBUTE,

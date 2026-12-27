@@ -1,5 +1,5 @@
 // Package gatephases is what the test runner and the merge gate
-// (daemon/internal/merge) agree on for a run of two phases: a gate's rule
+// (src/daemon/internal/merge) agree on for a run of two phases: a gate's rule
 // suites first and the rest of its suites once those have passed, in one start
 // of the test script.
 //

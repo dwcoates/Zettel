@@ -34,7 +34,7 @@ ROOTS=(
     bin/
     tools/
     src/emacs/
-    proto/scripts/
+    src/proto/scripts/
     skills/
     src/tree-sitter-tldr/
     wifi-helper/

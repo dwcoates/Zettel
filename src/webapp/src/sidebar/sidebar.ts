@@ -25,13 +25,13 @@
 import { installVersionPopup } from "./memory.js";
 import { installVersionTint, type SidebarNotices } from "./notices.js";
 import type { PopupMirror } from "../host/sidebar-popups.js";
-import { WatchWorkspaceRosterResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_watch_workspace_roster_pb";
+import { WatchWorkspaceRosterResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_watch_workspace_roster_pb";
 import { createDrawnStatusLog } from "../drawn-status.js";
 import { createLogger } from "../log.js";
 import { createSelectionPaint, type RecordSidebarLatency } from "./selection-paint.js";
 import { drawTimingEnv, timeRosterDraw, type DrawTimingEnv, type MarkPhase, type RosterDrawCounts, type RosterDrawOutcome } from "./draw-timing.js";
 import type { AppContext, DaemonContext } from "../rpc/context.js";
-import type { WorkspaceRef } from "../../../../proto/gen/ts/workspace/v1/workspace_pb";
+import type { WorkspaceRef } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
 import { requireMessage } from "../rpc/strict.js";
 import { watchStream } from "../rpc/streams.js";
 import { pageTimers, type Timers } from "../timers.js";
@@ -78,7 +78,7 @@ import {
   type RosterAppSwitcher,
   type RosterCurrentWorkspace,
   type RosterVersion,
-} from "../../../../proto/gen/ts/frontend/v1/sidebar_pb";
+} from "../../../proto/gen/ts/frontend/v1/sidebar_pb";
 import { equals } from "@bufbuild/protobuf";
 import { sameOptional } from "../rpc/optional-equal.js";
 

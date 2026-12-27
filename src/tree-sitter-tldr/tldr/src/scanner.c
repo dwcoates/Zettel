@@ -106,7 +106,7 @@ typedef struct {
  * follows is an emoji too (ℹ️ U+2139, ‼️ U+203C, ©️ U+00A9, the keycaps),
  * so it opens a marker as well (2026-10-23: a root opening on ℹ️ was read
  * as prose, and its branches with it). tldr_prompt's scanner and
- * daemon/internal/prose opensMarker read a marker by the same rule. */
+ * src/daemon/internal/prose opensMarker read a marker by the same rule. */
 #define EMOJI_PRESENTATION 0xfe0f
 
 

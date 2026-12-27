@@ -1,4 +1,4 @@
-<!-- used by: daemon/internal/mainsync (the main checkout's fast-forward to its upstream failed); placeholders: {{repository}}, {{branch}}, {{upstream}}, {{local_sha}}, {{upstream_sha}}, {{cause}} -->
+<!-- used by: src/daemon/internal/mainsync (the main checkout's fast-forward to its upstream failed); placeholders: {{repository}}, {{branch}}, {{upstream}}, {{local_sha}}, {{upstream_sha}}, {{cause}} -->
 The daemon could not bring this repository's main checkout up to its upstream.
 
 A merge landed on `{{upstream}}`, so the daemon tried to fast-forward `{{branch}}` in `{{repository}}` from `{{local_sha}}` to `{{upstream_sha}}`, and could not:

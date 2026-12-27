@@ -707,7 +707,7 @@ func startSidecar(t *testing.T, opts sidecarOptions) *sidecarProc {
 	}
 	if hasLogLevel && !hasUntil {
 		// A level other than info is a window, never a standing setting
-		// (proto/vocab/log-level-window.json): the harness grants the level a
+		// (src/proto/vocab/log-level-window.json): the harness grants the level a
 		// test asks for the longest window there is.
 		cmd.Env = append(cmd.Env, fmt.Sprintf("ZETTEL_LOG_LEVEL_UNTIL=%d", time.Now().Add(5*time.Minute).Unix()))
 	}
@@ -1362,7 +1362,7 @@ type logRecord struct {
 // object, because the contract is JSONL and a stray plain-text line is a defect.
 //
 // THE LOG AND ITS WARNINGS FILE ARE ONE LOG: the sidecar writes every warn and
-// error record only to the warnings file (proto/vocab/log-warnings-sink.json),
+// error record only to the warnings file (src/proto/vocab/log-warnings-sink.json),
 // so both are read and merged in timestamp order.
 func readLog(t *testing.T, path string) []logRecord {
 	t.Helper()

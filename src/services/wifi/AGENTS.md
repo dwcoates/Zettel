@@ -2,7 +2,7 @@
 
 The daemon reaches this service over its socket and never links its code. Paths are from the repository root. What every auxiliary service keeps is `src/services/AGENTS.md`, and what the daemon and the services share is `src/shared/`.
 
-## Persistent wifi is its own service (`src/services/wifi`, `src/services/wifi/internal/persistentwifi`, `src/services/wifi/internal/wifirpc`, `daemon/internal/wifirpc`)
+## Persistent wifi is its own service (`src/services/wifi`, `src/services/wifi/internal/persistentwifi`, `src/services/wifi/internal/wifirpc`, `src/daemon/internal/wifirpc`)
 
 - THE DAEMON DOES NOT RUN PERSISTENT WIFI. The lid and power-source watchers, the
   `pmset` settings, the display sleep, the application freeze
@@ -15,11 +15,11 @@ The daemon reaches this service over its socket and never links its code. Paths 
   directions in its own messages (`UpdatePersistentWifiMode*`, `PersistentWifi*`,
   respelled one to one) and imports no core proto package, so the Go closure of
   `src/services/wifi` reaches none. The daemon translates `zettel.v1` to them in
-  `daemon/internal/networkapi` (`RequestToService`) and from them in
-  `daemon/internal/wifitranslate` (a unit test per translation, and a
+  `src/daemon/internal/networkapi` (`RequestToService`) and from them in
+  `src/daemon/internal/wifitranslate` (a unit test per translation, and a
   descriptor test that both packages keep one shape); `wifirpc` and
   `persistentwifi` speak only `persistentwifi.v1`.
-  `TestNoServiceImportsACoreProtoPackage` (`daemon/reposcans/daemonrules`) refuses a core
+  `TestNoServiceImportsACoreProtoPackage` (`src/daemon/reposcans/daemonrules`) refuses a core
   proto package in the closure of every command under `cmd` but `zettel`.
 - THE DAEMON KEEPS THE API SURFACE AND ITS OWN REACTION. `UpdatePersistentWifiMode`
   is validated by `wifiapi.ValidateUpdate` (the one validator, whose
@@ -28,7 +28,7 @@ The daemon reaches this service over its socket and never links its code. Paths 
   streams show is the one `wifirpc.Client` follows (`persistentwifi.v1.WatchStanding`)
   on a socket a socket holder owns, so a connect queues until the service
   accepts. The standing watch dials only once the boot's standalone step, which
-  ensures that holder, has returned (`afterGate` in `daemon/cmd/zettel`). The daemon moves its own view gate (`viewquiet`) from the quiet state
+  ensures that holder, has returned (`afterGate` in `src/daemon/cmd/zettel`). The daemon moves its own view gate (`viewquiet`) from the quiet state
   the standing carries (`wifiStandingReceiver`): its views stop and its page
   views freeze while the lid is closed, as before.
 - A STANDING THE SERVICE DID NOT SERVE IS NEVER SHOWN. The client publishes

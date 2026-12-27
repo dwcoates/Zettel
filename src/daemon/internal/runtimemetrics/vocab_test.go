@@ -17,7 +17,7 @@ type vocabLatency struct {
 }
 
 // TestTheKindTablesMatchTheVocabulary pins the daemon's kind tables to
-// proto/vocab/latencies.json: every live-reported entry is in exactly one
+// src/proto/vocab/latencies.json: every live-reported entry is in exactly one
 // table under its wire name, with the vocabulary's name, buckets and detection
 // floor, and the tables hold nothing the vocabulary does not.
 func TestTheKindTablesMatchTheVocabulary(t *testing.T) {

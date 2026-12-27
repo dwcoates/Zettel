@@ -53,14 +53,14 @@ ended without a live merge.
 ## Verification evidence
 
 - One-shot is recorded on the CREATION JOB, not the workspace row
-  (`daemon/internal/wsm/types.go:226`, column `creation_jobs.one_shot`). The
+  (`src/daemon/internal/wsm/types.go:226`, column `creation_jobs.one_shot`). The
   creation job is deleted only by `Forget` and repository retirement
-  (`daemon/internal/wsm/workspaces.go:648`, `daemon/internal/wsm/retire.go:78`),
+  (`src/daemon/internal/wsm/workspaces.go:648`, `src/daemon/internal/wsm/retire.go:78`),
   so it lives as long as the workspace. Evidence tier: existing code.
 - Two creation paths set it: the `CreateWorkspaceRequest.one_shot` form arm
-  (`daemon/internal/server/workspaces.go:124`, which `SPC` `zettel-workspace-create-oneshot`
+  (`src/daemon/internal/server/workspaces.go:124`, which `SPC` `zettel-workspace-create-oneshot`
   sends) and the command file's `one_shot` field
-  (`daemon/internal/commandfile/create.go:31`). Evidence tier: existing code.
+  (`src/daemon/internal/commandfile/create.go:31`). Evidence tier: existing code.
 - The `create-or-update-workspace` skill's `--one-shot` does NOT set the
   command file's `one_shot` field: it appends its own wrap-up instruction to
   the prompt (`~/.claude/skills/create-or-update-workspace/run.sh:590`), so
@@ -89,7 +89,7 @@ ended without a live merge.
     a read-only `OneShot` filled from `creation_jobs` in the shared select
     list, and a read-only `MergePending` (a `merge_queue` row stands in any
     state) for seeding the outcome after a restart: the boot publishes the
-    roster BEFORE it recovers merges (`daemon/internal/boot/sequence.go`,
+    roster BEFORE it recovers merges (`src/daemon/internal/boot/sequence.go`,
     `BindViews` before `recoverMerges`), so the seed cannot read in-memory
     merge facts.
   - The merge orchestrator tells the roster when a request is RECORDED
@@ -121,6 +121,6 @@ ended without a live merge.
     abandoned merge publishes only `none`, and a fork that failed publishes
     nothing, so neither would ever reach `failed`.
   - Every terminal of a merge workspace already funnels through the handback
-    (`daemon/internal/merge/terminal.go`), which now reports the end; the one
+    (`src/daemon/internal/merge/terminal.go`), which now reports the end; the one
     remaining unreported path is a `placements` read failure, logged at
     ERROR as `daemon.merge.placement`.

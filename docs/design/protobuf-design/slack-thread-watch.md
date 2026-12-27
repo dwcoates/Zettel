@@ -89,7 +89,7 @@ under `oneof cause`); then shapes one endpoint at a time.
   agent's "first action".
 - Consequence: a subscription Slack refuses fails the create, which is
   undone (honest failure over a workspace that silently hears nothing).
-  The held-create record (`daemon/internal/workspace/pendingcreates.go`)
+  The held-create record (`src/daemon/internal/workspace/pendingcreates.go`)
   carries the mode, so a fork create waiting for its requester's turn keeps it.
 
 ### `conversation.v1.PromptOrigin.PROMPT_ORIGIN_SLACK_THREAD_NOTICE = 54`
@@ -105,7 +105,7 @@ under `oneof cause`); then shapes one endpoint at a time.
   delivery, which the running turn's classifier may interject (the successor
   of the plugin's PreToolUse interrupt); any other digest is deferred (the
   successor of its Stop-hook drain). Verified in
-  `daemon/internal/promptqueue/classify.go` (`deferredVerdict`): deferred
+  `src/daemon/internal/promptqueue/classify.go` (`deferredVerdict`): deferred
   prompts are never classified and run as their own turn; ordinary prompts are
   classified against the running turn.
 

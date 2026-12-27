@@ -107,7 +107,7 @@ Answers performance questions about Zettel from stored history: what a latency o
 
 4. Add a metric (only when the user asked for one).
   - a. A user-facing latency:
-    - i. Name it in `proto/vocab/latencies.json` with its start, end, measuring runtime, threshold and buckets.
+    - i. Name it in `src/proto/vocab/latencies.json` with its start, end, measuring runtime, threshold and buckets.
     - ii. The runtime that sees the interaction END measures it, from a start instant handed to it through the channel that already carries the interaction. NEVER pair a start from one runtime with an end from another anywhere else.
     - iii. Report it: a page or Emacs through `ReportLatencies` (a new `ReportedLatencyKind`), the shim through its measurements frame (a new `ShimLatencyKind` and histogram). A new kind is a contract change: follow `/create-or-update-protobufs`.
     - iv. Add the kind to the daemon's kind table; its vocabulary test fails until the two agree.

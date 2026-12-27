@@ -79,7 +79,7 @@ import { requireCase, requireMessage, unreachableArm } from "../rpc/strict.js";
 import { callUnary, isPlannedRefusal } from "../rpc/unary.js";
 import { reportClientFailure } from "../rpc/link.js";
 import { assertNoUnknownFields } from "../rpc/strict.js";
-import { LoadFeedThroughResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_load_feed_through_pb.js";
+import { LoadFeedThroughResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_load_feed_through_pb.js";
 import { ConnectError } from "@connectrpc/connect";
 import { guardMalformed, guardMalformedNow } from "../rpc/guard.js";
 import { frameUndecodable } from "../failure/sink.js";
@@ -87,7 +87,7 @@ import { TOPBAR_TONES, toneClass, type Color } from "../vocab.js";
 import { centerTarget, elementsSpan, type ScrollPosition, type TailFollow, type VerticalSpan, type WalkHold } from "../scroll.js";
 import type { AppContext } from "../rpc/context.js";
 import { clone, create, equals } from "@bufbuild/protobuf";
-import { FeedResumeSchema, type FeedResume, type OpenFeedResponse, type OpenFeedResumed } from "../../../../proto/gen/ts/zettel/v1/endpoint_open_feed_pb";
+import { FeedResumeSchema, type FeedResume, type OpenFeedResponse, type OpenFeedResumed } from "../../../proto/gen/ts/zettel/v1/endpoint_open_feed_pb";
 import {
   FeedHoverStampSchema,
   FeedRowSchema,
@@ -101,11 +101,11 @@ import {
   type FeedTurnActivity,
   type FeedRow,
   type FeedRowOrder,
-} from "../../../../proto/gen/ts/frontend/v1/feed_pb";
+} from "../../../proto/gen/ts/frontend/v1/feed_pb";
 import {
   GetFeedPageResponseSchema,
   type GetFeedPageResponse,
-} from "../../../../proto/gen/ts/zettel/v1/endpoint_get_feed_page_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_get_feed_page_pb";
 import { buildGetFeedPageRequest, buildLoadFeedThroughRequest, type FeedPageAsk } from "./requests.js";
 import { armName } from "./renderers.js";
 import type {

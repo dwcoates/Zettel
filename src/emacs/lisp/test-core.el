@@ -7422,7 +7422,7 @@ built."
 ;;;; ---- Tests: a durable level other than info is a window ----
 
 (defvar zettel-workspace-test--level-window-fixture-path
-  (expand-file-name "../../../proto/vocab/log-level-window.json"
+  (expand-file-name "../../proto/vocab/log-level-window.json"
                     (file-name-directory (or load-file-name buffer-file-name)))
   "The level window fixture, resolved at load beside this file.")
 
@@ -7439,7 +7439,7 @@ built."
              (plist-get (zettel-workspace-test--read-level-window-fixture) :window_seconds))))
 
 (ert-deftest zettel-workspace-test-log-level-window-answers-every-fixture-case ()
-  "Each case of proto/vocab/log-level-window.json is answered as Go and TypeScript
+  "Each case of src/proto/vocab/log-level-window.json is answered as Go and TypeScript
 answer it."
   (dolist (case (plist-get (zettel-workspace-test--read-level-window-fixture) :cases))
     ;; Arrange
@@ -7905,7 +7905,7 @@ A reporter that kept its own line would drift from the queue's order."
 ;;;; ---- Tests: warn and error records live in their own file ----
 
 (defvar zettel-workspace-test--warnings-sink-fixture-path
-  (expand-file-name "../../../proto/vocab/log-warnings-sink.json"
+  (expand-file-name "../../proto/vocab/log-warnings-sink.json"
                     (file-name-directory (or load-file-name buffer-file-name)))
   "The warnings-sink fixture, resolved at load beside this file.")
 
@@ -7916,7 +7916,7 @@ A reporter that kept its own line would drift from the queue's order."
     (json-parse-buffer :object-type 'plist :array-type 'list :null-object nil)))
 
 (ert-deftest zettel-workspace-test-log-warnings-level-routes-every-fixture-level ()
-  "Each level of proto/vocab/log-warnings-sink.json is routed as Go and TypeScript
+  "Each level of src/proto/vocab/log-warnings-sink.json is routed as Go and TypeScript
 route it."
   ;; Arrange
   (let ((fixture (zettel-workspace-test--read-warnings-sink-fixture)))
@@ -7932,7 +7932,7 @@ route it."
   (should-error (zettel-workspace--log-warnings-level-p "fatal")))
 
 (ert-deftest zettel-workspace-test-log-warnings-path-names-every-fixture-path ()
-  "Each path of proto/vocab/log-warnings-sink.json names its warnings file."
+  "Each path of src/proto/vocab/log-warnings-sink.json names its warnings file."
   (dolist (case (plist-get (zettel-workspace-test--read-warnings-sink-fixture) :paths))
     ;; Arrange / Act / Assert
     (should (equal (zettel-workspace--log-warnings-path (plist-get case :path))

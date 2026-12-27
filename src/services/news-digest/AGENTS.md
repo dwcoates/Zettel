@@ -2,7 +2,7 @@
 
 The daemon reaches this service over its socket and never links its code. Paths are from the repository root. What every auxiliary service keeps is `src/services/AGENTS.md`, and what the daemon and the services share is `src/shared/`.
 
-## The news digest is its own service (`src/services/news-digest`, `src/services/news-digest/internal/newsdigest`, `src/services/news-digest/internal/newsdigestrpc`, `src/services/news-digest/internal/newsdigeststore`, `daemon/internal/newsdigestfront`)
+## The news digest is its own service (`src/services/news-digest`, `src/services/news-digest/internal/newsdigest`, `src/services/news-digest/internal/newsdigestrpc`, `src/services/news-digest/internal/newsdigeststore`, `src/daemon/internal/newsdigestfront`)
 
 A daily digest of Claude news (new features, and above all announced changes
 to the Agent SDK and Claude Code this backend runs on), drawn as one overlay
@@ -16,9 +16,9 @@ over the feed in every webview until one of them dismisses it. Contract:
   and the standing digest run in the news digest service,
   `com.zettel.news-digest` (`src/services/AGENTS.md`), a Go module of its own
   that imports no core proto (its closure holds `newsdigest.v1` alone, proved by
-  `go list -deps ./cmd/zettel-newsdigest | grep proto/`), so a daemon
+  `go list -deps ./cmd/zettel-newsdigest | grep src/proto/`), so a daemon
   restart or deploy never interrupts a run or loses the cadence.
-- THE DAEMON IS A PASSTHROUGH (`daemon/internal/newsdigestfront`). It follows
+- THE DAEMON IS A PASSTHROUGH (`src/daemon/internal/newsdigestfront`). It follows
   `newsdigest.v1.NewsDigest.WatchDigest` on a socket a socket holder owns and
   translates each standing into `zettel.v1.NewsDigestStanding`, stating the
   one fact the service does not know: the header's Agent SDK version

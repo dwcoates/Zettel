@@ -13,7 +13,7 @@ import (
 // every case shares on its own slice (its own repository and workspace), and
 // one daemon per process-wide precondition a case changes and cannot keep to
 // itself, per AGENTS.md "Integration tests share one canonical process, each
-// case on its own slice". The suite's mechanics are daemon/AGENTS.md "The integration suite's
+// case on its own slice". The suite's mechanics are src/daemon/AGENTS.md "The integration suite's
 // canonical daemon". A case that keeps a daemon of its own says at its
 // fixture which of that section's reasons it has.
 

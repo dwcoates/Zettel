@@ -20,7 +20,7 @@ import (
 )
 
 // repoPromptsDir is the checkout's own briefs.
-const repoPromptsDir = "../../../harness/prompts"
+const repoPromptsDir = "../../../../harness/prompts"
 
 const ws = ids.WorkspaceID("ws-1")
 

@@ -116,7 +116,7 @@ type writtenRecord struct {
 
 func readVocabulary(t *testing.T) vocabulary {
 	t.Helper()
-	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "proto", "vocab", "log-repeats.json"))
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "proto", "vocab", "log-repeats.json"))
 	if err != nil {
 		t.Fatal(err)
 	}

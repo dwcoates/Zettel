@@ -4,12 +4,12 @@
 //
 // ONE RUNTIME COPY. The generated code sits outside every package that loads
 // it, so a bare `@bufbuild/protobuf` import from it resolves from ITS
-// directory first: to proto/node_modules whenever proto's codegen has been
+// directory first: to src/proto/node_modules whenever proto's codegen has been
 // installed there. protobuf-es compares descriptors by identity, so a second
 // copy makes a generated message unusable through a Connect client ("different
 // @bufbuild/protobuf instance"), and under a confined test run the second copy
 // is a read outside the unit's inputs (the shim's integration chunks failed
-// on proto/node_modules/@bufbuild/protobuf/dist/esm/codegenv2/index.js,
+// on src/proto/node_modules/@bufbuild/protobuf/dist/esm/codegenv2/index.js,
 // 2026-11-20). Every subpath a package imports must be listed -- a missing one
 // resolves through the normal algorithm and can land on the second copy --
 // and `@bufbuild/protobuf` itself comes LAST so the longer subpaths match

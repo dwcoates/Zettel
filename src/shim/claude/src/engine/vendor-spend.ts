@@ -42,7 +42,7 @@ const LOGGER = bindLog("shim.engine.vendor-spend", {
 
 /**
  * The context buckets' inclusive upper bounds, in tokens, ascending.
- * proto/vocab/vendor-spend.json holds the same list; the daemon refuses a
+ * src/proto/vocab/vendor-spend.json holds the same list; the daemon refuses a
  * frame naming any other bound, and test/engine/vendor-spend.test.ts compares
  * the two.
  */
@@ -64,7 +64,7 @@ export interface CallInput {
 }
 
 
-/** THE ONE CACHE-OUTCOME RULE of conversation.v1.VendorCacheOutcome, cased in proto/vocab/vendor-spend.json. */
+/** THE ONE CACHE-OUTCOME RULE of conversation.v1.VendorCacheOutcome, cased in src/proto/vocab/vendor-spend.json. */
 export function cacheOutcomeOf(input: CallInput): conversationv1.VendorCacheOutcome {
   const context = input.cacheRead + input.cacheWrite + input.uncached;
   const fresh = input.cacheWrite + input.uncached;

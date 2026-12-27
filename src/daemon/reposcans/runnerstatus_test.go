@@ -19,8 +19,8 @@ func TestTheDaemonReadsTheTestScriptsOwnStatuses(t *testing.T) {
 		daemonFile string
 		daemon     string
 	}{
-		{name: "the runner unavailable", script: "\nRUNNER_UNAVAILABLE=75\n", daemonFile: "daemon/internal/merge/gate.go", daemon: "\nconst gateRunnerUnavailable = 75\n"},
-		{name: "the runner does not compile", script: "\nRUNNER_DOES_NOT_COMPILE=65\n", daemonFile: "daemon/internal/mergeapi/gate.go", daemon: "\nconst TestRunnerDoesNotCompile = 65\n"},
+		{name: "the runner unavailable", script: "\nRUNNER_UNAVAILABLE=75\n", daemonFile: "src/daemon/internal/merge/gate.go", daemon: "\nconst gateRunnerUnavailable = 75\n"},
+		{name: "the runner does not compile", script: "\nRUNNER_DOES_NOT_COMPILE=65\n", daemonFile: "src/daemon/internal/mergeapi/gate.go", daemon: "\nconst TestRunnerDoesNotCompile = 65\n"},
 	}
 	root := sourcescan.RepoRoot(t)
 	for _, tc := range cases {

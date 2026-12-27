@@ -4,27 +4,27 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { create } from "@bufbuild/protobuf";
 import { createRouterTransport } from "@connectrpc/connect";
-import { Zettel } from "../../../../proto/gen/ts/zettel/v1/service_pb";
+import { Zettel } from "../../../proto/gen/ts/zettel/v1/service_pb";
 import {
   RelaySidebarPopupResponseSchema,
   type RelaySidebarPopupRequest,
-} from "../../../../proto/gen/ts/zettel/v1/endpoint_relay_sidebar_popup_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_relay_sidebar_popup_pb";
 import {
   ReplyToSidebarPopupResponseSchema,
   type ReplyToSidebarPopupRequest,
   type ReplyToSidebarPopupResponse,
-} from "../../../../proto/gen/ts/zettel/v1/endpoint_reply_to_sidebar_popup_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_reply_to_sidebar_popup_pb";
 import {
   WatchSidebarPopupRepliesResponseSchema,
   type WatchSidebarPopupRepliesRequest,
   type WatchSidebarPopupRepliesResponse,
-} from "../../../../proto/gen/ts/zettel/v1/endpoint_watch_sidebar_popup_replies_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_watch_sidebar_popup_replies_pb";
 import {
   WatchSidebarPopupsResponseSchema,
   type WatchSidebarPopupsResponse,
-} from "../../../../proto/gen/ts/zettel/v1/endpoint_watch_sidebar_popups_pb";
-import { SidebarPopupToPageSchema, SidebarPopupToSidebarSchema } from "../../../../proto/gen/ts/zettel/v1/sidebar_popup_relay_pb";
-import { WorkspaceRefSchema } from "../../../../proto/gen/ts/workspace/v1/workspace_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_watch_sidebar_popups_pb";
+import { SidebarPopupToPageSchema, SidebarPopupToSidebarSchema } from "../../../proto/gen/ts/zettel/v1/sidebar_popup_relay_pb";
+import { WorkspaceRefSchema } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
 import { createTicker } from "../../src/clock.js";
 import { createListeners } from "../../src/listeners.js";
 import type { PresenceCause } from "../../src/presence.js";

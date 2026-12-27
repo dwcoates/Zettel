@@ -12,7 +12,7 @@ import (
 )
 
 // windowFixturePath is the cross-language level window contract.
-const windowFixturePath = "../../../proto/vocab/log-level-window.json"
+const windowFixturePath = "../../proto/vocab/log-level-window.json"
 
 type windowFixture struct {
 	WindowSeconds int `json:"window_seconds"`

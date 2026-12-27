@@ -160,7 +160,7 @@ public func renderLogTemplate(_ template: String, _ context: LogContext) -> Stri
 public let launcherRuntime = "launcher"
 
 /// Renders `date` in the shared log timestamp representation
-/// (`proto/vocab/log-timestamp.json`): RFC 3339, `zone`'s local time, exactly
+/// (`src/proto/vocab/log-timestamp.json`): RFC 3339, `zone`'s local time, exactly
 /// six fractional digits, a `±HH:MM` offset.
 public func logTimestamp(_ date: Date, zone: TimeZone = .current) -> String {
     var calendar = Calendar(identifier: .gregorian)

@@ -1,7 +1,7 @@
 // Package clock is every Go system's one view of time for code that WAITS. No
 // production code outside it calls time.Sleep, After, NewTimer, NewTicker,
 // AfterFunc or Tick, or context.WithTimeout or WithDeadline (the rule is
-// daemon/reposcans' TestOnlyTheClockWaitsOnTime), so a test can be given
+// src/daemon/reposcans' TestOnlyTheClockWaitsOnTime), so a test can be given
 // control of every wait, and a test run can write down every wait that ran out
 // (package census). What neither reaches is a bound the standard library keeps
 // for itself: an http.Client's or a net.Dialer's Timeout, a connection's
@@ -10,7 +10,7 @@
 // SOURCE is the whole view; CLOCK and SCHEDULER are its two narrow parts. Code
 // takes the narrowest one it needs. System is the one production
 // implementation, and clocktest.Fake the one a test drives: no other package
-// writes a clock of its own (daemon/reposcans'
+// writes a clock of its own (src/daemon/reposcans'
 // TestNoOtherPackageWritesItsOwnClock).
 package clock
 

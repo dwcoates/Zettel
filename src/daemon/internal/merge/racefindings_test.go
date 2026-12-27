@@ -716,7 +716,7 @@ func TestRenderRaceFindings(t *testing.T) {
 			want:     []string{"Open, each yours to dispatch, or to close on an approval when this deploy fixed it:", "- suite `daemon`, test `TestRacy`: failed in 2 merge gate(s), last at 2026-11-25T12:00:00Z, in a, b", "Artifacts: `/x`.", "  > lost"}},
 		{name: "a test name holding a slash renders apart from its suite",
 			findings: []deploystate.RaceFinding{{Ref: deploystate.RaceFindingRef{Suite: "daemon", Test: "integration.TestFoo/case"}, LastSeen: at, Recurrences: 1, Failure: "lost"}},
-			want:     []string{"- suite `daemon`, test `integration.TestFoo/case`: failed in 1 merge gate(s)"}, wantNot: []string{"daemon/integration"}},
+			want:     []string{"- suite `daemon`, test `integration.TestFoo/case`: failed in 1 merge gate(s)"}, wantNot: []string{"src/daemon/integration"}},
 		{name: "a reopened race says its fixes did not end it",
 			findings: []deploystate.RaceFinding{{Ref: racyRef, LastSeen: at, Recurrences: 3, Fixes: 1, Failure: "lost"}},
 			want:     []string{"it came back after 1 deployed fix(es)"}},

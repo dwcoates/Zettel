@@ -3,7 +3,7 @@
 // splits by workspace: `go tool pprof -tagfocus workspace=<id>` keeps one
 // workspace's samples, `-tagshow workspace` lists them. A shared test daemon's
 // profile therefore splits by test, since each test owns its workspaces
-// (daemon/integration/harness/profile.go maps them).
+// (src/daemon/integration/harness/profile.go maps them).
 //
 // WHERE WORK IS LABELED: every rpc that names a workspace, from its handler's
 // start to its return (server's request boundary), and every session watcher,
@@ -11,7 +11,7 @@
 // labels, so everything either starts is labeled too. Work the daemon does on
 // its own (its boot, the roster, the merge queue's pump) carries no label.
 //
-// The cost is one pprof.Do per labeled call: measured in daemon/AGENTS.md
+// The cost is one pprof.Do per labeled call: measured in src/daemon/AGENTS.md
 // "Profiler labels".
 package proflabel
 

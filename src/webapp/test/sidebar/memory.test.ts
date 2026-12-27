@@ -3,11 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { captureLogRecords, forwardedRecord } from "../log-capture.js";
 import { create } from "@bufbuild/protobuf";
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
-import { GetMemoryOverviewResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_get_memory_overview_pb";
+import { GetMemoryOverviewResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_get_memory_overview_pb";
 import {
   GetWorkspaceMemoryResponseSchema,
   type GetWorkspaceMemoryRequest,
-} from "../../../../proto/gen/ts/zettel/v1/endpoint_get_workspace_memory_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_get_workspace_memory_pb";
 import {
   SidebarMemoryOverviewSchema,
   SidebarMemoryStrainSchema,
@@ -15,8 +15,8 @@ import {
   SidebarWorkspaceMemoryPageSchema,
   SidebarWorkspaceMemorySchema,
   type SidebarMemoryOverview,
-} from "../../../../proto/gen/ts/frontend/v1/sidebar_memory_pb";
-import { WorkspaceRefSchema } from "../../../../proto/gen/ts/workspace/v1/workspace_pb";
+} from "../../../proto/gen/ts/frontend/v1/sidebar_memory_pb";
+import { WorkspaceRefSchema } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
 import {
   addRowMemory,
   formatBlocked,

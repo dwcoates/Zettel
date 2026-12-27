@@ -636,7 +636,7 @@ func TestRunTestsRecordsNoErrorForARunItsWorktreeCouldNotPlan(t *testing.T) {
 	ref := testsWorkspace(t, h, testsDeploy)
 	const cause = "the placement check could not run: go: updates to go.mod needed"
 	h.Tests.runEvents = [][]*testrunv1.TestRunEvent{{{Event: &testrunv1.TestRunEvent_Aborted{Aborted: &testrunv1.TestRunAborted{
-		Selection: "Go package daemon/internal/wsm", Detail: cause, TreeFault: &testrunv1.TestRunAbortedTreeFault{}}}}}}
+		Selection: "Go package src/daemon/internal/wsm", Detail: cause, TreeFault: &testrunv1.TestRunAbortedTreeFault{}}}}}}
 	h.Tests.exit = 1
 
 	// Act
@@ -647,7 +647,7 @@ func TestRunTestsRecordsNoErrorForARunItsWorktreeCouldNotPlan(t *testing.T) {
 		t.Fatalf("frames = %v, want the aborted event alone, naming its cause", frames)
 	}
 	rec, found := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: dlog.LevelInfo, Operation: opRunTests, Message: "a test run could not be planned from its worktree as it stands"})
-	if !found || rec.Context["dir"] != ref.GetDir() || rec.Context["selection"] != "Go package daemon/internal/wsm" || rec.Context["cause"] != cause {
+	if !found || rec.Context["dir"] != ref.GetDir() || rec.Context["selection"] != "Go package src/daemon/internal/wsm" || rec.Context["cause"] != cause {
 		t.Fatalf("records = %+v, want the abort recorded at info with its worktree, selection and cause", log.Records())
 	}
 	if rec, found := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: dlog.LevelError}); found {

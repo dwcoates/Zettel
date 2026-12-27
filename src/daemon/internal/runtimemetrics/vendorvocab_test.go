@@ -10,10 +10,10 @@ import (
 
 // The vendor spend vocabulary's tests live here, beside the vocabulary the
 // other metrics tests read as data: the test roster grants this package
-// proto/vocab/.
+// src/proto/vocab/.
 const spendVocabPath = "../../../proto/vocab/vendor-spend.json"
 
-// spendVocab is proto/vocab/vendor-spend.json.
+// spendVocab is src/proto/vocab/vendor-spend.json.
 type spendVocab struct {
 	ContextBuckets []uint64 `json:"context_buckets_tokens"`
 	CacheOutcomes  []struct {

@@ -31,7 +31,7 @@ type Builder interface {
 // installed, but no running process of either is compared with its build: a
 // vendor-holder lives as long as its vendor child, on the build that started it.
 //
-// proto/vocab/staged-build.json lists the same targets with what each stages,
+// src/proto/vocab/staged-build.json lists the same targets with what each stages,
 // and holds this package and the script to one answer. A target dropped here
 // stays listed there, marked retired: the daemon serving when that lands still
 // asks the script for it.
@@ -224,7 +224,7 @@ func (b *ScriptBuilder) steps(staging string) ([]buildStep, error) {
 		// THE HELPER'S OWN BUILD, not a build-frontend target: build.sh is the
 		// one build of the app, which the installer runs too
 		// (tools/install/requirements.sh, install_app_build). Its command is
-		// proto/vocab/staged-build.json's "wifi_helper_command".
+		// src/proto/vocab/staged-build.json's "wifi_helper_command".
 		helper, err := layout.SourcePath(b.ModuleRoot, layout.WifiHelperBuild)
 		if err != nil {
 			return nil, fmt.Errorf("deploy: find the Wi-Fi helper's build: %w", err)
@@ -258,7 +258,7 @@ func (b *ScriptBuilder) archive(path, output string) {
 }
 
 // Staged names the artifacts inside one staging directory, in the layout
-// build-frontend.sh's staging mode writes (proto/vocab/staged-build.json).
+// build-frontend.sh's staging mode writes (src/proto/vocab/staged-build.json).
 type Staged struct{ Dir string }
 
 // ShimMain is the staged shim bundle.

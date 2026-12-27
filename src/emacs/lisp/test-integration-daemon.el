@@ -448,7 +448,7 @@ This suite file lives in the same `lisp/' directory as daemon.el, so the
 root is derived here without the module's own notion of it."
   (let ((zettel-workspace-daemon-command nil))
     (should (equal (zettel-workspace-daemon--base-command)
-                   (list (expand-file-name "daemon/bin/zettel"
+                   (list (expand-file-name "src/daemon/bin/zettel"
                                            zettel-workspace-itest-daemon--module-root))))))
 
 ;;;; ---- A build failure ----

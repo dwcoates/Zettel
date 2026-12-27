@@ -119,7 +119,7 @@ const (
 	compiledModules = "compiled-modules"
 	// repoScans reads every system's go.mod, Vitest imports, integration
 	// sources and Go sources, and checks this selection and the proto helpers'
-	// call sites against them (daemon/reposcans): a change to any system can
+	// call sites against them (src/daemon/reposcans): a change to any system can
 	// move its verdict. Its checkout scans read every script and hook too: how
 	// each test entry point runs, the home paths spelled, and personal values.
 	repoScans = "repo-scans"
@@ -141,9 +141,9 @@ var protoScriptSuites = append(append([]string(nil), scriptHarnessSuites...), te
 // backgroundSuites is what a change to tools/test/background.sh selects: it is the
 // priority helper proto's checks run, and every self-test of proto's scripts
 // re-execs through it.
-var backgroundSuites = append(append([]string(nil), protoScriptSuites...), roster.ScriptReaders("proto/scripts/")...)
+var backgroundSuites = append(append([]string(nil), protoScriptSuites...), roster.ScriptReaders("src/proto/scripts/")...)
 
-// daemonSuites is what a change to daemon/ selects.
+// daemonSuites is what a change to src/daemon/ selects.
 // The resources and Watcher suites hold their services to the daemon's own
 // database schema, so a daemon change selects them too.
 var daemonSuites = []string{"daemon", "resources", "watcher", "e2e-kit", "e2e", repoScans, manifestsHarness}
@@ -160,7 +160,7 @@ func serviceSuites(service string) []string {
 var sharedSuites = []string{"shared", "chessboard", "login", "news-digest", "resources", "watcher", "wifi", "daemon", "e2e-kit", "e2e", repoScans, manifestsHarness}
 
 // daemonBuildSuites is what a change to the daemon's side of what
-// tools/build/build-frontend.sh puts into the daemon selects: daemon/'s own, and the
+// tools/build/build-frontend.sh puts into the daemon selects: src/daemon/'s own, and the
 // script's harness, which checks it.
 var daemonBuildSuites = append(append([]string(nil), daemonSuites...), "build-frontend-harness")
 
@@ -208,7 +208,7 @@ var suiteRules = []suiteRule{
 	// Every world of the end-to-end suite runs the store, the sidecar, the
 	// daemon and its shims for real, and its webapp layer drives the real
 	// webapp, so each system selects it. The daemon suite carries the
-	// daemon's integration tests (daemon/integration) with it.
+	// daemon's integration tests (src/daemon/integration) with it.
 	// THE WEBAPP'S PARSED-PROSE FIXTURE IS THE DAEMON'S ANSWER: the daemon's
 	// prose suite writes it from its inputs and fails while it is stale, and
 	// the webapp's tests draw from it.
@@ -216,12 +216,12 @@ var suiteRules = []suiteRule{
 	// e2e-kit reads the webapp layer's areas (its scenario matrix) and its driver's boot budget.
 	{Kind: matchSubtree, Path: "src/webapp/", Suites: []string{"webapp", "webapp-rules", "webapp-webkit", "build-frontend-harness", "e2e-kit", "e2e", repoScans, manifestsHarness}},
 	// The whole-module scans are their own suite; nothing else reads them.
-	{Kind: matchSubtree, Path: "daemon/reposcans/", Suites: []string{repoScans}},
+	{Kind: matchSubtree, Path: "src/daemon/reposcans/", Suites: []string{repoScans}},
 	// THE DEPLOY CONFIG THE DAEMON'S BINARY CARRIES, AND THE CHECKOUT IT NAMES:
 	// only build-frontend-harness checks that the build script puts them there.
-	{Kind: matchSubtree, Path: "daemon/internal/builtconfig/", Suites: daemonBuildSuites},
-	{Kind: matchSubtree, Path: "daemon/internal/checkout/", Suites: daemonBuildSuites},
-	{Kind: matchSubtree, Path: "daemon/", Suites: daemonSuites},
+	{Kind: matchSubtree, Path: "src/daemon/internal/builtconfig/", Suites: daemonBuildSuites},
+	{Kind: matchSubtree, Path: "src/daemon/internal/checkout/", Suites: daemonBuildSuites},
+	{Kind: matchSubtree, Path: "src/daemon/", Suites: daemonSuites},
 	// The sidecar's mocked vendor IS the shim's fake mode, built from this tree,
 	// and e2e-kit's scenario matrix reads its scenarios and its AGENTS.md.
 	{Kind: matchSubtree, Path: "src/shim/claude/", Suites: []string{"shim", "sidecar", "e2e-kit", "e2e", repoScans, shellcheck, manifestsHarness, personalValuesHarness}},
@@ -271,7 +271,7 @@ var suiteRules = []suiteRule{
 	// The wire contract every producer and consumer is generated from, and the
 	// Go helpers beside it: every system and suite reads it, so every suite
 	// runs.
-	{Kind: matchSubtree, Path: "proto/", Full: true},
+	{Kind: matchSubtree, Path: "src/proto/", Full: true},
 
 	// THE BRIEFS ARE THE DAEMON'S INPUT, not prose: the daemon composes every
 	// merge and repair prompt from harness/prompts/, its suite pins each brief's
@@ -299,7 +299,7 @@ var suiteRules = []suiteRule{
 	// the sidecar's and the e2e suites read back.
 	{Kind: matchSubtree, Path: "harness/metaprompt/", Suites: []string{"shim", "sidecar", "e2e"}},
 	// The forwarders to harness/, at the places a version already running
-	// names (daemon/reposcans/harnessforwarders_test.go).
+	// names (src/daemon/reposcans/harnessforwarders_test.go).
 	{Kind: matchExact, Path: "metaprompt.md", Suites: []string{repoScans}},
 	{Kind: matchExact, Path: "prompts", Suites: []string{repoScans}},
 	{Kind: matchDirFile, Path: "", Suffix: ".md", Suites: []string{repoScans}},

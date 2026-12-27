@@ -18,7 +18,7 @@ import (
 // or one no agent is told of.
 
 // moduleDir is the Zettel module, from this package's directory.
-const moduleDir = "../../.."
+const moduleDir = "../../../.."
 
 // codeSpan is one markdown inline code span.
 var codeSpan = regexp.MustCompile("`([^`]+)`")

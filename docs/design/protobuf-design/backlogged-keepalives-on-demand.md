@@ -9,7 +9,7 @@ countdown to it) moves later. Contracts are the owner's standing delegation
 
 - A backlogged workspace's session is kept running until its prompt cache lapses
   (`docs/design/protobuf-design/backlogged-cache-lapse.md`,
-  `daemon/internal/cachelapse/keeper.go`), with its keep-alives HELD.
+  `src/daemon/internal/cachelapse/keeper.go`), with its keep-alives HELD.
   - The owner called the lapse "the compaction gate"; the code calls it the
     cold gate. Same moment: the lapse is where the cold gate would ask.
 - A held shim restates its projected lapse on every anchor change
@@ -62,8 +62,8 @@ countdown to it) moves later. Contracts are the owner's standing delegation
     `no_session` maps to it too.
   - The skip vocabulary is re-spelled in `zettel.v1` rather than importing
     `shim.v1`, because `shim.v1` is the daemon↔shim boundary only
-    (`proto/AGENTS.md`). The daemon owns the one mapping
-    (`daemon/internal/cachelapse`), with a test that fails when a shim skip
+    (`src/proto/AGENTS.md`). The daemon owns the one mapping
+    (`src/daemon/internal/cachelapse`), with a test that fails when a shim skip
     reason is unmapped.
 
 ## Consequences

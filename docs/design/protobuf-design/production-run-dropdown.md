@@ -36,7 +36,7 @@ Design ran autonomously.
 - WHY: figma→idl; each row is a drawn box, and the auto row's selected mark is
   resolved by the daemon rather than derived from the chip's disc standing.
 - Consequences: the daemon's topbar resolver composes the rows' words
-  (`daemon/internal/resolve/topbar/productionchecks.go`); the webapp chip opens
+  (`src/daemon/internal/resolve/topbar/productionchecks.go`); the webapp chip opens
   a reveal instead of toggling on click.
 
 ### `zettel.v1.RunProductionCheck`

@@ -63,12 +63,12 @@ selection round; each decision below records the reasoning a reviewer needs.
 - **Consequences**:
   - Every client that switches on `UpdateMergeQueueRequest.action` or
     `UpdateMergeQueueError.cause` has new arms to handle or reject
-    (`daemon/internal/server/admin.go`, `daemon/internal/server/validate.go`,
-    `daemon/internal/merge/refusals.go`; the Emacs and webapp fakes decode
+    (`src/daemon/internal/server/admin.go`, `src/daemon/internal/server/validate.go`,
+    `src/daemon/internal/merge/refusals.go`; the Emacs and webapp fakes decode
     only what they send).
   - A new command-file entry type pair (`merge_subscribe`,
     `merge_unsubscribe`) with `repository_dir` and a `detail` field
-    (`daemon/internal/commandfile/entry.go`).
+    (`src/daemon/internal/commandfile/entry.go`).
 
 ### 2. `conversation.v1.PromptOrigin.PROMPT_ORIGIN_MERGE_QUEUE_NOTICE = 36`
 
@@ -78,9 +78,9 @@ selection round; each decision below records the reasoning a reviewer needs.
   webapp", and `resolve/feed.PromptRowHidden` decides that by origin, so the
   notice needs its own value; reusing `MERGE_HANDBACK` would draw a badge.
 - **Consequences**:
-  - `daemon/internal/resolve/feed/prompt.go` `PromptRowHidden` answers true for
+  - `src/daemon/internal/resolve/feed/prompt.go` `PromptRowHidden` answers true for
     it; `AuthorLabel` names it "Merge queue" for any other reader.
-  - `daemon/internal/promptqueue/deliver.go` `mergeQueueOrigins` includes it,
+  - `src/daemon/internal/promptqueue/deliver.go` `mergeQueueOrigins` includes it,
     so a notice's turn raises no desktop banner (the queue raises only its two).
   - `lisp/wire-common.el` lists it among the shim-only origins no client sends.
   - The agent's REPLY to a notice is drawn like any reply: only the daemon's
@@ -95,7 +95,7 @@ selection round; each decision below records the reasoning a reviewer needs.
   submitted to a session nobody runs. The store refuses it inside the same
   transaction that writes the row, so the check and the write cannot be
   separated by a close.
-- **Consequences**: `daemon/internal/merge/refusals.go` maps the store's
+- **Consequences**: `src/daemon/internal/merge/refusals.go` maps the store's
   refusal to the arm; the command-file path quarantines the entry with the
   cause, as any refusal.
 

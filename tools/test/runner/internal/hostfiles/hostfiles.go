@@ -20,7 +20,7 @@ import (
 
 // ExitHostFault is the exit status of a run the host failed: tools/test/test-all.sh
 // RUNNER_UNAVAILABLE, which the merge gate reads as a fault of the host
-// (daemon/internal/merge/gate.go gateRunnerUnavailable).
+// (src/daemon/internal/merge/gate.go gateRunnerUnavailable).
 const ExitHostFault = 75
 
 // Every is how often the table is probed: one open and close of the null

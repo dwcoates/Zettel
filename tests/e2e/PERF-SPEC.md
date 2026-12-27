@@ -58,7 +58,7 @@ written on every run.
 
 ### A1. One timestamp contract, five runtimes, microsecond resolution
 
-`proto/vocab/log-timestamp.json` is the seam; each runtime answers it in its
+`src/proto/vocab/log-timestamp.json` is the seam; each runtime answers it in its
 own language and each asserts against the seam in its own tests.
 
 | runtime | helper | resolution |
@@ -68,7 +68,7 @@ own language and each asserts against the seam in its own tests.
 | Emacs (elisp) | `src/emacs/lisp/core.el:797 zettel-workspace--log-rfc3339-timestamp`, format `zettel-workspace--log-timestamp-format` = `"%FT%T.%6N%:z"` | microsecond |
 
 Every record also carries `runtime`, `pid`, `level`, a **stable `operation`
-name**, and a free-form `context` map. `daemon/integration/harness/logs.go:22
+name**, and a free-form `context` map. `src/daemon/integration/harness/logs.go:22
 LogRecord` already decodes all of it, and
 `harness.AwaitLogRecord` already waits on it. This is the suite's primary
 instrument and it needs no addition.
@@ -231,7 +231,7 @@ or hop that would terminate in a fast-mode indicator is STRUCK, permanently,
 not deferred. None of the twenty-four proposed rows does, so nothing is lost
 here; the ruling is recorded because the proto invites the mistake. The
 conversation protos carry `SessionUpdate.fast_mode` / `SessionFastMode`
-(`proto/gen/go/conversation/v1/session.pb.go:907`) and
+(`src/proto/gen/go/conversation/v1/session.pb.go:907`) and
 `ModelCapabilities.supports_fast_mode`, and a future reader will find them and
 assume a surface exists. It does not: the only mention anywhere in a client is
 `src/webapp/src/topbar/model.ts:195`, which appends a static `fast` **capability**
@@ -262,8 +262,8 @@ is removed.
 |---|---|
 | origin | `src/emacs/lisp/input.el:931` `(map! :map zettel-workspace-input-mode-map :ni "RET" #'zettel-workspace-send)` |
 | command | `src/emacs/lisp/input.el:855 zettel-workspace-send` → `:813 zettel-workspace--send` (origin `:user-sent`) → `zettel-workspace--input-submit` (rpc call at `input.el:650`) |
-| rpc | `zettel-workspace-rpc-submit-prompt` (`src/emacs/lisp/rpc.el:283`, `defverb` macro) → `SubmitPrompt` (`proto/src/zettel/v1/service.proto:68`, `endpoint_submit_prompt.proto`) |
-| daemon | `daemon/internal/server/prompt.go:(*server).SubmitPrompt` → `prompthandler/handler.go:(*handler).Submit` → `promptqueue/submit.go:(*queue).Submit`; operations `daemon.server.submit_prompt`, `daemon.prompthandler.submit`, `daemon.promptqueue.submit`, `.deliver`, `.accept` |
+| rpc | `zettel-workspace-rpc-submit-prompt` (`src/emacs/lisp/rpc.el:283`, `defverb` macro) → `SubmitPrompt` (`src/proto/src/zettel/v1/service.proto:68`, `endpoint_submit_prompt.proto`) |
+| daemon | `src/daemon/internal/server/prompt.go:(*server).SubmitPrompt` → `prompthandler/handler.go:(*handler).Submit` → `promptqueue/submit.go:(*queue).Submit`; operations `daemon.server.submit_prompt`, `daemon.prompthandler.submit`, `daemon.promptqueue.submit`, `.deliver`, `.accept` |
 | push | `WatchFeed`, via the ONE feed write path: `promptqueue/deliver.go:(*queue).mirrorAccepted` → `resolve/feed/resolver.go:(*resolver).upsert` → `resolve/feed/tail.go:(*tailSub).enqueue` → `server/feed.go:(*server).WatchFeed`. Also `WatchFooter` (`daemon.footer.set_turn`) and `WatchWorkspaceRoster` (`daemon.sidebar.set_turn`) |
 | webapp receive | `src/webapp/src/rpc/streams.ts:watchStream.consume` |
 | webapp handler | `src/webapp/src/feed/feed.ts:mountFeed.openWatch` `onPush` |
@@ -354,7 +354,7 @@ decoupled by design.
 
 **"Steady" is the load-bearing word, and there is a grounded reason to doubt
 it.** The daemon does not send a token; it re-sends the WHOLE accumulated row
-on every token. `daemon/internal/resolve/feed/response.go` folds
+on every token. `src/daemon/internal/resolve/feed/response.go` folds
 (`fold.markdown += state.Update.GetNewMarkdown()`), `proto.Clone`s the result,
 and `resolver.upsert` pushes it (deduping only byte-identical rows,
 `daemon.feed.row_unchanged`). The webapp then rebuilds the row body whole.
@@ -418,7 +418,7 @@ DOM: `[data-roster-row=<wsid>][data-arm=…]`, `.st.st-<arm>`, footer
 (`footer/stop.ts:drawInterruptSuccess`).
 
 **The footer's interrupted arm is MOMENTARY, and the assertion must catch it
-before it retires.** `daemon/internal/resolve/footer/resolver.go:253` schedules
+before it retires.** `src/daemon/internal/resolve/footer/resolver.go:253` schedules
 `retireMomentary` through `clock.AfterFunc` at
 `resolve/footer/api.go:192 DefaultMomentaryDwell = 1500ms`, which covers both
 `interrupting` and `loading`. An assertion that polls or settles its way to the
@@ -488,7 +488,7 @@ The Emacs half is STRUCK: `AnswerQuestion` / `AnswerPermission`
 (`service.proto:92-96`) have no elisp client at all.
 
 **There is no daemon-side origin stamp for this row.** `AnswerQuestion`,
-`AnswerPermission` and `AnswerColdGate` in `daemon/internal/server/answers.go`
+`AnswerPermission` and `AnswerColdGate` in `src/daemon/internal/server/answers.go`
 log **nothing on the success path** — only the verb-level
 `daemon.workspace.answer_question` / `.answer_permission` exist, one layer
 down. The origin stamp is therefore the page's own click (A4), not a daemon
@@ -622,7 +622,7 @@ in the webapp are **merge bubble tabs** (`feed/merge/merge-body.ts`,
   row set is REPLACED, not appended — a correctness invariant, and it belongs
   in the functional suite, not in a latency budget.
 - **The feed is NOT republished on adoption**, and an assertion that waits for
-  it to be will hang. `daemon/internal/handover/handover.go:(*Views).PublishViews`
+  it to be will hang. `src/daemon/internal/handover/handover.go:(*Views).PublishViews`
   (`daemon.handover.publish_views`) republishes topbar, footer, holds and
   sidebar only — via `publish/topic.go:(*Topic).Republish`, which deliberately
   bypasses `Publish`'s dedupe. Feed rehydration is **client-driven**: the page
@@ -656,7 +656,7 @@ The whole chain is daemon records on one host, so A1 alone times it.
 `rollout/handover.go:(*controller).transfer` calls `Quiesce` before detaching,
 taking a `wsm.PolicyHold` under `handover.QuiesceHolder = wsm.HolderRestart`.
 While the gap stands the OUTGOING daemon refuses with arm `transferring_away`
-and the INCOMING one with `not_yet_adopted` (both `daemon/internal/server/refuse.go`,
+and the INCOMING one with `not_yet_adopted` (both `src/daemon/internal/server/refuse.go`,
 arms declared `workspace/refusal.go:28,30`), logged at WARN under
 `daemon.refusal.unlanded_arm.standing`. Prompts past resolve are HELD by the
 lease, not lost; the gap closes at `handover/handover.go:(*Intake).DrainIntake`
@@ -666,8 +666,8 @@ one runtime — rather than by probing for refusals, which samples the gap
 instead of measuring it.
 
 **Structural floor, and the reason this budget cannot be tightened
-arbitrarily:** `daemon/internal/rollout/handover.go:22 adoptionPoll = 25ms`
-and `daemon/internal/rollout/adopt.go:53 manifestPoll = 25ms`, plus
+arbitrarily:** `src/daemon/internal/rollout/handover.go:22 adoptionPoll = 25ms`
+and `src/daemon/internal/rollout/adopt.go:53 manifestPoll = 25ms`, plus
 `rollout/spawn.go:134 ProcessSpawner.Poll = 50ms`. Three polled edges put a
 ~100 ms floor under the chain before any work happens.
 
@@ -703,7 +703,7 @@ Go layer, N=20, budget PROVISIONAL 500/1500 ms, reusing
 
 - **17b daemon start → first roster push. BUILD, but expect a near-zero
   number, and know why.** The roster is published BEFORE anything is served:
-  `daemon/cmd/zettel/graph.go`'s `Prime` hook calls
+  `src/daemon/cmd/zettel/graph.go`'s `Prime` hook calls
   `workspace/register.go:(*verbs).PublishRegistry` ("published the opening
   roster") ahead of the listener, and `publish.Topic.Subscribe` **replays the
   latest value to a new subscriber**. So a client subscribing after boot gets
@@ -752,7 +752,7 @@ Go layer, N=20, budget PROVISIONAL 60/150 ms for the detached-shell case.
 ### 20. Feed replay on open, 500 rows → full page — RESTATE
 
 **"500 rows" is STRUCK: the page size is 50**, set daemon-side at
-`daemon/internal/resolve/feed/api.go:200 DefaultPageSize = 50`. Nothing in
+`src/daemon/internal/resolve/feed/api.go:200 DefaultPageSize = 50`. Nothing in
 `src/webapp/src` names a page size at all. A 500-row page is not a thing the
 system produces.
 
@@ -806,7 +806,7 @@ absolute one would just restate row 1.
   often than its declared cadence and that no unnamed periodic operation
   appears at all. This needs no new instrument and no process metrics.
 - **23b MEASURED. BLOCKED on a proposal.** `harness.Daemon` keeps its
-  `*exec.Cmd` unexported (`daemon/integration/harness/daemon.go:209 cmd
+  `*exec.Cmd` unexported (`src/daemon/integration/harness/daemon.go:209 cmd
   *exec.Cmd`); there is no exported pid or `ProcessState` accessor, so
   nothing in `tests/e2e/` can sample a process's CPU. See §G proposal P3. Not
   built until the owner rules.
@@ -972,15 +972,15 @@ and they are cheap, deterministic, and immune to machine load.
 
 | system | site | constant | value |
 |---|---|---|---|
-| daemon | `daemon/internal/commandfile/api.go:74` | `DefaultInterval` | **250 ms** — poll cadence AND settling window; `ingress.go:115` only ingests a file whose mtime is ≥ `Interval` old, so command-file ingress is structurally 250-500 ms |
-| daemon | `daemon/internal/rollout/handover.go:22` | `adoptionPoll` | 25 ms |
-| daemon | `daemon/internal/rollout/adopt.go:53` | `manifestPoll` | 25 ms |
-| daemon | `daemon/internal/rollout/spawn.go:134` | `ProcessSpawner.Poll` | 50 ms |
+| daemon | `src/daemon/internal/commandfile/api.go:74` | `DefaultInterval` | **250 ms** — poll cadence AND settling window; `ingress.go:115` only ingests a file whose mtime is ≥ `Interval` old, so command-file ingress is structurally 250-500 ms |
+| daemon | `src/daemon/internal/rollout/handover.go:22` | `adoptionPoll` | 25 ms |
+| daemon | `src/daemon/internal/rollout/adopt.go:53` | `manifestPoll` | 25 ms |
+| daemon | `src/daemon/internal/rollout/spawn.go:134` | `ProcessSpawner.Poll` | 50 ms |
 | daemon | `src/shared/dlog/surfaces.go:16` | `scanInterval` | 30 s (log cap scan) |
-| daemon | `daemon/internal/resolve/footer/api.go:192` | `DefaultMomentaryDwell` | **1500 ms** — how long the footer's `interrupting` / `loading` statuses stand before `retireMomentary`; governs row 5 |
-| daemon | `daemon/internal/shimclient/transport.go:45` | `defaultBackoff` | 100 ms ×2 → 5 s (daemon→shim redial) |
-| daemon | `daemon/internal/drain/controller.go:44` | `DefaultSweepEvery` | 5 min (idle sweep) |
-| daemon | `daemon/internal/server/api.go:504` | `announcementFlush` | 2 s |
+| daemon | `src/daemon/internal/resolve/footer/api.go:192` | `DefaultMomentaryDwell` | **1500 ms** — how long the footer's `interrupting` / `loading` statuses stand before `retireMomentary`; governs row 5 |
+| daemon | `src/daemon/internal/shimclient/transport.go:45` | `defaultBackoff` | 100 ms ×2 → 5 s (daemon→shim redial) |
+| daemon | `src/daemon/internal/drain/controller.go:44` | `DefaultSweepEvery` | 5 min (idle sweep) |
+| daemon | `src/daemon/internal/server/api.go:504` | `announcementFlush` | 2 s |
 | sidecar | `src/sidecar/claude/loop.go` | `lookInterval` | 1 s — what raises no kernel event (locks, refused paths); a watched file's change is reported, never polled for |
 | sidecar | `src/sidecar/claude/main.go:71` | `DefaultRescanInterval` | **30 s compiled-in default**; `tests/e2e/kit/stack/world.go:811` overrides to 200 ms |
 | webapp | `src/webapp/src/clock.ts` | `DEFAULT_TICK_MS` | 1000 ms — ONE shared page ticker; `sidebar/row.ts:19`, `lifecycle/lifecycle.ts:37`, `feed/ticking.ts:7`, `rpc/context.ts:36` all declare the invariant that components subscribe to it and never call `setInterval` |
@@ -1016,7 +1016,7 @@ and they are cheap, deterministic, and immune to machine load.
 5. **No sidecar cadence stands under a perf budget.** A watched file is read when
    the kernel reports it, so row 19's budget names no interval.
 6. **No `time.Sleep` on any measured path.** `time.Sleep` appears zero times
-   in non-test `daemon/internal/**` today, and the command-file ingress is a
+   in non-test `src/daemon/internal/**` today, and the command-file ingress is a
    deliberate poll rather than fsnotify (`commandfile/ingress.go:46-51`).
    Assert the zero holds: a sleep introduced onto a happy path is exactly the
    defect a latency budget would report as an unexplained regression, and the
@@ -1134,13 +1134,13 @@ operation vocabulary is checked. Recommendation: **accept**, as part of F3.
    this suite's harness override, never production's 1 s. Neither exists since
    2026-12-24: a spool is read when the kernel reports it changed.
 
-5. `proto/src/zettel/v1/service.proto` declares `Interrupt`,
+5. `src/proto/src/zettel/v1/service.proto` declares `Interrupt`,
    `AnswerQuestion`, `AnswerPermission` and `AnswerColdGate`, and elisp has a
    client for none of them. That is a scope fact, not necessarily a defect,
    but four rows of the proposal assumed otherwise.
 
 6. **Standing streams break the operation-naming convention.**
-   `daemon/internal/server/streams.go:serveTopicWith` logs
+   `src/daemon/internal/server/streams.go:serveTopicWith` logs
    `log.Debug(rpc, "accepted a standing stream", nil)`, so the operation
    string is literally `"WatchFeed"` / `"WatchFooter"` /
    `"WatchWorkspaceRoster"` rather than `daemon.<pkg>.<verb>`. Every
@@ -1165,7 +1165,7 @@ operation vocabulary is checked. Recommendation: **accept**, as part of F3.
    and it should be a deliberate choice rather than an unnoticed one.
 
 10. `e2e` is in neither `tools/test/test-all.sh`'s `ALL_SUITES` nor
-   `daemon/internal/workspace/merge/suiteselect.go`'s path map
+   `src/daemon/internal/workspace/merge/suiteselect.go`'s path map
    (`EMACS-LAYER-SPEC.md`, "Registration"). A perf phase added to a suite
    outside the merge gate is a perf phase that stops being true; whatever
    ruling covers the functional suite covers this one.
@@ -1296,7 +1296,7 @@ reuse.
 
 11. FIXED, with §H finding 2.
 
-12. **`daemon/integration/harness/daemon.go` already exports `func (d *Daemon)
+12. **`src/daemon/integration/harness/daemon.go` already exports `func (d *Daemon)
     PID() int`.** §G proposal P3 says it does not and blocks rows 23b and 24 on
     adding one. Half of P3 is therefore already granted; what is still missing is
     the same accessor on `Store` and `Sidecar`, and the platform question §G
@@ -1343,7 +1343,7 @@ reuse.
     worth knowing before the phase-2 rows are written.**
 
     - **A footer with no seen shim link never leaves `idle`.**
-      `daemon/internal/resolve/footer/status.go`'s `disconnected()` returns nil
+      `src/daemon/internal/resolve/footer/status.go`'s `disconnected()` returns nil
       while `!s.linkSeen`, so a workspace that has never run a turn draws `idle`
       however many participant streams leave. Row 14's first draft waited out its
       bound against a footer that was correct. One warm-up turn establishes the

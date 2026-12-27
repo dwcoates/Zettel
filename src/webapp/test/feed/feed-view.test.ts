@@ -8,7 +8,7 @@ import {
   OpenFeedResumedSchema,
   type FeedResume,
   type OpenFeedResponse,
-} from "../../../../proto/gen/ts/zettel/v1/endpoint_open_feed_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_open_feed_pb";
 import {
   FeedBreadcrumbSchema,
   FeedHoverStampSchema,
@@ -23,13 +23,13 @@ import {
   type FeedId,
   type FeedResponse,
   type FeedRow,
-} from "../../../../proto/gen/ts/frontend/v1/feed_pb";
-import { GetFeedPageResponseSchema, type GetFeedPageResponse } from "../../../../proto/gen/ts/zettel/v1/endpoint_get_feed_page_pb";
+} from "../../../proto/gen/ts/frontend/v1/feed_pb";
+import { GetFeedPageResponseSchema, type GetFeedPageResponse } from "../../../proto/gen/ts/zettel/v1/endpoint_get_feed_page_pb";
 import { MalformedView } from "../../src/rpc/malformed.js";
 import { hoverStampOf } from "../../src/feed/hover-stamp.js";
 import { installPromptEcho } from "../../src/prompt-echo.js";
 import { promptEchoStub } from "../prompt-echo-stub.js";
-import { TurnIdSchema } from "../../../../proto/gen/ts/conversation/v1/turn_pb";
+import { TurnIdSchema } from "../../../proto/gen/ts/conversation/v1/turn_pb";
 import {
   forgetOwnTurns,
   rememberOwnTurn,

@@ -7,7 +7,7 @@
 ;; sees which lines the daemon will read as entries.  What an entry IS comes
 ;; from the one grammar every program reads it with
 ;; (src/tree-sitter-tldr/tldr_prompt): the daemon parses a sent prompt with it
-;; (daemon/internal/prose), and the composer parses its own text with it
+;; (src/daemon/internal/prose), and the composer parses its own text with it
 ;; here, through `treesit'.  No regular expression stands in for it.
 ;;
 ;; THE GRAMMAR IS BUILT HERE, FROM THE CHECKOUT.  Emacs loads a tree-sitter

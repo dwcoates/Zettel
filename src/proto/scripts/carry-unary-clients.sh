@@ -2,7 +2,7 @@
 #
 # carry-unary-clients.sh DIR — rewrite the Connect clients protoc-gen-connect-go
 # wrote under DIR so that every unary call goes through one shared client
-# (proto/helpers/go/carry, which says why). `make go` runs it on what it has
+# (src/proto/helpers/go/carry, which says why). `make go` runs it on what it has
 # just generated.
 #
 # A client of a streaming rpc is left as it is. Everything else a generated file

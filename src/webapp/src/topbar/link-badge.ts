@@ -7,7 +7,7 @@
  * (frontend.v1.TopbarWorkspaceNameLinkMenuItem.owned and .subscribed). This file never
  * inspects a url: it only draws what the daemon served.
  */
-import type { TopbarWorkspaceNameLinkBadge } from "../../../../proto/gen/ts/frontend/v1/topbar_pb";
+import type { TopbarWorkspaceNameLinkBadge } from "../../../proto/gen/ts/frontend/v1/topbar_pb";
 import { unreachableArm } from "../rpc/strict.js";
 
 /** The badge's class; `data-badge` names the state it draws. */

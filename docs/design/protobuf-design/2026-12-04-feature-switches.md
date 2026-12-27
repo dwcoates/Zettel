@@ -27,7 +27,7 @@ One increment: the two arms and their messages. No transport, endpoint or conven
 - WHAT: `SessionProfileAgentTools`, REQUIRED on every agent profile, holding one optional field per Zettel tool; `chess_board` is its first, an empty `SessionProfileAgentToolsChessBoard` whose presence offers `show_chess_board`.
 - WHY: with the Chess.com features off, no session may offer the board tool (the owner ruled every Chess.com piece is unbuilt while off). The shim cannot read the daemon's features, and the daemon is the one authority, so it states the tools on the profile it already sends.
 - A message per tool rather than a `bool`: the tool is a thing offered, and a later prop of it lands on its own message. The wrapper is required, not optional, so a daemon that forgot to state the tools is refused (as `standing` and `landing` are) instead of read as "no tools".
-- Consequences: `daemon/internal/workspace/sessions.go` (the one producer) sets it from the daemon's features; the shim validates it (`service/validate/requests.ts`), carries it on `AgentProfile`, and registers the Zettel MCP server only when a tool is offered (`sdk/zettel-mcp.ts`). Every shim test that builds an agent profile states it. Sweep: nothing obviated.
+- Consequences: `src/daemon/internal/workspace/sessions.go` (the one producer) sets it from the daemon's features; the shim validates it (`service/validate/requests.ts`), carries it on `AgentProfile`, and registers the Zettel MCP server only when a tool is offered (`sdk/zettel-mcp.ts`). Every shim test that builds an agent profile states it. Sweep: nothing obviated.
 
 ### `off` (3) on `zettel.v1.ListSlackChannelsSuccess.listing`
 

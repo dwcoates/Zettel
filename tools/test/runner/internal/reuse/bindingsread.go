@@ -16,7 +16,7 @@ import (
 	"google.golang.org/protobuf/types/descriptorpb"
 )
 
-// THE SYMBOLS ARE READ FROM THE GENERATED CODE, NEVER FROM proto/src. What a
+// THE SYMBOLS ARE READ FROM THE GENERATED CODE, NEVER FROM src/proto/src. What a
 // unit runs is the generated file, which holds the descriptor it was generated
 // from. Read from the sources, the symbols of a .proto edited and not yet
 // regenerated were those the generated code did not have: the units passed on
@@ -24,7 +24,7 @@ import (
 // regenerated.
 
 // generatedRoot is the directory of the generated code.
-const generatedRoot = "proto/gen/"
+const generatedRoot = "src/proto/gen/"
 
 // connectSuffix ends the name of a service's generated client and handler.
 const connectSuffix = ".connect.go"

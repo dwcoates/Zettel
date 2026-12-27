@@ -1,7 +1,7 @@
 /**
  * ONLY THE DAEMON'S BOOT MAKES THE STATE ROOT, so no call in the shim that makes
  * missing parents may take a path under it (src/mkdir-below.ts). The daemon's own
- * list is daemon/reposcans/daemonrules/internal_stateroot_rules_test.go.
+ * list is src/daemon/reposcans/daemonrules/internal_stateroot_rules_test.go.
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";

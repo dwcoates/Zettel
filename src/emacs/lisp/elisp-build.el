@@ -13,7 +13,7 @@
 ;; module loader.el loads through `zettel-workspace--load-module', in that load
 ;; order, where <sha256> is the SHA-256 of `src/emacs/lisp/<module>.el''s bytes.  A
 ;; module whose file is absent contributes no line.  The daemon computes the
-;; same answer from the checkout, and `proto/vocab/elisp-build.json' holds
+;; same answer from the checkout, and `src/proto/vocab/elisp-build.json' holds
 ;; both implementations to it.  The build is of the SOURCES, also where what
 ;; runs is their compiled code: elisp-cache.el ties each compiled module to
 ;; the hash of its source.

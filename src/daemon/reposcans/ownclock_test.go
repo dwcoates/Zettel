@@ -15,7 +15,7 @@ import (
 // write a clock of their own, each with why.
 var ownClocks = map[string]excuse{
 	"src/logging/go/clock/":            {why: "the one home of every clock, the fake included"},
-	"daemon/integration/grantedclock/": {why: "the clock of the CPU a harness was granted, which no other clock can tell"},
+	"src/daemon/integration/grantedclock/": {why: "the clock of the CPU a harness was granted, which no other clock can tell"},
 }
 
 // handWrittenClocks refuses a clock of its own to every Go file. One can only be

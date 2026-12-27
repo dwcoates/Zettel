@@ -42,7 +42,7 @@ There is one increment, the `HibernateError.kind` oneof.
   - `drain` `sweep.go` defers a park on the `live` arm at DEBUG, the same as it
     does on `turn_in_flight`.
   - `hibernateRefusal()` names the arm `live`.
-  - The integration fake shim (`daemon/integration/fakeshim/server.go`) still
+  - The integration fake shim (`src/daemon/integration/fakeshim/server.go`) still
     answers only `turn_in_flight`, which stays valid.
 
 Obviated-declaration sweep: nothing is obviated. The change only adds an arm.

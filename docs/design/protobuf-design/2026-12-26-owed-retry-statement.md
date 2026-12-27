@@ -35,11 +35,11 @@ One stage: the arm on the session statement.
 - WHY NOT unset plus the session's busy statement: the vendor's activity also
   stands for work that owes no retry.
 - CONSEQUENCES:
-  - `daemon/internal/sessionwatcher/route.go` reads the arm as a retry still to
+  - `src/daemon/internal/sessionwatcher/route.go` reads the arm as a retry still to
     be made, so a departure owes its resumption
-    (`daemon/internal/promptqueue/restartredrive.go`, `oweRetry`) and
+    (`src/daemon/internal/promptqueue/restartredrive.go`, `oweRetry`) and
     `TurnMayRun` holds until the retry's turn opens.
-  - The footer (`daemon/internal/resolve/footer/vendorretry.go`) reads any arm
+  - The footer (`src/daemon/internal/resolve/footer/vendorretry.go`) reads any arm
     but its three as none pending, which is what it must draw here.
   - The shim states the arm once per attempt, never per beat.
 - OLD PEERS: an older daemon reads the arm as unset, which is what it read

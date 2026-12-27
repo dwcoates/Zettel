@@ -1,5 +1,5 @@
 // Package wififixture hands the persistent-wifi service's server to the tests
-// of its client (daemon/internal/wifirpc), so the client is driven against the
+// of its client (src/daemon/internal/wifirpc), so the client is driven against the
 // real server. Only tests import it.
 package wififixture
 

@@ -98,13 +98,13 @@ Where each step sits:
 
 ## So it cannot drift
 
-- Rule tests (`daemon/reposcans/daemonrules/internal_mergerecord_rules_test.go`,
+- Rule tests (`src/daemon/reposcans/daemonrules/internal_mergerecord_rules_test.go`,
   `webapp/rules/merge-step-words.rules.test.ts`) fail a step worded outside
   `internal/mergerecord` and a surface stating a merge's status outside the
   record.
 - Property tests over generated histories, restarts included
   (`internal/mergerecord/project_test.go`).
-- `daemon/integration/merge_record_test.go` drives a batch through a conflict
+- `src/daemon/integration/merge_record_test.go` drives a batch through a conflict
   and a failing test on the running daemon and compares all three surfaces at
   each step, and the bubble every merge of the batch opens, its current step's
   detail included. It sits in the daemon's

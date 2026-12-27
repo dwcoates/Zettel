@@ -1,5 +1,5 @@
 // Package vocab reads and asserts the two cross-language vocabulary files,
-// proto/vocab/render-colors.json and proto/vocab/paint-classes.json.
+// src/proto/vocab/render-colors.json and src/proto/vocab/paint-classes.json.
 //
 // The daemon owns both files; the webapp and Emacs consume them. Every
 // producer asserts its emitted names against the loaded inventory, which is

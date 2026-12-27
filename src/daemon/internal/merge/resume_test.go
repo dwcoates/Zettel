@@ -575,7 +575,7 @@ func TestARecordAnOlderDaemonSavedWithItsMachineryStillResumes(t *testing.T) {
 	if err := json.Unmarshal(record.Document, &fields); err != nil {
 		t.Fatalf("decoding the record: %v", err)
 	}
-	fields["machinery"] = []string{"daemon/internal/merge/run.go"}
+	fields["machinery"] = []string{"src/daemon/internal/merge/run.go"}
 	fields["machinery_noted"] = true
 	encoded, err := json.Marshal(fields)
 	if err != nil {

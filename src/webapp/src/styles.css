@@ -367,7 +367,7 @@
      the zoom scoped to the feed. Default 1 = 100%, which only a page served
      without the daemon (the dev server) ever draws: the daemon stamps the zoom
      in force onto the served <html> element's inline style, which outranks
-     this default from the first paint (daemon/internal/server/assets.go). */
+     this default from the first paint (src/daemon/internal/server/assets.go). */
   --feed-text-scale: 1;
   /* THE SIDEBAR TEXT ZOOM, the feed's twin for the rail
      (frontend.v1.SidebarTextScale): the webapp writes the pushed value onto
@@ -6146,7 +6146,7 @@ html[data-feed-text-live] :is(.mp-tree, .mp-prefix, .mp-content) {
 /* ---- semantic color tones (src/vocab.ts) ------------------------------- */
 
 /* THE FIVE COLORS, plus the explicit absence of one, exactly as
-   proto/vocab/render-colors.json assigns them. Stated ONCE here and keyed by
+   src/proto/vocab/render-colors.json assigns them. Stated ONCE here and keyed by
    the color NAME, so every surface that resolves a color through
    `src/vocab.ts` paints it identically: a workspace cannot read one color in
    the rail and another in the footer.
@@ -6198,7 +6198,7 @@ html[data-feed-text-live] :is(.mp-tree, .mp-prefix, .mp-content) {
 
 /* ---- paint classes (src/feed/cards/paint.ts) --------------------------- */
 
-/* ONE RULE PER NAME in proto/vocab/paint-classes.json, keyed by the name and
+/* ONE RULE PER NAME in src/proto/vocab/paint-classes.json, keyed by the name and
    nothing else — the file pins WHICH names exist, never how they look, so the
    values below are this renderer's own and reuse the variables the stylesheet
    already carries for the same ideas (`--hl-*`, which is what a highlighted

@@ -2,9 +2,9 @@
 
 The user's proposed purpose: SSM manages WORKSPACE state (what's open, what's
 merging, merge queue) and should be renamed WSM. This comb classifies every
-responsibility the implementation actually holds. SSM: `daemon/internal/ssm`
+responsibility the implementation actually holds. SSM: `src/daemon/internal/ssm`
 (~40 non-test files; ssm.go 1845 lines, connectivity.go 1395, turnclaims.go
-1217). `daemon/internal/statedb` is NOT SSM-owned (shared SQLite package);
+1217). `src/daemon/internal/statedb` is NOT SSM-owned (shared SQLite package);
 sessioncontroller is a peer reached via injected interfaces.
 
 ## SSM-owned persisted tables (ssm/db.go:60-235)

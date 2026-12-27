@@ -1,4 +1,4 @@
-<!-- used by: daemon/internal/workspace/links.go (OpenFeedLink, the question an unresolved feed link sends); placeholders: {{href}}, {{candidates}}, {{resolver}}, {{zettel_dir}} -->
+<!-- used by: src/daemon/internal/workspace/links.go (OpenFeedLink, the question an unresolved feed link sends); placeholders: {{href}}, {{candidates}}, {{resolver}}, {{zettel_dir}} -->
 I clicked the link `{{href}}` in the message quoted above, and Zettel could not open it: no file exists at any place it looked. It looked, in order, at:
 
 {{candidates}}

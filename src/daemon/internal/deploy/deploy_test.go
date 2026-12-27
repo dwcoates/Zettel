@@ -2917,7 +2917,7 @@ func TestADeployOfMovedArtifactsInstallsAtTheNewPlacesAndHandsOver(t *testing.T)
 	for got, want := range map[string]string{
 		h.live.ShimMain():   filepath.Join(moved, "src/shim/claude/dist/main.js"),
 		h.live.WebappDist(): filepath.Join(moved, "src/webapp/dist"),
-		h.live.DaemonBin():  filepath.Join(moved, "daemon/bin/zettel"),
+		h.live.DaemonBin():  filepath.Join(moved, "src/daemon/bin/zettel"),
 	} {
 		if got != want {
 			t.Errorf("installed at %s, want %s", got, want)

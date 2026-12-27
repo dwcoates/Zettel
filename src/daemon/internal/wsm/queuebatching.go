@@ -15,7 +15,7 @@ import (
 
 // queueBatchingDDL is the layout-268 addition: whether a repository's merge
 // queue lands its merges in BATCHES the merge queue lead chooses
-// (daemon/internal/merge's batching.go), and everything the mode remembers
+// (src/daemon/internal/merge's batching.go), and everything the mode remembers
 // between two of its steps, one row per repository that ever turned it on.
 //
 // IT IS ADDITIVE: a table the previous build never names. That build, taking a

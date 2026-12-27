@@ -27,7 +27,7 @@ import { MAIN_AGENT } from "../../src/engine/vendor-spend.js";
 /** A heap reader answering one fixed reading. */
 const fixedHeap = (): { heapUsed: number; heapTotal: number; external: number } => ({ heapUsed: 10, heapTotal: 20, external: 3 });
 
-const VOCAB = new URL("../../../../../proto/vocab/latencies.json", import.meta.url);
+const VOCAB = new URL("../../../../proto/vocab/latencies.json", import.meta.url);
 
 /** A frame the inner stream yields, told apart by its update arm's title. */
 function frame(title: string): shimv1.WatchSessionResponse {

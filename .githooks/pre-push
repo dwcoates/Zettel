@@ -2,7 +2,7 @@
 # pre-push — every push of master is a release, tagged release-<version>.
 #
 # The merge queue gives every landing on master an annotated version tag, its
-# VERSION LABEL (`0.97.5`; daemon/internal/merge/version.go). A push that moves
+# VERSION LABEL (`0.97.5`; src/daemon/internal/merge/version.go). A push that moves
 # a remote's master publishes one of those versions, and the remote records
 # which one with a lightweight tag release-<version> on the pushed commit.
 #

@@ -2,8 +2,8 @@
   "system": "zettel",
   "about": "What Zettel needs on a machine to run (profile run) and to be built and tested (profile dev). tools/install/requirements.sh reads this file and every file it includes; see the Requirements section of AGENTS.md.",
   "includes": [
-    "proto/requirements.json",
-    "daemon/requirements.json",
+    "src/proto/requirements.json",
+    "src/daemon/requirements.json",
     "src/shim/claude/requirements.json",
     "src/shim/lock/requirements.json",
     "src/shim/vendor-holder/requirements.json",
@@ -505,7 +505,7 @@
     {
       "id": "notify-send",
       "kind": "program",
-      "why": "the daemon's desktop banners on Linux (daemon/internal/desktopnotify)",
+      "why": "the daemon's desktop banners on Linux (src/daemon/internal/desktopnotify)",
       "profile": "run",
       "platforms": [
         "linux"

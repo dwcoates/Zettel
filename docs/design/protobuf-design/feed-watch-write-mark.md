@@ -31,7 +31,7 @@ correction on merit.
 
 ## Landed changes
 
-One increment, in `proto/src/store/v1`.
+One increment, in `src/proto/src/store/v1`.
 
 - `store.v1.StoreWriteMark { string value }`: how far through ONE BOOK'S WRITES
   a watch has come. Opaque. A message of its own, not a

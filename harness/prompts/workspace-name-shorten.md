@@ -1,4 +1,4 @@
-<!-- used by: daemon/internal/workspace (Create, the naming call's retry); placeholders: {{answer}}, {{problem}}, {{limit}} -->
+<!-- used by: src/daemon/internal/workspace (Create, the naming call's retry); placeholders: {{answer}}, {{problem}}, {{limit}} -->
 A developer workspace was given this name, which breaks the naming rule:
 
 {{answer}}

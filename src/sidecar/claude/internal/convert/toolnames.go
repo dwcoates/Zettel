@@ -78,7 +78,7 @@ var builtinTools = map[string]toolKind{
 
 // showChessBoardToolName is Zettel's OWN board tool, served by the shim's
 // in-process MCP server (`zettel`). Pinned across languages by
-// proto/vocab/zettel-tools.json.
+// src/proto/vocab/zettel-tools.json.
 const showChessBoardToolName = "mcp__zettel__show_chess_board"
 
 // zettelTools maps Zettel's OWN MCP tools onto the unit kind each

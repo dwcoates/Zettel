@@ -5,9 +5,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { LAYOUT_FILE, findRoot, layoutPath, type LayoutGroup } from "../src/layout.js";
 
-/** proto/vocab/layout.json, the contract every runtime's resolver is held to. */
+/** src/proto/vocab/layout.json, the contract every runtime's resolver is held to. */
 const contract = JSON.parse(
-  fs.readFileSync(fileURLToPath(new URL("../../../../proto/vocab/layout.json", import.meta.url)), "utf8"),
+  fs.readFileSync(fileURLToPath(new URL("../../../proto/vocab/layout.json", import.meta.url)), "utf8"),
 ) as {
   file: string;
   entries: Record<LayoutGroup, string[]>;

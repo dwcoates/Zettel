@@ -52,7 +52,7 @@ func sources(root string) ([]string, error) {
 // there are none.
 func realSources(t *testing.T) (string, []string) {
 	t.Helper()
-	root, err := filepath.Abs(filepath.Join("..", "..", ".."))
+	root, err := filepath.Abs(filepath.Join("..", "..", "..", ".."))
 	if err != nil {
 		t.Fatal(err)
 	}

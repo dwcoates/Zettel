@@ -10,7 +10,7 @@
 //     same value from its own entry tag.
 //   - Elisp is the module-set hash WatchDaemonEmacs.elisp_build states: the
 //     SHA-256 of `<module>\t<sha256 of src/emacs/lisp/<module>.el>\n` lines in src/emacs/lisp/loader.el's
-//     load order. proto/vocab/elisp-build.json holds Emacs and this package to
+//     load order. src/proto/vocab/elisp-build.json holds Emacs and this package to
 //     one answer.
 //
 // The ShimBundle guard is here too, because the shim's build is the one a

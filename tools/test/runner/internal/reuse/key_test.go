@@ -437,7 +437,7 @@ func TestParseIgnoredReadsEveryNULSeparatedPathBesideGitsOwnDirectory(t *testing
 	got := parseIgnored(".claude/emacs/\x00src/webapp/dist/\x00daemon/cmd/zettel/zettel\x00")
 
 	// Assert
-	want := Ignored{".git/", ".claude/emacs/", "src/webapp/dist/", "daemon/cmd/zettel/zettel"}
+	want := Ignored{".git/", ".claude/emacs/", "src/webapp/dist/", "src/daemon/cmd/zettel/zettel"}
 	if len(got) != len(want) {
 		t.Fatalf("parseIgnored = %v, want %v", got, want)
 	}

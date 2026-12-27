@@ -71,7 +71,7 @@ substatus that stands for the whole turn. The owner wants the status called
 ## Implementation notes
 
 - **The step and the line are the footer resolver's**
-  (`daemon/internal/resolve/footer/quietstretch.go`). Every AgentActivity item
+  (`src/daemon/internal/resolve/footer/quietstretch.go`). Every AgentActivity item
   arm is read through one table (`feedKinds`: label, step, whether the feed
   draws it) and every item oneof arm through another (`itemPhases`); unit
   tests pin that both cover the whole contract.

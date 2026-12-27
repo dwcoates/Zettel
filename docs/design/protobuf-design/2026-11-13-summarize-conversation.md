@@ -15,7 +15,7 @@ the summary is its own operation with its own bound.
   the vendor opening; the summarizer gets a bound sized from its own measured
   time.
 - Systems: `proto` (shim.v1), the shim (`agent-shim/claude/shim`), the daemon
-  (`daemon/internal/workspace`, `daemon/internal/shimclient`) and the
+  (`src/daemon/internal/workspace`, `src/daemon/internal/shimclient`) and the
   integration fakeshim. No frontend component: the compaction's phases already
   ride the session stream unchanged.
 - Non-additive: `StartSessionResume.carry_summary`,
@@ -71,7 +71,7 @@ WHY NOT the alternatives.
 CONSEQUENCES.
 - The daemon summarizes before every `StartSession` that carries a `compact`
   remediation or an owed summary
-  (`daemon/internal/workspace/owedstart.go`, `sessions.go` `askToStartSession`),
+  (`src/daemon/internal/workspace/owedstart.go`, `sessions.go` `askToStartSession`),
   under its own bound `DefaultSummarizeBound`, and labels a failure exactly as
   before (`compactionFailure` still reads the label's `compaction` marker),
   so `compaction_failed` answers and the vendor-start retry loop are unchanged.

@@ -7,7 +7,7 @@ import (
 	"unicode/utf8"
 )
 
-// The slash word's punctuation, as proto/vocab/slash-word.json spells it: a
+// The slash word's punctuation, as src/proto/vocab/slash-word.json spells it: a
 // slash word may follow OPENING in its whitespace-bounded run, and drops
 // CLOSING from its end. internal/vocab's slashword_test.go asserts both against
 // the file and runs every case it lists, which is what keeps the daemon, the
@@ -25,7 +25,7 @@ var commandName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_:.-]*$`)
 
 // SlashWords answers the slash words of TEXT, each without its slash, in order
 // of first appearance and without repeats, by the rule
-// proto/vocab/slash-word.json pins. A slash word's name is answered only when
+// src/proto/vocab/slash-word.json pins. A slash word's name is answered only when
 // it could name a command (commandName).
 func SlashWords(text string) []string {
 	var out []string

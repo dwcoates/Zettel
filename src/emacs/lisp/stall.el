@@ -11,7 +11,7 @@
 ;; as it is free, so the time between two runs of it, less the interval, is
 ;; how long the loop could not run it: the stall.  A stall at least
 ;; `zettel-workspace-stall-floor' long (the vocabulary's detection_floor_ms of
-;; `editor_stall', proto/vocab/latencies.json) is reported through
+;; `editor_stall', src/proto/vocab/latencies.json) is reported through
 ;; latency-report.el with the work that held the loop longest meanwhile
 ;; (stall-culprit.el), and recorded at INFO by that work's name, with the
 ;; processor time used and every unit that ran; anything

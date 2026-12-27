@@ -1,5 +1,5 @@
 // Command zettel-wsm-probe runs one build's side of the merge queue's
-// handover gate (daemon/internal/handovercheck) against a state file: the
+// handover gate (src/daemon/internal/handovercheck) against a state file: the
 // incumbent's or the successor's, each through the build's own wsm
 // (wsm/handoverprobe.go).
 //

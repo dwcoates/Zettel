@@ -3,8 +3,8 @@
 import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError, createRouterTransport } from "@connectrpc/connect";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Zettel } from "../../../../proto/gen/ts/zettel/v1/service_pb";
-import { ShowChatNodeResponseSchema, type ShowChatNodeResponse } from "../../../../proto/gen/ts/zettel/v1/endpoint_show_chat_node_pb";
+import { Zettel } from "../../../proto/gen/ts/zettel/v1/service_pb";
+import { ShowChatNodeResponseSchema, type ShowChatNodeResponse } from "../../../proto/gen/ts/zettel/v1/endpoint_show_chat_node_pb";
 import { spyLog } from "../log-spy.js";
 import { createZettelClient } from "../../src/rpc/client.js";
 import { sendGesture } from "../../src/rpc/gesture.js";

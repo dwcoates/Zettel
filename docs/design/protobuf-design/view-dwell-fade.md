@@ -54,7 +54,7 @@ unviewed colour when the user leaves before the dwell completes.
 - Why: a dwell drawn where the viewed marker would not follow (a running
   turn, `vendor_blocked`, an unread result under `idle_async`) would fade the
   name toward a grey it does not keep.
-- Ended (`daemon/internal/resolve/sidebar`) by any of:
+- Ended (`src/daemon/internal/resolve/sidebar`) by any of:
   - a viewed report (`SetViewed`), whether or not the report takes;
   - a stop (`StopViewDwell`);
   - the selection leaving the workspace (`SetSelected`, which ends the

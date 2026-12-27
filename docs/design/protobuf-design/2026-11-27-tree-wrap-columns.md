@@ -8,7 +8,7 @@ design, 2026-11-27.
 
 - The trees are wrapped in the WEBAPP only (`webapp/src/metaprompt-tree.ts`).
   The daemon's former wrapper (`treefmt`) was deleted; the daemon's feed
-  resolver parses trees (`daemon/internal/prose`) and never wraps. The
+  resolver parses trees (`src/daemon/internal/prose`) and never wraps. The
   tree-sitter-tldr grammar only parses.
 - The wrap budget is the bubble's pixel cap (`measureTreeWidth`, `body.ts`),
   never a column count. The metaprompt tells agents NOT to wrap lines.

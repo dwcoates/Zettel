@@ -36,8 +36,8 @@ import {
   type ReportedLatencyKind,
   type ReportedPageStall,
   type ReportLatenciesResponse,
-} from "../../../proto/gen/ts/zettel/v1/endpoint_report_latencies_pb";
-import type { WorkspaceRef } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
+} from "../../proto/gen/ts/zettel/v1/endpoint_report_latencies_pb";
+import type { WorkspaceRef } from "../../proto/gen/ts/workspace/v1/workspace_pb";
 import { createLogger } from "./log.js";
 import type { DaemonContext } from "./rpc/context.js";
 import { callUnary } from "./rpc/unary.js";

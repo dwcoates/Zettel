@@ -17,7 +17,7 @@
 # aborting on the first, because the rows are independent spellings of one rule.
 
 # Tests run only at background priority: re-exec once through tools/test/background.sh.
-[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/../../tools/test/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/../../../tools/test/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -uo pipefail
 
@@ -33,8 +33,8 @@ failures=0
 # package, and echoes its path.
 newFixture() {
     local root="$TMP/$1"
-    mkdir -p "$root/daemon/internal/frontend" "$root/src/webapp/src" "$root/src/sidecar/claude"
-    cat >"$root/daemon/internal/frontend/translate.go" <<'EOF'
+    mkdir -p "$root/src/daemon/internal/frontend" "$root/src/webapp/src" "$root/src/sidecar/claude"
+    cat >"$root/src/daemon/internal/frontend/translate.go" <<'EOF'
 package frontend
 
 import shimv1 "zettel/proto/shim/v1"
@@ -55,8 +55,8 @@ func New() *internalv1.Entry { return &internalv1.Entry{} }
 EOF
     # The daemon's read-only view of the store, importing only the
     # conversation vocabulary, as invariant I8 requires.
-    mkdir -p "$root/proto/src/storeread/v1"
-    cat >"$root/proto/src/storeread/v1/service.proto" <<'EOF'
+    mkdir -p "$root/src/proto/src/storeread/v1"
+    cat >"$root/src/proto/src/storeread/v1/service.proto" <<'EOF'
 syntax = "proto3";
 package storeread.v1;
 // The storage half lives in store/v1/store.proto and is never imported here.
@@ -86,7 +86,7 @@ root="$(newFixture clean)"
 expect 0 "a tree where only the producer imports the shim-side package is accepted" "$root"
 
 root="$(newFixture go-import)"
-cat >>"$root/daemon/internal/frontend/plane.go" <<'EOF'
+cat >>"$root/src/daemon/internal/frontend/plane.go" <<'EOF'
 package frontend
 
 import internalv1 "zettel/proto/store/v1"
@@ -96,7 +96,7 @@ EOF
 expect 1 "a daemon Go file importing the shim-side package is refused" "$root"
 
 root="$(newFixture write-validation-import)"
-cat >>"$root/daemon/internal/frontend/batch.go" <<'EOF'
+cat >>"$root/src/daemon/internal/frontend/batch.go" <<'EOF'
 package frontend
 
 import "zettel/protohelpers/storewrite"
@@ -113,7 +113,7 @@ EOF
 expect 1 "a webapp TypeScript file importing the shim-side package is refused" "$root"
 
 root="$(newFixture proto-import)"
-cat >>"$root/daemon/leak.proto" <<'EOF'
+cat >>"$root/src/daemon/leak.proto" <<'EOF'
 syntax = "proto3";
 package frontend.v1;
 import "store/v1/entry.proto";
@@ -124,7 +124,7 @@ expect 1 "a daemon-side proto importing the shim-side package is refused" "$root
 # package in the comments of the code that must not use it, so a gate that
 # punished the documentation would be deleted within a week.
 root="$(newFixture prose-only)"
-cat >>"$root/daemon/internal/frontend/note.go" <<'EOF'
+cat >>"$root/src/daemon/internal/frontend/note.go" <<'EOF'
 package frontend
 
 // The observation plane lives in zettel/proto/store/v1
@@ -135,7 +135,7 @@ EOF
 expect 0 "a daemon file that only mentions the shim-side package in prose is accepted" "$root"
 
 root="$(newFixture block-comment)"
-cat >>"$root/daemon/internal/frontend/block.go" <<'EOF'
+cat >>"$root/src/daemon/internal/frontend/block.go" <<'EOF'
 package frontend
 
 /*
@@ -152,14 +152,14 @@ expect 0 "a mention inside a block comment is accepted" "$root"
 # file and line a violation is reported at, a name grep must hand over intact,
 # a tree with no candidate at all, and a source grep cannot read.
 root="$(newFixture prefilter-location)"
-cat >>"$root/daemon/internal/frontend/plane.go" <<'EOF'
+cat >>"$root/src/daemon/internal/frontend/plane.go" <<'EOF'
 package frontend
 
 // The second line names store/v1 in prose only.
 import internalv1 "zettel/proto/store/v1"
 EOF
 out="$("$CHECK" "$root" 2>&1)"
-if grep -qx 'daemon/internal/frontend/plane.go:4: IMPORTS the conversation-shimside package' <<<"$out" &&
+if grep -qx 'src/daemon/internal/frontend/plane.go:4: IMPORTS the conversation-shimside package' <<<"$out" &&
        [ "$(grep -c 'IMPORTS' <<<"$out")" -eq 1 ]; then
     printf 'ok a prefiltered violation is reported at its own file and line, and its prose is not\n'
 else
@@ -168,7 +168,7 @@ else
 fi
 
 root="$(newFixture prefilter-spaced-name)"
-cat >>"$root/daemon/internal/frontend/odd name.go" <<'EOF'
+cat >>"$root/src/daemon/internal/frontend/odd name.go" <<'EOF'
 package frontend
 
 import internalv1 "zettel/proto/store/v1"
@@ -186,40 +186,40 @@ else
 fi
 
 root="$(newFixture prefilter-unreadable)"
-printf 'package frontend\n' >"$root/daemon/internal/frontend/locked.go"
-chmod 000 "$root/daemon/internal/frontend/locked.go"
+printf 'package frontend\n' >"$root/src/daemon/internal/frontend/locked.go"
+chmod 000 "$root/src/daemon/internal/frontend/locked.go"
 expect 2 "a source the grep cannot read fails the gate rather than passing it" "$root"
-chmod 644 "$root/daemon/internal/frontend/locked.go"
+chmod 644 "$root/src/daemon/internal/frontend/locked.go"
 
 root="$(newFixture storeread-store-import)"
-cat >>"$root/proto/src/storeread/v1/service.proto" <<'EOF'
+cat >>"$root/src/proto/src/storeread/v1/service.proto" <<'EOF'
 import "store/v1/endpoint_write_batch.proto";
 EOF
 expect 1 "a storeread proto importing the store's storage package is refused" "$root"
 
 root="$(newFixture storeread-other-import)"
-cat >>"$root/proto/src/storeread/v1/service.proto" <<'EOF'
+cat >>"$root/src/proto/src/storeread/v1/service.proto" <<'EOF'
 import "zettel/v1/service.proto";
 EOF
 expect 1 "a storeread proto importing any package but the conversation vocabulary is refused" "$root"
 
 root="$(newFixture storeread-missing)"
-rm -rf "$root/proto/src/storeread"
+rm -rf "$root/src/proto/src/storeread"
 expect 2 "a tree without the storeread package is a setup failure rather than a pass" "$root"
 
 # THE SUITE'S HALF AND THE REPOSITORY SCAN'S. The proto suite checks the
 # contract alone, and the scan hands the gate the sources it found naming a
 # package.
 root="$(newFixture contract-only)"
-printf 'package frontend\nimport internalv1 "zettel/proto/store/v1"\n' >"$root/daemon/internal/frontend/plane.go"
+printf 'package frontend\nimport internalv1 "zettel/proto/store/v1"\n' >"$root/src/daemon/internal/frontend/plane.go"
 expect 0 "--contract-only reads no daemon source" "$root" --contract-only
-cat >>"$root/proto/src/storeread/v1/service.proto" <<'EOF'
+cat >>"$root/src/proto/src/storeread/v1/service.proto" <<'EOF'
 import "store/v1/endpoint_write_batch.proto";
 EOF
 expect 1 "--contract-only still refuses a storeread proto importing the storage package" "$root" --contract-only
 
 root="$(newFixture candidates-from)"
-printf 'package frontend\nimport internalv1 "zettel/proto/store/v1"\n' >"$root/daemon/internal/frontend/odd name.go"
+printf 'package frontend\nimport internalv1 "zettel/proto/store/v1"\n' >"$root/src/daemon/internal/frontend/odd name.go"
 mkdir -p "$root/src/webapp/node_modules/x"
 printf 'import "store/v1/entry_pb.js";\n' >"$root/src/webapp/node_modules/x/i.ts"
 printf 'src/webapp/src/store.ts\nsrc/sidecar/claude/write.go\nsrc/webapp/node_modules/x/i.ts\nsrc/webapp/README.md\n' >"$TMP/clean.list"

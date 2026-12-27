@@ -3,7 +3,7 @@ package server
 // This file is what the server calls of the packages it answers for, each as an
 // interface of the methods it calls and no others, and what it is to them itself
 // (HostRelay, WorkspacePusher, DeployClients). cmd/zettel hands it the real ones. So the server links none of them, and a change to one reruns none of the
-// server's tests (daemon/AGENTS.md, "The daemon's components and their
+// server's tests (src/daemon/AGENTS.md, "The daemon's components and their
 // boundaries").
 
 import (

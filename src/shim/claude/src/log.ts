@@ -87,7 +87,7 @@ export interface ShimLogConfiguration {
   /**
    * The already-open warnings twin of `fd`, inherited from the daemon: where
    * every warn and error record goes, and only those
-   * (proto/vocab/log-warnings-sink.json).
+   * (src/proto/vocab/log-warnings-sink.json).
    */
   warningsFd: number;
   /** Authoritative, already-canonical workspace path supplied by the daemon. */
@@ -203,7 +203,7 @@ function requireContext(): RuntimeContext {
 /**
  * Resolve the process-startup persistence and mirror threshold. A level other
  * than info holds only inside the window `ZETTEL_LOG_LEVEL_UNTIL` names
- * (proto/vocab/log-level-window.json); an unknown level or a malformed window
+ * (src/proto/vocab/log-level-window.json); an unknown level or a malformed window
  * is a refusal.
  */
 function configuredLogLevel(nowMs: number): LevelSelection {

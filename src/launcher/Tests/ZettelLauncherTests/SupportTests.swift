@@ -9,12 +9,12 @@ let zettelRoot = URL(fileURLWithPath: #filePath)
     .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
 
 final class LogTests: XCTestCase {
-    /// The cross-language contract (proto/vocab/log-timestamp.json) holds
+    /// The cross-language contract (src/proto/vocab/log-timestamp.json) holds
     /// this renderer to the same answer as Go's, TypeScript's and elisp's.
     func testTheTimestampMatchesTheSharedContract() throws {
         // Arrange
         let vocab = try JSONSerialization.jsonObject(
-            with: Data(contentsOf: zettelRoot.appendingPathComponent("proto/vocab/log-timestamp.json"))) as! [String: Any]
+            with: Data(contentsOf: zettelRoot.appendingPathComponent("src/proto/vocab/log-timestamp.json"))) as! [String: Any]
         let example = vocab["example"] as! [String: Any]
         let instant = ISO8601DateFormatter.withFractionalSeconds.date(from: example["instant"] as! String)!
 
@@ -177,12 +177,12 @@ final class ConnectTests: XCTestCase {
     }
 }
 
-/// Asserted against proto/vocab/home.json, the contract every runtime's
+/// Asserted against src/proto/vocab/home.json, the contract every runtime's
 /// resolver shares.
 final class HomeTests: XCTestCase {
     func contract() throws -> [String: Any] {
         try JSONSerialization.jsonObject(
-            with: Data(contentsOf: zettelRoot.appendingPathComponent("proto/vocab/home.json"))) as! [String: Any]
+            with: Data(contentsOf: zettelRoot.appendingPathComponent("src/proto/vocab/home.json"))) as! [String: Any]
     }
 
     /// The contract's cases on this app's one platform.

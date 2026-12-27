@@ -19,10 +19,10 @@ import { afterEach, describe, expect, it } from "vitest";
 import { create } from "@bufbuild/protobuf";
 import { ConnectError, Code } from "@connectrpc/connect";
 
-import { SubmitPromptResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_submit_prompt_pb";
-import { SubmitPromptSuccessSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_submit_prompt_pb";
-import { SubmitPromptCommandPanelSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_submit_prompt_pb";
-import { PromptOrigin } from "../../../../proto/gen/ts/conversation/v1/prompt_origin_pb";
+import { SubmitPromptResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_submit_prompt_pb";
+import { SubmitPromptSuccessSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_submit_prompt_pb";
+import { SubmitPromptCommandPanelSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_submit_prompt_pb";
+import { PromptOrigin } from "../../../proto/gen/ts/conversation/v1/prompt_origin_pb";
 
 import { sharedMount, startHarness, type Harness } from "./harness";
 import { ROOT_FEED } from "./fake-daemon";

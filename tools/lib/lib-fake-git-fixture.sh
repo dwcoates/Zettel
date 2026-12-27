@@ -23,7 +23,7 @@
 # FIXTURE_SECOND (the commits; the second is master's tip). The fake must
 # already be the `git` on PATH.
 #
-# daemon/reposcans/selection fails any harness that hand-rolls one of these.
+# src/daemon/reposcans/selection fails any harness that hand-rolls one of these.
 
 LIB_FAKE_GIT_FIXTURE_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 

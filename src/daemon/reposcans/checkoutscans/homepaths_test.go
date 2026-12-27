@@ -26,7 +26,7 @@ var homePathKinds = []string{".go", ".ts", ".mjs", ".el", ".sh", ".swift", ".jso
 // homePathOwners may spell a default path: each runtime's one resolver, the
 // contract they share, the contract's shell harness, and the user guide, which
 // tells a person where their own files go.
-var homePathOwners = regexp.MustCompile(`^(proto/vocab/home\.json|src/logging/(go/zettelhome/[a-z_]+\.go|ts/home\.ts)|` +
+var homePathOwners = regexp.MustCompile(`^(src/proto/vocab/home\.json|src/logging/(go/zettelhome/[a-z_]+\.go|ts/home\.ts)|` +
 	`tools/lib/(test-)?lib-home\.sh|src/emacs/lisp/home\.el|src/launcher/Sources/ZettelLauncher/Home\.swift|docs/user/USER-GUIDE\.md)$`)
 
 // homePathExempt reports whether rel is never read: the rename's own tooling,
@@ -86,7 +86,7 @@ func TestNoFileButTheResolversSpellsADefaultHomePath(t *testing.T) {
 	if checked == 0 {
 		t.Fatal("no file was read; the scan checked nothing")
 	}
-	for _, owner := range []string{"proto/vocab/home.json", "tools/lib/lib-home.sh", "src/emacs/lisp/home.el"} {
+	for _, owner := range []string{"src/proto/vocab/home.json", "tools/lib/lib-home.sh", "src/emacs/lisp/home.el"} {
 		if !slices.Contains(files, owner) {
 			t.Errorf("%s, which owns the default paths, is no longer in the checkout: this scan's owners moved", owner)
 		}

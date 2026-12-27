@@ -54,12 +54,12 @@ row's markers, and each list had its own click.
   marker, the reviving shimmer, the unread turn end, the pull request and
   context inks of the when-column, and the memory block of the detail panel.
 - The daemon builds one row for every list already
-  (`daemon/internal/resolve/sidebar/rows.go`, `row`), and strips nothing per
+  (`src/daemon/internal/resolve/sidebar/rows.go`, `row`), and strips nothing per
   list, so no marker needs moving.
 - `frontend.v1.RosterBacklogRow.children` is dead: a move into the backlog
   clears the workspace's parent (owner ruling, 2026-12-01), and the daemon's
   `backlogSection` sets no children.
-  - Evidence (code): `daemon/internal/resolve/sidebar/sections.go`,
+  - Evidence (code): `src/daemon/internal/resolve/sidebar/sections.go`,
     `backlogSection`.
 
 - No status is added for a list. The approved mock drew a merged row with a
@@ -106,7 +106,7 @@ one concern, the roster row:
 - What: field 2 is reserved. A backlogged row is flat, as a merged and a
   closed row are.
 - Why: the sweep found nothing sets it (see the assumptions).
-- Consequences: `proto/helpers/go/rosterwalk`, `lisp/wire-roster.el` and the
+- Consequences: `src/proto/helpers/go/rosterwalk`, `lisp/wire-roster.el` and the
   webapp's keyed backlog rows no longer walk a backlogged row's children.
   The Backlog's count comment loses "nested family rows included".
 - Sweep of the rest of the concern: `RosterMergedRow` and `RosterClosedRow`
@@ -123,7 +123,7 @@ one concern, the roster row:
 - Webapp, unit (`webapp/test/sidebar/row.test.ts`): a row draws the same in
   every list; each click arm runs its gesture; `reopen` with `revert` offers
   the two choices; a double click renames only under `select`.
-- Daemon, unit (`daemon/internal/resolve/sidebar`): the click each kind of
+- Daemon, unit (`src/daemon/internal/resolve/sidebar`): the click each kind of
   workspace's row states.
 - Elisp, unit (`lisp/test-wire-roster.el`): the click decodes, and an
   unknown arm is refused.

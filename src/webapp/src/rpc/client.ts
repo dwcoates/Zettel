@@ -8,7 +8,7 @@
  * its own client would keep talking to the old one.
  */
 import { createClient, type Client, type Transport } from "@connectrpc/connect";
-import { Zettel } from "../../../../proto/gen/ts/zettel/v1/service_pb";
+import { Zettel } from "../../../proto/gen/ts/zettel/v1/service_pb";
 
 /** Every Zettel verb and stream, typed from the generated service. */
 export type ZettelClient = Client<typeof Zettel>;

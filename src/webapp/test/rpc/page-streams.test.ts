@@ -15,7 +15,7 @@ import { fakePageSeen, type FakePageSeen } from "../page-seen-fake.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError, createRouterTransport } from "@connectrpc/connect";
-import { Zettel } from "../../../../proto/gen/ts/zettel/v1/service_pb";
+import { Zettel } from "../../../proto/gen/ts/zettel/v1/service_pb";
 import type { MessageInitShape } from "@bufbuild/protobuf";
 import {
   PageAttachedSchema,
@@ -25,14 +25,14 @@ import {
   type UnsubscribePageRequest,
   type WatchPageRequest,
   type WatchPageResponse,
-} from "../../../../proto/gen/ts/zettel/v1/endpoint_watch_page_pb";
-import { DaemonStreamEndingSchema } from "../../../../proto/gen/ts/zettel/v1/daemon_stream_ending_pb";
-import { WatchFooterResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_watch_footer_pb";
-import { WatchTopbarResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_watch_topbar_pb";
-import { FooterViewSchema } from "../../../../proto/gen/ts/frontend/v1/footer_pb";
-import { TopbarViewSchema } from "../../../../proto/gen/ts/frontend/v1/topbar_pb";
-import { WorkspaceRefSchema } from "../../../../proto/gen/ts/workspace/v1/workspace_pb";
-import type { FailureKind } from "../../../../proto/gen/ts/frontend/v1/failure_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_watch_page_pb";
+import { DaemonStreamEndingSchema } from "../../../proto/gen/ts/zettel/v1/daemon_stream_ending_pb";
+import { WatchFooterResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_watch_footer_pb";
+import { WatchTopbarResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_watch_topbar_pb";
+import { FooterViewSchema } from "../../../proto/gen/ts/frontend/v1/footer_pb";
+import { TopbarViewSchema } from "../../../proto/gen/ts/frontend/v1/topbar_pb";
+import { WorkspaceRefSchema } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
+import type { FailureKind } from "../../../proto/gen/ts/frontend/v1/failure_pb";
 import type { FailureSink } from "../../src/failure/sink.js";
 import { createTicker } from "../../src/clock.js";
 import { createZettelClient } from "../../src/rpc/client.js";
@@ -49,8 +49,8 @@ import { feedDelivery } from "../../src/feed/feed-delivery.js";
 import { createListeners } from "../../src/listeners.js";
 import type { PresenceCause } from "../../src/presence.js";
 import { pageTimers } from "../../src/timers.js";
-import { FeedRowSchema, type FeedRow } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
-import { WatchFeedResponseSchema, type WatchFeedResponse } from "../../../../proto/gen/ts/zettel/v1/endpoint_watch_feed_pb";
+import { FeedRowSchema, type FeedRow } from "../../../proto/gen/ts/frontend/v1/feed_pb";
+import { WatchFeedResponseSchema, type WatchFeedResponse } from "../../../proto/gen/ts/zettel/v1/endpoint_watch_feed_pb";
 import { arrivingRow, feedId, push, pushScale, turnEndedRow, userPromptRow } from "../feed/harness.js";
 import { orderFor } from "../feed-order.js";
 import { frameQueue } from "../frame-queue.js";

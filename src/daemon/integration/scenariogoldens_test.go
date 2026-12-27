@@ -14,11 +14,11 @@ import (
 )
 
 // scenarioGoldensDir is the scenario goldens, from this package's directory.
-const scenarioGoldensDir = "../../tests/testdata/scenario-goldens"
+const scenarioGoldensDir = "../../../tests/testdata/scenario-goldens"
 
 // endToEndScenario is the scenario driven through a real daemon: it opens a
 // subagent's watch and carries session updates. Every scenario's projection is
-// proved in process (internal/scenariogolden, daemon/AGENTS.md "Projection
+// proved in process (internal/scenariogolden, src/daemon/AGENTS.md "Projection
 // goldens run in process"); this one proves the seam that projection cannot:
 // frames served by a shim process over its socket, routed by the daemon's own
 // watcher into its own feed and read back over its API.

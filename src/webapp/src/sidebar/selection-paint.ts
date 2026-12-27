@@ -17,12 +17,12 @@
  * THE SWITCH'S LATENCY RIDES THE SAME EDGE. When the select carried the
  * instant Emacs took the keystroke (RosterCurrentWorkspace
  * .switch_started_at_ms), the time from it to the paint is the
- * `switch_sidebar` latency (proto/vocab/latencies.json), measured on the
+ * `switch_sidebar` latency (src/proto/vocab/latencies.json), measured on the
  * host's wall clock the keystroke was stamped with (wall-latency.ts).
  */
-import { ReportedLatencyKind } from "../../../../proto/gen/ts/zettel/v1/endpoint_report_latencies_pb";
-import type { RosterCurrentWorkspace } from "../../../../proto/gen/ts/frontend/v1/sidebar_pb";
-import type { WorkspaceRef } from "../../../../proto/gen/ts/workspace/v1/workspace_pb";
+import { ReportedLatencyKind } from "../../../proto/gen/ts/zettel/v1/endpoint_report_latencies_pb";
+import type { RosterCurrentWorkspace } from "../../../proto/gen/ts/frontend/v1/sidebar_pb";
+import type { WorkspaceRef } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
 import { createLogger } from "../log.js";
 import { recordWallLatency } from "../wall-latency.js";
 

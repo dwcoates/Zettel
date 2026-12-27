@@ -161,11 +161,11 @@ func TestPartForReadsWhichPartALandingMovesFromItsPaths(t *testing.T) {
 		major bool
 		want  Part
 	}{
-		{name: "a proto edited, added or removed", paths: []string{"daemon/x.go", "proto/src/zettel/v1/a.proto"}, want: Minor},
+		{name: "a proto edited, added or removed", paths: []string{"daemon/x.go", "src/proto/src/zettel/v1/a.proto"}, want: Minor},
 		{name: "a proto renamed to another proto", paths: []string{"proto/a.proto", "proto/b.proto"}, want: Minor},
 		{name: "a proto renamed away from proto", paths: []string{"proto/a.proto", "proto/a.txt"}, want: Minor},
 		{name: "a file renamed into a proto", paths: []string{"proto/a.txt", "proto/a.proto"}, want: Minor},
-		{name: "generated bindings alone", paths: []string{"proto/gen/go/a.pb.go", "proto/gen/ts/a_pb.ts"}, want: Patch},
+		{name: "generated bindings alone", paths: []string{"src/proto/gen/go/a.pb.go", "src/proto/gen/ts/a_pb.ts"}, want: Patch},
 		{name: "no proto", paths: []string{"daemon/x.go", "docs/proto.md"}, want: Patch},
 		{name: "nothing changed", want: Patch},
 		{name: "a major asked for over a proto change", paths: []string{"proto/a.proto"}, major: true, want: Major},

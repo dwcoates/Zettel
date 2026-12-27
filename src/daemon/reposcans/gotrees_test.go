@@ -61,7 +61,7 @@ func TestEveryGoFileLiesInADeclaredGoTree(t *testing.T) {
 		t.Fatal("the repository holds no Go file; the walk read nothing")
 	}
 	if len(outside) > 0 {
-		t.Fatalf("no tree of roster.GoTrees holds these Go files, so daemon/reposcans/goscans never reads them; add their tree:\n%s", strings.Join(outside, "\n"))
+		t.Fatalf("no tree of roster.GoTrees holds these Go files, so src/daemon/reposcans/goscans never reads them; add their tree:\n%s", strings.Join(outside, "\n"))
 	}
 }
 

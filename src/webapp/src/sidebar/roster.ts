@@ -54,9 +54,9 @@ import {
   type RosterSectionCount,
   type RosterSectionHeader,
   type WorkspaceRoster,
-} from "../../../../proto/gen/ts/frontend/v1/sidebar_pb";
+} from "../../../proto/gen/ts/frontend/v1/sidebar_pb";
 import { changedStreams, type RosterStreamName, type RosterStreams } from "./roster-streams.js";
-import type { RepositoryRef, WorkspaceRef } from "../../../../proto/gen/ts/workspace/v1/workspace_pb";
+import type { RepositoryRef, WorkspaceRef } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
 import { clone, create, equals } from "@bufbuild/protobuf";
 import { childrenMatching, placeChildren, queryAll } from "../dom.js";
 import {

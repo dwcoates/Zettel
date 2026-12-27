@@ -25,7 +25,7 @@ from a pass in this gate and see which earlier run vouches for it.
     in this gate.
   - The daemon reads the runner's line
     `<suite>: reused a green run (inputs <key12>, passed <time> on <source>)`
-    (`daemon/internal/merge/testgate.go`), and the source text is the part
+    (`src/daemon/internal/merge/testgate.go`), and the source text is the part
     after `passed`.
   - The webapp's Tests tab draws the arm (`webapp/src/feed/merge/tests-tab.ts`);
     its `default: unreachableArm` would otherwise throw on the new arm, so the

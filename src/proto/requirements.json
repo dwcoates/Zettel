@@ -44,7 +44,7 @@
     {
       "id": "protoc",
       "kind": "program",
-      "why": "compiles proto/src into the generated Go and TypeScript bindings (make -C proto all)",
+      "why": "compiles src/proto/src into the generated Go and TypeScript bindings (make -C proto all)",
       "profile": "dev",
       "platforms": [
         "darwin",
@@ -62,7 +62,7 @@
     {
       "id": "protoc-gen-go",
       "kind": "program",
-      "why": "the Go protobuf plugin, pinned to the version proto/Makefile checks the generated headers against",
+      "why": "the Go protobuf plugin, pinned to the version src/proto/Makefile checks the generated headers against",
       "profile": "dev",
       "platforms": [
         "darwin",
@@ -82,7 +82,7 @@
     {
       "id": "protoc-gen-connect-go",
       "kind": "program",
-      "why": "the Connect Go plugin, pinned to the version proto/Makefile names",
+      "why": "the Connect Go plugin, pinned to the version src/proto/Makefile names",
       "profile": "dev",
       "platforms": [
         "darwin",

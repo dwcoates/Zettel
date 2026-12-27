@@ -49,7 +49,7 @@ var retiredSuite = &testrunv1.TestSelection{Target: &testrunv1.TestSelection_Sui
 
 // mergePackage is every test of a Go package the harness's tree holds.
 var mergePackage = &testrunv1.TestSelection{Target: &testrunv1.TestSelection_GoPackage{GoPackage: &testrunv1.TestSelectionGoPackage{
-	PackageDir: "daemon/internal/merge", Tests: &testrunv1.TestSelectionGoPackage_All{All: &testrunv1.TestSelectionGoAllTests{}}}}}
+	PackageDir: "src/daemon/internal/merge", Tests: &testrunv1.TestSelectionGoPackage_All{All: &testrunv1.TestSelectionGoAllTests{}}}}}
 
 // rerunHarness is a harness whose tree holds the test-all harness script.
 func rerunHarness(t *testing.T, list rerunLister) (harness, *bytes.Buffer) {

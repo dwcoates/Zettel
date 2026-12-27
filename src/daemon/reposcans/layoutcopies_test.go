@@ -21,7 +21,7 @@ import (
 // landing moves a directory by rewriting .zettel/layout.json, under a daemon,
 // shim and Emacs that already run; a path one of them compiled in is one the
 // landing cannot rewrite. Each runtime asks its resolver of
-// proto/vocab/layout.json instead.
+// src/proto/vocab/layout.json instead.
 
 // layoutCopies is every file that may hold a listed location as written, with
 // the entries it may and why. An allowance nothing uses fails the scan.
@@ -29,8 +29,8 @@ var layoutCopies = map[string]struct {
 	entries []string
 	why     string
 }{
-	"daemon/internal/deploy/builder.go": {[]string{"daemon"}, "the staged paths under build-frontend.sh's --out, an interface the layout does not move"},
-	"daemon/internal/server/assets.go":  {[]string{"images"}, "the page bundle's own assets/ directory, not the checkout's images"},
+	"src/daemon/internal/deploy/builder.go": {[]string{"daemon"}, "the staged paths under build-frontend.sh's --out, an interface the layout does not move"},
+	"src/daemon/internal/server/assets.go":  {[]string{"images"}, "the page bundle's own assets/ directory, not the checkout's images"},
 	"src/emacs/lisp/spell.el":           {[]string{"requirements_manifest"}, "the Emacs layer's own manifest, beside its modules"},
 	"config.el":                         {[]string{"doom"}, "a Doom configuration's entry, read only as Emacs starts"},
 	"doctor.el":                         {[]string{"doom"}, "doom doctor's entry, run from the checkout as it stands"},
@@ -53,7 +53,7 @@ func layoutScanned(rel string) bool {
 	if slices.Contains(layoutScripts, rel) {
 		return true
 	}
-	for _, outside := range []string{"proto/gen/", "tools/test/", "tests/e2e/", "daemon/integration/", "daemon/reposcans/", "docs/", "src/emacs/lisp/testsupport/"} {
+	for _, outside := range []string{"src/proto/gen/", "tools/test/", "tests/e2e/", "src/daemon/integration/", "src/daemon/reposcans/", "docs/", "src/emacs/lisp/testsupport/"} {
 		if strings.HasPrefix(rel, outside) {
 			return false
 		}
@@ -228,7 +228,7 @@ func layoutLocations(t *testing.T, root string) map[string]string {
 
 func TestNoRunningComponentCompilesInALayoutLocation(t *testing.T) {
 	// Arrange
-	root, err := filepath.Abs("../..")
+	root, err := filepath.Abs("../../..")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -291,26 +291,26 @@ func TestNoRunningComponentCompilesInALayoutLocation(t *testing.T) {
 }
 
 func TestCopiedEntriesFindsEveryWayAPathIsWritten(t *testing.T) {
-	locations := map[string]string{"vocab": "proto/vocab", "elisp": "lisp", "metaprompt": "harness/metaprompt/base.md"}
+	locations := map[string]string{"vocab": "src/proto/vocab", "elisp": "lisp", "metaprompt": "harness/metaprompt/base.md"}
 	for _, tc := range []struct {
 		name, rel, src string
 		want           []string
 	}{
-		{"a Go literal", "a.go", `package a; var p = "proto/vocab"`, []string{"vocab"}},
+		{"a Go literal", "a.go", `package a; var p = "src/proto/vocab"`, []string{"vocab"}},
 		{"a Go literal beneath the location", "a.go", `package a; var p = "../../lisp/core.el"`, []string{"elisp"}},
 		{"Go join segments after a root", "a.go", `package a; var p = filepath.Join(root, "proto", "vocab", "x.json")`, []string{"vocab"}},
 		{"a Go join of a single word", "a.go", `package a; var p = filepath.Join(root, "lisp")`, []string{"elisp"}},
 		{"a lone Go word", "a.go", `package a; var p = "lisp"`, nil},
-		{"a Go comment", "a.go", "package a // proto/vocab", nil},
-		{"Go prose", "a.go", `package a; var p = "read proto/vocab first"`, nil},
+		{"a Go comment", "a.go", "package a // src/proto/vocab", nil},
+		{"Go prose", "a.go", `package a; var p = "read src/proto/vocab first"`, nil},
 		{"a TypeScript literal", "a.ts", `const p = "harness/metaprompt/base.md";`, []string{"metaprompt"}},
 		{"TypeScript join segments", "a.ts", `path.join(root, "proto", "vocab")`, []string{"vocab"}},
-		{"a TypeScript comment", "a.ts", `// "proto/vocab"` + "\n" + `/* 'lisp/x' */`, nil},
+		{"a TypeScript comment", "a.ts", `// "src/proto/vocab"` + "\n" + `/* 'lisp/x' */`, nil},
 		{"an elisp literal", "a.el", `(load "lisp/core.el")`, []string{"elisp"}},
 		{"an elisp expansion of a single word", "a.el", `(expand-file-name "lisp" root)`, []string{"elisp"}},
-		{"an elisp comment and docstring", "a.el", ";; \"proto/vocab\"\n(defvar a nil \"Under proto/vocab now.\")", nil},
-		{"a shell path beneath the checkout", "bin/x", `cat "$MODULE_DIR/proto/vocab/x.json"`, []string{"vocab"}},
-		{"a shell comment and message", "bin/x", "# $ROOT/proto/vocab\ndie \"run $ROOT/lisp/x\"", nil},
+		{"an elisp comment and docstring", "a.el", ";; \"src/proto/vocab\"\n(defvar a nil \"Under src/proto/vocab now.\")", nil},
+		{"a shell path beneath the checkout", "bin/x", `cat "$MODULE_DIR/src/proto/vocab/x.json"`, []string{"vocab"}},
+		{"a shell comment and message", "bin/x", "# $ROOT/src/proto/vocab\ndie \"run $ROOT/lisp/x\"", nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			// Act

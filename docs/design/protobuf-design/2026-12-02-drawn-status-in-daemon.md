@@ -46,7 +46,7 @@ One increment: the roster's wait arms and the child mark's arm comment.
 - CONSEQUENCES:
   - The daemon resolves the drawn arm in one function,
     `zettel.internal.resolve.sidebar.drawnArm()`
-    (`daemon/internal/resolve/sidebar/status.go`), which every status output
+    (`src/daemon/internal/resolve/sidebar/status.go`), which every status output
     is built from: the row's status (`setStatus`) and the mark handed to the
     children tracker (`markOf` → `MarkSink` → `frontend.v1.FeedChildMark`).
     `TestOnlyDrawnArmProjectsTheFootersStep` pins `projectArm` to that one

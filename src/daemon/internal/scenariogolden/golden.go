@@ -7,7 +7,7 @@
 // (inprocess_test.go), which runs the real session watcher and the real feed
 // resolver with no daemon, shim process, repository or log file and carries
 // every scenario, and the end-to-end check through a real daemon
-// (daemon/integration/scenariogoldens_test.go), which carries one or two to
+// (src/daemon/integration/scenariogoldens_test.go), which carries one or two to
 // prove the shim-to-watcher-to-feed routing seam. One drive loop serves both,
 // so the two cannot drift.
 package scenariogolden

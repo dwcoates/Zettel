@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { create } from "@bufbuild/protobuf";
 import { ASK_HINT_ATTRIBUTE, drawAskHint } from "../../../src/feed/asks/hint.js";
 import { drawFeedPermission } from "../../../src/feed/asks/permission.js";
-import { FeedPermissionSchema } from "../../../../../proto/gen/ts/frontend/v1/feed_pb";
+import { FeedPermissionSchema } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 import { askHarness } from "./harness.js";
 
 describe("drawAskHint", () => {

@@ -1341,7 +1341,7 @@ export class TurnEngine {
    * agent that is gone and report `delivered` for a delivery that reached
    * nobody. A non-main target the live table no longer holds is therefore
    * refused `unknown_agent` -- the same arm a stop addressed to it answers --
-   * which the daemon relays BY NAME (daemon/ERROR-ARMS.md, "Interrupt /
+   * which the daemon relays BY NAME (src/daemon/ERROR-ARMS.md, "Interrupt /
    * AnswerPermission / AnswerQuestion").
    */
   private answer(

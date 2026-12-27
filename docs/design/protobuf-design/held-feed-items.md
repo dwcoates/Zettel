@@ -84,7 +84,7 @@ owner was not asked about protobuf shapes.
   head (success or error) settles it.
 - A held prompt is held from the moment the prompt queue holds it until its
   acceptance mirror is drawn (the `mirrorAccepted` call in
-  daemon/internal/promptqueue/deliver.go and join.go), which settles it. A
+  src/daemon/internal/promptqueue/deliver.go and join.go), which settles it. A
   mirror taken back down (a delivery refused for lack of a session) un-settles
   it in the same publication that removes the row.
 - A held offer is held while it is posed. It never settles: answering or

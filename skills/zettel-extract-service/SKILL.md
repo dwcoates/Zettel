@@ -22,7 +22,7 @@ description: 'Load BEFORE moving any part of the Zettel daemon into an auxiliary
   - Rank packages by importers and imports with `go list` over `daemon`.
   - Read each candidate's package doc.
   - List the tables it reads and writes.
-  - `go list -deps ./internal/<pkg> | grep proto/` shows which proto packages a candidate already pulls in, which is the work the extraction must undo.
+  - `go list -deps ./internal/<pkg> | grep src/proto/` shows which proto packages a candidate already pulls in, which is the work the extraction must undo.
 - Group related mechanisms into one service rather than one service each:
   - One Resource Manager for the process collectors, the storage sweep and the worktree reaper.
   - One Watcher for every watcher of an outside system (Slack threads, pull requests, the Slack emoji initiator).
@@ -32,7 +32,7 @@ description: 'Load BEFORE moving any part of the Zettel daemon into an auxiliary
 Each is stated in an AGENTS.md. This skill names them and points there.
 
 - Frontends (Emacs, the webapp, the launcher) connect only to the daemon, never to a service: `AGENTS.md`, section "Frontends connect only to the daemon; auxiliary services sit behind it".
-- Each service has its own isolated proto package, which holds both directions, and never imports a core package: `proto/AGENTS.md`, section "An auxiliary service's protos are its own, and import no core package".
+- Each service has its own isolated proto package, which holds both directions, and never imports a core package: `src/proto/AGENTS.md`, section "An auxiliary service's protos are its own, and import no core package".
 - A service's Go dependency closure, its database access, its calls into the daemon, its socket and its recovery: `src/services/AGENTS.md`, section "An auxiliary service is isolated from the daemon".
 - Passthrough: for a feature a service owns, the daemon holds no business logic. It exposes the public API in the core protos, translates each message one to one into the service's own respelled messages, and forwards it. The mirrored messages are intentional and are never consolidation candidates for the DRY rule.
 
@@ -59,8 +59,8 @@ Each is stated in an AGENTS.md. This skill names them and points there.
 - The persistent-wifi service is the example of the wiring in step 5:
   - `src/services/wifi`
   - `src/services/wifi/internal/persistentwifi`
-  - `daemon/internal/wifirpc` (the daemon's client) and `src/services/wifi/internal/wifirpc` (the server)
+  - `src/daemon/internal/wifirpc` (the daemon's client) and `src/services/wifi/internal/wifirpc` (the server)
   - the record in `docs/design/protobuf-design/persistent-wifi.md` section 15
   - `src/services/wifi/AGENTS.md`
 - Its closure still imports `zettel.v1` through `src/services/wifi/internal/persistentwifi` and `src/services/wifi/internal/wifirpc`, which breaks the proto contract. That is being fixed, so copy its wiring and not that import.
-- The chess board service is the example whose closure is clean (it imports only its own `chessboard.v1`), and the example of a service with a change watch: `src/services/chessboard`, `src/services/chessboard/internal/chessboard`, the daemon's passthrough `daemon/internal/chessboardrpc`, and the record `docs/design/protobuf-design/chessboard.md`. What every service's command shares is `src/shared/servicemain` (listener, build report, metrics logging) and `src/shared/h2cserver` (the Connect server over h2c with its drain); a harness starts each over a socket it hands over through `startServiceOnSocket` (`daemon/integration/harness/serviceonsocket.go`).
+- The chess board service is the example whose closure is clean (it imports only its own `chessboard.v1`), and the example of a service with a change watch: `src/services/chessboard`, `src/services/chessboard/internal/chessboard`, the daemon's passthrough `src/daemon/internal/chessboardrpc`, and the record `docs/design/protobuf-design/chessboard.md`. What every service's command shares is `src/shared/servicemain` (listener, build report, metrics logging) and `src/shared/h2cserver` (the Connect server over h2c with its drain); a harness starts each over a socket it hands over through `startServiceOnSocket` (`src/daemon/integration/harness/serviceonsocket.go`).

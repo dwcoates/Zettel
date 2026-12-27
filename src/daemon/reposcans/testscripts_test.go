@@ -183,8 +183,8 @@ func TestUnrunTestScripts(t *testing.T) {
 		want     []string
 	}{
 		{name: "a suite's own script", found: []string{"bin/test-h.sh", ".githooks/test-o.sh"}},
-		{name: "a script no suite runs", found: []string{"proto/scripts/test-x.sh"},
-			want: []string{"proto/scripts/test-x.sh: no suite runs it; add it to roster.Suites, or to roster.NotSuites with why"}},
+		{name: "a script no suite runs", found: []string{"src/proto/scripts/test-x.sh"},
+			want: []string{"src/proto/scripts/test-x.sh: no suite runs it; add it to roster.Suites, or to roster.NotSuites with why"}},
 		{name: "test files of a vitest package and an ERT directory", found: []string{"web/scripts/a.test.mjs", "lisp/test-a.el"}},
 		{name: "a test file outside every vitest package", found: []string{"webby/a.test.ts"},
 			want: []string{"webby/a.test.ts: no suite runs it; add it to roster.Suites, or to roster.NotSuites with why"}},

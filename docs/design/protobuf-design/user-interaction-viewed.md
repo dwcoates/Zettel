@@ -118,7 +118,7 @@ roster row's markers.
 - WHY: during a handover the daemon that takes a click may not serve the
   workspace the link was followed in, and only the serving daemon knows whether
   the user has seen its latest turn. The store refuses a view written by any
-  other (`daemon/internal/wsm/servedwrite.go`), so the click is told to the one
+  other (`src/daemon/internal/wsm/servedwrite.go`), so the click is told to the one
   that serves the workspace (`server.tellLinkFollowed`).
 - WHY AN INSTANT, when every other arm is stamped as it arrives: the click is
   answered before the other daemon is told, so the telling can arrive after the

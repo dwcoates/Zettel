@@ -13,20 +13,20 @@ CHECKED on the answer rather than hoped for. The call answers a name and a
 shorter second one, and the first that keeps the limit is taken. An answer with
 both over the limit is handed back to the model to shorten through `workspace-name-shorten.md`; if the
 shortened answer is still over, it is taken anyway. The rule itself lives in
-`daemon/internal/workspace/naming.go`.
+`src/daemon/internal/workspace/naming.go`.
 
 Each chat question longer than a few words is ABBREVIATED for the sidebar's
 branch outline through `chat-question-abbreviation.md`: one to six words in
-sentence case, checked on the answer (`daemon/internal/chat/abbreviate.go`).
+sentence case, checked on the answer (`src/daemon/internal/chat/abbreviate.go`).
 The outline draws the whole question until the abbreviation arrives. A chat
 thread has no separate title: its NAME is its first question's abbreviation
-(`daemon/internal/chat/naming.go`), "Loading…" until that arrives. The fake
+(`src/daemon/internal/chat/naming.go`), "Loading…" until that arrives. The fake
 vendor recognizes that file by its first line, "Abbreviate the chat question".
 
 Each web link a settled response names is stored as one of the workspace's
 links under a title from `workspace-link-titles.md`: brief, specific to what
 the link is of, and distinct from the workspace's other links, which the same
-call may retitle (`daemon/internal/workspace/linktitles.go`). The fake vendor
+call may retitle (`src/daemon/internal/workspace/linktitles.go`). The fake vendor
 recognizes it by its first line, "Title the links of a workspace's link menu".
 
 **This directory is doom's own policy, not everyone's.** These files are the

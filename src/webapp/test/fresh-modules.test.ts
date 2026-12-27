@@ -6,7 +6,7 @@ import { resetAppModules } from "./fresh-modules.js";
 
 const importLog = async (): Promise<unknown> => (await import("../src/log.js")).createLogger;
 const importDescriptor = async (): Promise<unknown> =>
-  (await import("../../../proto/gen/ts/zettel/v1/endpoint_client_log_pb")).ClientLogResponseSchema;
+  (await import("../../proto/gen/ts/zettel/v1/endpoint_client_log_pb")).ClientLogResponseSchema;
 
 describe("resetAppModules", () => {
   it("evaluates an app module afresh at its next import", async () => {

@@ -85,7 +85,7 @@ func TestTheStoreRefusesWhatIsNotARecord(t *testing.T) {
 	}{
 		{"unreadable JSON", "{", "is not a pass record"},
 		{"another version", `{"version": 99, "suite": "lock", "key": "` + keyA + `"}`, "record version 99"},
-		{"another suite's record", `{"version": 1, "suite": "daemon", "key": "` + keyA + `"}`, "records daemon/"},
+		{"another suite's record", `{"version": 1, "suite": "daemon", "key": "` + keyA + `"}`, "records src/daemon/"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

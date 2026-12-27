@@ -80,7 +80,7 @@ func TestEveryServiceThatRunsAUsersProgramIsGivenThePath(t *testing.T) {
 		Requirements []serviceEntry `json:"requirements"`
 	}
 	if err := json.Unmarshal(raw, &manifest); err != nil {
-		t.Fatalf("decode daemon/requirements.json: %v", err)
+		t.Fatalf("decode src/daemon/requirements.json: %v", err)
 	}
 
 	// Act
@@ -91,7 +91,7 @@ func TestEveryServiceThatRunsAUsersProgramIsGivenThePath(t *testing.T) {
 		t.Fatalf("scan the service commands: %v", err)
 	}
 	if len(violations) > 0 {
-		t.Fatalf("a service runs a program of the user's on the service manager's bare PATH; name PATH in its env_passthrough (daemon/requirements.json):\n%s", strings.Join(violations, "\n"))
+		t.Fatalf("a service runs a program of the user's on the service manager's bare PATH; name PATH in its env_passthrough (src/daemon/requirements.json):\n%s", strings.Join(violations, "\n"))
 	}
 }
 

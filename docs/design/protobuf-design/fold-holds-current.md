@@ -17,7 +17,7 @@ Contract changes are pre-approved by the owner (2026-10-13 ruling: decide and ca
 
 2. `zettel.v1.UpdateSidebarViewError` gains `holds_current = 4`, and the superseded `zettel.v1.FoldRepositoryError` gains `holds_current = 2`.
    - Why: the roster can be a push behind a switch, so the daemon refuses the collapse itself. The roster arm stops the gesture, and the refusal stops a stale page.
-   - Consequence: the daemon's one fold path (`daemon/internal/workspace/foldrepository.go`, `foldTabs`) checks the current workspace under the selection lock (`verbs.selection`), the same lock `selectCurrent` holds. A switch racing the collapse is then wholly before or wholly after the check.
+   - Consequence: the daemon's one fold path (`src/daemon/internal/workspace/foldrepository.go`, `foldTabs`) checks the current workspace under the selection lock (`verbs.selection`), the same lock `selectCurrent` holds. A switch racing the collapse is then wholly before or wholly after the check.
    - Consequence: the rule covers subsections as well as repositories. The owner asked about repositories, but the two folds share one path and one effect (tabs hidden, sessions stood down).
 
 ## Update (2026-11-09): a collapse lands the user

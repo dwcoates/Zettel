@@ -42,12 +42,12 @@ import { create } from "@bufbuild/protobuf";
 import {
   ReadMergeTestsRunOutputRequestSchema,
   ReadMergeTestsRunOutputResponseSchema,
-} from "../../../../../proto/gen/ts/zettel/v1/endpoint_read_merge_tests_run_output_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_read_merge_tests_run_output_pb";
 import type {
   FeedId,
   FeedMergeTestsRunOutput,
   FeedMergeTestsRunPaintedOutput,
-} from "../../../../../proto/gen/ts/frontend/v1/feed_pb";
+} from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 import { createLogger } from "../../log.js";
 import type { AppContext } from "../../rpc/context.js";
 import { controlCall } from "../../rpc/control-call.js";

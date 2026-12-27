@@ -41,7 +41,7 @@ import (
 //
 // An arm the rpc's error message does not carry is not a bug in the mapping: it
 // is a refusal the CONTRACT has no arm for yet, and it answers through
-// UnlandedArm with a row in daemon/ERROR-ARMS.md.
+// UnlandedArm with a row in src/daemon/ERROR-ARMS.md.
 
 // refusal is one component refusal, normalized: which arm the contract owes it,
 // why, whether it is an unknown-id refusal, and the values the arm's own fields

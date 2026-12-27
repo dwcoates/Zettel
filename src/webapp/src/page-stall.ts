@@ -1,7 +1,7 @@
 /**
  * page-stall — HOW LONG THIS PAGE'S MAIN THREAD STALLED WHILE SOMEONE SAW IT.
  *
- * `page_stall` (proto/vocab/latencies.json): the page paints nothing and
+ * `page_stall` (src/proto/vocab/latencies.json): the page paints nothing and
  * answers nothing while its main thread is busy. A steady sampling timer runs
  * every `PAGE_STALL_INTERVAL_MS`; the time between two runs, less the
  * interval, is how long the thread could not run it. A stall of at least
@@ -17,7 +17,7 @@
  * A GAP PAST `PAGE_STALL_UNCLASSIFIED_MS` IS NOT A STALL: the host slept, or
  * WebKit suspended the view. It is recorded at info and reported as nothing.
  */
-import type { PageStallCulprit } from "../../../proto/gen/ts/zettel/v1/endpoint_report_latencies_pb";
+import type { PageStallCulprit } from "../../proto/gen/ts/zettel/v1/endpoint_report_latencies_pb";
 import { createLogger } from "./log.js";
 import type { Presence } from "./presence.js";
 import { pageStallCulprit } from "./page-stall-culprit.js";

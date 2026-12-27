@@ -25,7 +25,7 @@ read off the turns' `closed_at`.
   editor's jump takes rows whose arm is `done` and picks the latest instant.
   A workspace whose next turn already runs is excluded by its arm.
 - Consequences:
-  - The daemon's row resolver (`daemon/internal/resolve/sidebar/rows.go`)
+  - The daemon's row resolver (`src/daemon/internal/resolve/sidebar/rows.go`)
     sets it from `rec.LastTurnEndedAt`, beside `lastSelected`.
   - The editor's roster decode (`lisp/wire-roster.el`) carries it.
   - The webapp ignores it; nothing draws it.

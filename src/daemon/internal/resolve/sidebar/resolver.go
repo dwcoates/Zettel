@@ -342,7 +342,7 @@ func (r *resolver) assertArm(arm string, log dlog.Logger) {
 		dlog.Context{
 			"arm":                 arm,
 			"invariant_violation": "roster_status has no row for the arm",
-			"remediation":         "add the arm to proto/vocab/render-colors.json",
+			"remediation":         "add the arm to src/proto/vocab/render-colors.json",
 		})
 }
 

@@ -16,7 +16,7 @@ func TestTheHostListsAWholeRunByOneCommandAndANarrowedOneAlone(t *testing.T) {
 	asked := filepath.Join(t.TempDir(), "asked")
 	t.Setenv("ASKED", asked)
 	commandtest.OnPath(t, "go", "#!/bin/sh\necho \"$GOWORK $*\" >> \"$ASKED\"\n")
-	write(t, repo, "daemon/go.mod", "module zettel/daemon\n")
+	write(t, repo, "src/daemon/go.mod", "module zettel/daemon\n")
 	seats := &seatLedger{}
 	narrowed, whole := hostGoLists(repo, seats)
 	daemon := filepath.Join(repo, "daemon")

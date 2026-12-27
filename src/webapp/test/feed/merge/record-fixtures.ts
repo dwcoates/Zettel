@@ -3,13 +3,13 @@
  * it. NOT A SUITE — vitest collects only `*.test.ts`.
  */
 import { create, type MessageInitShape } from "@bufbuild/protobuf";
-import { FeedMergeSchema, FeedRowSchema, type FeedRow } from "../../../../../proto/gen/ts/frontend/v1/feed_pb";
+import { FeedMergeSchema, FeedRowSchema, type FeedRow } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 import {
   MergeRecordSchema,
   type MergeRecord,
   type MergeStepSchema,
   type MergeTabSchema,
-} from "../../../../../proto/gen/ts/frontend/v1/merge_record_pb";
+} from "../../../../proto/gen/ts/frontend/v1/merge_record_pb";
 import { branchLineInit } from "../branch-line.js";
 import { orderFor } from "../../feed-order.js";
 import { id } from "./fixtures.js";

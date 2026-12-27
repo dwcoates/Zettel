@@ -71,7 +71,7 @@ import type {
   FooterTokensCell,
   FooterTokensCellInput,
   FooterTokensCellVerdict,
-} from "../../../../proto/gen/ts/frontend/v1/footer_pb";
+} from "../../../proto/gen/ts/frontend/v1/footer_pb";
 import {
   STATUS_WAVE_ATTRIBUTE,
   STATUS_WAVE_LETTER_CLASS,

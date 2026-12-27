@@ -40,9 +40,9 @@
  * because it was asked for at the summary's token and answered another, never
  * by comparing the two.
  */
-import { ListMergedWorkspacesResponseSchema, type ListMergedWorkspacesResponse } from "../../../../proto/gen/ts/zettel/v1/endpoint_list_merged_workspaces_pb";
-import type { RosterMergedRow } from "../../../../proto/gen/ts/frontend/v1/sidebar_pb";
-import type { RepositoryRef } from "../../../../proto/gen/ts/workspace/v1/workspace_pb";
+import { ListMergedWorkspacesResponseSchema, type ListMergedWorkspacesResponse } from "../../../proto/gen/ts/zettel/v1/endpoint_list_merged_workspaces_pb";
+import type { RosterMergedRow } from "../../../proto/gen/ts/frontend/v1/sidebar_pb";
+import type { RepositoryRef } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
 import { queryAll } from "../dom.js";
 import { errorCause } from "../error-cause.js";
 import { drawWalkControl, setWalkLoading } from "../feed/walk-control.js";

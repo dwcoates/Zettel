@@ -19,7 +19,7 @@ import (
 	"zettel/daemon/reposcans/internal/sourcescan"
 )
 
-// THE DAEMON'S COMPONENTS AND THEIR BOUNDARIES (daemon/components.json). The
+// THE DAEMON'S COMPONENTS AND THEIR BOUNDARIES (src/daemon/components.json). The
 // map assigns each package to one component; these rules hold the boundaries
 // that already stand, so none decays while the rest are being cut
 // (docs/optimization/decomposition/PLAN.md).
@@ -50,7 +50,7 @@ func mapName(imported string) (string, bool) {
 	return "", false
 }
 
-// componentMap is daemon/components.json.
+// componentMap is src/daemon/components.json.
 type componentMap struct {
 	About      string `json:"about"`
 	Components map[string]struct {
@@ -397,7 +397,7 @@ func TestTheDaemonsComponentBoundariesHold(t *testing.T) {
 		t.Fatal("the component map names no foundation, no closed package, no contract or no package kept apart, so the rule holds nothing")
 	}
 	if len(violations) > 0 {
-		t.Fatalf("the daemon's component boundaries (daemon/components.json) are broken:\n%s", strings.Join(violations, "\n"))
+		t.Fatalf("the daemon's component boundaries (src/daemon/components.json) are broken:\n%s", strings.Join(violations, "\n"))
 	}
 }
 

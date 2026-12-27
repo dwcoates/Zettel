@@ -1,7 +1,7 @@
 /**
  * engine/update-gaps.ts — how long the vendor SDK is silent between two
  * consecutive messages while a prompt of the shim's runs
- * (proto/vocab/latencies.json `vendor_update_gap`).
+ * (src/proto/vocab/latencies.json `vendor_update_gap`).
  *
  * The footer reads `waiting` once the vendor has been silent past a threshold
  * (daemon footer `DefaultVendorSilence`); the distribution of these gaps, as

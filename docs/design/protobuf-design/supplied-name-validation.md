@@ -41,5 +41,5 @@ create's `internal` cause instead of a typed refusal that named the bad name.
   - The editor's hand-written codec
     (`~/.config/doom/modules/app/zettel/lisp/wire-verbs.el`) decodes the
     arm, and `zettel-workspace-verbs--create-refusal-sentence` words it.
-  - No row goes in `daemon/ERROR-ARMS.md`, because that ledger holds only
+  - No row goes in `src/daemon/ERROR-ARMS.md`, because that ledger holds only
     unlanded arms.

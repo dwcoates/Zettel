@@ -191,10 +191,10 @@ func TestALandingsOwnChangesDecideTheIncrement(t *testing.T) {
 		changed []string
 		want    string
 	}{
-		{name: "a proto changed", said: aSaidLine(), changed: []string{"proto/src/a.proto", "daemon/x.go"}, want: "0.5.0"},
-		{name: "generated bindings alone", said: aSaidLine(), changed: []string{"proto/gen/go/a.pb.go"}, want: "0.4.8"},
+		{name: "a proto changed", said: aSaidLine(), changed: []string{"src/proto/src/a.proto", "daemon/x.go"}, want: "0.5.0"},
+		{name: "generated bindings alone", said: aSaidLine(), changed: []string{"src/proto/gen/go/a.pb.go"}, want: "0.4.8"},
 		{name: "no proto", said: aSaidLine(), changed: []string{"daemon/x.go"}, want: "0.4.8"},
-		{name: "a major over a proto change", said: aMajor(), changed: []string{"proto/src/a.proto"}, want: "1.0.0"},
+		{name: "a major over a proto change", said: aMajor(), changed: []string{"src/proto/src/a.proto"}, want: "1.0.0"},
 		{name: "a major over none", said: aMajor(), changed: []string{"daemon/x.go"}, want: "1.0.0"},
 	}
 	for _, tt := range tests {

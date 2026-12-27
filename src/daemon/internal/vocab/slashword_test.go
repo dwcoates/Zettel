@@ -2,7 +2,7 @@ package vocab_test
 
 // The slash-word vocabulary's pins on the daemon's rule
 // (internal/composermentions) live here, with the other tests that read
-// proto/vocab as data, because this package's test unit is the one that
+// src/proto/vocab as data, because this package's test unit is the one that
 // declares that directory as its input.
 
 import (
@@ -14,7 +14,7 @@ import (
 	"zettel/daemon/internal/composermentions"
 )
 
-// slashWordVocab is proto/vocab/slash-word.json, the one rule the daemon, the
+// slashWordVocab is src/proto/vocab/slash-word.json, the one rule the daemon, the
 // composer and the webapp hold to.
 type slashWordVocab struct {
 	Opening string `json:"opening"`

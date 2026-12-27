@@ -62,7 +62,7 @@ const MARKER_FLOOR = cp(0x2190);
  * point the emoji presentation selector (U+FE0F) follows (ℹ️, ‼️, ©️, the
  * keycaps), with any variation selector, keycap (U+20E3), skin tone (U+1F3FB
  * to U+1F3FF) or zero-width-joined (U+200D) continuation. tldr's scanner and
- * daemon/internal/prose read a marker by the same rule.
+ * src/daemon/internal/prose read a marker by the same rule.
  */
 const MARKER = new RegExp(
   `[ \\t]*(?:[${MARKER_FLOOR}-${cp(0x10ffff)}]|[^\\s]${cp(0xfe0f)})` +

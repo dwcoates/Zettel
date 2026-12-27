@@ -78,7 +78,7 @@ func TestTheVocabularyIsFoundFromAnyPackageOfTheRepository(t *testing.T) {
 
 	// Assert
 	if err != nil || filepath.Base(dir) != "vocab" {
-		t.Fatalf("vocabularyDir = %q, %v; want the repository's proto/vocab", dir, err)
+		t.Fatalf("vocabularyDir = %q, %v; want the repository's src/proto/vocab", dir, err)
 	}
 }
 
@@ -90,7 +90,7 @@ func TestOutsideTheRepositoryNoVocabularyIsFound(t *testing.T) {
 	dir, err := vocabularyDir()
 
 	// Assert
-	if err == nil || !strings.Contains(err.Error(), "proto/vocab") {
+	if err == nil || !strings.Contains(err.Error(), "src/proto/vocab") {
 		t.Fatalf("vocabularyDir = %q, %v; want a refusal naming what was looked for", dir, err)
 	}
 }

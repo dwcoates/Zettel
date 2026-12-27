@@ -32,7 +32,7 @@ type contract struct {
 
 func readContract(t *testing.T) contract {
 	t.Helper()
-	body, err := os.ReadFile("../../../proto/vocab/layout.json")
+	body, err := os.ReadFile("../../proto/vocab/layout.json")
 	if err != nil {
 		t.Fatalf("read the contract: %v", err)
 	}

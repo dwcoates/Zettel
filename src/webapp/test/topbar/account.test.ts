@@ -5,11 +5,11 @@ import { create } from "@bufbuild/protobuf";
 import {
   SelectAccountErrorSchema,
   SelectAccountResponseSchema,
-} from "../../../../proto/gen/ts/zettel/v1/endpoint_select_account_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_select_account_pb";
 import {
   TopbarAccountSchema,
   type TopbarAccount,
-} from "../../../../proto/gen/ts/frontend/v1/topbar_pb";
+} from "../../../proto/gen/ts/frontend/v1/topbar_pb";
 import {
   ACCOUNT_OPTION_ATTRIBUTE,
   CURRENT_OPTION_ATTRIBUTE,

@@ -186,7 +186,7 @@ const FaultKindUnknownFile = "unknown_file"
 // feedLinkResolverSite names this file's resolver for the question an
 // unresolved link sends, relative to the Zettel repository, so the agent
 // asked to propose a fallback knows where to look.
-const feedLinkResolverSite = "daemon/internal/workspace/links.go (resolveFeedLink)"
+const feedLinkResolverSite = "src/daemon/internal/workspace/links.go (resolveFeedLink)"
 
 // feedLink is one feed link's resolution.
 type feedLink struct {

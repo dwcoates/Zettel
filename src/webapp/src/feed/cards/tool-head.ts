@@ -19,7 +19,7 @@
  * Subagent, detached-work, shell and merge bubbles are their own category and
  * head with their own renderers; they only share the head ROW (`drawToolHead`).
  */
-import type { FeedToolCardClock } from "../../../../../proto/gen/ts/frontend/v1/feed_pb";
+import type { FeedToolCardClock } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 import type { Ticker } from "../../clock.js";
 import { reservedLiveElapsedClock, reservedSettledElapsedClock } from "../../elapsed-clock.js";
 import { MalformedView } from "../../rpc/malformed.js";

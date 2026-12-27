@@ -8,37 +8,37 @@
  */
 import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError, createRouterTransport } from "@connectrpc/connect";
-import { Zettel } from "../../../../../proto/gen/ts/zettel/v1/service_pb";
+import { Zettel } from "../../../../proto/gen/ts/zettel/v1/service_pb";
 import {
   AnswerPermissionResponseSchema,
   type AnswerPermissionRequest,
   type AnswerPermissionResponse,
-} from "../../../../../proto/gen/ts/zettel/v1/endpoint_answer_permission_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_answer_permission_pb";
 import {
   UpdateQuestionDraftResponseSchema,
   type UpdateQuestionDraftRequest,
   type UpdateQuestionDraftResponse,
-} from "../../../../../proto/gen/ts/zettel/v1/endpoint_update_question_draft_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_update_question_draft_pb";
 import {
   AnswerColdGateResponseSchema,
   type AnswerColdGateRequest,
   type AnswerColdGateResponse,
-} from "../../../../../proto/gen/ts/zettel/v1/endpoint_answer_cold_gate_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_answer_cold_gate_pb";
 import {
   SetWorkspaceBackloggedResponseSchema,
   type SetWorkspaceBackloggedRequest,
   type SetWorkspaceBackloggedResponse,
-} from "../../../../../proto/gen/ts/zettel/v1/endpoint_set_workspace_backlogged_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_set_workspace_backlogged_pb";
 import {
   FinishWorkspaceResponseSchema,
   type FinishWorkspaceRequest,
   type FinishWorkspaceResponse,
-} from "../../../../../proto/gen/ts/zettel/v1/endpoint_finish_workspace_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_finish_workspace_pb";
 import {
   FeedIdSchema,
   FeedRowSchema,
-} from "../../../../../proto/gen/ts/frontend/v1/feed_pb";
-import { WorkspaceRefSchema } from "../../../../../proto/gen/ts/workspace/v1/workspace_pb";
+} from "../../../../proto/gen/ts/frontend/v1/feed_pb";
+import { WorkspaceRefSchema } from "../../../../proto/gen/ts/workspace/v1/workspace_pb";
 import { createTicker } from "../../../src/clock.js";
 import type { FailureSink } from "../../../src/failure/sink.js";
 import { createZettelClient } from "../../../src/rpc/client.js";

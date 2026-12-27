@@ -2,7 +2,7 @@
 
 ;;; Commentary:
 
-;; Emacs's corner of the contract in proto/vocab/render-colors.json.
+;; Emacs's corner of the contract in src/proto/vocab/render-colors.json.
 ;;
 ;; That file is the ONE table naming which of the five colors each roster
 ;; status arm takes.  Go asserts against it, TypeScript asserts against it,

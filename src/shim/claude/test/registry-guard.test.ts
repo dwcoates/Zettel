@@ -1,5 +1,5 @@
 /**
- * The build-time protobuf-es registry guard (proto/ts/registry-guard.mjs),
+ * The build-time protobuf-es registry guard (src/proto/ts/registry-guard.mjs),
  * which the shim's esbuild bundle and the webapp's vite build apply.
  */
 import { readFileSync } from "node:fs";
@@ -7,7 +7,7 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { describe, expect, test } from "vitest";
 
-import { guardRegistrySource, REGISTRY_FILE } from "../../../../proto/ts/registry-guard.mjs";
+import { guardRegistrySource, REGISTRY_FILE } from "../../../proto/ts/registry-guard.mjs";
 
 const require = createRequire(import.meta.url);
 

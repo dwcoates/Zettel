@@ -320,7 +320,7 @@ type Client interface {
 //
 // It is an ALIAS of what it holds, so a package that may not name this one
 // declares the same two methods and this package's client answers them
-// (daemon/AGENTS.md, "The daemon's components and their boundaries").
+// (src/daemon/AGENTS.md, "The daemon's components and their boundaries").
 type Stream[T any] = interface {
 	// Recv blocks for the next frame.
 	Recv() (T, error)

@@ -68,8 +68,8 @@ func pruneTree(t *testing.T) suites.Layout {
 	repo := t.TempDir()
 	module := repo
 	files := map[string]string{
-		"daemon/internal/merge/merge_test.go":     "package merge\n",
-		"daemon/internal/empty/empty.go":          "package empty\n",
+		"src/daemon/internal/merge/merge_test.go":     "package merge\n",
+		"src/daemon/internal/empty/empty.go":          "package empty\n",
 		"src/webapp/test/feed.test.ts":            "",
 		"src/webapp/test/uncollected.test.ts":     "",
 		"src/emacs/lisp/test-zettel.el":           `(load (expand-file-name "test-helpers.el" dir)) (load (expand-file-name "test-wire.el" dir))`,
@@ -115,11 +115,11 @@ func TestPruneKeepsOrDropsEachCase(t *testing.T) {
 		sel        *testrunv1.TestSelection
 		wantDetail string // "" keeps the case
 	}{
-		{name: "a Go package that holds tests is kept", sel: goAll("daemon/internal/merge")},
-		{name: "a Go test the package defines is kept", sel: goNamed("daemon/internal/merge", whole("TestLands"))},
-		{name: "a renamed Go test is dropped", sel: goNamed("daemon/internal/merge", whole("TestLandsOld")), wantDetail: "no longer defines TestLandsOld"},
-		{name: "a deleted Go package is dropped", sel: goAll("daemon/internal/gone"), wantDetail: "no longer in the tree"},
-		{name: "a Go package with no test left is dropped", sel: goAll("daemon/internal/empty"), wantDetail: "holds no test any more"},
+		{name: "a Go package that holds tests is kept", sel: goAll("src/daemon/internal/merge")},
+		{name: "a Go test the package defines is kept", sel: goNamed("src/daemon/internal/merge", whole("TestLands"))},
+		{name: "a renamed Go test is dropped", sel: goNamed("src/daemon/internal/merge", whole("TestLandsOld")), wantDetail: "no longer defines TestLandsOld"},
+		{name: "a deleted Go package is dropped", sel: goAll("src/daemon/internal/gone"), wantDetail: "no longer in the tree"},
+		{name: "a Go package with no test left is dropped", sel: goAll("src/daemon/internal/empty"), wantDetail: "holds no test any more"},
 		{name: "a vitest test the file collects is kept", sel: vitestNamed("src/webapp/test/feed.test.ts", "feed draws a row")},
 		{name: "a vitest describe block the file collects is kept", sel: vitestNamed("src/webapp/test/feed.test.ts", "feed")},
 		{name: "a vitest test named as vitest joins its levels is kept", sel: vitestNamed("src/webapp/test/feed.test.ts", "feed > draws a row")},
@@ -171,7 +171,7 @@ func TestPruneKeepsOrDropsEachCase(t *testing.T) {
 func TestPruneKeepsTheRequestsOptionsAndOrder(t *testing.T) {
 	// Arrange
 	l := pruneTree(t)
-	a, gone, b := goNamed("daemon/internal/merge", whole("TestLands")), suiteSel("retired-suite"), ertAll("test-wire.el")
+	a, gone, b := goNamed("src/daemon/internal/merge", whole("TestLands")), suiteSel("retired-suite"), ertAll("test-wire.el")
 	req := &testrunv1.TestRunRequest{Selections: []*testrunv1.TestSelection{a, gone, b}, DropMissing: true, PlanOnly: true, Remeasure: true}
 
 	// Act
@@ -269,8 +269,8 @@ func TestPruneRefusesASelectionThatIsNotOneCase(t *testing.T) {
 		name string
 		sel  *testrunv1.TestSelection
 	}{
-		{name: "two Go tests", sel: goNamed("daemon/internal/merge", whole("TestLands"), whole("TestFails"))},
-		{name: "a Go subtest path", sel: goNamed("daemon/internal/merge", sub("TestLands", []string{"a_case"}))},
+		{name: "two Go tests", sel: goNamed("src/daemon/internal/merge", whole("TestLands"), whole("TestFails"))},
+		{name: "a Go subtest path", sel: goNamed("src/daemon/internal/merge", sub("TestLands", []string{"a_case"}))},
 		{name: "two vitest names", sel: vitestNamed("src/webapp/test/feed.test.ts", "feed scrolls", "feed draws a row")},
 		{name: "two harness groups", sel: harness("tools/diagnose/test-readiness-report.sh", "report", "summary")},
 		{name: "every suite", sel: &testrunv1.TestSelection{Target: &testrunv1.TestSelection_EverySuite{EverySuite: &testrunv1.TestSelectionEverySuite{}}}},
@@ -298,7 +298,7 @@ func TestPruneFailsOnAListingThatFailsRatherThanDropping(t *testing.T) {
 		errOn string
 		sel   *testrunv1.TestSelection
 	}{
-		{name: "the Go listing", errOn: "go", sel: goAll("daemon/internal/merge")},
+		{name: "the Go listing", errOn: "go", sel: goAll("src/daemon/internal/merge")},
 		{name: "the vitest listing", errOn: "vitest", sel: vitestAll("src/webapp/test/feed.test.ts")},
 		{name: "the ERT listing", errOn: "ert", sel: ertNamed("test-wire.el", "test-wire-decodes")},
 		{name: "the harness listing", errOn: "harness", sel: harness("tools/diagnose/test-readiness-report.sh", "report")},

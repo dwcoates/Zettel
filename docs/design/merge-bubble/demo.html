@@ -68,12 +68,12 @@ const run=(d,f)=>({top:"testing",sub:"running",d,suites:suites(f),end:f?"bad":"o
 const fix=(d,x)=>({top:"testing",sub:"fixing",d,...x});
 const com=d=>({top:"landing",sub:"committing",d}),dep=d=>({top:"landing",sub:"deploying",d});
 const one={my:mine};
-const three={"merge-a":mine,"merge-b":[C("77aa88b","sidebar: one word per step",["daemon/internal/resolve/sidebar/status.go"])],"merge-c":[C("9f8e7d6","store: faster page reads",["agent-shim/shim-store/internal/db/pages.go"])]};
+const three={"merge-a":mine,"merge-b":[C("77aa88b","sidebar: one word per step",["src/daemon/internal/resolve/sidebar/status.go"])],"merge-c":[C("9f8e7d6","store: faster page reads",["agent-shim/shim-store/internal/db/pages.go"])]};
 const solo={ws:["my-feature"],title:"my-feature"};
 const batch={ws:["mediator-12","merge-a","merge-b","merge-c"],title:"batch 12",batch:true};
 const M={"my-feature":mine};
 const SC=[
- {n:"Batch: a conflict, then failing tests",...batch,steps:[w(20),reb(6,{"merge-a":three["merge-a"]}),{top:"updating",sub:"resolving conflicts",ws:"merge-b",d:35,files:["daemon/internal/resolve/sidebar/status.go"]},reb(5,{"merge-b":three["merge-b"],"merge-c":three["merge-c"]}),run(40,true),fix(45),{...reb(4,three),after:"master moved"},run(40),com(3),dep(14)]},
+ {n:"Batch: a conflict, then failing tests",...batch,steps:[w(20),reb(6,{"merge-a":three["merge-a"]}),{top:"updating",sub:"resolving conflicts",ws:"merge-b",d:35,files:["src/daemon/internal/resolve/sidebar/status.go"]},reb(5,{"merge-b":three["merge-b"],"merge-c":three["merge-c"]}),run(40,true),fix(45),{...reb(4,three),after:"master moved"},run(40),com(3),dep(14)]},
  {n:"One merge: clean",...solo,steps:[w(15),reb(4,M),run(40),com(3),dep(14)]},
  {n:"One merge: tests fail, back in line, then pass",...solo,steps:[w(26),reb(3,M),run(36,true),fix(62),w(25,["fix-footer","faster-boot"]),reb(3,M),run(40),com(3),dep(12)]},
  {n:"One merge: gives up",...solo,failed:"Fixing the tests failed twice, so the merge was handed back.",steps:[w(12),reb(3,M),run(36,true),fix(40),run(36,true),{...fix(30),end:"bad"}]},

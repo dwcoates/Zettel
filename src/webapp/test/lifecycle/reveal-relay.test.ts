@@ -4,7 +4,7 @@ import { create } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
 
 import { createRevealRelay } from "../../src/lifecycle/reveal-relay.js";
-import { FeedIdSchema, type FeedId } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
+import { FeedIdSchema, type FeedId } from "../../../proto/gen/ts/frontend/v1/feed_pb";
 
 const row = (value: string): FeedId => create(FeedIdSchema, { value });
 

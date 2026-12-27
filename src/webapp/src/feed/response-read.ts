@@ -11,8 +11,8 @@
  * It is its own module because the feed core reads it, and the core never
  * imports a card (row-renderers.ts).
  */
-import type { FeedResponse, FeedResponseRevision } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
-import type { ParsedProse } from "../../../../proto/gen/ts/frontend/v1/prose_pb";
+import type { FeedResponse, FeedResponseRevision } from "../../../proto/gen/ts/frontend/v1/feed_pb";
+import type { ParsedProse } from "../../../proto/gen/ts/frontend/v1/prose_pb";
 import { proseSource } from "../bubble/body.js";
 import { revealPaceOf, type RevealPace } from "../reveal-pace.js";
 import { requireCase, requireMessage, unreachableArm } from "../rpc/strict.js";

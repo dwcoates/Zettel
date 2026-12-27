@@ -270,7 +270,7 @@ filter."
     (dolist (file (directory-files zettel-workspace-test--module-dir t "\\`test-.*\\.el\\'"))
       (with-temp-buffer
         (insert-file-contents file)
-        (when (re-search-forward "(expand-file-name \"[./]*proto/vocab/render-colors\\.json\"" nil t)
+        (when (re-search-forward "(expand-file-name \"[./]*src/proto/vocab/render-colors\\.json\"" nil t)
           (unless (equal (file-name-nondirectory file) "test-helpers.el")
             (push (file-name-nondirectory file) spelled)))))
     ;; Assert

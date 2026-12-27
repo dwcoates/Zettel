@@ -14,7 +14,7 @@ decision is the lead's (delegated).
 - Why: the dot is coloured by the vocabulary (`feed_shell_dot`), and the
   webapp holds no business logic, so it must not read an exit code to
   decide failure. The daemon composes it in one place
-  (`daemon/internal/resolve/feed/subagent.go` `shellJudgment`).
+  (`src/daemon/internal/resolve/feed/subagent.go` `shellJudgment`).
 - Supersedes: the earlier rule that "failure is the reader's judgment of the
   code, never an arm".
 - Not modeled as a new outcome arm: the process still ended on its own, so

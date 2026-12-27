@@ -45,8 +45,8 @@ run_tests() {
 }
 
 # THE DEPLOY'S OLDER DAEMON RUNS THIS BUILD, so how it is run and where the app
-# carries its sources' hash are read from proto/vocab/staged-build.json, which
-# the daemon is held to as well (daemon/internal/deploy).
+# carries its sources' hash are read from src/proto/vocab/staged-build.json, which
+# the daemon is held to as well (src/daemon/internal/deploy).
 CHECKOUT="$(cd "$HELPER_DIR/../../../.." && pwd)"
 VOCAB="$CHECKOUT/proto/vocab/staged-build.json"
 HELPER_COMMAND="$(jq -er '.wifi_helper_command' "$VOCAB")"

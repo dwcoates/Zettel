@@ -7,7 +7,7 @@ temp state root, a fake store socket path, a fake webapp dist. It never
 runs the real shim, the real store, Emacs or the webapp, and never calls
 the vendor (`ZETTEL_FORBID_VENDOR_CALLS=1` in every process).
 
-## Harness (`daemon/integration/harness`)
+## Harness (`src/daemon/integration/harness`)
 
 - Build once per `go test` run: `go build -o <tmp>/zettel ./cmd/zettel`
   and `go build -o <tmp>/fakeshim ./integration/fakeshim` (a `TestMain`).
@@ -34,7 +34,7 @@ the vendor (`ZETTEL_FORBID_VENDOR_CALLS=1` in every process).
   `HasWorktree`, `AddWorktree(name)`, `CommitIn`, `IdleWorktree(dir, at)`, and the
   scripting verb `SetPaths`.
 - `Register(t, d, repo) WorkspaceRef` via RegisterWorkspace.
-- Fake shim (`daemon/integration/fakeshim`, a Go `main`): accepts the real
+- Fake shim (`src/daemon/integration/fakeshim`, a Go `main`): accepts the real
   argv (`--max-semi-space-size=1 <main.js> --listen <uds> --store-socket <p> --log-fd 3 [--fake]`),
   takes the two kernel locks exactly as the shim contract states (workspace
   lock keyed by cwd; session lock keyed by the vendor session id once

@@ -23,7 +23,7 @@ import {
   type ProseEntryTree,
   type ProsePlain,
   type ProseTree,
-} from "../../../../proto/gen/ts/frontend/v1/prose_pb";
+} from "../../../proto/gen/ts/frontend/v1/prose_pb";
 import { inline, renderMarkdown } from "../markdown.js";
 import type { CodeBlockOptions } from "../code-block.js";
 import {

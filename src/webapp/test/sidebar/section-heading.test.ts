@@ -5,8 +5,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   UpdateSidebarViewResponseSchema,
   type UpdateSidebarViewRequest,
-} from "../../../../proto/gen/ts/zettel/v1/endpoint_update_sidebar_view_pb";
-import { RosterShownSectionSchema } from "../../../../proto/gen/ts/frontend/v1/sidebar_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_update_sidebar_view_pb";
+import { RosterShownSectionSchema } from "../../../proto/gen/ts/frontend/v1/sidebar_pb";
 import { MalformedView } from "../../src/rpc/malformed.js";
 import { createRosterDrawer } from "../../src/sidebar/roster.js";
 import {

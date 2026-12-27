@@ -23,7 +23,7 @@ import (
 // and one shim-<pid>.cpuprofile per shim.
 //
 // A SHARED DAEMON SPLITS BY TEST. The daemon labels its per-workspace work
-// with the workspace's id (daemon/AGENTS.md "Profiler labels"), and each test
+// with the workspace's id (src/daemon/AGENTS.md "Profiler labels"), and each test
 // registers its own workspaces, so ProfiledWorkspacesFile maps each label to
 // the test that owns it.
 

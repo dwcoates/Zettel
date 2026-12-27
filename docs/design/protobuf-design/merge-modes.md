@@ -102,7 +102,7 @@ ASYNC merge. A sync merge exists only as a ONE-SHOT.
   async, so the API states the one choice an agent makes.
 - Consequences:
   - Every MergeWorkspace caller moves to the new request: the daemon's server
-    validation and routing (daemon/internal/server/workspaces.go,
+    validation and routing (src/daemon/internal/server/workspaces.go,
     validate.go, requestlog_server.go), Emacs (lisp/wire-verbs.el), the
     merge-queue skill's run.sh, and their tests.
   - The async merge's worktree starts at the named branch's tip (before: the
@@ -113,7 +113,7 @@ ASYNC merge. A sync merge exists only as a ONE-SHOT.
   - The async one-shot closes the named workspace on landing; cleanup removes
     the recorded worktrees on landing. Both are new landing-time effects.
   - `conversation.v1.PromptOrigin.PROMPT_ORIGIN_MERGE_PICK` KEEPS its name:
-    held prompts are stored as protojson (daemon/internal/heldingress), whose
+    held prompts are stored as protojson (src/daemon/internal/heldingress), whose
     decoder reads enum NAMES, so renaming the value would break reading held
     prompts written before the change. Its comment describes the resolving
     turn. Likewise the daemon's internal "pick" identifiers

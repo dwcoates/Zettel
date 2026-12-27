@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// zettelToolsVocab is proto/vocab/zettel-tools.json's shape.
+// zettelToolsVocab is src/proto/vocab/zettel-tools.json's shape.
 type zettelToolsVocab struct {
 	Server string `json:"server"`
 	Tools  []struct {
@@ -21,7 +21,7 @@ type zettelToolsVocab struct {
 // readVocab decodes one cross-language vocabulary file into into.
 func readVocab(t *testing.T, name string, into any) {
 	t.Helper()
-	raw, err := os.ReadFile("../../../../../proto/vocab/" + name)
+	raw, err := os.ReadFile("../../../../proto/vocab/" + name)
 	if err != nil {
 		t.Fatalf("read the vocabulary %s: %v", name, err)
 	}

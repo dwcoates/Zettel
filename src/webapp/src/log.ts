@@ -37,7 +37,7 @@ import { create, type JsonObject } from "@bufbuild/protobuf";
 import {
   ClientLogRecordSchema,
   type ClientLogRecord,
-} from "../../../proto/gen/ts/zettel/v1/endpoint_client_log_pb";
+} from "../../proto/gen/ts/zettel/v1/endpoint_client_log_pb";
 import { ClientLogThrottle, type ClientLogThrottleOptions } from "./clientlog-throttle.js";
 import { logTimestamp } from "../../logging/ts/timestamp.js";
 import {

@@ -282,14 +282,14 @@ func (s *backgroundScan) vitest() error {
 }
 
 // runtime checks that the live runtime and the deploy's builds are never
-// demoted: the daemon's deploy (daemon/internal/deploy) runs
+// demoted: the daemon's deploy (src/daemon/internal/deploy) runs
 // tools/build/build-frontend.sh, and tools/install/requirements.sh renders every service's
 // definition.
 func (s *backgroundScan) runtime() error {
 	for _, rel := range s.files {
 		dir, base := path.Dir(rel), path.Base(rel)
 		live := rel == "tools/build/build-frontend.sh" || rel == "tools/install/requirements.sh" ||
-			(dir == "daemon/internal/deploy" && strings.HasSuffix(base, ".go") && !strings.HasSuffix(base, "_test.go")) ||
+			(dir == "src/daemon/internal/deploy" && strings.HasSuffix(base, ".go") && !strings.HasSuffix(base, "_test.go")) ||
 			(dir == "src/emacs/lisp" && strings.HasSuffix(base, ".el") && !strings.HasPrefix(base, "test-"))
 		if !live {
 			continue
@@ -473,12 +473,12 @@ func cleanEntryPoints() map[string]string {
 } }`,
 		"pkg/vitest.config.ts":               "import \"../tools/test/require-background.mjs\";\nimport { defineConfig } from \"vitest/config\";\n",
 		".githooks/pre-commit":               "#!/usr/bin/env bash\n./lint.sh\n",
-		"daemon/internal/deploy/builder.go":  "package deploy\n",
+		"src/daemon/internal/deploy/builder.go":  "package deploy\n",
 		"src/emacs/lisp/daemon.el":           ";;; daemon.el\n",
 		"src/emacs/lisp/test-helpers.el":     "(defun zettel-workspace-test--require-background-priority (m b))\n(zettel-workspace-test--require-background-priority\n (getenv \"X\") noninteractive)\n",
 		"src/emacs/lisp/test-zettel.el":      "(load (expand-file-name \"test-helpers.el\" dir) nil t)\n",
 		"src/emacs/lisp/test-daemon.el":      "(require 'test-helpers (expand-file-name \"test-helpers.el\" dir))\n",
-		"daemon/internal/deploy/x_test.go":   "package deploy // names tools/test/background.sh\n",
+		"src/daemon/internal/deploy/x_test.go":   "package deploy // names tools/test/background.sh\n",
 		"bin/testdata/test-not-a-harness.sh": "#!/bin/sh\n",
 	}
 }
@@ -548,7 +548,7 @@ func TestScanBackground(t *testing.T) {
 		{name: "an agent hook that runs a suite without the prologue", edit: put(".claude/x.sh", "#!/usr/bin/env bash\ngo test ./...\n"),
 			want: ".claude/x.sh: runs a test suite without the background prologue"},
 		{name: "the deploy path demoting its build",
-			edit: put("daemon/internal/deploy/builder.go", "package deploy\n\nvar argv = []string{\"tools/test/background.sh\", \"bash\"}\n"),
+			edit: put("src/daemon/internal/deploy/builder.go", "package deploy\n\nvar argv = []string{\"tools/test/background.sh\", \"bash\"}\n"),
 			want: "builder.go: live runtime or deploy path references the test background helper"},
 		{name: "the frontend build demoting itself", edit: put("tools/build/build-frontend.sh", "#!/bin/sh\nnice -n 19 make\n"),
 			want: "tools/build/build-frontend.sh: live runtime or deploy path references the test background helper"},

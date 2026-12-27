@@ -38,7 +38,7 @@ const leaveOutShared = {
     builder.onResolve({ filter: /\/proto\/gen\/ts\// }, ({ path: imported, resolveDir }) => {
       const file = path.resolve(resolveDir, imported);
       if (!file.startsWith(generated)) throw new Error(`hosted shim: ${imported} is no generated protobuf module`);
-      const id = `proto/gen/ts/${file.slice(generated.length)}`;
+      const id = `src/proto/gen/ts/${file.slice(generated.length)}`;
       shared.set(id, file);
       return { path: id, external: true };
     });

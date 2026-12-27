@@ -51,7 +51,7 @@
 # Defaults to the Zettel module containing this script.
 #
 #   --contract-only      check only what the contract itself says (I8, below),
-#                        reading nothing outside proto/. The proto suite runs
+#                        reading nothing outside src/proto/. The proto suite runs
 #                        this (scripts/test-validate.sh), so a daemon or webapp
 #                        change does not rerun it.
 #   --print-packages     print the strings a source must hold one of to violate
@@ -62,7 +62,7 @@
 #                        its caller found holding one of those strings, so it
 #                        may be empty, and the caller answers for having read
 #                        some source. The repository scan runs this
-#                        (daemon/reposcans/checkoutscans) so a merge gate checks
+#                        (src/daemon/reposcans/checkoutscans) so a merge gate checks
 #                        I7 whenever the daemon or webapp changes: it reads the
 #                        thousands of sources itself, and this script only the
 #                        few that name a package.
@@ -99,13 +99,13 @@ case "${1:-}" in
         exit 2
         ;;
 esac
-ROOT="${1:-$(cd "$THIS_DIR/../.." && pwd)}"
+ROOT="${1:-$(cd "$THIS_DIR/../../.." && pwd)}"
 
 # The proto package, and the Go import path its bindings generate into. Both
 # forms are checked because a Go file names the import path, not the package.
 PROTO_PKG="store/v1"
 GO_PKG="zettel/proto/store/v1"
-# The store's write-batch validation (proto/helpers/go/storewrite) imports
+# The store's write-batch validation (src/proto/helpers/go/storewrite) imports
 # store.v1, so a daemon importing it would reach the storage half and the write
 # batch without ever naming store/v1. It is the producers' and the store's,
 # never the daemon's: the daemon's relationship with the store is read-only.
@@ -260,7 +260,7 @@ fi
 # a new surface this package has no business carrying. The store serves it from
 # a handler holding only its read-only pool, so no verb declared here can
 # write; this half keeps the types that could describe a write out of reach.
-STOREREAD_DIR="$ROOT/proto/src/storeread"
+STOREREAD_DIR="$ROOT/src/proto/src/storeread"
 if [ ! -d "$STOREREAD_DIR" ]; then
     printf 'conversation-isolation: %s does not exist — the read-only gate would pass vacuously\n' "$STOREREAD_DIR" >&2
     exit 2

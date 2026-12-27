@@ -15,7 +15,7 @@
     "it by name. A new entry may be added."
   ],
   "sources": {
-    "vocab": "proto/vocab",
+    "vocab": "src/proto/vocab",
     "prompts": "harness/prompts",
     "metaprompt": "harness/metaprompt/base.md",
     "metaprompt_lead": "harness/metaprompt/lead.md",
@@ -41,7 +41,7 @@
     "shim_doctor_script": "tools/diagnose/agent-shim-doctor.sh"
   },
   "artifacts": {
-    "daemon": "daemon/bin/zettel",
+    "daemon": "src/daemon/bin/zettel",
     "shim": "src/shim/claude/dist/main.js",
     "webapp": "src/webapp/dist"
   }

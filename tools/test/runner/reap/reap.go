@@ -98,7 +98,7 @@ type Members struct {
 	// Dirs is the second net: a process whose command line or environment
 	// names one of them, or a path under one, is a member. It catches the one
 	// process known to leave a run's session, the daemon rollout's successor
-	// (daemon/internal/rollout/spawn.go starts it with Setsid) in the
+	// (src/daemon/internal/rollout/spawn.go starts it with Setsid) in the
 	// handover tests, which still runs out of the run's directories.
 	Dirs []string
 	// Except are never members: the reaper and the warden themselves.

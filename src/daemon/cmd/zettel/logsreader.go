@@ -13,7 +13,7 @@ import (
 
 // The deploy's window read is one read of every system's warnings and errors over a
 // deploy's window: bin/logs.sh --all --level warn, which opens only each
-// sink's warnings file (proto/vocab/log-warnings-sink.json). Measured
+// sink's warnings file (src/proto/vocab/log-warnings-sink.json). Measured
 // 2026-11-17 over 1,404 log files (10 GB) for a 20-minute window: 0.86s cold,
 // 0.52s warm, before any warnings file existed, so the read was the reader's
 // discovery of every sink. (Before the warnings files the same read filtered

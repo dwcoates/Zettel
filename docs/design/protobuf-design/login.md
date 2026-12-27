@@ -5,14 +5,14 @@ the Login service, plan section 5.3 of
 `docs/investigations/2026-11-26-daemon-refactor-plan.md`. The procedure is
 `/zettel-extract-service`; the contracts are the repository `AGENTS.md`
 ("Frontends connect only to the daemon; auxiliary services sit behind it"),
-`proto/AGENTS.md` ("An auxiliary service's protos are its own, and import no
+`src/proto/AGENTS.md` ("An auxiliary service's protos are its own, and import no
 core package") and `src/services/AGENTS.md` ("An auxiliary service is isolated from
 the daemon").
 
 ## 1. Inventory (2026-11-27)
 
-- What moved: `daemon/internal/login` (the pty manager, its sessions and
-  viewers), now `daemon/internal/loginpty`, run by `daemon/cmd/zettel-login`.
+- What moved: `src/daemon/internal/login` (the pty manager, its sessions and
+  viewers), now `src/daemon/internal/loginpty`, run by `src/daemon/cmd/zettel-login`.
 - Importers before the move: `internal/server` (the four verbs),
   `cmd/zettel/graph.go` (the wiring). Its collaborators were injected:
   `ConfigDirFunc` (the daemon's account resolver) and `Observer` (the daemon's
@@ -28,9 +28,9 @@ the daemon").
 - The service is keyed by account root (`config_dir`) alone. It never sees a
   workspace.
 - The daemon keeps the routing from a workspace to its account root
-  (`daemon/internal/loginroute`, over the account resolver) and the translation
+  (`src/daemon/internal/loginroute`, over the account resolver) and the translation
   of each core message one to one into `login.v1`. It holds no login logic.
-- `login.v1` (`proto/src/login/v1/`) imports no core package and no other
+- `login.v1` (`src/proto/src/login/v1/`) imports no core package and no other
   service's package.
 
 ## 3. The service's API (`service Login`)
@@ -95,7 +95,7 @@ one lock, so no event falls between them.
 
 ## 6. Wiring
 
-- Service entry and socket holder: `daemon/requirements.json`
+- Service entry and socket holder: `src/daemon/requirements.json`
   (`service-login`, `socket-holder-login`, `com.zettel.login`). `PATH` is
   passed through (`env_passthrough`) so `claude` is found.
 - Build: `bin/build-frontend.sh login`, the daemon module's command
@@ -118,7 +118,7 @@ one lock, so no event falls between them.
 ## 7. Isolation check
 
 ```text
-$ go list -deps ./cmd/zettel-login | grep proto/
+$ go list -deps ./cmd/zettel-login | grep src/proto/
 zettel/proto/login/v1
 zettel/proto/login/v1/loginv1connect
 ```

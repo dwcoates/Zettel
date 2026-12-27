@@ -38,7 +38,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 # signing identity is the machine's.
 while IFS= read -r name; do unset "$name"; done < <(compgen -e | grep -E '^(ZETTEL_|CLAUDE|MULTI_REPO_|DOOM|EMACSDIR)' | grep -vx ZETTEL_SIGNING_IDENTITY)
 # IN THE TEMPORARY DIRECTORY, the one place a run on the fake vendor may keep
-# metrics (daemon/cmd/zettel refuses any other). Its name holds a space, as
+# metrics (src/daemon/cmd/zettel refuses any other). Its name holds a space, as
 # the real home's path does, and is short, for a socket's path is limited.
 CHECK_HOME="${TMPDIR%/}/Zettel 2"
 export ZETTEL_HOME="$CHECK_HOME"

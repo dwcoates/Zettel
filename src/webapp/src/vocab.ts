@@ -2,7 +2,7 @@
  * The shared rendering vocabulary, as typed accessors over the two JSON files
  * that ARE the contract.
  *
- * `proto/vocab/render-colors.json` and `proto/vocab/paint-classes.json` are
+ * `src/proto/vocab/render-colors.json` and `src/proto/vocab/paint-classes.json` are
  * cross-language: Go, TypeScript and elisp each assert their own table against
  * the same file, row for row, which is the only mechanism that makes a
  * divergence between three renderers fail loudly instead of quietly. A
@@ -24,8 +24,8 @@
  * the proto's own snake_case arm names (`idle_async`). The conversion happens
  * here, once, so no call site has to know there are two spellings.
  */
-import renderColors from "../../../proto/vocab/render-colors.json";
-import paintClasses from "../../../proto/vocab/paint-classes.json";
+import renderColors from "../../proto/vocab/render-colors.json";
+import paintClasses from "../../proto/vocab/paint-classes.json";
 import { MalformedView } from "./rpc/malformed.js";
 import { createLogger } from "./log.js";
 

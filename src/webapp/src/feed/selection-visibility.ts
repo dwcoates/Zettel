@@ -21,7 +21,7 @@
  *
  * Absent `IntersectionObserver` (a bare jsdom), there is no watch at all.
  */
-import type { FeedId } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
+import type { FeedId } from "../../../proto/gen/ts/frontend/v1/feed_pb";
 import { createLogger } from "../log.js";
 import { createLeftViewWatch } from "./left-view.js";
 

@@ -5,7 +5,7 @@
 # it with HOME pointed at a fake home of its own (so the "personal values" are
 # the fixture's, never the developer's), and asserts the exit status and the
 # file:line it names. No git is run. The check is run over the module's own
-# files by daemon/reposcans/checkoutscans (TestNoSourceCarriesAPersonalValue),
+# files by src/daemon/reposcans/checkoutscans (TestNoSourceCarriesAPersonalValue),
 # which is the gate that keeps every personal value out of Zettel.
 
 # Tests run only at background priority: re-exec once through tools/test/background.sh.

@@ -65,10 +65,10 @@ import { createLogger } from "../../log.js";
 import {
   AnswerColdGateResponseSchema,
   type AnswerColdGateReopenFailed,
-} from "../../../../../proto/gen/ts/zettel/v1/endpoint_answer_cold_gate_pb";
-import { SetWorkspaceBackloggedResponseSchema } from "../../../../../proto/gen/ts/zettel/v1/endpoint_set_workspace_backlogged_pb";
-import type { AgentModel } from "../../../../../proto/gen/ts/conversation/v1/api_pb";
-import { SessionCompactScope } from "../../../../../proto/gen/ts/conversation/v1/session_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_answer_cold_gate_pb";
+import { SetWorkspaceBackloggedResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_set_workspace_backlogged_pb";
+import type { AgentModel } from "../../../../proto/gen/ts/conversation/v1/api_pb";
+import { SessionCompactScope } from "../../../../proto/gen/ts/conversation/v1/session_pb";
 import type {
   FeedColdGate,
   FeedColdGateCompactMenu,
@@ -78,7 +78,7 @@ import type {
   FeedColdGateResolved,
   FeedColdGateResolvedCompact,
   FeedColdGateStanding,
-} from "../../../../../proto/gen/ts/frontend/v1/feed_pb";
+} from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 import type { ZettelClient } from "../../rpc/client.js";
 import { MalformedView } from "../../rpc/malformed.js";
 import { msOf, requireCase, requireMessage, unreachableArm } from "../../rpc/strict.js";

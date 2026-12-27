@@ -3,8 +3,8 @@ import { type Control } from "../../../src/control.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { create, type MessageInitShape } from "@bufbuild/protobuf";
 import { createRouterTransport } from "@connectrpc/connect";
-import { Zettel } from "../../../../../proto/gen/ts/zettel/v1/service_pb";
-import { OpenExternalResponseSchema } from "../../../../../proto/gen/ts/zettel/v1/endpoint_open_external_pb";
+import { Zettel } from "../../../../proto/gen/ts/zettel/v1/service_pb";
+import { OpenExternalResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_open_external_pb";
 import {
   FeedCodeSpanSchema,
   FeedToolCallInputSchema,
@@ -15,8 +15,8 @@ import {
   FeedSimpleToolCallSchema,
   FeedToolCallReturnedSchema,
   type FeedSimpleToolCall,
-} from "../../../../../proto/gen/ts/frontend/v1/feed_pb";
-import { WorkspaceRefSchema } from "../../../../../proto/gen/ts/workspace/v1/workspace_pb";
+} from "../../../../proto/gen/ts/frontend/v1/feed_pb";
+import { WorkspaceRefSchema } from "../../../../proto/gen/ts/workspace/v1/workspace_pb";
 import { createTicker, type Ticker } from "../../../src/clock.js";
 import type { FailureSink } from "../../../src/failure/sink.js";
 import { createZettelClient } from "../../../src/rpc/client.js";

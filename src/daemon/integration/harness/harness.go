@@ -10,7 +10,7 @@
 // rulings) plus the four the harness had to choose for the fakes. The
 // production agents must honor every one of them.
 //
-// All of these are the BINDING spellings from daemon/AGENTS.md. The harness
+// All of these are the BINDING spellings from src/daemon/AGENTS.md. The harness
 // invents nothing.
 //
 // Flags:
@@ -116,7 +116,7 @@ func Main(m *testing.M) int {
 // of discovered by walking up from the working directory. A suite outside the
 // zettel module (zettel/e2e) cannot use the cwd-walk — its own
 // go.mod would be found first, since the walk stops at the nearest one — so
-// it resolves its own relative path to daemon/ and calls this instead of
+// it resolves its own relative path to src/daemon/ and calls this instead of
 // Main.
 func MainAt(m *testing.M, module string) int {
 	if err := useDefaultArtifacts(); err != nil {
@@ -354,11 +354,11 @@ func runPinned(m *testing.M, module, parent string) int {
 // which runPinned self-checks, and each daemon's own (newDaemonCheckout), which
 // that daemon deploys from, installs into and resolves its build stamps from.
 // Each is a directory that carries NEITHER
-// src/shim/claude/dist/.built-sha nor daemon/bin/.built-sha, so the
+// src/shim/claude/dist/.built-sha nor src/daemon/bin/.built-sha, so the
 // harness's SHIM_BUILD_SHA and ZETTEL_DEPLOY_STAMP are the only answers
 // and no host build can be read as this suite's deployed build. The shared
 // render vocabulary is the one asset beneath the checkout that has no flag
-// override, so the real tree's proto/ is linked in, and so is its requirements
+// override, so the real tree's src/proto/ is linked in, and so is its requirements
 // manifest, which every daemon reads at boot and every spawned daemon's
 // environment is refreshed under (cmd/zettel requireManifest).
 func newPinnedCheckout(dir, repo string) (string, error) {

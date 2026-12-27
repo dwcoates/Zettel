@@ -11,7 +11,7 @@
 ;; live daemon.  The daemon sweeps it at start and at every change that can
 ;; let an entry in, submits each entry through SubmitPrompt's own body under
 ;; the entry's idempotency key, and removes the file only once the queue
-;; accepted it (daemon/ARCHITECTURE.md "heldingress").  From there the prompt is an
+;; accepted it (src/daemon/ARCHITECTURE.md "heldingress").  From there the prompt is an
 ;; ordinary daemon-held prompt: it shows in the feed's held tray and is
 ;; delivered by the queue's rules.
 ;;

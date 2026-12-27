@@ -16,7 +16,7 @@ import (
 )
 
 // LatencyName is the histogram every reported latency lands in, labeled by
-// `latency` (its proto/vocab/latencies.json name) and `workspace`.
+// `latency` (its src/proto/vocab/latencies.json name) and `workspace`.
 const LatencyName = "zettel_latency_seconds"
 
 // The vendor traffic counters, folded from each shim's measurements.
@@ -142,7 +142,7 @@ func newLatencies(log dlog.Logger) *latencies {
 		gcSecondsDesc:     prometheus.NewDesc(EditorGCSecondsName, "The seconds the editor's garbage collections took together, summed over the windows it reported.", nil, nil),
 		allocatedDesc:     prometheus.NewDesc(EditorAllocatedBytesName, "The bytes the editor allocated, weighed from its allocation counters, summed over the windows it reported.", nil, nil),
 		heapDesc:          prometheus.NewDesc(ShimHeapName, "A workspace's shim's JavaScript heap at its last measurements frame, by kind (used, total, external).", []string{"workspace", "kind"}, nil),
-		latencyDesc:       prometheus.NewDesc(LatencyName, "How long a user-facing interaction took, by latency (proto/vocab/latencies.json) and workspace.", []string{"latency", "workspace"}, nil),
+		latencyDesc:       prometheus.NewDesc(LatencyName, "How long a user-facing interaction took, by latency (src/proto/vocab/latencies.json) and workspace.", []string{"latency", "workspace"}, nil),
 		sentDesc:          prometheus.NewDesc(VendorBytesSentName, "Bytes a workspace's shim sent to the vendor API since the daemon started.", []string{"workspace"}, nil),
 		receivedDesc:      prometheus.NewDesc(VendorBytesReceivedName, "Bytes a workspace's shim received from the vendor API since the daemon started.", []string{"workspace"}, nil),
 	}

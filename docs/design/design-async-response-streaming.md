@@ -3,15 +3,15 @@
 Status: **IMPLEMENTED.** The seam, the three renderers, and the fixes below
 all shipped. This document is kept as the record of WHY, and of what was
 deliberately left out (§1.4, §2.5).
-Scope: this repository (`agent-shim/claude/shim/`, `daemon/`,
+Scope: this repository (`agent-shim/claude/shim/`, `src/daemon/`,
 `webapp/`).
 
 > **Citation note.** This document cites `shared/protocol.md`, the
 > pre-cutover NDJSON prose spec, which has since been **deleted**. The
 > live wire contracts are the protobuf schemas under `proto/agentshim/`
-> (see `proto/AGENTS.md`); the residual NDJSON stdio plane is defined by
+> (see `src/proto/AGENTS.md`); the residual NDJSON stdio plane is defined by
 > its own declarations in `agent-shim/claude/shim/src/protocol.ts` and
-> `daemon/internal/protocol/`. Every `shared/protocol.md` reference below
+> `src/daemon/internal/protocol/`. Every `shared/protocol.md` reference below
 > is a historical citation, not a live pointer.
 
 ## Correction (post-review)
@@ -52,7 +52,7 @@ resolved install at
 ## 0. The headline finding
 
 **`SDKUserMessage.tool_use_result` is dropped by the shim and referenced nowhere in the
-repository.** `grep -rl "tool_use_result\|toolUseResult" agent-shim/claude/shim/src daemon/internal webapp/src shared/`
+repository.** `grep -rl "tool_use_result\|toolUseResult" agent-shim/claude/shim/src src/daemon/internal webapp/src shared/`
 returns nothing.
 
 The SDK declares it at `coreTypes.d.ts:396-413`, and its own doc comment states the purpose
@@ -73,8 +73,8 @@ carries, per real transcripts:
 
 | Tool | `tool_use_result` keys observed | What the GUI does instead today |
 |---|---|---|
-| `Bash` | `stdout`, `stderr`, `interrupted`, `isImage`, `noOutputExpected`, `returnCodeInterpretation` | `renderHint` dumps the flattened text into `RenderHint.Stdout` (`daemon/internal/session/render.go:70`); `Stderr` and `ExitCode` (`layer2.go:211-212`) have **no producer anywhere** — dead wire fields that `render.ts:906` renders |
-| `Agent` (async spawn) | `isAsync`, `status:"async_launched"`, `agentId`, `outputFile`, `canReadOutputFile`, `description`, `prompt`, `resolvedModel` | `agentId`/`output_file` regex-scraped from English prose (`daemon/internal/session/tailer.go:53-54`, `replay.go:360`, `webapp/src/partition.ts:34`, `render.ts:696`) |
+| `Bash` | `stdout`, `stderr`, `interrupted`, `isImage`, `noOutputExpected`, `returnCodeInterpretation` | `renderHint` dumps the flattened text into `RenderHint.Stdout` (`src/daemon/internal/session/render.go:70`); `Stderr` and `ExitCode` (`layer2.go:211-212`) have **no producer anywhere** — dead wire fields that `render.ts:906` renders |
+| `Agent` (async spawn) | `isAsync`, `status:"async_launched"`, `agentId`, `outputFile`, `canReadOutputFile`, `description`, `prompt`, `resolvedModel` | `agentId`/`output_file` regex-scraped from English prose (`src/daemon/internal/session/tailer.go:53-54`, `replay.go:360`, `webapp/src/partition.ts:34`, `render.ts:696`) |
 | `Agent` (completed) | `agentId`, `agentType`, `status`, `resolvedModel`, `content`, `prompt`, `usage`, `totalTokens`, `totalDurationMs`, `totalToolUseCount`, `toolStats{readCount,searchCount,bashCount,editFileCount,linesAdded,linesRemoved,otherToolCount}` | truncated to a 200-byte string by `taskSummaryLimit` (`render.go:16,103`) |
 | `Edit` | `structuredPatch`, `filePath`, `oldString`, `newString`, `originalFile`, `replaceAll`, `userModified` | daemon recomputes a unified diff itself (`render.go:77-83`, `unifiedDiff` at `:209-235`) |
 | `TaskCreate`/`TaskUpdate` | `taskId`, `statusChange`, `updatedFields`, `success` | `taskIdFromCreateResult` regex-scrapes `#(\S+)` from prose (`webapp/src/tasks.ts:79-82`), with a comment admitting the coupling at `tasks.ts:13-18` |
@@ -346,7 +346,7 @@ Shipped, in order:
 
 1. `agent-shim/claude/shim/src/session.ts` forwards `tool_use_result` as §1.2 `structured`, and skips replayed
    user messages (`isReplay`) — §1.5.1.
-2. `daemon/internal/session/asyncsource.go` classifies it into the §2.6 `async-source` frame.
+2. `src/daemon/internal/session/asyncsource.go` classifies it into the §2.6 `async-source` frame.
 3. `webapp/src/store.ts` carries `ToolItem.asyncSource`.
 4. `webapp/src/async-stream.ts` parses each `format`; `render.ts` folds it through one
    `AsyncFold`. **Background agents render as nested bubbles.**

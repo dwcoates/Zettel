@@ -1,7 +1,7 @@
 import Foundation
 
 /// Where Zettel keeps everything it installs or stores: Swift's one resolver of
-/// proto/vocab/home.json's contract, which every other runtime's resolver is
+/// src/proto/vocab/home.json's contract, which every other runtime's resolver is
 /// asserted against too.
 public struct ZettelHome: Equatable {
     /// Names the home directory, overriding the platform's default.

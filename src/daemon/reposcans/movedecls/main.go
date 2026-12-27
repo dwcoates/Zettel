@@ -2,7 +2,7 @@
 // daemon module, so a split of a large package is made again from the latest
 // master rather than rebased.
 //
-// Usage, from daemon/reposcans:
+// Usage, from src/daemon/reposcans:
 //
 //	go run ./movedecls -module .. -spec SPEC [-moves MOVES]
 //	go run ./movedecls -module .. -repoint internal/wsm -in internal/drain,internal/rollout

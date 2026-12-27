@@ -98,7 +98,7 @@ func TestComposeOpensTemplateDelimitersAUserTyped(t *testing.T) {
 func TestTheNamingBriefSplicesADigestThatTalksAboutTemplates(t *testing.T) {
 	// Arrange — the real naming brief, and a conversation that names a
 	// placeholder.
-	brief, err := prompts.Load(filepath.Join("..", "..", "..", "harness", "prompts"), "workspace-name-from-prompt")
+	brief, err := prompts.Load(filepath.Join("..", "..", "..", "..", "harness", "prompts"), "workspace-name-from-prompt")
 	if err != nil {
 		t.Fatalf("load the naming brief: %v", err)
 	}

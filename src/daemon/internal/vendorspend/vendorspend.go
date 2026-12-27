@@ -1,5 +1,5 @@
 // Package vendorspend is the daemon's half of the vendor spend vocabulary
-// (conversation.v1 vendor_spend.proto, proto/vocab/vendor-spend.json): the
+// (conversation.v1 vendor_spend.proto, src/proto/vocab/vendor-spend.json): the
 // context buckets, the one cache-outcome rule, the label every tag is
 // published under, and the check every spend entry passes before it is
 // folded, whoever produced it (a shim's measurements frame, Emacs's report,
@@ -17,7 +17,7 @@ import (
 )
 
 // ContextBuckets are the context buckets' inclusive upper bounds, in tokens,
-// ascending. proto/vocab/vendor-spend.json holds the same list, and the
+// ascending. src/proto/vocab/vendor-spend.json holds the same list, and the
 // vocabulary test compares the two.
 var ContextBuckets = []uint64{25_000, 50_000, 100_000, 200_000, 300_000, 400_000, 600_000, 800_000, 1_000_000}
 
@@ -63,7 +63,7 @@ const (
 
 // OutcomeOf is THE ONE CACHE-OUTCOME RULE of conversation.v1.VendorCacheOutcome
 // for a call that read READ from the cache, wrote WRITE to it (both tiers) and
-// sent UNCACHED fresh, cased in proto/vocab/vendor-spend.json.
+// sent UNCACHED fresh, cased in src/proto/vocab/vendor-spend.json.
 func OutcomeOf(read, write, uncached uint64) conversationv1.VendorCacheOutcome {
 	context := float64(read + write + uncached)
 	fresh := write + uncached

@@ -187,7 +187,7 @@ func TemporaryRegistrationRootEnv(root string) string {
 //     no stamp under the pinned checkout it is the only answer.
 //   - ZETTEL_DEPLOY_STAMP is the deployed build the rollout staleness
 //     check compares the session's reported build against. It beats
-//     daemon/bin/.built-sha unconditionally.
+//     src/daemon/bin/.built-sha unconditionally.
 //
 // Disagreement does not fail visibly: the daemon judges every freshly spawned
 // fake shim stale, relaunches it, stands the first one down, and every test
@@ -2701,7 +2701,7 @@ func (r *peersByRoot) others(d *Daemon) []*Daemon {
 // integration suite asserts debug request and transition records.
 // Production's empty setting is info; the suite states debug explicitly, and,
 // debug being a window rather than a standing level
-// (proto/vocab/log-level-window.json), for the longest window there is.
+// (src/proto/vocab/log-level-window.json), for the longest window there is.
 func DebugLogEnv() []string {
 	return []string{
 		"ZETTEL_LOG_LEVEL=debug",

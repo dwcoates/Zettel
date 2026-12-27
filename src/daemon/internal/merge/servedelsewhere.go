@@ -12,7 +12,7 @@ import (
 )
 
 // This file is A MERGE WAITING FOR THE WORKSPACES IT TOUCHES TO BE SERVED
-// HERE (daemon/AGENTS.md, "A workspace's files are its serving daemon's").
+// HERE (src/daemon/AGENTS.md, "A workspace's files are its serving daemon's").
 //
 // A MERGE TOUCHES ITS OWN WORKSPACE, WHOSE BRANCH IT REBASES, AND EVERY
 // WORKSPACE ITS LANDING CLOSES, WHOSE SESSION IT ENDS AND WHOSE WORKTREE IT

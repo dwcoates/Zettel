@@ -47,7 +47,7 @@ line is resolved from), then the footer line.
     (`agent-shim/claude/shim/src/engine/vendor-error-retry.ts`).
   - The daemon's Go getters (`GetScheduled`, `GetAttempting`) are unchanged
     by the oneof; `observeVendorRetry`
-    (`daemon/internal/resolve/footer/vendorretry.go`) gains the network arm.
+    (`src/daemon/internal/resolve/footer/vendorretry.go`) gains the network arm.
   - Producer obligation: the network arm is stated only while the session's
     network fault stands, so the footer draws the network fault's line.
 
@@ -60,7 +60,7 @@ line is resolved from), then the footer line.
   it governed (the countdown), the shape the design principles forbid; a third
   clause ("waits for the network") made a second bool the only alternative.
 - CONSEQUENCES:
-  - `retryState.line()` (`daemon/internal/resolve/footer/resolver.go`) sets
+  - `retryState.line()` (`src/daemon/internal/resolve/footer/resolver.go`) sets
     the arm; `drawFooterStatusActivityRetrying`
     (`webapp/src/footer/activity.ts`) switches on it.
   - The renamed `now` changes wire type, accepted: daemon and webapp deploy

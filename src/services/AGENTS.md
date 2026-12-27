@@ -36,7 +36,7 @@ or unit is checked in, so the two can never disagree about a service.
   5s), so reaching the 20s means the process is stuck (one teardown once held
   past three minutes while launchd waited).
 - The daemon restarts these services through the same service manager
-  (`daemon/internal/deploy`, `ServiceManager`: `Launchctl`, `SystemdUser`),
+  (`src/daemon/internal/deploy`, `ServiceManager`: `Launchctl`, `SystemdUser`),
   finding each installed definition by its label. A service the boot loads,
   starts or judges has its installed binary present: one added since the
   machine's install (the manager does not hold it and its definition is
@@ -58,7 +58,7 @@ A service manager starts a service on a bare `PATH` (`/usr/bin:/bin:/usr/sbin:/s
 under launchd), which holds none of the programs the user installed. A service
 that runs one by name (`gh`, `gns`, `claude`) names `PATH` in its entry's
 `env_passthrough`. The Watcher and the news digest did not, and from their first
-start neither found its program (2026-12-23). `daemon/reposcans/daemonrules`
+start neither found its program (2026-12-23). `src/daemon/reposcans/daemonrules`
 holds every auxiliary service to it
 (`TestEveryServiceThatRunsAUsersProgramIsGivenThePath`); a package that runs
 another such program joins its `userProgramPackages`.
@@ -125,7 +125,7 @@ passed; every other flag keeps its default.
   (`$ZETTEL_HOME/log/learn.log`). `ZETTEL_LEARN_SOCKET` is its
   test-only socket override, deliberately not set. The daemon keeps it loaded
   and on the installed build at every boot and deploy
-  (`daemon/internal/deploy/services.go`); nothing else depends on its socket.
+  (`src/daemon/internal/deploy/services.go`); nothing else depends on its socket.
 - `com.zettel.tests` — `--socket` (`$ZETTEL_HOME/sock/tests.sock`),
   `--runs` (`$ZETTEL_HOME/tests/runs`, the run registry) and `--log`
   (`$ZETTEL_HOME/log/tests.log`). Every merge queue gate runs on it,
@@ -134,7 +134,7 @@ passed; every other flag keeps its default.
   line, so a daemon deploy never cuts a gate. `ZETTEL_TESTS_SOCKET` is its
   test-only socket override, deliberately not set, which the daemon's
   `--tests-socket` beats; `--listen-fd` serves an already-listening socket a
-  test harness binds and hands over (`daemon/integration/harness/testservice.go`),
+  test harness binds and hands over (`src/daemon/integration/harness/testservice.go`),
   so a client's connect queues until the service accepts. The daemon keeps it
   loaded and current exactly as it keeps learn.
 - `com.zettel.persistent-wifi` — `--socket` (the Connect-over-UDS server
@@ -145,7 +145,7 @@ passed; every other flag keeps its default.
   `--state-dir` (`$ZETTEL_HOME/state`, whose `persistent-wifi/` directory keeps
   the frozen set and the recorded energy mode, and whose `logs/` holds its run
   log) and `--metrics-root`. `--listen-fd` serves an already-listening socket
-  a test harness hands over (`daemon/integration/harness/wifiservice.go`),
+  a test harness hands over (`src/daemon/integration/harness/wifiservice.go`),
   and `ZETTEL_PERSISTENT_WIFI_SOCKET` is the daemon's test-only socket
   override, deliberately not set. The service owns the lid and power-source
   watchers, the `pmset` settings, the display sleep, the application freeze
@@ -186,7 +186,7 @@ passed; every other flag keeps its default.
   it takes the listening socket, so the daemon's connects queue until it
   accepts), `--state-dir` (`$ZETTEL_HOME/state`, whose `logs/` holds its run log)
   and `--metrics-root`. `--listen-fd` serves an already-listening socket a test
-  harness hands over (`daemon/integration/harness/chessboardservice.go`), and
+  harness hands over (`src/daemon/integration/harness/chessboardservice.go`), and
   `ZETTEL_CHESSBOARD_SOCKET` is the daemon's test-only socket override,
   deliberately not set. The service builds the widget and `cee-webapp` from the
   explanation-engine checkout, starts `cee-webapp`, and keeps each feed chess
@@ -224,7 +224,7 @@ passed; every other flag keeps its default.
   from which it takes the listening socket `launcher.sock`); the contract is
   `src/launcher/Sources/ZettelLauncher/Options.swift`. The state root
   (`daemon.addr`) keeps the daemon's own default. A macOS deploy installs and
-  restarts it (`daemon/internal/deploy`, `Restarter.RestartLauncher`), and the install and every deploy retire the
+  restarts it (`src/daemon/internal/deploy`, `Restarter.RestartLauncher`), and the install and every deploy retire the
   old `com.zettel.notifier` launch agent (the entry's `retires` list).
 
 `ZETTEL_STATE_DIR` is the sidecar's `--state-dir` default, and the same
@@ -257,10 +257,10 @@ Dependencies: the built `src/store/` and
 
 Owner ruling, 2026-11-27. A service moved out of the daemon, or written
 beside it, rebuilds and redeploys only when its own code changes. Its
-protos are `proto/AGENTS.md`'s "An auxiliary service's protos are its own,
+protos are `src/proto/AGENTS.md`'s "An auxiliary service's protos are its own,
 and import no core package"; the rest of its isolation is here.
 
-- ITS GO CLOSURE IS ITS OWN. A service's command (`daemon/cmd/zettel-<service>`)
+- ITS GO CLOSURE IS ITS OWN. A service's command (`src/daemon/cmd/zettel-<service>`)
   and every package it imports reach no core proto package and no daemon
   package that does. Its deploy stamp is that closure
   (`tools/lib/lib-deploy-stamp.sh`), so anything inside it rebuilds the service; a

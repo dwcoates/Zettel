@@ -15,7 +15,7 @@ import (
 // loaded host fits well inside it.
 const isolationBound = 3 * time.Second
 
-const isolationCheck = "proto/scripts/check-conversation-isolation.sh"
+const isolationCheck = "src/proto/scripts/check-conversation-isolation.sh"
 
 // naming is every one of files under trees whose text holds one of packages,
 // with how many it read under each tree. It fails on a file it cannot read, so
@@ -41,7 +41,7 @@ func naming(root string, files, trees, packages []string) (found []string, count
 
 // Invariant I7: store.v1 is the half of a stored record that never crosses the
 // shim's wire, so no daemon or webapp source imports it. The check itself, and
-// the invariant's reasons, are proto/scripts/check-conversation-isolation.sh's,
+// the invariant's reasons, are src/proto/scripts/check-conversation-isolation.sh's,
 // whose self-test shows it refusing each spelling of the import; every
 // generation route runs it, and the proto suite reads the contract alone, so
 // this is where a merge gate holds the daemon and the webapp to it.
@@ -60,7 +60,7 @@ func TestNoDaemonOrWebappSourceImportsTheStoresOwnHalf(t *testing.T) {
 	if len(packages) == 0 {
 		t.Fatal("the check names no package, so no source could be a candidate")
 	}
-	trees := []string{"daemon/", "src/webapp/"}
+	trees := []string{"src/daemon/", "src/webapp/"}
 	candidates, count, err := naming(root, files, trees, packages)
 	if err != nil {
 		t.Fatal(err)
@@ -96,14 +96,14 @@ func TestNaming(t *testing.T) {
 	}{
 		{name: "each source naming any package, under the trees alone",
 			files: []string{"agent-shim/d.go", "daemon/a.go", "daemon/b.go", "webapp/c.ts"},
-			want:  []string{"daemon/a.go", "webapp/c.ts"}, wantCount: map[string]int{"daemon/": 2, "webapp/": 1}},
-		{name: "no source naming one", files: []string{"daemon/b.go"}, wantCount: map[string]int{"daemon/": 1}},
+			want:  []string{"daemon/a.go", "webapp/c.ts"}, wantCount: map[string]int{"src/daemon/": 2, "webapp/": 1}},
+		{name: "no source naming one", files: []string{"daemon/b.go"}, wantCount: map[string]int{"src/daemon/": 1}},
 		{name: "a source that cannot be read", files: []string{"daemon/gone.go"}, wantCount: map[string]int{}, wantErr: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act
-			got, count, err := naming(root, tt.files, []string{"daemon/", "webapp/"}, []string{"held/v1", "other/v2"})
+			got, count, err := naming(root, tt.files, []string{"src/daemon/", "webapp/"}, []string{"held/v1", "other/v2"})
 
 			// Assert
 			if (err != nil) != tt.wantErr {
@@ -126,13 +126,13 @@ func TestEveryGenerationRouteStillChecksI7(t *testing.T) {
 	root, _ := realSources(t)
 
 	// Act
-	makefile, err := read(root, "proto/Makefile")
+	makefile, err := read(root, "src/proto/Makefile")
 
 	// Assert
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !slices.Contains(strings.Split(makefile, "\n"), "ISOLATION_FLAGS ?=") {
-		t.Fatal("proto/Makefile gives ISOLATION_FLAGS a default, so `make go` no longer checks every invariant")
+		t.Fatal("src/proto/Makefile gives ISOLATION_FLAGS a default, so `make go` no longer checks every invariant")
 	}
 }

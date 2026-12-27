@@ -1,6 +1,6 @@
 import { create } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
-import { FailureKindSchema } from "../../../proto/gen/ts/frontend/v1/failure_pb";
+import { FailureKindSchema } from "../../proto/gen/ts/frontend/v1/failure_pb";
 import { recordingFailures } from "./failure-sink.js";
 
 const undecodable = () => create(FailureKindSchema, { kind: { case: "frameUndecodable", value: { cause: "c", frameHead: "h" } } });

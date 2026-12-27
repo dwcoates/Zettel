@@ -67,7 +67,7 @@
 import { SUBSECTION_CLASS } from "./fold-cover-names.js";
 import { FOLDED_CLASS } from "./folded-class.js";
 import { CONTROL_SELECTOR, type Control } from "../control.js";
-import type { RepositoryRef, WorkspaceRef } from "../../../../proto/gen/ts/workspace/v1/workspace_pb";
+import type { RepositoryRef, WorkspaceRef } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
 import { childrenMatching, queryAll } from "../dom.js";
 import { EMPTY_SUBSECTION_ATTRIBUTE, OPEN_REGION_CLASS } from "./band-fit.js";
 import { sendArrangement, type ArrangeChange } from "./arrange.js";

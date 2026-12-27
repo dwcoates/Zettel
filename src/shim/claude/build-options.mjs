@@ -3,15 +3,15 @@
 // store run as a process (test/fakes/build-store-server.mjs).
 //
 // WHY A BUNDLE: the committed protobuf TS stubs live OUTSIDE this package, at
-// proto/gen/ts, and import "@bufbuild/protobuf", which Node's runtime resolver
+// src/proto/gen/ts, and import "@bufbuild/protobuf", which Node's runtime resolver
 // would look for beside the stub, where no node_modules exists. esbuild
 // INLINES it, resolving bare imports from THIS package's node_modules
 // (nodePaths), and emits one file. The full account is in build.mjs.
 import { mkdir, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
-import { protobufRuntimeAliases } from "../../../proto/ts/protobuf-runtime-aliases.mjs";
-import { esbuildRegistryGuard } from "../../../proto/ts/registry-guard.mjs";
+import { protobufRuntimeAliases } from "../../proto/ts/protobuf-runtime-aliases.mjs";
+import { esbuildRegistryGuard } from "../../proto/ts/registry-guard.mjs";
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
 
@@ -72,14 +72,14 @@ export function bundleOptions(entry, outfile) {
     // package's node_modules.
     nodePaths: [path.join(dir, "node_modules")],
     // AND @bufbuild/protobuf FROM NOWHERE ELSE. nodePaths is asked last, so in
-    // a checkout whose proto/node_modules is installed the stubs bundled that
+    // a checkout whose src/proto/node_modules is installed the stubs bundled that
     // second copy, of another version than the tests ran on (2.14.1 beside
     // 2.13.0, 2026-12-23).
     alias: Object.fromEntries(
       protobufRuntimeAliases(import.meta.url).map(({ find, replacement }) => [find, replacement]),
     ),
     // protobuf-es re-walks every booted dependency's closure for each file it
-    // boots; the guard cuts ~55ms from every start (proto/ts/registry-guard.mjs).
+    // boots; the guard cuts ~55ms from every start (src/proto/ts/registry-guard.mjs).
     plugins: [esbuildRegistryGuard(), esbuildAsciiOutput()],
   };
 }

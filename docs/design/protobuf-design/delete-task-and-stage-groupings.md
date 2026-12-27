@@ -75,7 +75,7 @@ merged workspaces, the merged ones static.
   `maturity` and `shown` in the same landing (`lisp/wire-roster.el`).
 - The daemon stops reading and writing the grouping, the stage folds and
   `tasks.folded`; the columns stay until a later breaking migration
-  (`daemon/internal/wsm/sidebarview.go`, `retiredGroupingColumn`).
+  (`src/daemon/internal/wsm/sidebarview.go`, `retiredGroupingColumn`).
 
 ## The task feature stays (owner ruling, 2026-10-15)
 

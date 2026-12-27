@@ -147,7 +147,7 @@ export function startWebhostDocument(
   // THE DOCUMENT STATES ITS BUILD AND ITS HOST'S RELOAD GENERATION on its
   // page stream: a handover no longer reloads it, so a deploy that built
   // another reloads it instead, and judges a host still stale after that by
-  // its generation (daemon/internal/deploy/webhost.go).
+  // its generation (src/daemon/internal/deploy/webhost.go).
   const webappBuild = (deps.webappBuild ?? (() => readWebappBuild(doc)))();
   const reloadGeneration = readReloadGeneration(win.location.search);
   const ctx = createDaemonContext({

@@ -32,7 +32,7 @@ One increment: the new `CreateWorkspaceError` arm and its message.
   so it is its own arm rather than a `name_held` with no workspace.
 - Consequences:
   - The daemon classifies the arm as NOT the caller's input
-    (`daemon/internal/workspace/createfailed.go` `createRefusalArms`): a
+    (`src/daemon/internal/workspace/createfailed.go` `createRefusalArms`): a
     branch nothing owns is repository state the main worktree investigates,
     usually a landed branch the landed-branch sweep kept, whose INFO record
     says why.
@@ -54,7 +54,7 @@ One increment: the new `CreateWorkspaceError` arm and its message.
   - Supersedes "the arm carries no workspace" above: the landed workspace is
     carried, because the classification reads it.
   - The daemon classifies the arm by reading the refusal
-    (`daemon/internal/workspace/createfailed.go` `createRefusalReaders`): a
+    (`src/daemon/internal/workspace/createfailed.go` `createRefusalReaders`): a
     landed workspace set is the sweep's kept branch, a fault the main
     worktree investigates; unset is a branch cut by hand, the caller's own
     input, reported to no one.

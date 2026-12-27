@@ -117,7 +117,7 @@ func TestTheListedDirectoriesHoldOnlyApprovedEntries(t *testing.T) {
 		t.Fatalf("list the repository's directories: %v", err)
 	}
 	for _, stray := range strays {
-		t.Errorf("%s is not an approved entry: put it where %s says, or add it to approvedEntries in daemon/reposcans/layout_test.go if the rules give it that place", stray, layoutRules)
+		t.Errorf("%s is not an approved entry: put it where %s says, or add it to approvedEntries in src/daemon/reposcans/layout_test.go if the rules give it that place", stray, layoutRules)
 	}
 }
 

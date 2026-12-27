@@ -909,7 +909,7 @@ func recordEmacsEnvFile(t *testing.T, d *harness.Daemon) {
 func drainTriggerDeploy(t *testing.T, d *harness.Daemon, selfRepo *harness.Repo, build harness.DeployBuild) {
 	t.Helper()
 	d.StageDeployBuild(build)
-	path := "daemon/cmd/zettel/main.go"
+	path := "src/daemon/cmd/zettel/main.go"
 	// The trigger workspace is CREATED, never merely registered: a merge runs
 	// off the creation job's recorded geometry, and a registered worktree has
 	// none, so a registered one is refused with no_layout_facts and no merge

@@ -11,7 +11,7 @@ through `storeread.v1` alone. That is held by construction, never by care:
 
 - `storeread.v1` declares no write verb and imports only the conversation
   vocabulary (`check-conversation-isolation.sh`, invariant I8); the same gate
-  refuses any daemon import of `store.v1` or of `proto/helpers/go/storewrite`
+  refuses any daemon import of `store.v1` or of `src/proto/helpers/go/storewrite`
   (I7).
 - The read-only face is served on a socket of its own,
   `storesocket.ReadPath(--socket)` (`store.sock` → `store-read.sock`), by
@@ -30,7 +30,7 @@ A verb that would change the store never belongs on the read-only face.
 Retention is the store's own, and a fact the daemon attaches to a conversation
 is the daemon's state (`wsm`), never a write here.
 
-The protos under `proto/src/store/v1/` are the authoritative documentation —
+The protos under `src/proto/src/store/v1/` are the authoritative documentation —
 read them at the symbol you are implementing. Nothing here ever changes a
 `.proto`; a needed change goes up the orchestration chain.
 
@@ -647,7 +647,7 @@ the files a rewrite keeps beside it (`.before-rewrite` holds every old record), 
 starts the store, waits for `store.sock`, and starts the sidecar.
 
 - **THE SIDECAR GOES DOWN FIRST AND COMES UP LAST**, which is the daemon's
-  deploy's recorded safe order (`daemon/internal/deploy/services.go`). The sidecar's reader positions live in the `cursor` table
+  deploy's recorded safe order (`src/daemon/internal/deploy/services.go`). The sidecar's reader positions live in the `cursor` table
   IN THIS FILE: one left running across the unlink writes into a deleted inode
   and holds positions for a database that never saw the records they claim.
 - **THE STOP POLLS UNTIL LAUNCHD REPORTS NO PID.** `launchctl kill` returns when

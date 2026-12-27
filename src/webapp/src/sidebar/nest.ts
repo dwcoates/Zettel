@@ -29,8 +29,8 @@ import {
   type SetWorkspaceParentError,
   type SetWorkspaceParentRequest,
   type SetWorkspaceParentResponse,
-} from "../../../../proto/gen/ts/zettel/v1/endpoint_set_workspace_parent_pb";
-import type { WorkspaceRef } from "../../../../proto/gen/ts/workspace/v1/workspace_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_set_workspace_parent_pb";
+import type { WorkspaceRef } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
 import { createLogger } from "../log.js";
 import { parentNotOpenSentence } from "../rpc/family-refusal.js";
 import { unreachableArm } from "../rpc/strict.js";

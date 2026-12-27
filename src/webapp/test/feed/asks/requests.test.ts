@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import { create } from "@bufbuild/protobuf";
-import { AgentModelSchema } from "../../../../../proto/gen/ts/conversation/v1/api_pb";
-import { SessionCompactScope } from "../../../../../proto/gen/ts/conversation/v1/session_pb";
+import { AgentModelSchema } from "../../../../proto/gen/ts/conversation/v1/api_pb";
+import { SessionCompactScope } from "../../../../proto/gen/ts/conversation/v1/session_pb";
 import {
   buildAnswerColdGateRequest,
   buildAnswerPermissionRequest,

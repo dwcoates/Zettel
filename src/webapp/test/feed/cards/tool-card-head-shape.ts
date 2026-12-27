@@ -8,7 +8,7 @@ import { create } from "@bufbuild/protobuf";
 import {
   FeedToolCardClockSchema,
   type FeedToolCardClock,
-} from "../../../../../proto/gen/ts/frontend/v1/feed_pb";
+} from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 import { TOOL_CARD_HEAD_ATTRIBUTE, TOOL_CLOCK_CLASS, TOOL_NAME_CLASS } from "../../../src/feed/cards/tool-head.js";
 
 /** A head clock running since STARTMS. */

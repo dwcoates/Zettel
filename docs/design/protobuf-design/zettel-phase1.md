@@ -31,8 +31,8 @@ implementer's call, recorded with its reasoning.
 
 What: a new package (`zettel.proto` shared types, six endpoint files,
 `service Zettel`): BeginExchange, CompleteExchange, AbandonExchange,
-ListPendingExchanges, GetThread, RecordSightings. `proto/Makefile` compiles the
-new root; `proto/AGENTS.md` lists the surface.
+ListPendingExchanges, GetThread, RecordSightings. `src/proto/Makefile` compiles the
+new root; `src/proto/AGENTS.md` lists the surface.
 
 Why: the zettel service owns the graph database; the daemon is its only
 caller. The routing test (who produces, where it is routed) puts these

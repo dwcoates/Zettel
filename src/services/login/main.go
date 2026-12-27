@@ -44,7 +44,7 @@ import (
 )
 
 // holderSocketName is the name of the listener the service takes from its
-// socket holder (the holder's `sockets` entry in daemon/requirements.json).
+// socket holder (the holder's `sockets` entry in src/daemon/requirements.json).
 const holderSocketName = "login"
 
 func main() {

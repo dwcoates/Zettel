@@ -6,15 +6,15 @@ import {
   AnswerPermissionErrorSchema,
   AnswerPermissionResponseSchema,
   type AnswerPermissionResponse,
-} from "../../../../../proto/gen/ts/zettel/v1/endpoint_answer_permission_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_answer_permission_pb";
 import {
   FeedIdSchema,
   FeedPermissionAnsweredSchema,
   FeedPermissionSchema,
   FeedRowSchema,
   type FeedPermission,
-} from "../../../../../proto/gen/ts/frontend/v1/feed_pb";
-import type { FailureKind } from "../../../../../proto/gen/ts/frontend/v1/failure_pb";
+} from "../../../../proto/gen/ts/frontend/v1/feed_pb";
+import type { FailureKind } from "../../../../proto/gen/ts/frontend/v1/failure_pb";
 import { createTicker } from "../../../src/clock.js";
 import type { ZettelClient } from "../../../src/rpc/client.js";
 import { testAppContext } from "../../rpc/app-context.js";

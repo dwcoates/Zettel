@@ -13,7 +13,7 @@
 ;; quotes and sentence punctuation, so `(/merge-queue).' holds the slash
 ;; word `/merge-queue' and `(#general).' the hash word `#general'.  The
 ;; webapp marks a drawn user prompt's slash words by the same rule; both are
-;; held to proto/vocab/slash-word.json.
+;; held to src/proto/vocab/slash-word.json.
 ;;
 ;; THE COMPLETED FIELD STARTS AFTER THE SIGIL.  A completion UI keeps the
 ;; typed sigil and replaces only what follows it, so a sigil table

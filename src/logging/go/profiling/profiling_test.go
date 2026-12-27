@@ -15,7 +15,7 @@ import (
 	"zettel/logging/zettelhome"
 )
 
-const fixturePath = "../../../../proto/vocab/profile-session.json"
+const fixturePath = "../../../proto/vocab/profile-session.json"
 
 type sessionFixture struct {
 	RootEnv      string `json:"root_env"`

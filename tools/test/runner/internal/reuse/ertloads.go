@@ -49,7 +49,7 @@ var elFileLiteral = regexp.MustCompile(`"(?:[^"\s]*/)?([A-Za-z0-9_.-]+\.el)"`)
 var goBindingLiteral = regexp.MustCompile(`"([a-z0-9_]+(?:/[a-z0-9_]+)+(?:\.[a-z0-9]+)*\.go)"`)
 
 // ertGoBindings is the tree the generated Go files an ERT file names are in.
-const ertGoBindings = "proto/gen/go"
+const ertGoBindings = "src/proto/gen/go"
 
 // ERTModuleSources is what every ERT file of the suite in lispRel
 // (repository-relative) loads before its own: the helpers, the module's

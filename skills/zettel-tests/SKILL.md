@@ -39,7 +39,7 @@ run is).
 THE RULE SUITES RUN FIRST IN THE MERGE GATE. A rule test, one that reads
 the module's sources to hold them to a structural rule, lives in its
 language's rule suite (roster `Rules: true`): the daemon's in
-`daemon/reposcans/daemonrules` (reading sources through
+`src/daemon/reposcans/daemonrules` (reading sources through
 `reposcans/internal/sourcescan`), the elisp's in `src/emacs/lisp/test-rules-*.el`
 (`ert-rules`), the webapp's in `src/webapp/rules/` (`webapp-rules`); a scan in
 each fails a source-reading test anywhere else. The merge queue's gate runs
@@ -102,7 +102,7 @@ The command exits 1 when any run of a repeat failed.
 Example, run from the repository root:
 
 ```bash
-~/.claude/skills/zettel-workspaces/zettel test run -go daemon/internal/merge=TestQueue/front -ert src/emacs/lisp/test-status.el=zettel-status-test-x
+~/.claude/skills/zettel-workspaces/zettel test run -go src/daemon/internal/merge=TestQueue/front -ert src/emacs/lisp/test-status.el=zettel-status-test-x
 ```
 
 Output: one line of protojson per event as it arrives. A run that has to wait
@@ -164,7 +164,7 @@ test code and in the production code its tests run. Off by default.
     chess board, Resource Manager, Watcher): each profiles its whole life and writes the
     profile when it stops, and the harness asks a daemon it is about to kill
     for its profile first
-    (`daemon/integration/harness/profile.go`), so a daemon killed keeps its
+    (`src/daemon/integration/harness/profile.go`), so a daemon killed keeps its
     profile too; a daemon that was stopped with SIGSTOP can write none, which
     the test's log says;
   - every ERT chunk, through the elisp CPU profiler, sampling the chunk's
@@ -198,7 +198,7 @@ test code and in the production code its tests run. Off by default.
     -http=: FILE` to explore. Several files merge into one view: `go tool pprof
     -top FILE1 FILE2...`.
   - The daemon labels its per-workspace work by workspace id
-    (`daemon/AGENTS.md`, "Profiler labels"): `go tool pprof -tags FILE` lists
+    (`src/daemon/AGENTS.md`, "Profiler labels"): `go tool pprof -tags FILE` lists
     each workspace's share, and `go tool pprof -tagfocus workspace=<id> -top
     FILE` keeps one; `workspaces.tsv` says which test that workspace was.
   - node: load a `.cpuprofile` into Chrome DevTools (Performance, Load
@@ -300,13 +300,13 @@ for "waiting for CPU" (the run's events carry `waiting_for_cpu` and
   - A run skips every unit whose inputs an earlier green run on the host passed it on, from any workspace: a unit's key is its inputs' bytes, never a checkout path, branch or workspace.
   - Three inputs are not read by their bytes:
     - What git ignores (session state, build output) is never part of a key.
-    - Generated protobuf code (`proto/gen/`) is read by its symbols: a unit's key holds the fingerprint of every message, enum and service its other inputs name (a string counts, but for prose that says a service's bare name in Go; a comment counts outside Go alone), when the unit reads the generated file declaring it, closed over what each holds, so a comment-only `.proto` edit re-runs nothing and a changed symbol re-runs only the units that name it (`tools/test/runner/internal/reuse/bindings.go`). The symbols are read from the generated Go and TypeScript files themselves, never from `proto/src`, so a `.proto` edited and not regenerated changes no key; Swift's generated files are read by their bytes. A generated file a test reads as text (`confine.InputSet.AddText`) is read by its bytes.
+    - Generated protobuf code (`src/proto/gen/`) is read by its symbols: a unit's key holds the fingerprint of every message, enum and service its other inputs name (a string counts, but for prose that says a service's bare name in Go; a comment counts outside Go alone), when the unit reads the generated file declaring it, closed over what each holds, so a comment-only `.proto` edit re-runs nothing and a changed symbol re-runs only the units that name it (`tools/test/runner/internal/reuse/bindings.go`). The symbols are read from the generated Go and TypeScript files themselves, never from `src/proto/src`, so a `.proto` edited and not regenerated changes no key; Swift's generated files are read by their bytes. A generated file a test reads as text (`confine.InputSet.AddText`) is read by its bytes.
     - A Markdown document (`.md`) in a directory a suite declares, or that is derived for it, is read by its name and executable bit alone, and the sandbox refuses its contents, so a documentation edit reruns only the tests that check the document.
       - A test that reads one names that file under its own unit in `Reuse.Units`; a file that code embeds or imports is read already.
       - A unit that reads a directory's Markdown as data (`harness/prompts/`, a skill's runbooks) names the directory in `Reuse.Markdown`, whose comment in `tools/test/runner/roster/roster.go` says what stays unkeyed.
       - A refused document is `EPERM`, or looks like a missing file to a test that swallows the error: declare it, never drop the check.
   - What a whole-suite unit hands to a node tool it starts itself (the e2e suite's webapp layer) is named as `Reuse.Imports`, files or directories of them, and derived from their import graphs.
-  - A scan of the checkout (`repo-scans`, `Reuse.SourcesOnly`) is refused what git ignores, so it lists files through `daemon/reposcans/internal/repofiles`, never `filepath.WalkDir`, `filepath.Glob` or `os.ReadDir`, and reads and parses files through `repofiles.ReadFile` and `sourcescan.ParseFile`, which do each once a process. It goes in the package that already reads its trees (`daemon/reposcans/doc.go`).
+  - A scan of the checkout (`repo-scans`, `Reuse.SourcesOnly`) is refused what git ignores, so it lists files through `src/daemon/reposcans/internal/repofiles`, never `filepath.WalkDir`, `filepath.Glob` or `os.ReadDir`, and reads and parses files through `repofiles.ReadFile` and `sourcescan.ParseFile`, which do each once a process. It goes in the package that already reads its trees (`src/daemon/reposcans/doc.go`).
   - A script suite with `Reuse.Scripts` reads its script and, transitively, every script of those directories one it reads names, never a whole directory. A name counts as a whole word outside whole-line comments and messages printed to stderr. The shell scripts among its `Reuse.Inputs` are read the same way. A script reached by a name built at run time is declared.
   - A unit that passed is recorded though its suite failed, so the rerun after a fix runs only the failed units and those whose inputs the fix touched.
 - Each unit runs confined to exactly the inputs its key covers. A test failing with "Operation not permitted" on a checkout file reads an undeclared input.
@@ -314,10 +314,10 @@ for "waiting for CPU" (the run's events carry `waiting_for_cpu` and
   - Declare it for that unit in `Reuse.Units["<unit>"]`, or in `Reuse.Inputs` only when every unit of the suite reads it. Never widen a profile.
   - A refused read does not always say "operation not permitted": a listing of an undeclared directory comes back EMPTY (`filepath.Glob` drops the refusal), so a scan that globs a directory fails on finding nothing. Its declaration is the directory (a `/`-suffixed subtree).
   - A path that does not exist is refused the same way. When a tool looks for a file, finds it missing and would carry on, declare the path in the suite's `Reuse.Lookups`.
-  - A vitest file reads a file of `proto/vocab/` by importing it, or by `new URL("<literal path>", import.meta.url)`, so its import graph holds it. A path built from a template is seen by no graph and is refused.
-  - A harness never walks the checkout itself: the walk is a repository scan in `daemon/reposcans` (`checkoutscans` for one of every file), and the harness tests the script on fixtures with ordinary inputs.
+  - A vitest file reads a file of `src/proto/vocab/` by importing it, or by `new URL("<literal path>", import.meta.url)`, so its import graph holds it. A path built from a template is seen by no graph and is refused.
+  - A harness never walks the checkout itself: the walk is a repository scan in `src/daemon/reposcans` (`checkoutscans` for one of every file), and the harness tests the script on fixtures with ordinary inputs.
   - What a unit reads of the HOST that no file, tool or keyed variable holds (who is signed in, a CPU clamp) is a `Reuse.HostFacts` entry of that unit: a command of the checkout whose output's digest joins the key.
-  - A unit that reads `proto/gen/` as text rather than through its symbols is named in `Reuse.BindingBytes`, which keys it on the bytes.
+  - A unit that reads `src/proto/gen/` as text rather than through its symbols is named in `Reuse.BindingBytes`, which keys it on the bytes.
   - A vitest file that imports by a computed path (`import(url)`, a template) is refused as the run is planned, since its import graph cannot hold what it loads. Import a quoted path, or name the call in `roster.ComputedImports` with why it can load nothing of the checkout its graph misses.
   - A vitest config, a setup file, or a module either imports never names a directory by `new URL(...)` or a glob: every test file of the suite would be keyed on it, so it is refused as the run is planned. Resolve the one path it needs from `import.meta.url`, or name the directory in the test that walks it. A helper module that names one goes in a file of its own, since it is an input of every test that imports the helper.
   - A unit whose reads cannot be enumerated goes in `Reuse.Never` with why: it runs unconfined and is never recorded.
@@ -444,9 +444,9 @@ to every harness, fake and fixture a test uses, in every language.
 Each suite's entry names how a new test takes the shared process; its AGENTS.md
 section holds the rest.
 
-- **Daemon integration (`daemon/integration`)**: a case takes the canonical daemon with `newCanonical(t)`, `newCanonicalRegistered(t)` or `canonicalView(t)`; its slice is its own repository and workspace, and an id it mints (a turn id, a URL a stub records) carries its workspace id, since a turn id is unique across the daemon.
+- **Daemon integration (`src/daemon/integration`)**: a case takes the canonical daemon with `newCanonical(t)`, `newCanonicalRegistered(t)` or `canonicalView(t)`; its slice is its own repository and workspace, and an id it mints (a turn id, a URL a stub records) carries its workspace id, since a turn id is unique across the daemon.
   - A case uses daemon-wide state there only if no other case touches that state and the case restores it; otherwise it joins the group daemon, whose cases run one at a time (`newInGroup(t, groupHostState)`, `viewInGroup`). Only a case whose subject is the daemon's own lifecycle starts a fresh daemon; a view's idle barrier (`ExpectNoPush`, `ExpectFileUnchanged`) waits only for its own workspaces' work.
-  - The rest: `daemon/AGENTS.md`, "The integration suite's canonical daemon".
+  - The rest: `src/daemon/AGENTS.md`, "The integration suite's canonical daemon".
   - A helper of its harness is unused only when the `e2e` module also vets without it, plain and with `-tags perf` and `-tags realtest`: `e2e` imports the harness, and a default build sees neither tag's files.
 - **webapp integration** (`src/webapp/test/integration/`): `const shared = sharedMount(options)` at a file's top, then `harness = await shared()` in a case; a case's slice is its own turn (its rows, removed at its end), its own fake-daemon script and calls, and its handed panels.
   - The mount is per FILE, not per worker, because the setup resets the page before each file; chrome (footer, topbar, rail) is pushed onto it, and what a case opens through a control is undone by the file's `endCase`.
@@ -501,7 +501,7 @@ They are owned elsewhere; read them, do not restate them:
 - `AGENTS.md`: one test file per source file, one edge
   case per test, every change tested, the test-run cadence, the shared suite
   slot.
-- `daemon/AGENTS.md`, `src/webapp/AGENTS.md`, `src/emacs/lisp/AGENTS.md`,
+- `src/daemon/AGENTS.md`, `src/webapp/AGENTS.md`, `src/emacs/lisp/AGENTS.md`,
   `src/shim/AGENTS.md`, `src/shim/claude/AGENTS.md`, `src/store/AGENTS.md`, `src/sidecar/claude/AGENTS.md`: each suite's exact test and lint invocations.
 - Go: table-driven tests in Arrange/Act/Assert.
 - No real git in any test (the fake git); mock external dependencies only.
@@ -511,7 +511,7 @@ They are owned elsewhere; read them, do not restate them:
   otherwise run for real.
   - A test found running real `git`, whoever wrote it and however long it has
     stood, is fixed in the same work to use the fake git (`tools/test/fake-git.sh`,
-    `daemon/integration/fakegit`); finding it is never a reason to leave it
+    `src/daemon/integration/fakegit`); finding it is never a reason to leave it
     or to report it as pre-existing (owner ruling, 2026-11-17).
   - This replaces the before-and-after checkout comparison
     `.claude/safe-test-run.sh` used to make, which could not tell a test's
@@ -574,7 +574,7 @@ coverage impact (always none).
 
 12. **Too many e2e worlds at once in the gate.**
     - Evidence: the 8 and 6 gate failures above, each logging up to about 1s "waiting for a CPU" per wait (2026-10-31, merge-queue-retest-rounds' analysis).
-    - Fix: 113 world-building top-level tests became 12 scenarios whose steps run in order (`tests/e2e/scenarios_test.go`); the gate reruns a failed step alone by its path (daemon/internal/merge/failingtests.go `deepest`, testrun gotest.PathsPatterns).
+    - Fix: 113 world-building top-level tests became 12 scenarios whose steps run in order (`tests/e2e/scenarios_test.go`); the gate reruns a failed step alone by its path (src/daemon/internal/merge/failingtests.go `deepest`, testrun gotest.PathsPatterns).
     - Measured (2026-10-31, solo): the Go e2e chunk 21.3s -> 16.3s wall; the Emacs layer's `go test` 64.2s -> 74.3s, its longest scenario (`TestEmacsWorkspaces`) 40.9s.
     - Coverage impact: none; every former test runs whole as a step, its body unchanged but for its `t.Parallel()`.
 
@@ -634,18 +634,18 @@ coverage impact (always none).
     - Coverage impact: none; every wait asserts the same event.
 
 23. **A migration fixture rebuilt for every case, one raw connection per statement.**
-    - Evidence (2026-11-25, `-profile` of `daemon/internal/wsm`, High Power): the package's units cost 77.3 CPU-s, 30 of them in `fixtureAt`, which rebuilt the layout-3 file and replayed every step's DDL and version stamp on a fresh raw connection per statement, for every case and table row; each new connection re-read the whole schema.
-    - Fix: `fixtureFor`/`builtFixture` (`daemon/internal/wsm/migrate_test.go`) build each chain of steps ONCE per test binary, on one connection, from a copy of its longest chain already built, keyed by every step's target and DDL (so a test that swaps the migration list never reads another list's file); every case gets its own copy of the file. Measured after: 48.4 CPU-s.
+    - Evidence (2026-11-25, `-profile` of `src/daemon/internal/wsm`, High Power): the package's units cost 77.3 CPU-s, 30 of them in `fixtureAt`, which rebuilt the layout-3 file and replayed every step's DDL and version stamp on a fresh raw connection per statement, for every case and table row; each new connection re-read the whole schema.
+    - Fix: `fixtureFor`/`builtFixture` (`src/daemon/internal/wsm/migrate_test.go`) build each chain of steps ONCE per test binary, on one connection, from a copy of its longest chain already built, keyed by every step's target and DDL (so a test that swaps the migration list never reads another list's file); every case gets its own copy of the file. Measured after: 48.4 CPU-s.
     - What remains is not setup: the migrations the tests are about (17.5 CPU-s), schema creation on fresh files (14), and, under both, `modernc.org/memory` unmapping a shared page the moment its last slot frees, so SQLite's allocations pay an `mmap` and a `munmap` each time they cross one (63% of the remaining CPU; fixed in pitfall 25).
     - Coverage impact: none; every case opens the same file it did, through the same migrations, with every assertion unchanged.
 
 24. **A test binary relinked when nothing it links changed.**
-    - Evidence (2026-11-25, the go command's `-debug-actiongraph` over all 208 daemon test binaries at the build unit's width): warm, compiling took 1.3s and linking 55s, so a warm `daemon:build` is almost all linking; cold, 86s compiling and 53s linking. In the latest gate, 40 of the 44 daemon units that ran did so only because they declare the whole `daemon/` tree (or `daemon/internal/`) for their source scans (`daemonUnitInputs` in `tools/test/runner/roster/roster.go`); only 3 binaries linked the package whose test file changed.
-    - Fix: a source scan lives in `daemon/reposcans`, never in a package whose binary the scan's tree input would then rerun and relink on every daemon change.
+    - Evidence (2026-11-25, the go command's `-debug-actiongraph` over all 208 daemon test binaries at the build unit's width): warm, compiling took 1.3s and linking 55s, so a warm `daemon:build` is almost all linking; cold, 86s compiling and 53s linking. In the latest gate, 40 of the 44 daemon units that ran did so only because they declare the whole `src/daemon/` tree (or `src/daemon/internal/`) for their source scans (`daemonUnitInputs` in `tools/test/runner/roster/roster.go`); only 3 binaries linked the package whose test file changed.
+    - Fix: a source scan lives in `src/daemon/reposcans`, never in a package whose binary the scan's tree input would then rerun and relink on every daemon change.
     - Coverage impact: none; a scan moved keeps every check.
 
 25. **SQLite's allocator mapping and unmapping a page on every turnover.**
-    - Evidence (2026-11-25, `-profile`): modernc.org/memory v1.11.0, the allocator under modernc.org/sqlite, unmapped a shared page the moment its last slot freed and gave every allocation above 16 KiB its own mmap and munmap, so SQLite's per-statement buffers and schema parsing (`sqlite3InitCallback`, `yy_reduce`) paid a system call pair each time. Profile samples under `(*Allocator).mmap`/`unmap`: `daemon/internal/wsm` 33.5 of 78.3 CPU-s (43%; 64% on a quieter host), `daemon/internal/merge` 3.1 of 14.8 (21%), the integration suite's daemon under three concurrent-workspace tests 0.33 of 1.06 (31%), the live daemon in use 0.26 of 8.2 over 25s (3%), the live store 6%.
+    - Evidence (2026-11-25, `-profile`): modernc.org/memory v1.11.0, the allocator under modernc.org/sqlite, unmapped a shared page the moment its last slot freed and gave every allocation above 16 KiB its own mmap and munmap, so SQLite's per-statement buffers and schema parsing (`sqlite3InitCallback`, `yy_reduce`) paid a system call pair each time. Profile samples under `(*Allocator).mmap`/`unmap`: `src/daemon/internal/wsm` 33.5 of 78.3 CPU-s (43%; 64% on a quieter host), `src/daemon/internal/merge` 3.1 of 14.8 (21%), the integration suite's daemon under three concurrent-workspace tests 0.33 of 1.06 (31%), the live daemon in use 0.26 of 8.2 over 25s (3%), the live store 6%.
     - Fix: modernc.org/memory v1.12.1 in every Go module, which keeps emptied regions for reuse (up to 4 MiB plus the live high-water mark) and rounds large requests to power-of-two classes. Every modernc.org/sqlite release since v1.58.0 pairs with it, but those need Go 1.25+, which the workspace's `go 1.24.0` keeps out; v1.13.0 changes the size classes later libc builds rely on. No SQLite connection setting was needed: the state database already holds one long-lived connection.
     - Measured after, same host, before and after runs interleaved: mmap/munmap samples fell to 0.14% of `wsm` and under 2% of `merge`, 1.2% of the integration daemon (0.81 CPU-s). The runner's per-unit CPU, the number to trust: `wsm` 82.0 CPU-s mean (3 runs, 80.1-83.2) to 76.8 (4 runs, 74.9-81.5), `merge` 16.5 (15.5-17.5) to 13.1 (12.1-14.5).
     - Pitfall inside the measurement: `wsm` gained back much of what its profile said mmap cost, as Go scheduler wakeups (`runtime.pthread_cond_signal` under `closechan`, +9.3 CPU-s) and slower parser samples. Judge a change by the runner's unit CPU across interleaved runs, never by one profile's share, and never by a single before and after pair: the same unchanged build took 51.1 and 82.6 CPU-s an hour apart on one host.
@@ -659,7 +659,7 @@ coverage impact (always none).
 
 27. **A fresh database created by replaying its schema's whole history.**
     - Evidence (2026-12-23, 20 creations each, unsynced writes, CPU per creation): replaying the state database's 216 layout steps cost 298 ms, because SQLite re-parses the whole schema at each of their 279 `ALTER TABLE` statements; it was 64% of the samples in two profiled daemon boots, and every fresh boot, file-backed unit test and test process's in-memory template paid it.
-    - Fix: the file is created from its final statements, generated from the replay and committed (`daemon/internal/wsm/freshschema.sql`; `daemon/AGENTS.md`, "Adding a layout step"). Measured after: 8.4 ms for the statements, 8.7 ms for the whole `Open`, against 1.5 ms to open an existing file.
+    - Fix: the file is created from its final statements, generated from the replay and committed (`src/daemon/internal/wsm/freshschema.sql`; `src/daemon/AGENTS.md`, "Adding a layout step"). Measured after: 8.4 ms for the statements, 8.7 ms for the whole `Open`, against 1.5 ms to open an existing file.
     - Not taken: copying a ready-made 1.1 MB file image costs 1.9 ms with its `Open`, about 7 ms less, but two branches cannot merge a binary image, and it would freeze the instant each file stamps at its creation.
     - Pitfall inside the fix: a schema dump is not the whole file. Three steps seed rows, and one row holds the instant it was written; compare the rows, the numbering and the header as well as `sqlite_master`.
     - Coverage impact: none; the replay still runs in the tests, which fail when the committed statements would create any other file.
@@ -675,9 +675,9 @@ coverage impact (always none).
     - Coverage impact: none; stack traces and file:line come from the line table, which stays.
 
 30. **Every migration case carrying its own file through the whole chain.**
-    - Evidence (2026-12-24, one targeted probe): the chain from layout 3 costs 430 ms of CPU, 139 of them in one step's 38 dropped columns, and SQLite parses the whole schema again at each `ALTER TABLE`. The cases of `daemon/internal/wsm` ran it, or most of it, about 150 times: 42 of the package's CPU-seconds in a merge gate, over 183 tests, against 25 for the other 1,915 in memory.
+    - Evidence (2026-12-24, one targeted probe): the chain from layout 3 costs 430 ms of CPU, 139 of them in one step's 38 dropped columns, and SQLite parses the whole schema again at each `ALTER TABLE`. The cases of `src/daemon/internal/wsm` ran it, or most of it, about 150 times: 42 of the package's CPU-seconds in a merge gate, over 183 tests, against 25 for the other 1,915 in memory.
     - Measured after (merge gates, 2026-12-25): the package's tests went from 108 to 34 CPU-seconds a run, together with pitfall 27's fix.
-    - Fix: each distinct old file is carried once per test binary, and cases with rows of their own write them at their own layouts onto one shared chain (`internal/wsm/carryforward_test.go`; `daemon/AGENTS.md`, "Testing a layout step"). Every case reads its own copy.
+    - Fix: each distinct old file is carried once per test binary, and cases with rows of their own write them at their own layouts onto one shared chain (`internal/wsm/carryforward_test.go`; `src/daemon/AGENTS.md`, "Testing a layout step"). Every case reads its own copy.
     - Not taken: making the production chain cheaper. A user pays about 1 ms a step once; dropping step 222's columns through a rebuilt table would cascade into its children, and editing `sqlite_master` in place is unsafe.
     - Coverage impact: none; every step still runs on the rows its case wrote at the layout before it, and the assertions still read this build's layout. `TestAFileCarriedForwardHoldsWhatAFreshOneDoes` still compares the oldest file, carried through every step, with a fresh one.
 
@@ -699,7 +699,7 @@ coverage impact (always none).
 
 34. **Source scans grouped by where they were written, each reading and parsing the tree again.**
     - Evidence (2026-12-23): one package of 42 unrelated tests declared the whole repository, so each of the last 100 landings on master reran all of them, 15.7 CPU-s; `daemonrules` cost about 19.9 CPU-s a gate that ran it, since about 45 rules each walked and parsed the whole daemon, and every chunk began again.
-    - Fix: scans are packages by what they read, each its own unit with its own inputs (`daemon/reposcans/doc.go` says where a new one goes), and a process reads, lists and parses each file of the checkout once (`reposcans/internal/repofiles`, `reposcans/internal/sourcescan`). A pattern run over every line looks for its literal text first: the wait-doubling rule went from 1.36s to 0.12s.
+    - Fix: scans are packages by what they read, each its own unit with its own inputs (`src/daemon/reposcans/doc.go` says where a new one goes), and a process reads, lists and parses each file of the checkout once (`reposcans/internal/repofiles`, `reposcans/internal/sourcescan`). A pattern run over every line looks for its literal text first: the wait-doubling rule went from 1.36s to 0.12s.
     - Measured after (one run, 2026-12-23, load average 23 to 34, seven `daemonrules` chunks): the scans once in the one package 5.3 CPU-s together, `daemonrules` 11.7, and the suite's longest unit 3.8s of wall against 10.9s. Of the same 100 landings, `.` reruns at 100, `selection` at 67, `goscans` at 58, `wiredecoders` at 35 at most, `agreements` at 18.
     - Not done: cutting `daemonrules` by the area each rule reads. A rule over one package costs milliseconds, the rules over the whole daemon rerun on any daemon change however they are grouped, and each package more is one more binary to link.
     - Coverage impact: none; every scan keeps its name and assertions, and a scan that reads nothing now fails.
@@ -738,8 +738,8 @@ coverage impact (always none).
     - Fix, one owner per kind of cost:
       - a followed path keeps its registration, and a plain write opens nothing (`kernelevent.Follower`);
       - a wait holds one follow until it ends (`harness.awaitChange`), and one process's warnings are read once for every test that shares it (`harness.recordLatch`), from its warnings files alone;
-      - a log's decoded records belong to the file, so a read with nothing appended costs one `stat` (`daemon/integration/harness/logreader.go`);
-      - every open bound of a test process shares one ticker and one reading of its process tree, whose members report their own forks and exits (`daemon/integration/grantedclock/beat.go`, `tree.go`);
+      - a log's decoded records belong to the file, so a read with nothing appended costs one `stat` (`src/daemon/integration/harness/logreader.go`);
+      - every open bound of a test process shares one ticker and one reading of its process tree, whose members report their own forks and exits (`src/daemon/integration/grantedclock/beat.go`, `tree.go`);
       - the prompts are one symlink to one read-only copy (`harness.LinkPrompts`).
     - Measured after (merge gates, 2026-12-26): the daemon integration units went from 46 to 61 CPU-seconds a run to 36 to 39.
     - General form: what a wait costs must grow with what CHANGED, never with what is followed, how many tests share the process, or how long the wait is.

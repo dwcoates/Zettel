@@ -66,7 +66,7 @@ Autonomous mode uses the default order: concerns first, top-down by containment.
   - The root cause was judging the change by the schema alone, without the order in which a deploy replaces the record's producers and its consumer.
   - So the forwarded record keeps its key as a bare string, and its comment says why. It is the one place the key is not `LogSiteKey`. Converting it needs a change that ships the new field beside the old one before it removes the old one.
 - **Consequences (implementation).**
-  - `daemon/internal/server/listlogsites.go` serves `Site: &LogSiteKey{Hex: …}`.
+  - `src/daemon/internal/server/listlogsites.go` serves `Site: &LogSiteKey{Hex: …}`.
   - The `zettel logs sites` JSON output now prints `site: {hex}` instead of `key`.
   - Until the main checkout's front door is rebuilt by the deploy, an older `zettel` prints the sites without their key, because it does not know tag 10.
 
@@ -106,7 +106,7 @@ Autonomous mode uses the default order: concerns first, top-down by containment.
   - `zettel.v1.CreateWorkspaceError.requested_by_production_mediator` (tag 64) refuses a direct create by the production mediator, so every child it makes goes through a dispatch and is recorded with its sites.
   - The daemon makes the children of a dispatch one after another, each commissioned with every sibling's name, which the daemon fixes before the first is made. A refusal at any child undoes the ones already made, so a dispatch is all or nothing.
   - Correction (2026-11-23): this entry first said every child is created before any starts. A child's session starts with its create, because its commission is its first prompt, so that claim was wrong. The cause was writing the record before reading how a create starts a session. The guarantee that holds is whole-or-nothing, through the undo.
-  - `daemon/internal/server/productionmediation.go` answers Unimplemented until the daemon side is built on this branch. The branch does not land until that is replaced.
+  - `src/daemon/internal/server/productionmediation.go` answers Unimplemented until the daemon side is built on this branch. The branch does not land until that is replaced.
 
 ## Obviated-declaration sweep
 

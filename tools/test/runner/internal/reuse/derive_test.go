@@ -991,7 +991,7 @@ func TestDeriveERTKeysEachFileOnWhatItLoads(t *testing.T) {
 	if b.Contains("src/emacs/lisp/testsupport/fakedaemon/go.mod") {
 		t.Error("test-b.el's set places the fake daemon, which it never starts")
 	}
-	if got := b.Texts(); !slices.Equal(got, []string{"proto/gen/go/x/v1/x.pb.go"}) || len(a.Texts()) != 0 {
+	if got := b.Texts(); !slices.Equal(got, []string{"src/proto/gen/go/x/v1/x.pb.go"}) || len(a.Texts()) != 0 {
 		t.Errorf("texts = %v for test-b.el and %v for test-a.el, want the generated file test-b.el alone names", got, a.Texts())
 	}
 	if !slices.Equal(su.Infra, []string{"ert:fakedaemon"}) {
@@ -1015,7 +1015,7 @@ func TestDeriveERTKeysEveryFileOnWhatTheSharedHelpersRead(t *testing.T) {
 	}
 	for _, name := range []string{"test-a.el", "test-b.el"} {
 		set := unitsByName(su)[name].Set
-		if !set.Contains("src/emacs/lisp/testsupport/fakedaemon/go.mod") || !slices.Equal(set.Texts(), []string{"proto/gen/go/x/v1/x.pb.go"}) {
+		if !set.Contains("src/emacs/lisp/testsupport/fakedaemon/go.mod") || !slices.Equal(set.Texts(), []string{"src/proto/gen/go/x/v1/x.pb.go"}) {
 			t.Errorf("%s: fake daemon placed = %v, texts = %v, want both from the helpers", name, set.Contains("src/emacs/lisp/testsupport/fakedaemon/go.mod"), set.Texts())
 		}
 	}

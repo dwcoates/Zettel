@@ -26,7 +26,7 @@ import (
 //     vendor resume included) took 1.2s to 4.6s. A synchronous delivery
 //     (Submit to "forwarded to the queue", StartTurn included) measured 9ms
 //     p50, 143ms max over 30 submissions. The session watcher's lock performs
-//     no shim I/O at all (daemon/AGENTS.md), and the feed resolver's holds are
+//     no shim I/O at all (src/daemon/AGENTS.md), and the feed resolver's holds are
 //     microseconds per row.
 //   - The USER-VISIBLE FAILURE is Emacs's unary timeout,
 //     zettel-workspace-connect-unary-timeout-seconds (10s). Submit takes both the

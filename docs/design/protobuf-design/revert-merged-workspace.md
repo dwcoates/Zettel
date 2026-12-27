@@ -28,7 +28,7 @@ is gone. The user follows the revert from the workspace's own feed.
 - **Consequences.**
   - The daemon reads the commit the branch holds BEFORE the open, because the
     open fast-forwards a merged workspace's branch to its parent's tip
-    (`daemon/internal/workspace/open.go` `advanceMerged`), after which the
+    (`src/daemon/internal/workspace/open.go` `advanceMerged`), after which the
     landed commit is no longer the tip.
   - A branch that no longer exists is refused `worktree_unrestorable`, the arm
     the open itself uses when there is nothing to restore from.
@@ -41,7 +41,7 @@ is gone. The user follows the revert from the workspace's own feed.
 - **What.** The origin of the merge-revert brief. It is drawn in the feed as
   a prompt bubble authored "Merge revert", and it is the one origin the prompt
   queue HOLDS at a standing cold gate instead of refusing
-  (`daemon/internal/promptqueue/submit.go` `waitsOutColdGate`).
+  (`src/daemon/internal/promptqueue/submit.go` `waitsOutColdGate`).
 - **Why.** A merged workspace is often reopened soon after it landed, with a
   large conversation, and the open's own bring-up is exactly where such a
   session parks at its cold gate. Refusing the brief there would silently drop

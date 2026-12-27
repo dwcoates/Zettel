@@ -24,7 +24,7 @@ then the roster's comments.
 - ASSUMPTION: the mediator is unset only while a repository's first check
   rolls out, before the mediator is made. Every later stage is reached
   only through the mediator.
-- CONSEQUENCES: `daemon/internal/server/mergequeue.go` fills the one field
+- CONSEQUENCES: `src/daemon/internal/server/mergequeue.go` fills the one field
   from `merge.OwedMediation.Mediator`; `mergequeue_test.go` reads it
   instead of the per-stage refs. The CLI prints the status JSON, so its
   readers see `deploy_mediator` in place of the stage refs.

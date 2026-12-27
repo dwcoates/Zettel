@@ -16,7 +16,7 @@ import (
 
 // repoPromptsDir is the checked-in prompts directory: the rewrite brief every
 // test composes from is the real one.
-const repoPromptsDir = "../../../harness/prompts"
+const repoPromptsDir = "../../../../harness/prompts"
 
 // routingBrief is a small routing brief with the real one's header shape.
 const routingBrief = "<!-- used by: x; placeholders: {{token_hold}}, {{new_message}} -->\n" +

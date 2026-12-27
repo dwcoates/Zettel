@@ -1,4 +1,4 @@
-# daemon/integration/
+# src/daemon/integration/
 
 The daemon's integration suite. Two module-wide rules govern every test here (`AGENTS.md`):
 

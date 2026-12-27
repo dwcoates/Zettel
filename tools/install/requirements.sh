@@ -15,7 +15,7 @@
 #
 # THE MANIFESTS ARE THE ONE RECORD. `requirements.json` at the module root
 # names Zettel's own requirements and `includes` each system's manifest
-# (daemon/, src/..., proto/, tests/e2e/), which sits beside the code
+# (src/daemon/, src/..., src/proto/, tests/e2e/), which sits beside the code
 # that needs it. Nothing here names a requirement: this script only knows the
 # KINDS an entry may be, and checks and installs each kind one way. A new
 # dependency is a manifest entry, never an edit here. The Requirements section
@@ -247,7 +247,7 @@ ZETTEL_DIR="$ZETTEL_FACT_HOME"
 NAMED_HOME="$ZETTEL_FACT_NAMED_HOME"
 STATE_DIR="$ZETTEL_FACT_STATE_DIR"
 # LABEL_SUFFIX and METRICS_PORT keep an install in a home of its own apart from
-# the default one beside it (proto/vocab/home.json).
+# the default one beside it (src/proto/vocab/home.json).
 LABEL_SUFFIX="$ZETTEL_FACT_LABEL_SUFFIX"
 METRICS_PORT="$ZETTEL_FACT_METRICS_PORT"
 
@@ -538,7 +538,7 @@ prepare_entries() {
 }
 
 # FEATURES are the optional features an entry may name in `enabled_by`; the
-# daemon reads the same ones (daemon/internal/features).
+# daemon reads the same ones (src/daemon/internal/features).
 FEATURES="chesscom slack"
 
 # feature_var FEATURE: leave the name of the variable that turns FEATURE on in

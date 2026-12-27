@@ -27,7 +27,7 @@ cat >"$targets/daemon.log" <<'EOF'
 {"timestamp":"2026-07-28T12:00:00Z","runtime":"daemon","pid":101,"level":"info","verbosity":"normal","operation":"daemon.test","message":"first","context":{},"workspace_dir":"/tmp/workspace","workspace_id":"ws","zettel_session_id":"agent-1"}
 EOF
 # The error lives in the log's warnings file, as every runtime writes it
-# (proto/vocab/log-warnings-sink.json): a query reads it beside the log.
+# (src/proto/vocab/log-warnings-sink.json): a query reads it beside the log.
 cat >"$targets/daemon.warn.log" <<'EOF'
 {"timestamp":"2026-07-28T12:00:01Z","runtime":"daemon","pid":202,"level":"error","verbosity":"normal","operation":"daemon.test","message":"second","context":{},"workspace_dir":"/tmp/workspace","workspace_id":"ws","claude_session_id":"claude-2"}
 EOF

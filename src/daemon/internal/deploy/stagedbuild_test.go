@@ -230,7 +230,7 @@ func TestTheDeployReadsTheVocabularysWifiHelperSourceHash(t *testing.T) {
 	}
 }
 
-// everPromised is every fact proto/vocab/staged-build.json has ever stated
+// everPromised is every fact src/proto/vocab/staged-build.json has ever stated
 // that a serving daemon has compiled in. A LINE IS ONLY EVER ADDED HERE.
 //
 // IN A DEPLOY THE OLDER DAEMON RUNS THE NEWER SCRIPT, so a fact dropped from
@@ -242,7 +242,7 @@ func TestTheDeployReadsTheVocabularysWifiHelperSourceHash(t *testing.T) {
 var everPromised = []string{
 	"target shim stages agent-shim/claude/shim/dist/main.js as shim, stamped agent-shim/claude/shim/dist/.*",
 	"target webapp stages webapp/dist as webapp, stamped webapp/dist/.*",
-	"target daemon stages daemon/bin/zettel as daemon, stamped daemon/bin/.*",
+	"target daemon stages src/daemon/bin/zettel as daemon, stamped src/daemon/bin/.*",
 	"target store stages cache-bin/shim-store as shim-store, stamped cache-bin/.shim-store.*",
 	"target sidecar stages cache-bin/shim-claude-sidecar as shim-claude-sidecar, stamped cache-bin/.shim-claude-sidecar.*",
 	"target learn stages cache-bin/learn as learn, stamped cache-bin/.learn.*",

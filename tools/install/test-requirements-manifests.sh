@@ -7,7 +7,7 @@
 # never a walk of the checkout, so this suite's inputs are those files and it
 # reruns only when one of them, or what they are held against, changes. That no
 # system's manifest is left out of the root's includes is a repository scan
-# (daemon/reposcans/checkoutscans, packages_test.go). The runner's own
+# (src/daemon/reposcans/checkoutscans, packages_test.go). The runner's own
 # behavior, on manifests written for each case, is tools/install/test-requirements.sh.
 
 # shellcheck disable=SC2016,SC2329
@@ -205,7 +205,7 @@ test_the_wifi_helper_is_built_after_its_signing_identity() {
 
 test_the_real_pmset_grant_covers_every_persistent_wifi_invocation() {
   local got want
-  got="$(jq -r '.requirements[] | select(.kind == "sudo_grant" and .command == "/usr/bin/pmset") | .platforms, .invocations | join(",")' "$MODULE/daemon/requirements.json")"
+  got="$(jq -r '.requirements[] | select(.kind == "sudo_grant" and .command == "/usr/bin/pmset") | .platforms, .invocations | join(",")' "$MODULE/src/daemon/requirements.json")"
   want="$(printf '%s\n' darwin "-a disablesleep 1,-a disablesleep 0,-a networkoversleep 1,-a networkoversleep 0,-a womp 1,-a womp 0,-a powermode 0,-a powermode 1,-a powermode 2")"
   if [ "$got" = "$want" ]; then pass "the daemon's pmset grant is macOS-only and names every persistent-wifi invocation"
   else fail "real pmset grant" "$got"; fi

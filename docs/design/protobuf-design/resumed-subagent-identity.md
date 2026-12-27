@@ -52,7 +52,7 @@ unfettered), from the implementing agent's proposal.
   beat arrived, and a beat restated the send's empty input.
 - Consequences:
   - The footer describes a resumed row from the announcement itself
-    (`daemon/internal/resolve/footer/chips.go` `bindDetachedAgent`,
+    (`src/daemon/internal/resolve/footer/chips.go` `bindDetachedAgent`,
     `takeCommission`), so the "take the label from a beat" path was deleted.
   - The watcher refuses a `created` announcement whose commission disagrees
     with the start it describes (`daemon.sessionwatcher.detached_commission_conflict`),

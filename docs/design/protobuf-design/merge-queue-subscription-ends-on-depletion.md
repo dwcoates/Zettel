@@ -14,7 +14,7 @@ comment-only contract change.
 
 ### The subscription's documented lifetime gains the depletion (2026-10-31)
 
-- WHAT: comments only, in `proto/src/zettel/v1/endpoint_subscribe_merge_queue.proto`:
+- WHAT: comments only, in `src/proto/src/zettel/v1/endpoint_subscribe_merge_queue.proto`:
   the file's LIFETIME paragraph, `SubscribeMergeQueueDepletes` and
   `SubscribeMergeQueueDeploys`. No message, field or arm changed, so the wire
   is unchanged and the regenerated bindings differ only in comments.
@@ -32,7 +32,7 @@ comment-only contract change.
   - A `deploys` subscriber is not told a deploy that ends after the depletion
     that ended it; it subscribes again after the last notice to hear it.
   - The ending is enforced by the notifier
-    (`daemon/internal/mergenotice/mergenotice.go`, `endDepleted`) before the
+    (`src/daemon/internal/mergenotice/mergenotice.go`, `endDepleted`) before the
     last notice is submitted, through `wsm` `EndMergeQueueSubscription`, which
     deletes only the subscription as read (same detail and `subscribed_at`), so
     a subscription taken again after the read stands.

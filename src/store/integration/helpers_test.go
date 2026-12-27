@@ -692,7 +692,7 @@ func (s *storeProcess) logRecords() []storeprocess.LogRecord {
 
 // readLog parses the whole log, the log file and its warnings file merged in
 // timestamp order: the store writes every warn and error record only to the
-// warnings file (proto/vocab/log-warnings-sink.json).
+// warnings file (src/proto/vocab/log-warnings-sink.json).
 func (r *storeRun) readLog() ([]storeprocess.LogRecord, error) {
 	var records []storeprocess.LogRecord
 	for _, path := range []string{r.logPath, sharedlogging.WarningsPath(r.logPath)} {

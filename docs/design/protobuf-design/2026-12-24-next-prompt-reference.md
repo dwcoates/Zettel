@@ -9,7 +9,7 @@ Designed autonomously (no co-design was asked for).
 - Objective: a prompt tried again means what it meant the first time, and one whose reference can no longer be found is never delivered without it in silence.
 - Systems: the daemon (server, chat, held-prompt ingress, feed), and the editor (host watch, composer, held entries). The webapp draws the held card and needs no change: its refused badge already has a detail of its own.
 - The change is additive on the wire: one arm of one push.
-- The held entry is a file format, not a proto message. It is described in `daemon/ARCHITECTURE.md`, "heldingress".
+- The held entry is a file format, not a proto message. It is described in `src/daemon/ARCHITECTURE.md`, "heldingress".
 
 ## Iteration sequence
 

@@ -23,7 +23,7 @@ src/format.ts             the ONE client-side token formatter
 src/clock.ts src/duration.ts   the shared ticker and its formatters
 src/work-ledger.ts        what the main thread ran, by cause (see "The seams")
 src/frame.ts src/timers.ts src/every.ts   the named frame and timer seams
-src/vocab.ts              typed accessors over proto/vocab/*.json
+src/vocab.ts              typed accessors over src/proto/vocab/*.json
 src/log.ts                the canonical logging API
 src/uncaught-errors.ts    the record of an error or rejection nothing caught
 src/link.ts               renderExternalLink / renderEditorLink / renderMergeTestLogLink
@@ -658,7 +658,7 @@ hand any more:
   `controlPlaneFailed` on the chip.
 - **ONE COLOR RULE FOR EVERY TOKEN COUNT** (owner, 2026-12-27): green through
   150k, yellow through 250k, orange through 400k, red above. The daemon
-  classifies the count (`frontend.v1.TokenHeat`, `daemon/internal/figures`),
+  classifies the count (`frontend.v1.TokenHeat`, `src/daemon/internal/figures`),
   and every surface draws the band through `heatColor` (`src/heat.ts`): the
   topbar's context figure (inline, so no stylesheet rule can override it), the
   footer's token count, the response's hover stamp, the sidebar row's duration
@@ -984,7 +984,7 @@ hand any more:
   Read forwarded webapp records and harvest run windows through
   `../../bin/logs.sh`; the full path, rotation, attribution, and level-switch
   table is in `../../AGENTS.md`.
-- **SEMANTIC COLOR** comes from `proto/vocab/render-colors.json` and
+- **SEMANTIC COLOR** comes from `src/proto/vocab/render-colors.json` and
   `paint-classes.json` through `src/vocab.ts`, and every consumer asserts its
   table row for row against the file, so a new arm without a color fails loudly.
 - **THE FOOTER'S ACTIVITY SECTION IS ALWAYS EXACTLY ONE LINE.** A line longer
@@ -1010,7 +1010,7 @@ hand any more:
 - **CSS** is appended in a delimited section headed
   `/* ---- <component> (<file>) ---- */`. Existing classes are never renamed or
   restyled.
-- **NEVER edit `proto/`.** The contract is frozen and the bindings are
+- **NEVER edit `src/proto/`.** The contract is frozen and the bindings are
   committed; a schema gap is reported, never patched locally.
 
 ## The merge bubble's tabs are its record's

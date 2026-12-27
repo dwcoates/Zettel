@@ -43,7 +43,7 @@ import (
 // the body write — no row owns it, and it is a defect wherever it lands.
 //
 // THE DAEMON ALREADY FOUND THIS AND FIXED IT, over h2c, in
-// `daemon/internal/shimclient/transport.go` (`ownedRequestBody`). Read that
+// `src/daemon/internal/shimclient/transport.go` (`ownedRequestBody`). Read that
 // file's comment for the HTTP/2 shape of the same defect; this is the same fix
 // for the same cause on the HTTP/1.1 side, and the two must stay in step.
 //

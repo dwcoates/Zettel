@@ -23,7 +23,7 @@ import {
 import { CACHE_READ_PRICE, CACHE_TTL_1H_MS, CACHE_TTL_5M_MS, CACHE_WRITE_PRICE, type TranscriptFacts } from "../../src/engine/cold.js";
 import { conversationv1 } from "../../src/proto.js";
 
-const VOCAB = JSON.parse(readFileSync(new URL("../../../../../proto/vocab/vendor-spend.json", import.meta.url), "utf8")) as {
+const VOCAB = JSON.parse(readFileSync(new URL("../../../../proto/vocab/vendor-spend.json", import.meta.url), "utf8")) as {
   context_buckets_tokens: number[];
   cache_outcomes: { cache_read: number; cache_write: number; uncached_input: number; outcome: string }[];
 };

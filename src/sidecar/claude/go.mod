@@ -28,9 +28,9 @@ require (
 	golang.org/x/text v0.28.0 // indirect
 )
 
-replace zettel/proto => ../../../proto/gen/go
+replace zettel/proto => ../../proto/gen/go
 
-replace zettel/protohelpers => ../../../proto/helpers/go
+replace zettel/protohelpers => ../../proto/helpers/go
 
 replace zettel/logging => ../../logging/go
 

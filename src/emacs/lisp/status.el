@@ -463,7 +463,7 @@ palette's existing state colors sit between the two numbers (white on
 `zettel-workspace--color-thinking-red' is 4.00:1 and on
 `zettel-workspace--color-merging-purple' 3.14:1), and re-choosing a state
 color is a change to the cross-language color contract in
-`proto/vocab/render-colors.json', not to a tab's appearance.
+`src/proto/vocab/render-colors.json', not to a tab's appearance.
 
 What the floor exists to catch is nothing near that line.  The un-armed
 tab measured 1.06:1 for its name and 1.3:1 for its numeral — text drawn
@@ -704,7 +704,7 @@ and the arm it sets IS the state a renderer paints.  There is no second
 spelling and no local state machine left to keep aligned with it.
 
 This is Emacs\='s corner of the cross-language contract in
-proto/vocab/render-colors.json\='s `roster_status\=' section.  Go,
+src/proto/vocab/render-colors.json\='s `roster_status\=' section.  Go,
 TypeScript and this table each assert against that one file, which is
 the only mechanism that makes a divergence between the three fail loudly
 instead of quietly; `test-render-colors.el\=' is this side of it and
@@ -807,7 +807,7 @@ included, draws as any workspace\='s does.")
     (:merged          . "merge"))
   "The glyph NAME each merge arm draws, keyed by roster status arm.
 
-proto/vocab/render-colors.json\='s `merge_glyphs\=' section names WHICH
+src/proto/vocab/render-colors.json\='s `merge_glyphs\=' section names WHICH
 glyph a merge state gets -- the `merge\=' glyph for every arm but an
 active merge, which draws `exchange\='; this restates it, and the
 assertion test checks the two agree row for row.  A name is drawn as
@@ -831,7 +831,7 @@ of a workspace back with the user (owner ruling, 2026-10-13).")
     (:cold-gate  . "snowflake"))
   "The glyph NAME each gate arm draws, keyed by roster status arm.
 
-proto/vocab/render-colors.json\='s `gate_glyphs\=' section names WHICH
+src/proto/vocab/render-colors.json\='s `gate_glyphs\=' section names WHICH
 glyph a gate on the user gets (exclaim, ask, snowflake); this restates
 it, and the assertion test checks the two agree row for row.  The tab
 bar and the webapp sidebar draw each name from the same image in
@@ -1423,7 +1423,7 @@ declares one.  On a text frame, the character itself, in that ink."
              (zettel-workspace-vocab-read "priority-labels.json" "labels"))
     (nreverse labels))
   "Each priority level and the label its icon stands for, as an alist.
-Read from the shared vocabulary (proto/vocab/priority-labels.json), the
+Read from the shared vocabulary (src/proto/vocab/priority-labels.json), the
 table the webapp's icons read too.  The label is the text under the
 icon\='s image, so a text frame, a search and a copy read the level the
 picture shows.")

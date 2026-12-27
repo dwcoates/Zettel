@@ -25,7 +25,7 @@ import (
 // a whole directory) is not placed, and its profile refuses the read. That is
 // loud unless the script swallows it, so a suite that reads scripts so declares
 // them in its roster entry's Inputs, and a rule over every script is a
-// repository scan (daemon/reposcans/selection), never a harness's own walk
+// repository scan (src/daemon/reposcans/selection), never a harness's own walk
 // (2026-11-13: fifteen harnesses that each declared the whole of bin/ re-ran on
 // a change to one script none of them reads).
 func addScriptGraph(d Deps, set *confine.InputSet, script string, inputs, dirs []string) error {

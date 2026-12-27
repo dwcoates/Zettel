@@ -50,7 +50,7 @@ already had messages for. No rpc: the shown tab is the reader's own view state.
   phase would let the bubbles drift apart again.
 - Consequence: a stored row of either kind is carried into a landing of one tab,
   under its own row id, when it is read. The stored bytes are rewritten in the
-  background once no older build can read the file (`daemon/AGENTS.md`,
+  background once no older build can read the file (`src/daemon/AGENTS.md`,
   `layout.alone_through`), never by a layout step.
 
 Obviated-declaration sweep: `FeedFixGate`, `FeedHotReload` and their families
@@ -59,7 +59,7 @@ all stay, as the tabs' panels. Nothing else was obviated.
 ## Consequences
 
 - The bubble has two writers in the daemon, the gate and the hot reload, so one
-  owner (`daemon/internal/leadlanding`) composes it: each writer hands over only
+  owner (`src/daemon/internal/leadlanding`) composes it: each writer hands over only
   its own tab.
 - The bubble is live between gate attempts, so whatever ends a finish without a
   deploy must settle it. The daemon does so where a finish ends, and at boot for

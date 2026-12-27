@@ -1790,7 +1790,7 @@ Every path is expanded, because the daemon compares config roots against
 resolved workspace paths and a `~\=' the shell never saw would never match.
 `--metrics-root\=' follows when `zettel-workspace-daemon-metrics-root\=' is set.
 No `--holder\=' is passed: the daemon takes the socket holder its own
-requirement declares (daemon/requirements.json), the one source of its
+requirement declares (src/daemon/requirements.json), the one source of its
 control socket."
   (append (zettel-workspace-daemon--base-command)
           (mapcan (lambda (entry)

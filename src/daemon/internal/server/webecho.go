@@ -10,7 +10,7 @@ import (
 )
 
 // A PROMPT'S ECHO IS TIMED BY THE PAGE THAT DRAWS IT (prompt_echo and
-// held_prompt_echo in proto/vocab/latencies.json). The editor stamps the
+// held_prompt_echo in src/proto/vocab/latencies.json). The editor stamps the
 // instant the person's send command began
 // (SubmitPromptRequest.submitted_at_unix_ms); the daemon hands it back to the
 // workspace's page once the submission drew its prompt row or its held card,

@@ -7,11 +7,11 @@
 # serving that Emacs speaks the same contract: a decoder newer than the daemon
 # refuses the daemon's last pushes as contract breaches (observed 2026-10-06: a
 # newly required oneof, RosterMergedSection.fold, refused twice in the stand-down
-# window). This answers whether `proto/src` is unchanged between the commit the
+# window). This answers whether `src/proto/src` is unchanged between the commit the
 # running daemon was built from and HEAD.
 #
 #   exit 0  current: the running daemon's contract is the checkout's
-#   exit 1  changed: proto/src differs between the two
+#   exit 1  changed: src/proto/src differs between the two
 #   exit 2  unknown: no running daemon, a stale running binary, or an
 #           unreadable build stamp -- the caller treats it as changed
 #
@@ -42,9 +42,9 @@ if [[ ! $sha =~ ^[0-9a-f]{40}$ ]]; then
     exit 2
 fi
 git -C "$MODULE_DIR" cat-file -e "$sha^{commit}" 2>/dev/null || { echo "unknown: build commit $sha is not in this checkout"; exit 2; }
-if git -C "$MODULE_DIR" diff --quiet "$sha" HEAD -- proto/src; then
+if git -C "$MODULE_DIR" diff --quiet "$sha" HEAD -- src/proto/src; then
     echo "current: the running daemon speaks the checkout's contract ($sha)"
     exit 0
 fi
-echo "changed: proto/src moved since the running daemon's build ($sha)"
+echo "changed: src/proto/src moved since the running daemon's build ($sha)"
 exit 1

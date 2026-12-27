@@ -72,7 +72,7 @@ then the endpoint, then its view message.
   `frontend.v1.RosterRow.closure.at_ms` as the close instant; a row without a
   close record is no target. The window is
   `server.RecentlyClosedMentionWindow` in
-  `daemon/internal/server/workspace_mentions.go`; the boundary is inclusive (a
+  `src/daemon/internal/server/workspace_mentions.go`; the boundary is inclusive (a
   close exactly five days old still links).
 - **Why the alternatives lost**: an open name beats a closed one rather than
   both dropping, because a closed workspace whose name was reused must not cost

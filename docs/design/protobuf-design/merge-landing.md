@@ -259,7 +259,7 @@ branch into the target as a non-fast-forward merge.
   - SUPERSEDED 2026-10-01 (owner ruling): nothing is mirrored onto the root
     feed. A turn the merge itself starts (repairs and configured prompts)
     draws in its tab alone; the user's prompts sent while the merge runs, and
-    their answers, draw on the root feed. See `daemon/AGENTS.md`, "A merge
+    their answers, draw on the root feed. See `src/daemon/AGENTS.md`, "A merge
     runs in the workspace that asked for it".
   - The shutdown drain counts in-flight admission steps under the lock that
     sets `draining` (the race fixed on master first).
@@ -278,7 +278,7 @@ branch into the target as a non-fast-forward merge.
   keeps the workspace open. The log opens through the existing right-side
   popup.
 - **Gaps closed in the same change:** the vocabulary file
-  (`proto/vocab/render-colors.json`) drops the retired arms, which the proto
+  (`src/proto/vocab/render-colors.json`) drops the retired arms, which the proto
   commit had missed; repair rows are rebuilt from history on replay, in their
   tab (the e2e rewrite, `mq-e2e`).
 

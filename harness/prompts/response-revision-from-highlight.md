@@ -1,4 +1,4 @@
-<!-- used by: daemon/internal/revision (a final response revised from words the user highlighted in it); placeholders: {{response}}, {{words}} -->
+<!-- used by: src/daemon/internal/revision (a final response revised from words the user highlighted in it); placeholders: {{response}}, {{words}} -->
 The user highlighted words in one of your earlier final responses and, while they were highlighted, sent the message that follows this brief. They are not asking for a new reply: they want that response itself revised so it answers their message about the highlighted words.
 
 The response, verbatim:

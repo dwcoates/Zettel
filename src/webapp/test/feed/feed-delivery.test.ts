@@ -9,11 +9,11 @@ import {
   type FeedResponseProseSchema,
   type FeedResponseRevealPaceSchema,
   type FeedRow,
-} from "../../../../proto/gen/ts/frontend/v1/feed_pb";
-import type { ParsedProseSchema } from "../../../../proto/gen/ts/frontend/v1/prose_pb";
-import { WatchFeedResponseSchema, type WatchFeedResponse } from "../../../../proto/gen/ts/zettel/v1/endpoint_watch_feed_pb";
-import { WatchPageResponseSchema, type WatchPageResponse } from "../../../../proto/gen/ts/zettel/v1/endpoint_watch_page_pb";
-import { Zettel } from "../../../../proto/gen/ts/zettel/v1/service_pb";
+} from "../../../proto/gen/ts/frontend/v1/feed_pb";
+import type { ParsedProseSchema } from "../../../proto/gen/ts/frontend/v1/prose_pb";
+import { WatchFeedResponseSchema, type WatchFeedResponse } from "../../../proto/gen/ts/zettel/v1/endpoint_watch_feed_pb";
+import { WatchPageResponseSchema, type WatchPageResponse } from "../../../proto/gen/ts/zettel/v1/endpoint_watch_page_pb";
+import { Zettel } from "../../../proto/gen/ts/zettel/v1/service_pb";
 import { createTicker } from "../../src/clock.js";
 import { pageDrawPace } from "../../src/draw-pace.js";
 import { describeFeedPush, feedDelivery, relateFeedPushes } from "../../src/feed/feed-delivery.js";

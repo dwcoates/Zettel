@@ -40,140 +40,140 @@ import { Code, ConnectError } from "@connectrpc/connect";
 // Connect's own spelling of a code, the one `PageSubscriptionFailed` carries.
 import { codeToString } from "@connectrpc/connect/protocol-connect";
 
-import { Zettel } from "../../../../proto/gen/ts/zettel/v1/service_pb";
-import { FeedWatchTokenSchema } from "../../../../proto/gen/ts/zettel/v1/feed_token_pb";
-import type { FeedPage, FeedRow, FeedSelection } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
-import type { FooterView } from "../../../../proto/gen/ts/frontend/v1/footer_pb";
-import type { TopbarView } from "../../../../proto/gen/ts/frontend/v1/topbar_pb";
-import type { RosterPush } from "../../../../proto/gen/ts/frontend/v1/sidebar_pb";
-import { ListMergedWorkspacesResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_list_merged_workspaces_pb";
-import type { WorkspaceMentionTargets } from "../../../../proto/gen/ts/frontend/v1/workspace_mention_pb";
-import type { FeedHeld } from "../../../../proto/gen/ts/frontend/v1/feed_held_pb";
-import type { DrainReason } from "../../../../proto/gen/ts/zettel/v1/drain_reason_pb";
+import { Zettel } from "../../../proto/gen/ts/zettel/v1/service_pb";
+import { FeedWatchTokenSchema } from "../../../proto/gen/ts/zettel/v1/feed_token_pb";
+import type { FeedPage, FeedRow, FeedSelection } from "../../../proto/gen/ts/frontend/v1/feed_pb";
+import type { FooterView } from "../../../proto/gen/ts/frontend/v1/footer_pb";
+import type { TopbarView } from "../../../proto/gen/ts/frontend/v1/topbar_pb";
+import type { RosterPush } from "../../../proto/gen/ts/frontend/v1/sidebar_pb";
+import { ListMergedWorkspacesResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_list_merged_workspaces_pb";
+import type { WorkspaceMentionTargets } from "../../../proto/gen/ts/frontend/v1/workspace_mention_pb";
+import type { FeedHeld } from "../../../proto/gen/ts/frontend/v1/feed_held_pb";
+import type { DrainReason } from "../../../proto/gen/ts/zettel/v1/drain_reason_pb";
 import {
   NewsDigestStandingSchema,
   WatchDaemonResponseSchema,
   type WatchDaemonRequest,
   type WatchDaemonResponse,
-} from "../../../../proto/gen/ts/zettel/v1/endpoint_watch_daemon_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_watch_daemon_pb";
 import {
   WatchFeedResponseSchema,
   type WatchFeedRequest,
   type WatchFeedResponse,
-} from "../../../../proto/gen/ts/zettel/v1/endpoint_watch_feed_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_watch_feed_pb";
 import {
   WatchFooterResponseSchema,
   type WatchFooterRequest,
   type WatchFooterResponse,
-} from "../../../../proto/gen/ts/zettel/v1/endpoint_watch_footer_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_watch_footer_pb";
 import {
   WatchTopbarResponseSchema,
   type WatchTopbarRequest,
   type WatchTopbarResponse,
-} from "../../../../proto/gen/ts/zettel/v1/endpoint_watch_topbar_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_watch_topbar_pb";
 import {
   WatchChatResponseSchema,
   type WatchChatRequest,
-} from "../../../../proto/gen/ts/zettel/v1/endpoint_watch_chat_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_watch_chat_pb";
 import {
   WatchWorkspaceMentionsResponseSchema,
   type WatchWorkspaceMentionsRequest,
   type WatchWorkspaceMentionsResponse,
-} from "../../../../proto/gen/ts/zettel/v1/endpoint_watch_workspace_mentions_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_watch_workspace_mentions_pb";
 import {
   WatchSidebarPopupsResponseSchema,
   type WatchSidebarPopupsRequest,
   type WatchSidebarPopupsResponse,
-} from "../../../../proto/gen/ts/zettel/v1/endpoint_watch_sidebar_popups_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_watch_sidebar_popups_pb";
 import {
   WatchSidebarPopupRepliesResponseSchema,
   type WatchSidebarPopupRepliesRequest,
   type WatchSidebarPopupRepliesResponse,
-} from "../../../../proto/gen/ts/zettel/v1/endpoint_watch_sidebar_popup_replies_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_watch_sidebar_popup_replies_pb";
 import {
   type WatchSidebarTextScaleRequest,
   type WatchSidebarTextScaleResponse,
-} from "../../../../proto/gen/ts/zettel/v1/endpoint_watch_sidebar_text_scale_pb";
-import { SidebarPopupToPageSchema, type SidebarPopupToPage } from "../../../../proto/gen/ts/zettel/v1/sidebar_popup_relay_pb";
-import { RelaySidebarPopupResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_relay_sidebar_popup_pb";
-import { ReplyToSidebarPopupResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_reply_to_sidebar_popup_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_watch_sidebar_text_scale_pb";
+import { SidebarPopupToPageSchema, type SidebarPopupToPage } from "../../../proto/gen/ts/zettel/v1/sidebar_popup_relay_pb";
+import { RelaySidebarPopupResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_relay_sidebar_popup_pb";
+import { ReplyToSidebarPopupResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_reply_to_sidebar_popup_pb";
 import {
   WatchWorkspaceRosterResponseSchema,
   type WatchWorkspaceRosterRequest,
   type WatchWorkspaceRosterResponse,
-} from "../../../../proto/gen/ts/zettel/v1/endpoint_watch_workspace_roster_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_watch_workspace_roster_pb";
 import {
   WatchWebWorkspaceResponseSchema,
   type WatchWebWorkspaceRequest,
   type WatchWebWorkspaceResponse,
-} from "../../../../proto/gen/ts/zettel/v1/endpoint_watch_web_workspace_pb";
-import { OpenFeedResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_open_feed_pb";
-import { SelectFeedRowResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_select_feed_row_pb";
-import { ReadMergeTestsRunOutputResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_read_merge_tests_run_output_pb";
-import { ReadMergeCommitFilesResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_read_merge_commit_files_pb";
-import { ReadMergeTestsRunTestsResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_read_merge_tests_run_tests_pb";
-import { GetFeedPageResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_get_feed_page_pb";
-import { SubmitPromptResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_submit_prompt_pb";
-import { InterruptResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_interrupt_pb";
-import { AnswerPermissionResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_answer_permission_pb";
-import { AnswerQuestionResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_answer_question_pb";
-import { UpdateQuestionDraftResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_update_question_draft_pb";
-import { AnswerColdGateResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_answer_cold_gate_pb";
-import { CreateWorkspaceResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_create_workspace_pb";
-import { ArrangeSidebarResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_arrange_sidebar_pb";
-import { OpenWorkspaceResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_open_workspace_pb";
-import { KillWorkspaceResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_kill_workspace_pb";
-import { FinishWorkspaceResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_finish_workspace_pb";
-import { RestartWorkspaceResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_restart_workspace_pb";
-import { SetWorkspacePriorityResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_set_workspace_priority_pb";
-import { SetWorkspaceNameResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_set_workspace_name_pb";
-import { CreateTaskResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_create_task_pb";
-import { UpdateTaskResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_update_task_pb";
-import { AssignWorkspaceTaskResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_assign_workspace_task_pb";
-import { SetEffortResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_set_effort_pb";
-import { SetModelResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_set_model_pb";
-import { SetDefaultModelResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_set_default_model_pb";
-import { SetPermissionModeResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_set_permission_mode_pb";
-import { SelectAccountResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_select_account_pb";
-import { UpdateHeldPromptResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_update_held_prompt_pb";
-import { EditHeldPromptResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_edit_held_prompt_pb";
-import { FoldHeldPromptResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_fold_held_prompt_pb";
-import { UpdateClassifierPromptResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_update_classifier_prompt_pb";
-import { UpdateSidebarViewResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_update_sidebar_view_pb";
-import { AnswerMergeQueueOfferResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_answer_merge_queue_offer_pb";
-import { UpdateShutdownScheduleResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_update_shutdown_schedule_pb";
-import { UpdateMergeQueueResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_update_merge_queue_pb";
-import { DaemonHealthResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_daemon_health_pb";
-import { SessionHealthResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_session_health_pb";
-import { ClientLogResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_client_log_pb";
-import { ReportPageDrawnResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_report_page_drawn_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_watch_web_workspace_pb";
+import { OpenFeedResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_open_feed_pb";
+import { SelectFeedRowResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_select_feed_row_pb";
+import { ReadMergeTestsRunOutputResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_read_merge_tests_run_output_pb";
+import { ReadMergeCommitFilesResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_read_merge_commit_files_pb";
+import { ReadMergeTestsRunTestsResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_read_merge_tests_run_tests_pb";
+import { GetFeedPageResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_get_feed_page_pb";
+import { SubmitPromptResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_submit_prompt_pb";
+import { InterruptResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_interrupt_pb";
+import { AnswerPermissionResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_answer_permission_pb";
+import { AnswerQuestionResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_answer_question_pb";
+import { UpdateQuestionDraftResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_update_question_draft_pb";
+import { AnswerColdGateResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_answer_cold_gate_pb";
+import { CreateWorkspaceResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_create_workspace_pb";
+import { ArrangeSidebarResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_arrange_sidebar_pb";
+import { OpenWorkspaceResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_open_workspace_pb";
+import { KillWorkspaceResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_kill_workspace_pb";
+import { FinishWorkspaceResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_finish_workspace_pb";
+import { RestartWorkspaceResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_restart_workspace_pb";
+import { SetWorkspacePriorityResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_set_workspace_priority_pb";
+import { SetWorkspaceNameResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_set_workspace_name_pb";
+import { CreateTaskResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_create_task_pb";
+import { UpdateTaskResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_update_task_pb";
+import { AssignWorkspaceTaskResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_assign_workspace_task_pb";
+import { SetEffortResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_set_effort_pb";
+import { SetModelResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_set_model_pb";
+import { SetDefaultModelResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_set_default_model_pb";
+import { SetPermissionModeResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_set_permission_mode_pb";
+import { SelectAccountResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_select_account_pb";
+import { UpdateHeldPromptResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_update_held_prompt_pb";
+import { EditHeldPromptResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_edit_held_prompt_pb";
+import { FoldHeldPromptResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_fold_held_prompt_pb";
+import { UpdateClassifierPromptResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_update_classifier_prompt_pb";
+import { UpdateSidebarViewResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_update_sidebar_view_pb";
+import { AnswerMergeQueueOfferResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_answer_merge_queue_offer_pb";
+import { UpdateShutdownScheduleResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_update_shutdown_schedule_pb";
+import { UpdateMergeQueueResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_update_merge_queue_pb";
+import { DaemonHealthResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_daemon_health_pb";
+import { SessionHealthResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_session_health_pb";
+import { ClientLogResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_client_log_pb";
+import { ReportPageDrawnResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_report_page_drawn_pb";
 import {
   ReportLatenciesResponseSchema,
   type ReportLatenciesRequest,
-} from "../../../../proto/gen/ts/zettel/v1/endpoint_report_latencies_pb";
-import { RegisterWorkspaceResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_register_workspace_pb";
-import { SelectWorkspaceResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_select_workspace_pb";
-import { SelectInEditorResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_select_in_editor_pb";
-import { LoadPageInEditorResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_load_page_in_editor_pb";
-import { AdoptHostWorkspaceResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_adopt_host_workspace_pb";
-import { AdoptWebWorkspaceResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_adopt_web_workspace_pb";
-import { OpenLoginResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_open_login_pb";
-import { CloseLoginResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_close_login_pb";
-import { DismissNewsDigestResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_dismiss_news_digest_pb";
-import { RefreshNewsDigestResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_refresh_news_digest_pb";
-import { OpenExternalResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_open_external_pb";
-import { RequestCommandSupportResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_request_command_support_pb";
-import { OpenInEditorResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_open_in_editor_pb";
-import { SendLoginInputResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_send_login_input_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_report_latencies_pb";
+import { RegisterWorkspaceResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_register_workspace_pb";
+import { SelectWorkspaceResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_select_workspace_pb";
+import { SelectInEditorResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_select_in_editor_pb";
+import { LoadPageInEditorResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_load_page_in_editor_pb";
+import { AdoptHostWorkspaceResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_adopt_host_workspace_pb";
+import { AdoptWebWorkspaceResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_adopt_web_workspace_pb";
+import { OpenLoginResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_open_login_pb";
+import { CloseLoginResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_close_login_pb";
+import { DismissNewsDigestResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_dismiss_news_digest_pb";
+import { RefreshNewsDigestResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_refresh_news_digest_pb";
+import { OpenExternalResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_open_external_pb";
+import { RequestCommandSupportResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_request_command_support_pb";
+import { OpenInEditorResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_open_in_editor_pb";
+import { SendLoginInputResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_send_login_input_pb";
 import {
   LoginTerminalOutputSchema,
   type LoginTerminalOutput,
   type WatchLoginTerminalRequest,
-} from "../../../../proto/gen/ts/zettel/v1/endpoint_watch_login_terminal_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_watch_login_terminal_pb";
 import { mentionTargets } from "../feed/mention-targets.js";
 import { wholeWire } from "../roster-wire.js";
-import { PromptOrigin } from "../../../../proto/gen/ts/conversation/v1/prompt_origin_pb";
-import type { WatchHostWorkspaceResponse } from "../../../../proto/gen/ts/zettel/v1/endpoint_watch_host_workspace_pb";
+import { PromptOrigin } from "../../../proto/gen/ts/conversation/v1/prompt_origin_pb";
+import type { WatchHostWorkspaceResponse } from "../../../proto/gen/ts/zettel/v1/endpoint_watch_host_workspace_pb";
 import {
   PageAttachedSchema,
   PageFrameSchema,
@@ -182,7 +182,7 @@ import {
   type PageFrame,
   type SubscribePageRequest,
   type WatchPageResponse,
-} from "../../../../proto/gen/ts/zettel/v1/endpoint_watch_page_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_watch_page_pb";
 import {
   emptyFeedPage,
   emptyFooterView,

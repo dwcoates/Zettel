@@ -21,7 +21,7 @@ import (
 )
 
 // coreProtoPackages are the proto packages every auxiliary service stays
-// out of (proto/AGENTS.md, "An auxiliary service's protos are its own, and
+// out of (src/proto/AGENTS.md, "An auxiliary service's protos are its own, and
 // import no core package"): a change to one of them must never rebuild,
 // retest or redeploy a service, and the deploy stamp of a service is its Go
 // closure.
@@ -136,7 +136,7 @@ func TestNoServiceImportsTheDaemonOrACoreProtoPackage(t *testing.T) {
 		t.Fatalf("scan the services: %v", err)
 	}
 	if len(violations) > 0 {
-		t.Fatalf("a service's closure reaches the daemon or a core proto package, so a change there would rebuild and redeploy it (move what it needs to src/shared, or translate in the daemon, see proto/AGENTS.md):\n%s", strings.Join(violations, "\n"))
+		t.Fatalf("a service's closure reaches the daemon or a core proto package, so a change there would rebuild and redeploy it (move what it needs to src/shared, or translate in the daemon, see src/proto/AGENTS.md):\n%s", strings.Join(violations, "\n"))
 	}
 }
 
@@ -200,13 +200,13 @@ func TestDaemonServiceImportsReadsTheDaemonAndTheSharedModule(t *testing.T) {
 		body string
 		want []string
 	}{
-		{name: "a daemon package linking a service fails", file: "daemon/internal/p/p.go", body: linking,
+		{name: "a daemon package linking a service fails", file: "src/daemon/internal/p/p.go", body: linking,
 			want: []string{"internal/p/p.go imports zettel/services/wifi/internal/hotspotdata"}},
 		{name: "a shared package linking a service fails", file: "src/shared/p/p.go", body: linking,
 			want: []string{"../src/shared/p/p.go imports zettel/services/wifi/internal/hotspotdata"}},
-		{name: "the integration harness may load a service's fixture", file: "daemon/integration/harness/p.go", body: linking},
-		{name: "a daemon test file may load a service's fixture", file: "daemon/internal/p/p_test.go", body: linking},
-		{name: "a daemon package linking the shared module passes", file: "daemon/internal/p/p.go",
+		{name: "the integration harness may load a service's fixture", file: "src/daemon/integration/harness/p.go", body: linking},
+		{name: "a daemon test file may load a service's fixture", file: "src/daemon/internal/p/p_test.go", body: linking},
+		{name: "a daemon package linking the shared module passes", file: "src/daemon/internal/p/p.go",
 			body: "package p\n\nimport _ \"zettel/shared/dlog\"\n"},
 	}
 	for _, tt := range tests {

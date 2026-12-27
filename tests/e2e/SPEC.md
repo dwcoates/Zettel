@@ -3,7 +3,7 @@
 Scope of this document: what to BUILD, not what to run. No test in this
 suite has been executed to produce this spec; every fact below comes from
 reading the contract docs, the proto changes, the two audit reports, the
-already-landed harnesses (`daemon/integration/harness`,
+already-landed harnesses (`src/daemon/integration/harness`,
 `src/sidecar/claude/integration`), and the fake-SDK source. Where
 the contract is silent or the audit reports disagree with what the code
 looks like it does, that goes in section F, not into an assumption here.
@@ -14,34 +14,34 @@ looks like it does, that goes in section F, not into an assumption here.
 
 **Decision: `e2e` gets its OWN `go.mod`
 (`module zettel/e2e`), importing `zettel/daemon/integration/harness` by
-`replace`.** Not a package inside `daemon/`.
+`replace`.** Not a package inside `src/daemon/`.
 
 ### Why
 
-The daemon module (`daemon/go.mod`, `module zettel`) and the store
+The daemon module (`src/daemon/go.mod`, `module zettel`) and the store
 module (`src/store/go.mod`, `module zettel/shim-store`) are
 the only two Go modules in the repository today; the sidecar
 (`src/sidecar/claude/go.mod`, `module
-zettel/shim-claude-sidecar`) is a third. `daemon/integration/harness` is
+zettel/shim-claude-sidecar`) is a third. `src/daemon/integration/harness` is
 `package harness`, importable as `zettel/daemon/integration/harness` — it
 lives inside the `zettel` module but NOT under `internal/`, so nothing
 about Go's visibility rules stops another module from importing it.
 
-Putting the e2e suite as a package under `daemon/` (the way the deleted
+Putting the e2e suite as a package under `src/daemon/` (the way the deleted
 `daemon/e2e` was, before the cutover: `git show 23cc6a672^:daemon/tests/e2e/e2e_test.go`)
 would make every e2e test file literally live in the daemon's own module
 tree. That directly conflicts with `feedback_proto_foundation_protos_only` /
 the fanout discipline this overhaul runs under: the daemon lead's tree is
 the daemon lead's, and cross-system test authorship is not a daemon-tree
 change. It also conflicts with the task's own instruction that the e2e
-directory is `tests/e2e`, outside `daemon/`, not a
+directory is `tests/e2e`, outside `src/daemon/`, not a
 subdirectory of it.
 
 A sibling module importing an exported, non-`internal` package from another
 module by `replace` is the normal Go pattern for this (it is exactly how
 `src/store` and `src/sidecar/claude` already import
 `zettel/proto` and `zettel/logging` from sibling directories). The one
-wrinkle: Go replace directives are NOT transitive. `daemon/go.mod` replaces
+wrinkle: Go replace directives are NOT transitive. `src/daemon/go.mod` replaces
 `zettel/proto => ../proto/gen/go` and `zettel/logging =>
 ../src/logging/go`, but those replaces apply only when `zettel`
 is the main module. When `zettel/e2e` is the main module and it imports
@@ -86,19 +86,19 @@ that module's own `go.mod` states.
 
 ### The one daemon-tree change: an additive harness seam
 
-`daemon/integration/harness` was built to run a real daemon against FAKES of
+`src/daemon/integration/harness` was built to run a real daemon against FAKES of
 every neighbor (its own package doc, verbatim: "runs a REAL zettel
 process against FAKES of every neighbor"). Two things in it are hardwired to
 those fakes in a way the e2e suite cannot reuse as-is. Both are additive:
-zero-value behavior is byte-for-byte what every existing `daemon/integration`
+zero-value behavior is byte-for-byte what every existing `src/daemon/integration`
 test already gets, so no existing test's behavior changes.
 
-**Seam 1 — `harness.MainAt(m *testing.M, moduleRoot string) int`, new exported func in `daemon/integration/harness/harness.go`.**
+**Seam 1 — `harness.MainAt(m *testing.M, moduleRoot string) int`, new exported func in `src/daemon/integration/harness/harness.go`.**
 
 `harness.Main` builds `zettel`, the fake shim, and the fake `git`
 by locating the daemon module root via `moduleRoot()`, which walks UP from
 `os.Getwd()` looking for the nearest `go.mod`. That walk is safe only when
-the calling test binary's module IS `zettel` (`daemon/integration`'s
+the calling test binary's module IS `zettel` (`src/daemon/integration`'s
 own suites). Called from `zettel/e2e`'s `TestMain`, `os.Getwd()` is
 somewhere under `e2e`, which has its OWN `go.mod` —
 the walk stops there and `go build ./cmd/zettel` runs in the wrong
@@ -112,7 +112,7 @@ point that takes the module root explicitly:
 // instead of discovered by walking up from the working directory. A
 // suite outside the zettel module (zettel/e2e) cannot use the
 // cwd-walk — its own go.mod would be found first — so it resolves its
-// own relative path to daemon/ and calls this instead of Main.
+// own relative path to src/daemon/ and calls this instead of Main.
 func MainAt(m *testing.M, moduleRoot string) int {
 	// ...exact body Main has today, minus the moduleRoot() call...
 }
@@ -128,14 +128,14 @@ func Main(m *testing.M) int {
 ```
 
 `Main`'s behavior is unchanged (same two lines of error handling, same
-delegate). `daemon/integration`'s own `TestMain` (`func TestMain(m
+delegate). `src/daemon/integration`'s own `TestMain` (`func TestMain(m
 *testing.M) { os.Exit(harness.Main(m)) }`) is untouched. `zettel/e2e`'s
 `TestMain` computes the daemon module directory relative to its own source
 file (the same pattern the deleted suite's `repoRoot()` used:
 `filepath.Abs(filepath.Join("..", "daemon"))` from a file at
 `tests/e2e/...`) and calls `harness.MainAt(m, thatPath)`.
 
-**Seam 2 — three new `Opts` fields, in the same file, `daemon/integration/harness/daemon.go`.**
+**Seam 2 — three new `Opts` fields, in the same file, `src/daemon/integration/harness/daemon.go`.**
 
 `StartDaemon` today hardcodes three things to the fakes:
 `"--node", FakeShimBinary(t)` (the built fake-shim binary),
@@ -182,7 +182,7 @@ if opts.ShimMain != "" {
 Nothing else changes: `--fake` still gets passed, `ZETTEL_CLAUDE_BIN` still points at the fake `claude`
 (the e2e suite never exercises the login pty or the classifier — those stay
 out of scope, see B), the scripted fake `git` STAYS on `PATH` exactly as in
-`daemon/integration` (ruling 4 REVERSED: this suite mocks every external
+`src/daemon/integration` (ruling 4 REVERSED: this suite mocks every external
 dependency, git included), and
 `ZETTEL_FORBID_VENDOR_CALLS=1` is already set unconditionally. `--fake`
 on the REAL shim selects its `src/fake` mocked vendor by prompt-text
@@ -192,13 +192,13 @@ drive the real shim without touching the vendor, not a harness invention.
 **Seam 3 — WITHDRAWN (`SkipFakeGit`).** An earlier ruling had this suite use
 real git; the USER REVERSED that. Every external dependency is mocked here,
 git included, so the scripted fake git stays installed exactly as
-`daemon/integration` installs it. `Opts.SkipFakeGit` must be REMOVED from the
+`src/daemon/integration` installs it. `Opts.SkipFakeGit` must be REMOVED from the
 harness; if removing it is more churn than leaving it, it may remain but
 NOTHING may ever set it. `NewRealRepo` / `RealRepo` / any hermetic-git
 environment are removed from the e2e harness.
 
 This is the ONLY daemon-tree change this spec asks for. It is additive,
-covered by the "does not change `daemon/integration`'s own behavior" rule
+covered by the "does not change `src/daemon/integration`'s own behavior" rule
 because every existing call site leaves all three new fields at their zero
 value.
 
@@ -210,8 +210,8 @@ value.
 
 | Binary | Built by | Source | Skip condition |
 |---|---|---|---|---|
-| `zettel` | `harness.MainAt` (via seam 1) | `daemon/cmd/zettel` | `go` on PATH (else the whole run fails hard — the daemon is not optional) |
-| fake `git` | `harness.MainAt` | `daemon/integration/fakegit/git` | same |
+| `zettel` | `harness.MainAt` (via seam 1) | `src/daemon/cmd/zettel` | `go` on PATH (else the whole run fails hard — the daemon is not optional) |
+| fake `git` | `harness.MainAt` | `src/daemon/integration/fakegit/git` | same |
 | real shim bundle | new `e2e` build helper, modeled on the deleted `daemon/e2e`'s `buildShim` | `src/shim/claude`, `node build.mjs` | `node` on PATH; `src/shim/claude/node_modules` present — **loud `requireDependency` FAILURE, never an implicit `npm ci`** (a skip only under `ZETTEL_E2E_ALLOW_MISSING_DEPS=1`; see `kit/stack/precondition.go`) |
 | `shim-store` | new `e2e` build helper, modeled on the deleted `daemon/e2e`'s `buildShimStore` and on `src/sidecar/claude/integration/helpers_test.go`'s `storeBinary` | `src/store` (`go build -o <bin> .`) | `go` on PATH (already required) |
 | `shim-sidecar` | same pattern | `src/sidecar/claude` (`go build -o <bin> .`) | same |
@@ -301,7 +301,7 @@ process, each case on its own slice".
 
 `ZETTEL_FORBID_VENDOR_CALLS=1` in EVERY spawned process's environment —
 daemon, sidecar, store, and (inherited) shim — with no exception. This is
-already how `daemon/integration` behaves; nothing new.
+already how `src/daemon/integration` behaves; nothing new.
 
 ### Running the suite — parallelism, and every bound it rests on
 
@@ -400,7 +400,7 @@ itself.**
 - stderr (and stdout, where the process does not separate them — the store
   and sidecar do via `--log`, matching their existing integration suites;
   the daemon writes to a `daemon.stderr.log` file exactly as
-  `daemon/integration/harness/daemon.go` does today, never a pipe, for the
+  `src/daemon/integration/harness/daemon.go` does today, never a pipe, for the
   documented reason: a piped `Wait` blocks on every inheriting child, which
   bites the moment a rollout/handover test chains a second process onto the
   same harness) is captured to a file for every one of: daemon, store,
@@ -408,7 +408,7 @@ itself.**
   plumbing already captures (unchanged — this suite adds no new capture
   path for it).
 - A process that exits before its test's `t.Cleanup` runs fails that test
-  loudly (mirrors `daemon/integration/harness`'s existing exit tracking on
+  loudly (mirrors `src/daemon/integration/harness`'s existing exit tracking on
   `Daemon`, extended to `store` and `sidecar` structs new to this package).
 - Deterministic teardown order, registered via `t.Cleanup` in START order so
   cleanup runs in REVERSE: shim (daemon-owned, dies with its session or the
@@ -484,7 +484,7 @@ row. **No `time.Sleep` for synchronization anywhere in this suite**, per the
 project's own Go testing rule and per every one of these harnesses' own
 stated discipline ("Nothing in the harness sleeps to synchronize").
 
-Default bound: **5 seconds**, matching both `daemon/integration/harness`'s
+Default bound: **5 seconds**, matching both `src/daemon/integration/harness`'s
 `DefaultTimeout` (measured off a 443-test run: median 0.2s, observed max
 1.7s, ~3x headroom) and the deleted `daemon/e2e`'s own independently-derived
 `frameTimeout` (measured at ~0.65s per await dominated by one real node-shim
@@ -504,7 +504,7 @@ one-shot rpc whose latency is the subject takes a `DefaultTimeout` child of
 `w.Ctx()`.
 
 Per-site overrides get the SAME discipline `HandoverChainTimeout` uses in
-`daemon/integration/harness`: a NAMED constant with a one-line reason,
+`src/daemon/integration/harness`: a NAMED constant with a one-line reason,
 never an ad hoc duration at the call site. A restart or adoption step, which
 chains a second real `zettel` boot onto the same context, reuses
 `HandoverChainTimeout` itself.
@@ -524,7 +524,7 @@ as everywhere else in the repo:
 - no real vendor binaries anywhere.
 
 The merge-queue area asserts merge behavior against scripted fake-git
-FIXTURES, exactly the way `daemon/integration`'s own merge tests do.
+FIXTURES, exactly the way `src/daemon/integration`'s own merge tests do.
 
 **The git-invocation surface is NOT this suite's.** The git facts —
 two-parent `--no-ff` merge commit, landed range, conflicted index and
@@ -552,7 +552,7 @@ place.
   - **The checkout is the harness's.** A Go world names no checkout, so
     `harness.StartDaemon`'s own throwaway one stands (`checkoutEnv` in
     `main_test.go`): a deploy's install lands there, never over this
-    worktree's `daemon/bin`, and its fresh elisp build is the one every
+    worktree's `src/daemon/bin`, and its fresh elisp build is the one every
     harness `WatchDaemon` stream reports.
   - **The build is fake and stages what runs.** `ZETTEL_DEPLOY_BUILDER`
     names the harness's `DeployBuilder`, which stages the running bundle, the
@@ -737,7 +737,7 @@ SPEC APPROVED. Dispositions, binding on every writer:
    established from the CONTRACT that a prompt-selected scenario for it is
    structurally impossible, and that no new shim code is required either:
 
-   - `proto/src/shim/v1/endpoint_start_session.proto`
+   - `src/proto/src/shim/v1/endpoint_start_session.proto`
      (`StartSessionRequest` / `StartSessionFresh` / `StartSessionResume`)
      carries NO prompt text — only `model`+`permission_mode` (fresh) or
      `vendor_session_id`+`cold_remediation` (resume). `StartSession`
@@ -787,7 +787,7 @@ git history keeps.
   (Raised 2026-09-03, observed against the real shim.) For `!max-tokens` the
   shim's own converter settles the block as a failure
   (`shim.convert.stream`: "settling a prose block ... settled=failure") and
-  `daemon/internal/resolve/feed/response.go`'s `AgentResponse_Failure` case
+  `src/daemon/internal/resolve/feed/response.go`'s `AgentResponse_Failure` case
   builds `FeedResponse.error`, yet the row the feed finally publishes for
   that block does not carry the error arm. `TestMaxTokens` therefore asserts
   the response-level fact the contract states in words — "the text is kept,
@@ -797,7 +797,7 @@ git history keeps.
   resolver, is the daemon's to determine.
 
 - **An activity row published after its turn's terminal carries no turn id.**
-  (Same investigation.) `stampTurn` (`daemon/internal/resolve/feed/sink.go`)
+  (Same investigation.) `stampTurn` (`src/daemon/internal/resolve/feed/sink.go`)
   stamps from the turn IN FLIGHT, so a block whose last upsert lands after
   the terminal loses the stamp its earlier upserts had. Any test matching an
   activity row by turn id is therefore racing the upsert order; `TestMaxTokens`
@@ -808,7 +808,7 @@ git history keeps.
   2026-09-03 by the e2e triage.) The idle sweep short-circuits on its OWN
   freeness pre-check — `if !c.deps.Freeness.Free(ws.ID) { ... "the idle
   session is not free; deferring its hibernation" ... continue }`
-  (`daemon/internal/drain/sweep.go:64-66`) — BEFORE it ever calls
+  (`src/daemon/internal/drain/sweep.go:64-66`) — BEFORE it ever calls
   `hibernate`, so a session with a turn in flight never receives a Hibernate
   directive and the shim never gets the chance to refuse with
   `turn_in_flight`. No path in the daemon reaches that arm today.
@@ -826,8 +826,8 @@ git history keeps.
   launch contract and can drift from the one that ships; the e2e daemon start
   should derive its argv from the elisp launcher's own builder
   (`zettel-workspace-daemon--argv` in `src/emacs/lisp/daemon.el`, and the account roots in
-  `daemon/integration/harness/daemon.go`) rather than restating it. Until that
+  `src/daemon/integration/harness/daemon.go`) rather than restating it. Until that
   is settled, the guard against a missing root lives in
-  `daemon/cmd/zettel/rundaemon_test.go`
+  `src/daemon/cmd/zettel/rundaemon_test.go`
   (`TestRunDaemonRefusesBeforeItTouchesTheStateRoot`) and in
   `src/emacs/lisp/test-daemon.el`.

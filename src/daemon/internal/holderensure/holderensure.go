@@ -34,7 +34,7 @@ import (
 const op = "daemon.holder.ensure"
 
 // DaemonHolder is the id of the holder the daemon takes its shared listener
-// from (daemon/requirements.json).
+// from (src/daemon/requirements.json).
 const DaemonHolder = "socket-holder-daemon"
 
 // InstallBound bounds one holder install (tools/install/requirements.sh ensure-holder):

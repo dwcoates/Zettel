@@ -151,7 +151,7 @@ func TestAPauseForTheUserThatFailsStillForwardsThePrompt(t *testing.T) {
 
 func TestTheProductionPausedBriefSplicesItsStart(t *testing.T) {
 	// Arrange
-	dir := filepath.Join("..", "..", "..", "harness", "prompts")
+	dir := filepath.Join("..", "..", "..", "..", "harness", "prompts")
 
 	// Act
 	note, err := productionPausedNote(prompts.Fixed(dir), pausedSince)

@@ -10,16 +10,16 @@ to decide for itself does not.
 
 ## Layout
 
-- `go/` — module `zettel/logging`, imported by `daemon/`,
+- `go/` — module `zettel/logging`, imported by `src/daemon/`,
   `src/store/` and `src/sidecar/claude/` through a
   `replace` directive, exactly as `zettel/wire` is.
   - `go/clock` is every Go system's one view of time for code that waits.
     Production code calls no wait of `time` or `context` itself
-    (`daemon/reposcans`' `TestOnlyTheClockWaitsOnTime`): it takes the clock it
+    (`src/daemon/reposcans`' `TestOnlyTheClockWaitsOnTime`): it takes the clock it
     was handed, or `clock.System{}`. A wait that some other event may end is a
     `NewTimer` that is stopped, never an `After`. A test drives `clock.Source`
     with `clocktest.Fake`, and no other package writes a clock of its own, in
-    tests or production (`daemon/reposcans`'
+    tests or production (`src/daemon/reposcans`'
     `TestNoOtherPackageWritesItsOwnClock`).
   - `go/clock/census` writes down which waits ran out in a test run's
     processes; the test runner is its one reader.
@@ -27,7 +27,7 @@ to decide for itself does not.
     what another process writes: it follows the files and never re-reads on a
     timer. A test waiting on a socket or a commit follows the log of the
     service that records it (`awaittest.Log`). No Go test polls or sleeps, but
-    for the files `daemon/reposcans`' `TestNoTestPolls` lists with why.
+    for the files `src/daemon/reposcans`' `TestNoTestPolls` lists with why.
 - `ts/` — plain sources compiled by both `src/shim/claude/` and
   `src/webapp/` through a relative import. There is deliberately no package of its
   own: the two consumers already span `zettel/` in their build programs,
@@ -38,8 +38,8 @@ Emacs is the sixth runtime and cannot import either. Its copy is the single
 
 ## The cross-language seam
 
-Three languages cannot compile one source, so `proto/vocab/log-timestamp.json`
-is where the three are held to the same answer. `proto/vocab/log-level-window.json`
+Three languages cannot compile one source, so `src/proto/vocab/log-timestamp.json`
+is where the three are held to the same answer. `src/proto/vocab/log-level-window.json`
 does the same for the log level window (`go/window.go`, `ts/level-window.ts`
 and `zettel-workspace--log-level-window` in `core.el`): a level other than info holds
 only inside an unexpired window of at most five minutes, so a leftover setting
@@ -48,10 +48,10 @@ never outlives it. Go asserts from `go/window_test.go`, TypeScript from
 `test-core.el`. Go asserts against it from
 `go/timestamp_test.go`, TypeScript from
 `src/shim/claude/test/log-timestamp.test.ts`, and elisp from
-`test-log-timestamp.el`. This mirrors `proto/vocab/render-colors.json`, which
+`test-log-timestamp.el`. This mirrors `src/proto/vocab/render-colors.json`, which
 does the same job for the six-color contract.
 
-`proto/vocab/profile-session.json` does the same for runtime profiling
+`src/proto/vocab/profile-session.json` does the same for runtime profiling
 (`go/profiling`, `ts/profile-session.ts` and `profiling.el`): one profiles
 root, the `active` file naming the open session, the `armed/` marker of each
 signaled runtime, SIGWINCH, and the 30-minute window after which a runtime
@@ -59,7 +59,7 @@ stops by itself. Go asserts from `go/profiling/profiling_test.go`,
 TypeScript from `src/shim/claude/test/profile-session.test.ts`, and
 elisp from `test-profiling.el`; `tools/diagnose/profile-zettel.sh` is the collector.
 
-`proto/vocab/log-repeats.json` does the same for counting repeated records
+`src/proto/vocab/log-repeats.json` does the same for counting repeated records
 (`go/repeats`, `../../docs/developer/logging-contract.md` "Repeated records"): the window, what
 must match, a count record's fields, and cases a writer replays. Go asserts from
 `go/repeats/repeats_test.go` and elisp from `src/emacs/lisp/test-log-repeats.el`; the

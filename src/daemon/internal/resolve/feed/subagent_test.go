@@ -1580,7 +1580,7 @@ func TestShellSettledWithAnUnsetLostArmIsNotDrawnAsLost(t *testing.T) {
 	}
 }
 
-// monitorActivity is a footer-only unit: proto/src/conversation/v1's
+// monitorActivity is a footer-only unit: src/proto/src/conversation/v1's
 // AgentMonitor is "FOOTER-ONLY: no feed bubble exists", and it is "Always
 // detached", so its announcement always names a unit the feed never draws.
 func monitorActivity(unit string) *conversationv1.AgentActivity {

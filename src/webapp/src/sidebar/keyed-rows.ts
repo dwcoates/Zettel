@@ -23,7 +23,7 @@ import {
   type RosterBacklogRow,
   type RosterBacklogRows,
   type RosterOpenRow,
-} from "../../../../proto/gen/ts/frontend/v1/sidebar_pb";
+} from "../../../proto/gen/ts/frontend/v1/sidebar_pb";
 import type { AttentionMarks, RailContext } from "./context.js";
 import { openScope, type DrawScope } from "./scope.js";
 import { drawRosterFamily, drawRosterRowWorkspace } from "./row.js";

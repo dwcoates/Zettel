@@ -1,7 +1,7 @@
 /**
  * The owner suite for the shared TypeScript log level window at
  * `src/logging/ts/level-window.ts`, which the shim and the webapp both
- * compile. Its selection is asserted against `proto/vocab/log-level-window.json`,
+ * compile. Its selection is asserted against `src/proto/vocab/log-level-window.json`,
  * the cross-language contract Go and elisp answer too.
  */
 import { readFileSync } from "node:fs";
@@ -23,7 +23,7 @@ interface WindowFixture {
 }
 
 const fixture = JSON.parse(
-  readFileSync(fileURLToPath(new URL("../../../../proto/vocab/log-level-window.json", import.meta.url)), "utf8"),
+  readFileSync(fileURLToPath(new URL("../../../proto/vocab/log-level-window.json", import.meta.url)), "utf8"),
 ) as WindowFixture;
 
 describe("the shared log level window", () => {

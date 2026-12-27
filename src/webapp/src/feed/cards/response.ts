@@ -71,12 +71,12 @@
  * markdown and a half-typed construct (`**`, an opening fence) is never drawn
  * as its raw syntax. Both attributes count rendered characters.
  */
-import type { ParsedProse } from "../../../../../proto/gen/ts/frontend/v1/prose_pb";
+import type { ParsedProse } from "../../../../proto/gen/ts/frontend/v1/prose_pb";
 import type {
   FeedResponse,
   FeedResponseError,
   FeedResponseNotice,
-} from "../../../../../proto/gen/ts/frontend/v1/feed_pb";
+} from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 import { drawSignInActions } from "../../login/request.js";
 import { createLogger } from "../../log.js";
 import {
@@ -160,7 +160,7 @@ export const INTERIM_RESPONSE_CLASS = "interim-response";
  * How many prose blocks one response row draws.
  *
  * The daemon folds every fragment of a response into ONE bubble row and
- * re-pushes the whole row (daemon/internal/resolve/feed/response.go, "THE PROSE
+ * re-pushes the whole row (src/daemon/internal/resolve/feed/response.go, "THE PROSE
  * FOLD"), and `FeedResponseProse` is a single markdown string — so a drawn
  * response is exactly one block. It is a named constant rather than a literal
  * because the record states it, and a reader of the record is entitled to know

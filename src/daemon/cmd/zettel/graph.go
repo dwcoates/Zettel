@@ -743,7 +743,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 	// it watches (the view resolvers, the session watchers, the prompt queue), and it
 	// runs as a background loop. A wedged lock is otherwise invisible until
 	// Emacs's unary timeout, and its evidence dies with the SIGQUIT that finds
-	// it (daemon/AGENTS.md "The lock stall watchdog").
+	// it (src/daemon/AGENTS.md "The lock stall watchdog").
 	stalls, err := lockwatch.New(lockwatch.Deps{Log: log})
 	if err != nil {
 		return nil, fmt.Errorf("zettel: build the lock stall watchdog: %w", err)

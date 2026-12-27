@@ -7,7 +7,7 @@ import {
   AnswerMergeQueueOfferResponseSchema,
   AnswerMergeQueueOfferRequestSchema,
   type AnswerMergeQueueOfferRequest,
-} from "../../../../../proto/gen/ts/zettel/v1/endpoint_answer_merge_queue_offer_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_answer_merge_queue_offer_pb";
 import { oneofArms } from "../../arms.js";
 import {
   FeedMergeQueueOfferSchema,
@@ -16,8 +16,8 @@ import {
   type FeedMerge,
   type FeedMergeQueueOffer,
   type FeedRow,
-} from "../../../../../proto/gen/ts/frontend/v1/feed_pb";
-import { WorkspaceRefSchema } from "../../../../../proto/gen/ts/workspace/v1/workspace_pb";
+} from "../../../../proto/gen/ts/frontend/v1/feed_pb";
+import { WorkspaceRefSchema } from "../../../../proto/gen/ts/workspace/v1/workspace_pb";
 import type { FailureSink } from "../../../src/failure/sink.js";
 import { spyLog } from "../../log-spy.js";
 import type { AppContext } from "../../../src/rpc/context.js";

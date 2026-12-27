@@ -157,7 +157,7 @@ origin) is the next repository to be described this way, and is deferred.
   - `deploy` is optional: a repository with no deploy step leaves it unset.
 - **Consequences.**
   - `prompts.PolicyMergeBefore` and `prompts.PolicyMergeAfter`
-    (`daemon/internal/prompts/policy.go`) are retired; their content moves to
+    (`src/daemon/internal/prompts/policy.go`) are retired; their content moves to
     `pre_deploy` and `post_deploy` hooks.
   - A request's own `--before-merge` / `--after-merge` prompts still replace
     the repository's hooks for that stage, as they replace the policy briefs
@@ -243,12 +243,12 @@ origin) is the next repository to be described this way, and is deferred.
   retired `pre_prompt` (3) or `post_prompt` (8) arm as `hook_prompt`, whose
   fields are the same numbers (`state`: live 1, settled 2), so the arm's bytes
   carry over unchanged. Migration steps gained a Go `Rewrite` beside their DDL
-  for this (`daemon/internal/wsm/migrate.go`).
+  for this (`src/daemon/internal/wsm/migrate.go`).
 - **Why.** Without it, every bubble recorded with a before- or after-merge
   prompt (every explanation-engine merge has one) would draw with no tab kind,
   which the webapp refuses as malformed.
 - **Verification.** `TestTheMigrationRewritesStoredRetiredPromptTabs` and the
-  `rewriteRetiredMergeTab` tests in `daemon/internal/wsm/deployhooks_test.go`.
+  `rewriteRetiredMergeTab` tests in `src/daemon/internal/wsm/deployhooks_test.go`.
 
 ### 9. The one-shot mark's `policy_missing` refusal is retired
 

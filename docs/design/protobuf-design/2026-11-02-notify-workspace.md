@@ -1,6 +1,6 @@
 # NotifyWorkspace: an agent-posted desktop banner attributed to a workspace
 
-The owner asked for `zettel workspace notify`: any workspace sends a desktop notification on behalf of a target workspace (itself or another), and clicking it switches to Emacs and then to that workspace. The daemon already owns every desktop banner (`daemon/internal/desktopnotify`), whose macOS click runs the daemon's own `SelectWorkspace` and activates Emacs, so the change is one agent-API rpc over that notifier.
+The owner asked for `zettel workspace notify`: any workspace sends a desktop notification on behalf of a target workspace (itself or another), and clicking it switches to Emacs and then to that workspace. The daemon already owns every desktop banner (`src/daemon/internal/desktopnotify`), whose macOS click runs the daemon's own `SelectWorkspace` and activates Emacs, so the change is one agent-API rpc over that notifier.
 
 Designed autonomously (no co-design was asked for).
 

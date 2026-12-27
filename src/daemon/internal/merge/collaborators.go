@@ -16,7 +16,7 @@ import (
 
 // WHAT A MERGE ASKS OF THE PROMPT QUEUE AND THE VIEWS, each as the few methods
 // it calls, so this package links none of their code and a change to how they
-// deliver or draw reruns none of its tests (daemon/components.json, "apart").
+// deliver or draw reruns none of its tests (src/daemon/components.json, "apart").
 
 // PromptQueue is the one delivery path for prompts (promptqueue.Queue).
 type PromptQueue interface {

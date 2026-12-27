@@ -1,6 +1,6 @@
 /**
  * Zettel's home directory. Every assertion is made against
- * `proto/vocab/home.json`, the contract the other runtimes' resolvers are
+ * `src/proto/vocab/home.json`, the contract the other runtimes' resolvers are
  * asserted against too.
  */
 import { readFileSync } from "node:fs";
@@ -19,7 +19,7 @@ interface Case {
 }
 
 const contract = JSON.parse(
-  readFileSync(fileURLToPath(new URL("../../../../proto/vocab/home.json", import.meta.url)), "utf8"),
+  readFileSync(fileURLToPath(new URL("../../../proto/vocab/home.json", import.meta.url)), "utf8"),
 ) as { home_env: string; state_env: string; state_dir: string; cases: Case[] };
 
 describe("zettelHome", () => {

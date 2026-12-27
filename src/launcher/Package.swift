@@ -4,11 +4,11 @@
 // it the backend) and posts every desktop banner (see AGENTS.md beside this
 // file). One executable, the app, over a library holding everything it does
 // (so it is unit-tested), over the generated bindings of launcher.v1 and the
-// click it reports (proto/gen/swift, linked in as Sources/ZettelProto).
+// click it reports (src/proto/gen/swift, linked in as Sources/ZettelProto).
 //
 // swift-protobuf is the ONE pin for both halves of the Swift bindings: the
 // runtime library linked into the app, and the protoc-gen-swift plugin
-// proto/Makefile generates them with, built from this package once for the
+// src/proto/Makefile generates them with, built from this package once for the
 // host (tools/build/swift-store.sh). A generator and a runtime of different versions
 // cannot meet.
 import PackageDescription

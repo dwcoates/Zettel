@@ -33,7 +33,7 @@ import (
 )
 
 // goldensDir is the scenario goldens, from this package's directory.
-const goldensDir = "../../../tests/testdata/scenario-goldens"
+const goldensDir = "../../../../tests/testdata/scenario-goldens"
 
 // vocabDir is the vocabulary the daemon's painter is built from.
 const vocabDir = "../../../proto/vocab"
@@ -52,9 +52,9 @@ const inProcessBound = 10 * time.Second
 // stripper and image resolver, and the root feed drawn must match the
 // scenario's feed.json. No daemon, shim process, repository or log file is
 // made: each scenario owns its own watcher and resolver (owner ruling
-// 2026-11-20, daemon/AGENTS.md "Projection goldens run in process"). The
+// 2026-11-20, src/daemon/AGENTS.md "Projection goldens run in process"). The
 // routing seam through a real daemon is proved end to end by
-// daemon/integration/scenariogoldens_test.go.
+// src/daemon/integration/scenariogoldens_test.go.
 func TestEveryScenarioGoldenProjectsToItsFeedGolden(t *testing.T) {
 	t.Parallel()
 	write := os.Getenv(WriteEnv) == "1"

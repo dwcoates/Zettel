@@ -94,7 +94,7 @@ func TestCheckBuildIdentityAgrees(t *testing.T) {
 // usable at all: it links in the render vocabulary, which has no flag
 // override, while carrying no build stamp of the host's.
 func TestNewPinnedCheckoutCarriesNoBuildStamp(t *testing.T) {
-	// Arrange: a stand-in repository whose proto/ is the thing to be linked,
+	// Arrange: a stand-in repository whose src/proto/ is the thing to be linked,
 	// and whose shim stamp is the host state that must NOT come along.
 	repo := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(repo, "proto", "vocab"), 0o755); err != nil {

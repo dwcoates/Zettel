@@ -60,7 +60,7 @@ import { captureLogRecords, forwardedRecord, forwardedRecords } from "../log-cap
 import { fireResize } from "../resize-observer.js";
 import { plainProse, promptProse, servedProse, treeProse } from "../prose.js";
 import { create, type MessageInitShape } from "@bufbuild/protobuf";
-import { ParsedProseSchema, ProseTreeSchema, type ParsedProse } from "../../../../proto/gen/ts/frontend/v1/prose_pb";
+import { ParsedProseSchema, ProseTreeSchema, type ParsedProse } from "../../../proto/gen/ts/frontend/v1/prose_pb";
 import { MalformedView } from "../../src/rpc/malformed.js";
 import { CODE_RUN_CLASS } from "../../src/run-control.js";
 

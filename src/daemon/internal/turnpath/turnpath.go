@@ -11,7 +11,7 @@
 // (cmd/zettel) builds the production daemon through New, and so does every
 // test of the turn path (turnpathtest), so there is one wiring and no
 // second one for a test to pass against. Nothing else may import the package
-// (daemon/reposcans/daemonrules holds it to that).
+// (src/daemon/reposcans/daemonrules holds it to that).
 //
 // # The boundary
 //

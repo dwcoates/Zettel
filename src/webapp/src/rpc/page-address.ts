@@ -15,7 +15,7 @@
  * environment directly. A missing value uses the contract's `info` level for
  * ordinary browser development; an invalid value is a boot failure.
  * `&log_level_until=<unix seconds>` is the end of that level's window: a level
- * other than info holds only inside it (proto/vocab/log-level-window.json), so
+ * other than info holds only inside it (src/proto/vocab/log-level-window.json), so
  * a page reloaded from an address whose window has ended boots at info.
  *
  * `&editor=<id>` is the Emacs process whose web view holds this page

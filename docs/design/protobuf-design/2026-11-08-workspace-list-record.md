@@ -20,7 +20,7 @@ Mode: autonomous (owner pre-approved the proto change).
   consumer of the old keys is updated in the same change.
 - Before this change `list` read the roster client-side and `find` read the
   registry server-side; the roster excludes chat threads and hidden merge
-  workspaces, and so does find (verified: daemon/internal/resolve/sidebar/resolver.go
+  workspaces, and so does find (verified: src/daemon/internal/resolve/sidebar/resolver.go
   sorts both out of every section; workspacefind answers agent workspaces only).
   So `list`'s set (open, hidden, recently merged roster rows) is a subset of
   find's, and an `on_roster` criterion reproduces it exactly.

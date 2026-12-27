@@ -38,7 +38,7 @@ func TestDiskSizeMiBForARunOfSuites(t *testing.T) {
 }
 
 func TestDiskSizeMiBForASelection(t *testing.T) {
-	pkg := &testrunv1.TestSelection{Target: &testrunv1.TestSelection_GoPackage{GoPackage: &testrunv1.TestSelectionGoPackage{PackageDir: "daemon/internal/merge"}}}
+	pkg := &testrunv1.TestSelection{Target: &testrunv1.TestSelection_GoPackage{GoPackage: &testrunv1.TestSelectionGoPackage{PackageDir: "src/daemon/internal/merge"}}}
 	vitest := &testrunv1.TestSelection{Target: &testrunv1.TestSelection_VitestFile{VitestFile: &testrunv1.TestSelectionVitestFile{File: "src/webapp/test/a.test.ts"}}}
 	ert := &testrunv1.TestSelection{Target: &testrunv1.TestSelection_ErtFile{ErtFile: &testrunv1.TestSelectionErtFile{File: "src/emacs/lisp/test-status.el"}}}
 	harness := &testrunv1.TestSelection{Target: &testrunv1.TestSelection_Harness{Harness: &testrunv1.TestSelectionHarness{Script: "bin/test-x.sh"}}}
@@ -47,7 +47,7 @@ func TestDiskSizeMiBForASelection(t *testing.T) {
 	packages := func(n int) []*testrunv1.TestSelection {
 		var out []*testrunv1.TestSelection
 		for i := range n {
-			out = append(out, &testrunv1.TestSelection{Target: &testrunv1.TestSelection_GoPackage{GoPackage: &testrunv1.TestSelectionGoPackage{PackageDir: fmt.Sprintf("daemon/internal/p%d", i)}}})
+			out = append(out, &testrunv1.TestSelection{Target: &testrunv1.TestSelection_GoPackage{GoPackage: &testrunv1.TestSelectionGoPackage{PackageDir: fmt.Sprintf("src/daemon/internal/p%d", i)}}})
 		}
 		return out
 	}

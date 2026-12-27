@@ -56,7 +56,7 @@ import type {
   FooterStatusWorkingActivity,
   FooterWeeklyAllowance,
   FooterWeeklyModelAllowances,
-} from "../../../../proto/gen/ts/frontend/v1/footer_pb";
+} from "../../../proto/gen/ts/frontend/v1/footer_pb";
 import { formatAge, formatCountdown, formatTickedElapsed } from "../duration.js";
 import type { Ticker } from "../clock.js";
 import { createLogger } from "../log.js";

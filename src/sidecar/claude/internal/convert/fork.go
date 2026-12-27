@@ -5,7 +5,7 @@ package convert
 // The vendor's session fork copies the parent's records into the fork's
 // transcript with their content unchanged and stamps each copy with
 // `forkedFrom: {sessionId, messageUuid}`, naming the parent record it came from
-// (shim.v1 ForkSession, proto/src/shim/v1/endpoint_fork_session.proto). Those
+// (shim.v1 ForkSession, src/proto/src/shim/v1/endpoint_fork_session.proto). Those
 // records are already filed in the PARENT's book, and the fork's feed reads its
 // inherited past from there. Storing them again would file the same facts under
 // two books: the store keys rows by what the record says (a tool_use id, a

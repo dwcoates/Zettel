@@ -9,18 +9,18 @@ import {
   SelectInEditorResponseSchema,
   type SelectInEditorRequest,
   type SelectInEditorResponse,
-} from "../../../../../proto/gen/ts/zettel/v1/endpoint_select_in_editor_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_select_in_editor_pb";
 import {
   UpdateMergeQueueResponseSchema,
   type UpdateMergeQueueRequest,
   type UpdateMergeQueueResponse,
-} from "../../../../../proto/gen/ts/zettel/v1/endpoint_update_merge_queue_pb";
+} from "../../../../proto/gen/ts/zettel/v1/endpoint_update_merge_queue_pb";
 import {
   FeedMergeQueueSchema,
   FeedMergeQueueEntrySchema,
   type FeedMergeQueue,
-} from "../../../../../proto/gen/ts/frontend/v1/feed_pb";
-import { WorkspaceRefSchema } from "../../../../../proto/gen/ts/workspace/v1/workspace_pb";
+} from "../../../../proto/gen/ts/frontend/v1/feed_pb";
+import { WorkspaceRefSchema } from "../../../../proto/gen/ts/workspace/v1/workspace_pb";
 import { createTicker } from "../../../src/clock.js";
 import { MalformedView } from "../../../src/rpc/malformed.js";
 import { createZettelClient } from "../../../src/rpc/client.js";

@@ -15,7 +15,7 @@ func retiredFixture(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
 	for path, body := range map[string]string{
-		"daemon/integration/feed_test.go": "package integration\n\nimport \"testing\"\n\nfunc TestTheDaemonHalf(t *testing.T) {}\n\nfunc helper() {}\n",
+		"src/daemon/integration/feed_test.go": "package integration\n\nimport \"testing\"\n\nfunc TestTheDaemonHalf(t *testing.T) {}\n\nfunc helper() {}\n",
 		"src/shim/claude/test/integration/frames.test.ts": "describe(\"a query that dies\", () => {\n  test(\"denies the ask\", async () => {});\n});\n" +
 			"describe(\"another block\", () => {\n  it(\"ends the turn\", async () => {});\n  test.sequential(\n    \"names itself on its own line\", async () => {});\n});\n// test(\"a commented-out test\")\n",
 	} {
@@ -31,7 +31,7 @@ func retiredFixture(t *testing.T) string {
 }
 
 const (
-	pinDaemon = "`-go daemon/integration=TestTheDaemonHalf`"
+	pinDaemon = "`-go src/daemon/integration=TestTheDaemonHalf`"
 	pinShim   = "`-vitest src/shim/claude/test/integration/frames.test.ts=a query that dies denies the ask`"
 )
 
@@ -54,7 +54,7 @@ func TestParseRetiredReadsEveryRowOfItsSection(t *testing.T) {
 	// Assert
 	want := []retiredStep{{line: 6, step: "TestFaults/Gone", scenario: "query-eof-mid-ask", pins: []retiredPin{
 		{flag: "-vitest", path: "src/shim/claude/test/integration/frames.test.ts", name: "a query that dies denies the ask"},
-		{flag: "-go", path: "daemon/integration", name: "TestTheDaemonHalf"},
+		{flag: "-go", path: "src/daemon/integration", name: "TestTheDaemonHalf"},
 	}}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("parseRetired = %+v, want %+v", got, want)
@@ -66,7 +66,7 @@ func TestCellPinsPartsThePinsFromTheProse(t *testing.T) {
 	pins, prose := cellPins("Proven by " + pinDaemon + "; TestFaults asserts the rest.")
 
 	// Assert
-	if want := []retiredPin{{flag: "-go", path: "daemon/integration", name: "TestTheDaemonHalf"}}; !reflect.DeepEqual(pins, want) {
+	if want := []retiredPin{{flag: "-go", path: "src/daemon/integration", name: "TestTheDaemonHalf"}}; !reflect.DeepEqual(pins, want) {
 		t.Errorf("pins = %+v, want %+v", pins, want)
 	}
 	if want := "Proven by ; TestFaults asserts the rest."; prose != want {
@@ -85,7 +85,7 @@ func (r *errorRecorder) Errorf(format string, args ...any) {
 func TestCheckRetiredCountsOnlyARowProvingBothHalves(t *testing.T) {
 	dir := retiredFixture(t)
 	shim := retiredPin{flag: "-vitest", path: "src/shim/claude/test/integration/frames.test.ts", name: "a query that dies denies the ask"}
-	daemon := retiredPin{flag: "-go", path: "daemon/integration", name: "TestTheDaemonHalf"}
+	daemon := retiredPin{flag: "-go", path: "src/daemon/integration", name: "TestTheDaemonHalf"}
 	tests := []struct {
 		name      string
 		step      retiredStep
@@ -133,7 +133,7 @@ func TestCheckRetiredCountsOnlyARowProvingBothHalves(t *testing.T) {
 func TestCheckOneTierPinsOnlyARowProvingOneHalf(t *testing.T) {
 	dir := retiredFixture(t)
 	shim := retiredPin{flag: "-vitest", path: "src/shim/claude/test/integration/frames.test.ts", name: "a query that dies denies the ask"}
-	daemon := retiredPin{flag: "-go", path: "daemon/integration", name: "TestTheDaemonHalf"}
+	daemon := retiredPin{flag: "-go", path: "src/daemon/integration", name: "TestTheDaemonHalf"}
 	tests := []struct {
 		name      string
 		step      retiredStep
@@ -177,15 +177,15 @@ func TestParseRetiredUnderReadsOnlyItsOwnSection(t *testing.T) {
 		retiredHeading,
 		"| Retired step | Scenario | Replacement tests |",
 		"|---|---|---|",
-		"| `TestFaults/A` | `!x` | `-go daemon/integration=TestA` |",
+		"| `TestFaults/A` | `!x` | `-go src/daemon/integration=TestA` |",
 		"",
 		oneTierHeading,
 		"| Retired step | Scenario | Replacement tests |",
 		"|---|---|---|",
-		"| `TestTurns/B` | `!y` | `-go daemon/integration=TestB` |",
+		"| `TestTurns/B` | `!y` | `-go src/daemon/integration=TestB` |",
 		"",
 		"## Another section",
-		"| `TestTurns/C` | `!z` | `-go daemon/integration=TestC` |",
+		"| `TestTurns/C` | `!z` | `-go src/daemon/integration=TestC` |",
 	}, "\n"), "\n")
 
 	// Act

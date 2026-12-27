@@ -17,7 +17,7 @@ func TestLayInCheckoutPutsEveryArtifactWhereTheLayoutNamesIt(t *testing.T) {
 
 	// Assert
 	tests := []struct{ name, got, rel string }{
-		{name: "daemon", got: in.Binary, rel: "daemon/bin/zettel"},
+		{name: "daemon", got: in.Binary, rel: "src/daemon/bin/zettel"},
 		{name: "shim", got: in.ShimMain, rel: "src/shim/claude/dist/main.js"},
 		{name: "webapp", got: in.WebappDist, rel: "src/webapp/dist"},
 		{name: "prompts", got: in.Prompts, rel: "harness/prompts"},

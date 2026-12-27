@@ -2,7 +2,7 @@
 
 ;;; Commentary:
 
-;; Elisp's one resolver of proto/vocab/home.json's contract, which every other
+;; Elisp's one resolver of src/proto/vocab/home.json's contract, which every other
 ;; runtime's resolver is asserted against too: the one directory Zettel
 ;; installs and stores everything in.  No other file joins a default path of
 ;; its own (test-home.el).

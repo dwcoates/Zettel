@@ -22,7 +22,7 @@ Design mode: autonomous.
     need no telling apart, and the daemon never stops a measurement.
 - **The redundancy stream names the run and numbers its lines**
   (`zettel.v1.RedundancyRunId`, `zettel.v1.RedundancyRunLine`). The daemon
-  translates the service's messages one to one, as `proto/AGENTS.md` rules for
+  translates the service's messages one to one, as `src/proto/AGENTS.md` rules for
   an auxiliary service's protos.
 - **`WatchRedundancy` watches a named run from a line.** It names no workspace,
   so the daemon the shared address reaches serves it, whichever daemon started

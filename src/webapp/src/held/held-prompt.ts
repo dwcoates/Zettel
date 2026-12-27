@@ -71,37 +71,37 @@ import type {
   HeldPromptReconnectHold,
   HeldPromptShutdownHold,
   HeldPromptUninterruptibleTurn,
-} from "../../../../proto/gen/ts/frontend/v1/feed_held_pb";
+} from "../../../proto/gen/ts/frontend/v1/feed_held_pb";
 import type {
   ImageBlock,
   UnsupportedBlock,
   TextBlock,
-} from "../../../../proto/gen/ts/conversation/v1/content_blocks_pb";
+} from "../../../proto/gen/ts/conversation/v1/content_blocks_pb";
 import {
   SessionCommand,
   SessionCommandSchema,
   session_command_spec,
-} from "../../../../proto/gen/ts/conversation/v1/slash_command_pb";
-import type { TurnId } from "../../../../proto/gen/ts/conversation/v1/turn_pb";
+} from "../../../proto/gen/ts/conversation/v1/slash_command_pb";
+import type { TurnId } from "../../../proto/gen/ts/conversation/v1/turn_pb";
 import type {
   UserContent,
   UserContentBlock,
   UserQuoteBlock,
   UserSaid,
-} from "../../../../proto/gen/ts/conversation/v1/user_pb";
+} from "../../../proto/gen/ts/conversation/v1/user_pb";
 import {
   UpdateHeldPromptResponseSchema,
   type UpdateHeldPromptError,
   type UpdateHeldPromptReleaseRefused,
-} from "../../../../proto/gen/ts/zettel/v1/endpoint_update_held_prompt_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_update_held_prompt_pb";
 import {
   EditHeldPromptResponseSchema,
   type EditHeldPromptBeingEdited,
-} from "../../../../proto/gen/ts/zettel/v1/endpoint_edit_held_prompt_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_edit_held_prompt_pb";
 import {
   FoldHeldPromptResponseSchema,
   type FoldHeldPromptError,
-} from "../../../../proto/gen/ts/zettel/v1/endpoint_fold_held_prompt_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_fold_held_prompt_pb";
 import { ConnectError } from "@connectrpc/connect";
 import { controlPlaneFailed } from "../failure/sink.js";
 import { formatTickedAge } from "../duration.js";

@@ -1,6 +1,6 @@
 // Package watcherrpc is the Watcher service's two connections: the service's
 // own socket (watcher.v1.Watcher), which the daemon dials
-// (daemon/internal/watcherrpc), and the daemon's host service
+// (src/daemon/internal/watcherrpc), and the daemon's host service
 // (watcher.v1.WatcherHost), which the service dials.
 //
 // BOTH ENDS ARE HELD. The service's socket is a socket holder's

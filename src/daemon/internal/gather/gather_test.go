@@ -939,7 +939,7 @@ func TestStatusAnswersTheGatherAsItStands(t *testing.T) {
 
 func TestTheNoticeBriefSplicesEveryValue(t *testing.T) {
 	// Arrange
-	load := briefs.Splicer("../../../harness/prompts")
+	load := briefs.Splicer("../../../../harness/prompts")
 
 	// Act
 	text, err := load(BriefNotice, map[string]string{"label": "gather `g`: 1 of 1 answered", "gather": "g", "notice": `{"gather":{"id":"g"}}`})

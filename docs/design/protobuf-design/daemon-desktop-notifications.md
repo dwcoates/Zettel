@@ -138,7 +138,7 @@ Accepted as proposed, no amendments:
 - **What.** Arm 2 is removed and reserved (number and name), together with
   `HostWorkspaceNotification`, `HostNotificationKind`,
   `HostNotificationAgentAddressed`, `HostNotificationPermissionRequested` and
-  `HostNotificationQuestionAsked`. Nothing else in `proto/src` referenced them
+  `HostNotificationQuestionAsked`. Nothing else in `src/proto/src` referenced them
   (grep).
 - **Why.** Its only consumer was Emacs's presentation policy
   (`zettel-host--notify`, `lisp/host.el`): banner or tab blink. The daemon

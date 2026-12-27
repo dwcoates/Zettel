@@ -9,7 +9,7 @@
     "  - tools/diagnose/profile-report.go reads the budgets (threshold and reason) for",
     "    its latency table, so the profile and the metrics share one",
     "    threshold per latency;",
-    "  - the daemon (daemon/internal/runtimemetrics) holds the reported kinds",
+    "  - the daemon (src/daemon/internal/runtimemetrics) holds the reported kinds",
     "    and their buckets, and its tests compare them with this file;",
     "  - the webapp and the shim hold the kinds they measure, and their tests",
     "    compare them with this file.",

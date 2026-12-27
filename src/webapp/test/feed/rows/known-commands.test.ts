@@ -5,7 +5,7 @@ import {
   markKnownCommands,
   slashWords,
 } from "../../../src/feed/rows/known-commands.js";
-import slashWord from "../../../../../proto/vocab/slash-word.json";
+import slashWord from "../../../../proto/vocab/slash-word.json";
 
 /** The names of TEXT's slash words, in order. */
 function names(text: string): string[] {
@@ -113,7 +113,7 @@ describe("markKnownCommands", () => {
   });
 });
 
-describe("the cross-language slash word (proto/vocab/slash-word.json)", () => {
+describe("the cross-language slash word (src/proto/vocab/slash-word.json)", () => {
   it.each(slashWord.cases)("marks $marked in $text", ({ text, known, marked }) => {
     // Arrange
     const root = rendered("<p></p>");

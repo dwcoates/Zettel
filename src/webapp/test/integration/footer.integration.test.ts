@@ -14,7 +14,7 @@ import { create } from "@bufbuild/protobuf";
 import {
   InterruptResponseSchema,
   InterruptSuccessSchema,
-} from "../../../../proto/gen/ts/zettel/v1/endpoint_interrupt_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_interrupt_pb";
 import {
   FooterActivitySettledSchema,
   FooterAgentRowWaitingForApiSchema,
@@ -29,7 +29,7 @@ import {
   FooterStatusWaitingActivitySchema,
   FooterStatusWorkingActivitySchema,
   FooterTokensCellVerdictSchema,
-} from "../../../../proto/gen/ts/frontend/v1/footer_pb";
+} from "../../../proto/gen/ts/frontend/v1/footer_pb";
 
 import { sharedMount, startHarness, type Harness } from "./harness";
 import { panelStorageKey } from "../../src/footer/open-panel";

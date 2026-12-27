@@ -2,7 +2,7 @@
  * first-text — THE LAST LEG OF A TURN'S FIRST ANSWER: from the shim receiving
  * the turn's first response text to this page drawing it.
  *
- * `first_text_drawn` (proto/vocab/latencies.json) starts in the shim, when the
+ * `first_text_drawn` (src/proto/vocab/latencies.json) starts in the shim, when the
  * fragment reaches it from the vendor, and ends here. The instant travels with
  * the text: the daemon puts it on the one row push that first carries the text
  * (`WatchFeedResponse.first_text`), so nothing has to be paired. Both ends are
@@ -14,7 +14,7 @@
  * been seen from the receipt to the draw. History measures nothing by
  * construction, since only the live push carries the instant.
  */
-import { ReportedLatencyKind } from "../../../proto/gen/ts/zettel/v1/endpoint_report_latencies_pb";
+import { ReportedLatencyKind } from "../../proto/gen/ts/zettel/v1/endpoint_report_latencies_pb";
 import { createLogger } from "./log.js";
 import type { Presence } from "./presence.js";
 import { recordWallLatency, type RecordLatency } from "./wall-latency.js";

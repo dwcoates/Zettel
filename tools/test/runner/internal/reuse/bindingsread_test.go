@@ -66,10 +66,10 @@ func tsSource(t *testing.T, f *descriptorpb.FileDescriptorProto) string {
 func generatedCode(t *testing.T, goFile, tsFile *descriptorpb.FileDescriptorProto) map[string]string {
 	t.Helper()
 	return map[string]string{
-		"proto/gen/go/x/v1/x.pb.go":                 goSource(t, goFile),
-		"proto/gen/go/x/v1/xv1connect/x.connect.go": "package xv1connect\n",
-		"proto/gen/go/go.mod":                       "module gen\n",
-		"proto/gen/ts/x/v1/x_pb.ts":                 tsSource(t, tsFile),
+		"src/proto/gen/go/x/v1/x.pb.go":                 goSource(t, goFile),
+		"src/proto/gen/go/x/v1/xv1connect/x.connect.go": "package xv1connect\n",
+		"src/proto/gen/go/go.mod":                       "module gen\n",
+		"src/proto/gen/ts/x/v1/x_pb.ts":                 tsSource(t, tsFile),
 	}
 }
 
@@ -84,9 +84,9 @@ func TestReadBindingsIndexesTheGeneratedCode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for p, want := range map[string]bool{"proto/gen/go/x/v1/x.pb.go": true, "proto/gen/ts/x/v1/x_pb.ts": true,
-		"proto/gen/go/x/v1/xv1connect/x.connect.go": true, "proto/gen/go/go.mod": false,
-		"proto/gen/swift/x/v1/x.pb.swift": false, "proto/src/x/v1/x.proto": false} {
+	for p, want := range map[string]bool{"src/proto/gen/go/x/v1/x.pb.go": true, "src/proto/gen/ts/x/v1/x_pb.ts": true,
+		"src/proto/gen/go/x/v1/xv1connect/x.connect.go": true, "src/proto/gen/go/go.mod": false,
+		"src/proto/gen/swift/x/v1/x.pb.swift": false, "src/proto/src/x/v1/x.proto": false} {
 		if b.Bound(p) != want {
 			t.Errorf("Bound(%q) = %v, want %v", p, !want, want)
 		}
@@ -136,7 +136,7 @@ func TestAUnitIsKeyedOnTheSymbolsOfTheLanguageItCompiles(t *testing.T) {
 }
 
 func TestAUnitThatReadsGeneratedCodeWithNoSymbolsFailsAlone(t *testing.T) {
-	const goFile, tsFile = "proto/gen/go/x/v1/x.pb.go", "proto/gen/ts/x/v1/x_pb.ts"
+	const goFile, tsFile = "src/proto/gen/go/x/v1/x.pb.go", "src/proto/gen/ts/x/v1/x_pb.ts"
 	misplaced := jsonNamed("id")
 	misplaced.Name = proto.String("y/v1/y.proto")
 	tests := []struct {
@@ -195,7 +195,7 @@ func TestAUnitWhoseGeneratedCodeIsGoneFailsAlone(t *testing.T) {
 		t.Fatalf("ReadBindings = %v, want no symbols", err)
 	}
 	set := confine.NewInputSet()
-	if err := set.AddTree("proto/gen/ts"); err != nil {
+	if err := set.AddTree("src/proto/gen/ts"); err != nil {
 		t.Fatal(err)
 	}
 
@@ -204,7 +204,7 @@ func TestAUnitWhoseGeneratedCodeIsGoneFailsAlone(t *testing.T) {
 
 	// Assert
 	var missing *MissingInputError
-	if !errors.As(err, &missing) || missing.Path != "proto/gen/ts" {
+	if !errors.As(err, &missing) || missing.Path != "src/proto/gen/ts" {
 		t.Fatalf("err = %v, want the missing code named", err)
 	}
 }

@@ -36,8 +36,8 @@ Designed autonomously (no co-design was asked for).
 - WHY: no async request is refused for another the requester made, or for a
   merge of its own branch, so the refusal describes nothing that can happen.
 - CONSEQUENCES: the daemon's rename of the merge queue's `already_queued`
-  refusal to this arm (`daemon/internal/server/asyncmerge.go`), its entry in
-  the create's agent-facing arm list (`daemon/internal/workspace/createfailed.go`),
+  refusal to this arm (`src/daemon/internal/server/asyncmerge.go`), its entry in
+  the create's agent-facing arm list (`src/daemon/internal/workspace/createfailed.go`),
   the webapp's agent-only arm list and the editor's arm list all drop it.
 - ALTERNATIVES: keeping the arm unused, rejected because the owner rules that
   no dormant contract stays.

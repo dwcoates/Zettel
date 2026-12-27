@@ -85,7 +85,7 @@ their border and to be marked by their header alone:
   - Each end is the MAIN agent at the root of the holding book's lineage, or `not_recorded`.
   - The shim relays this to the daemon.
 - WHY: a row replayed from history must name the other end even when the daemon never saw it land in this process.
-  - The daemon may not read `store.v1` (`proto/AGENTS.md`), so the shim relays.
+  - The daemon may not read `store.v1` (`src/proto/AGENTS.md`), so the shim relays.
 - Unscoped by design: the answer is always another session, so the usual lineage scope would refuse it.
 - Store side: an in-place `peer_delivery` table with an `end_kind` column, and a Go backfill from stored frames.
   - Not a schema version bump, which would nuke the database.

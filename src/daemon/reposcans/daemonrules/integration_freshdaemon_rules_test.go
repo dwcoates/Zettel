@@ -23,7 +23,7 @@ import (
 // canonical daemon (newCanonical, newCanonicalRegistered, canonicalView) or a
 // group's (newInGroup); it joins this list only when its subject is the
 // daemon's own life or a condition every case of one daemon would share, as
-// daemon/AGENTS.md, "The integration suite's canonical daemon", rules.
+// src/daemon/AGENTS.md, "The integration suite's canonical daemon", rules.
 var freshDaemonTests = map[string]string{
 	"TestABootBesideALivingDaemonLeavesWhatItHoldsUntilItEnds":                          "its daemon hands over, and it and its successor are killed",
 	"TestTheTakeoversOrphanRecoveryReconcilesItsOpenTurn":                               "its daemon is killed under a joining successor",

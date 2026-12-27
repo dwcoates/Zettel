@@ -173,7 +173,7 @@ next:
   - The CLI's `workspace async-merge` verb goes. The `-maker` and
     `-context-fork` pairing becomes `workspace create -relationship child
     -one-shot -source-branch B -context fork|subagent ...`.
-  - `daemon/internal/workspace/create.go` cuts the new branch with
+  - `src/daemon/internal/workspace/create.go` cuts the new branch with
     `git worktree add -b <new> <dir> <source tip>`, never touching the source
     branch.
   - The landing report a one-shot child sends its parent is the existing

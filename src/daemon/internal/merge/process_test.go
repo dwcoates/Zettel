@@ -380,7 +380,7 @@ func TestTestsTabStoresPaintedSpansBesideItsRow(t *testing.T) {
 	// The whole-module scans are a region whose blast radius is a SINGLE
 	// suite, which is what keeps this test about one painted span rather than
 	// about the selector's fan-out.
-	h.git.changed = []string{"daemon/reposcans/scan.go"}
+	h.git.changed = []string{"src/daemon/reposcans/scan.go"}
 	h.gatePasses("repo-scans")
 	enqueue(t, h)
 
@@ -1041,7 +1041,7 @@ func TestAFailedReadOfWhetherTheWorkLandedFailsTheMerge(t *testing.T) {
 // (2026-12-25): a test repair that newly changes the merge queue, the test
 // runner or the suite script goes on to the next gate run and lands.
 func TestATestRepairMayChangeTheMergeAndItsGate(t *testing.T) {
-	for _, path := range []string{"daemon/internal/merge/run.go", "tools/test/runner/roster/roster.go", "tools/test/test-all.sh"} {
+	for _, path := range []string{"src/daemon/internal/merge/run.go", "tools/test/runner/roster/roster.go", "tools/test/test-all.sh"} {
 		t.Run(path, func(t *testing.T) {
 			// Arrange: the branch changes none of them until its repair does.
 			h := newHarness(t)
@@ -1079,7 +1079,7 @@ func TestABranchsOwnChangeToTheMergeLandsThroughATestRepair(t *testing.T) {
 	h := newHarness(t)
 	h.emacsRepo()
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"daemon/internal/merge/run.go"}
+	h.git.changed = []string{"src/daemon/internal/merge/run.go"}
 	h.gateFails("daemon")
 	h.gatePasses("daemon")
 	enqueue(t, h)
@@ -1102,8 +1102,8 @@ func TestAConflictResolutionMayChangeTheMergePackage(t *testing.T) {
 	// Arrange: only the resolution changes the merge package.
 	h := newHarness(t)
 	landing(h, 2)
-	h.git.rebaseConflicts[2] = []string{"daemon/internal/merge/run.go"}
-	h.git.changedIn["master...feature"] = [][]string{{}, {"daemon/internal/merge/run.go"}}
+	h.git.rebaseConflicts[2] = []string{"src/daemon/internal/merge/run.go"}
+	h.git.changedIn["master...feature"] = [][]string{{}, {"src/daemon/internal/merge/run.go"}}
 
 	// Act.
 	admitted(t, h)
@@ -3669,7 +3669,7 @@ func TestEveryFixingAttemptsBriefRunsTheWorkspacesRecordedCases(t *testing.T) {
 		t.Run(fmt.Sprintf("attempt %d", attempt), func(t *testing.T) {
 			// Arrange
 			h := newHarness(t)
-			brief, err := LoadBrief(filepath.Join("..", "..", "..", "harness", "prompts"), BriefTestFailureResolve)
+			brief, err := LoadBrief(filepath.Join("..", "..", "..", "..", "harness", "prompts"), BriefTestFailureResolve)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -3701,7 +3701,7 @@ func TestEveryRepairBriefSaysWhatAGiveUpLeavesItsAgent(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			h := newHarness(t)
-			brief, err := LoadBrief(filepath.Join("..", "..", "..", "harness", "prompts"), tt.brief)
+			brief, err := LoadBrief(filepath.Join("..", "..", "..", "..", "harness", "prompts"), tt.brief)
 			if err != nil {
 				t.Fatal(err)
 			}

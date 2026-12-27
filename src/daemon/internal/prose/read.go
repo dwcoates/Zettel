@@ -1,7 +1,7 @@
 // Package prose is the daemon's one parse of the prose it serves: every text
 // the webapp draws as markdown is parsed here with the tree-sitter-tldr
 // grammar, its trees repaired and turned into graphs, and served as
-// frontend.v1.ParsedProse (proto/src/frontend/v1/prose.proto). No other
+// frontend.v1.ParsedProse (src/proto/src/frontend/v1/prose.proto). No other
 // program parses a TLDR tree.
 //
 // Four layers, each in its own file:

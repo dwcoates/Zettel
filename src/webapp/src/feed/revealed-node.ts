@@ -10,7 +10,7 @@
  * (subtree-box.ts), and goes with the next selection push that names no such
  * node.
  */
-import type { FeedSelection } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
+import type { FeedSelection } from "../../../proto/gen/ts/frontend/v1/feed_pb";
 import { createLogger } from "../log.js";
 import { requireCase, requireMessage } from "../rpc/strict.js";
 import { standingBox, type BoxedNode } from "./subtree-box.js";

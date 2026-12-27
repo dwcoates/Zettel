@@ -2,7 +2,7 @@
 
 When words of a settled final response are highlighted and a prompt is sent,
 the daemon rewrites that response on a side query instead of running a turn
-(`daemon/internal/revision`). The owner asked (2026-10-30) that while this
+(`src/daemon/internal/revision`). The owner asked (2026-10-30) that while this
 runs the workspace's status turns to the working red, and the footer's status
 word reads "updating" instead of "working".
 

@@ -12,7 +12,7 @@
 // the name the source declares, and nothing hand-spelled can drift from it.
 // A step reports pass or fail on its own; a failed step ends only itself and
 // the steps after it still run. The merge queue reruns a failed step by its
-// path (daemon/internal/merge/failingtests.go).
+// path (src/daemon/internal/merge/failingtests.go).
 package scenario
 
 import (

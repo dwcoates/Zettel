@@ -16,7 +16,7 @@ import {
   type FeedBreadcrumb,
   type FeedMerge,
   type FeedRow,
-} from "../../../../../proto/gen/ts/frontend/v1/feed_pb";
+} from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 import type { SubfeedView } from "../../../src/feed/renderers.js";
 import { orderFor } from "../../feed-order.js";
 import { servedProse } from "../../prose.js";

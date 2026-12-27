@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { create } from "@bufbuild/protobuf";
-import { SelectFeedRowResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_select_feed_row_pb";
-import type { FailureKind } from "../../../../proto/gen/ts/frontend/v1/failure_pb";
+import { SelectFeedRowResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_select_feed_row_pb";
+import type { FailureKind } from "../../../proto/gen/ts/frontend/v1/failure_pb";
 import {
   CLEAR_REQUEST,
   installBackgroundClear,

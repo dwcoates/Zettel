@@ -5,19 +5,19 @@ import { create } from "@bufbuild/protobuf";
 import {
   SelectInEditorResponseSchema,
   type SelectInEditorRequest,
-} from "../../../../proto/gen/ts/zettel/v1/endpoint_select_in_editor_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_select_in_editor_pb";
 import {
   OpenWorkspaceResponseSchema,
   type OpenWorkspaceRequest,
-} from "../../../../proto/gen/ts/zettel/v1/endpoint_open_workspace_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_open_workspace_pb";
 import {
   WatchWorkspaceMentionsResponseSchema,
   type WatchWorkspaceMentionsRequest,
-} from "../../../../proto/gen/ts/zettel/v1/endpoint_watch_workspace_mentions_pb";
+} from "../../../proto/gen/ts/zettel/v1/endpoint_watch_workspace_mentions_pb";
 import {
   WorkspaceMentionTargetsSchema,
   type WorkspaceMentionTargets,
-} from "../../../../proto/gen/ts/frontend/v1/workspace_mention_pb";
+} from "../../../proto/gen/ts/frontend/v1/workspace_mention_pb";
 import {
   MENTION_TEXT_CLASS,
   UNSHOWN_TARGETS_HOLD_MS,

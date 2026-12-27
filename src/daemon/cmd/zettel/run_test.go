@@ -1144,7 +1144,7 @@ func TestTheStateRootLayoutIsCreated(t *testing.T) {
 
 // runLogRecords answers every record of a state root's run log: the log and
 // its warnings file, where every warn and error record lands
-// (proto/vocab/log-warnings-sink.json).
+// (src/proto/vocab/log-warnings-sink.json).
 func runLogRecords(t *testing.T, root string) []dlog.Record {
 	t.Helper()
 	path := filepath.Join(root, "logs", "daemon.run.log")
@@ -1942,7 +1942,7 @@ func runLogRecord(t *testing.T, root, operation, level string) map[string]any {
 	t.Helper()
 
 	// The run log and its warnings file, where every warn and error record
-	// lands (proto/vocab/log-warnings-sink.json).
+	// lands (src/proto/vocab/log-warnings-sink.json).
 	path := filepath.Join(root, "logs", "daemon.run.log")
 	raw, err := os.ReadFile(path)
 	if err != nil {

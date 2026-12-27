@@ -57,12 +57,12 @@ Places one harness change in its one home and lands it. Every instruction to age
 ## Where files go
 
 The rules for this repository's directory tree. A new file goes where the table
-says, and `daemon/reposcans/layout_test.go` fails a landing that adds an
+says, and `src/daemon/reposcans/layout_test.go` fails a landing that adds an
 unlisted entry to the root or directly to `docs/`, `src/` or `src/services/`.
 
 | Directory (as it is today) | Holds |
 |---|---|
-| `daemon/`, `src/emacs/lisp/`, `src/emacs/init/`, `src/emacs/doom/`, `src/launcher/`, `metrics/`, `proto/`, `src/tree-sitter-tldr/` | one system each, with its tests |
+| `src/daemon/`, `src/emacs/lisp/`, `src/emacs/init/`, `src/emacs/doom/`, `src/launcher/`, `metrics/`, `src/proto/`, `src/tree-sitter-tldr/` | one system each, with its tests |
 | `src/services/<name>/` | one auxiliary service behind the daemon each, a Go module of its own with its `AGENTS.md`: `chessboard`, `login`, `news-digest`, `resources`, `watcher`, `wifi` (its helper app in `wifi/helper/`), and `learn` |
 | `src/services/AGENTS.md` | what every auxiliary service and platform service keeps |
 | `src/launcher/`, `src/metrics/` | the macOS app and the metrics store, one system each, with its tests |

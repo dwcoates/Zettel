@@ -7,7 +7,7 @@ import { startWebhostServices, watchColdGates, type WebhostServicesDeps } from "
 import type { Host } from "../../src/host/host.js";
 import type { DaemonContext } from "../../src/rpc/context.js";
 import { create } from "@bufbuild/protobuf";
-import { RosterColdGateSchema, type WorkspaceRoster } from "../../../../proto/gen/ts/frontend/v1/sidebar_pb";
+import { RosterColdGateSchema, type WorkspaceRoster } from "../../../proto/gen/ts/frontend/v1/sidebar_pb";
 import { wirePush } from "../roster-wire.js";
 import { appContext, pushOf, roster, rosterStream } from "../sidebar/harness.js";
 import { captureLogRecords, forwardedRecord } from "../log-capture.js";

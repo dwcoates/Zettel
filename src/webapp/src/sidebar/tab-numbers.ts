@@ -19,7 +19,7 @@
  * empty slot, and the roster drawer fills every slot from the push once it is
  * drawn, kept sections included.
  */
-import type { RosterOpenRowTab, RosterRepositoryView } from "../../../../proto/gen/ts/frontend/v1/sidebar_pb";
+import type { RosterOpenRowTab, RosterRepositoryView } from "../../../proto/gen/ts/frontend/v1/sidebar_pb";
 import { openRowWorkspaces } from "./entries.js";
 import { decorativeElement } from "../dom.js";
 import { rowSlots } from "./row-slots.js";

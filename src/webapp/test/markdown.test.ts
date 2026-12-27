@@ -286,7 +286,7 @@ describe("setInlineMarkdown", () => {
 
 describe("renderMarkdown: fences", () => {
   // A fenced tree never reaches renderMarkdown: the daemon lifts it out of its
-  // fence into a tree block of its own (daemon/internal/prose), so every fence
+  // fence into a tree block of its own (src/daemon/internal/prose), so every fence
   // markdown sees is code.
   it("draws a fence shaped like a tree as a code block", () => {
     // Act
@@ -599,7 +599,7 @@ describe("a link is never drawn as code", () => {
 
 // THE DAEMON DRAWS EVERY LINK WITHOUT CODE MARKERS (codespans.Unmark), and
 // marks a prompt's inline code only outside links (codespans.Markup), by its
-// own reading of where a link is (daemon/internal/mdinline). This renderer is
+// own reading of where a link is (src/daemon/internal/mdinline). This renderer is
 // the authority on that, so each corpus text the daemon drew
 // (test/fixtures/link-code.json, written by the daemon's prose package)
 // must render with exactly its links, each href clean, no code in any link,

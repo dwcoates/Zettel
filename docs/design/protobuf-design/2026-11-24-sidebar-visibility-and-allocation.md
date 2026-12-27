@@ -146,7 +146,7 @@ them. Each clock is a product rule, not a bound on an operation.
   allocation, with "not shown, so no page" structurally guaranteed. The editor
   used to weigh dormancy, visits and its own ten-second timer
   (`lisp/page-unload.el`); the daemon now derives the verdict
-  (`daemon/internal/resolve/sidebar/page.go`, `pageVerdict`), reading
+  (`src/daemon/internal/resolve/sidebar/page.go`, `pageVerdict`), reading
   visibility first so a not-visible workspace can never be `loaded`, and arms
   one timer for the earliest clock so the verdict flips on time.
 - Ruling on the obviated declarations: `wsm.Session.Dormant` had no reader

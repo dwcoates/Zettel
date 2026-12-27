@@ -6,7 +6,7 @@ import (
 )
 
 // THE FIRST TEXT OF A PROMPT'S ANSWER IS TIMED BY THE PAGE THAT DRAWS IT
-// (first_text_drawn in proto/vocab/latencies.json). The shim stamps the instant
+// (first_text_drawn in src/proto/vocab/latencies.json). The shim stamps the instant
 // it received the text on the fragment that carries it
 // (conversation.v1.AgentResponseUpdate.first_text_received_at_unix_ms); the
 // publication that first draws that fragment carries the instant to every tail

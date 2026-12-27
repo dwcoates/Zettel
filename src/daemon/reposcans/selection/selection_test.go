@@ -162,7 +162,7 @@ func TestNoSystemsIntegrationSuiteRunsAnotherSystem(t *testing.T) {
 		skip      string
 		forbidden []*regexp.Regexp
 	}{
-		{dir: "daemon/integration", skip: "harness", forbidden: []*regexp.Regexp{
+		{dir: "src/daemon/integration", skip: "harness", forbidden: []*regexp.Regexp{
 			regexp.MustCompile(`ServiceBinaries\s*:`), regexp.MustCompile(`shim-store"`), regexp.MustCompile(`shim-sidecar"`)}},
 		{dir: "src/sidecar/claude/integration", forbidden: []*regexp.Regexp{
 			regexp.MustCompile(`"shim-store"`), regexp.MustCompile(`"zettel"`), regexp.MustCompile(`storeBinary`)}},
@@ -171,7 +171,7 @@ func TestNoSystemsIntegrationSuiteRunsAnotherSystem(t *testing.T) {
 		{dir: "src/shim/claude/test/integration", forbidden: []*regexp.Regexp{
 			regexp.MustCompile(`shim-store`), regexp.MustCompile(`shim-sidecar`), regexp.MustCompile(`zettel"`)}},
 		{dir: "src/webapp/test/integration", forbidden: []*regexp.Regexp{
-			regexp.MustCompile(`daemon/bin`), regexp.MustCompile(`cmd/zettel`), regexp.MustCompile(`shim-store`)}},
+			regexp.MustCompile(`src/daemon/bin`), regexp.MustCompile(`cmd/zettel`), regexp.MustCompile(`shim-store`)}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.dir, func(t *testing.T) {
