@@ -69,6 +69,7 @@ import type {
   FooterStatusWaiting,
   FooterStrip,
   FooterTokensCell,
+  FooterTokensCellContext,
   FooterTokensCellInput,
   FooterTokensCellVerdict,
 } from "../../../proto/gen/ts/frontend/v1/footer_pb";
@@ -602,9 +603,12 @@ export function drawFooterClock(u: FooterClock, deps: StripDeps): HTMLElement {
 }
 
 /**
- * The tokens cell: one figure, and the click that opens the breakdown panel.
+ * The tokens cell: the turn's context growth beside its new input ("+82k
+ * context · 667k new input"), and the click that opens the breakdown panel. A
+ * narrow footer drops the context element first (styles.css): the topbar's
+ * chip already states the context's size.
  *
- * The figure is daemon-formatted and drawn verbatim — no arithmetic, no unit
+ * Each figure is daemon-formatted and drawn verbatim — no arithmetic, no unit
  * rounding. The cell draws no glyph beside it: the alarm's and the verdict's
  * evidence are the panel's lines alone (owner request, 2026-12-01).
  */
@@ -615,6 +619,7 @@ export function drawFooterTokensCell(u: FooterTokensCell, deps: StripDeps): HTML
   armButtonRole(cell);
   cell.title = "the turn's token breakdown";
   if (deps.selection === "tokens") cell.setAttribute("data-selected", "true");
+  if (u.context !== undefined) cell.appendChild(drawFooterTokensCellContext(u.context));
   cell.appendChild(drawFooterTokensCellInput(requireMessage(u.input, `${path}.input`)));
 
   if (u.verdict !== undefined) requireTokensCellVerdictArm(u.verdict, `${path}.verdict`);
@@ -625,7 +630,15 @@ export function drawFooterTokensCell(u: FooterTokensCell, deps: StripDeps): HTML
   return cell;
 }
 
-/** The cell's one figure, exactly as the daemon formatted it, in its heat's color. */
+/** The turn's context growth, verbatim; the separator after it is styles.css's. */
+export function drawFooterTokensCellContext(u: FooterTokensCellContext): HTMLElement {
+  const context = document.createElement("span");
+  context.className = "footer-tokens-context";
+  context.textContent = u.text;
+  return context;
+}
+
+/** The cell's new-input figure, exactly as the daemon formatted it, in its heat's color. */
 export function drawFooterTokensCellInput(u: FooterTokensCellInput): HTMLElement {
   const input = document.createElement("span");
   input.className = "footer-tokens-input";

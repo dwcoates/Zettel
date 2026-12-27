@@ -5720,9 +5720,23 @@ html[data-feed-text-live] :is(.mp-tree, .mp-prefix, .mp-content) {
    its padding. Below that floor the strip would re-lay itself out mid-turn on
    every unit boundary. */
 .pfooter-clock { min-width: 10ch; }
-/* The turn's input figure reads `12.3k in` at its widest routine shape (the
-   thinking ticker beside it is transient and may expand the cell). */
-.pfooter-tokens { min-width: 11ch; }
+/* The turn's new-input figure reads `12.3k new input` at its widest routine
+   shape; the context growth beside it and the thinking ticker may expand the
+   cell. */
+.pfooter-tokens { min-width: 15ch; }
+/* The separator belongs to the context element, so it leaves with it. */
+.footer-tokens-context::after {
+  content: "\00b7";
+  margin: 0 0.5ch;
+  color: var(--muted);
+}
+/* A NARROW FOOTER DROPS THE CONTEXT GROWTH FIRST: the topbar's context chip
+   already states the context's size, and the new input is stated nowhere else
+   on screen. */
+.footer-strip { container: footer-strip / inline-size; }
+@container footer-strip (max-width: 720px) {
+  .footer-tokens-context { display: none; }
+}
 /* The counters are chips whose count digits change under them; a modest floor
    keeps a lone `1 agent` chip centered without claiming width the grow cell
    needs. */

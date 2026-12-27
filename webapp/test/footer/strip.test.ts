@@ -516,6 +516,22 @@ describe("drawFooterTokensCell", () => {
     expect(row.querySelector(".footer-tokens-input")?.textContent).toBe("18.2k in");
   });
 
+  it("draws the context growth before the new input", () => {
+    const { row } = drawStrip({
+      tokens: { context: { text: "+82k context" }, input: { text: "667k new input" } },
+    });
+    const drawn = [...(row.querySelector(".footer-tokens")?.children ?? [])];
+    expect(drawn.map((child) => [child.className, child.textContent])).toEqual([
+      ["footer-tokens-context", "+82k context"],
+      ["footer-tokens-input", "667k new input"],
+    ]);
+  });
+
+  it("draws no context element for a cell that states no growth", () => {
+    const { row } = drawStrip({ tokens: { input: { text: "--" } } });
+    expect(row.querySelector(".footer-tokens-context")).toBeNull();
+  });
+
   it("draws no alarm glyph when the alarm tripped, only the figure", () => {
     const { row } = drawStrip({ tokens: { input: { text: "18.2k in" }, alarm: {} } });
     expect(row.querySelector(".footer-tokens")?.textContent).toBe("18.2k in");
