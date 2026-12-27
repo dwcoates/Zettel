@@ -154,7 +154,7 @@ func TestTheProductionPausedBriefSplicesItsStart(t *testing.T) {
 	dir := filepath.Join("..", "..", "..", "prompts")
 
 	// Act
-	note, err := productionPausedNote(dir, pausedSince)
+	note, err := productionPausedNote(prompts.Fixed(dir), pausedSince)
 
 	// Assert
 	if err != nil || !strings.HasPrefix(note, prompts.MetaOpen) || !strings.Contains(note, "since 2026-11-25T12:00:00Z") {

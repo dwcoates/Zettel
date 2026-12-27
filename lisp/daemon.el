@@ -94,6 +94,7 @@
 
 ;; Every log call is a log-site macro (log-site.el), needed where this
 ;; file is expanded; loader.el loads it first.
+(require 'checkout-layout)
 (require 'log-site)
 (require 'deferred-quit)
 (require 'home)
@@ -134,19 +135,10 @@
 ;;;; ---- Paths ----
 
 (defconst zettel-workspace--frontend-root
-  (let ((module-dir (file-name-directory (or load-file-name
-                                             buffer-file-name
-                                             default-directory))))
-    (file-name-as-directory (expand-file-name ".." module-dir)))
+  (zettel-checkout-root)
   "Absolute path to the repository's root directory.
-This file lives in `lisp/', one level below that root, hence the `..'.")
-
-(defconst zettel-workspace--frontend-webapp-dir
-  (expand-file-name "webapp/dist" zettel-workspace--frontend-root)
-  "The built webapp's static directory.
-The daemon serves these assets itself, on its own one origin; this
-constant exists for the build-artifact identity frontend.el reads, not
-for any flag — no webapp path rides the daemon's argv any more.")
+It never moves; where anything stands beneath it is asked of the layout at
+each use (checkout-layout.el).")
 
 (defconst zettel-workspace--frontend-daemon-buffer "*zettel*"
   "Buffer the detacher's own stdout and stderr are captured into.
@@ -180,12 +172,17 @@ Set to nil to require `zettel-workspace-frontend-daemon-ensure' by hand."
   :type 'boolean
   :group 'zettel-workspace)
 
-(defcustom zettel-workspace-daemon-build-script
-  (expand-file-name "bin/build-frontend.sh" zettel-workspace--frontend-root)
-  "The build-if-stale orchestrator run before a daemon is started.
+(defcustom zettel-workspace-daemon-build-script nil
+  "The build-if-stale orchestrator run before a daemon is started, or nil.
+Nil runs the checkout's own, where its layout names it at each run.
 It decides staleness itself; this file never second-guesses it."
-  :type 'string
+  :type '(choice (const :tag "The checkout's own" nil) string)
   :group 'zettel-workspace)
+
+(defun zettel-workspace-daemon--build-script ()
+  "Return the build script to run now."
+  (or zettel-workspace-daemon-build-script
+      (zettel-checkout-source "build_script" zettel-workspace--frontend-root)))
 
 (defcustom zettel-workspace-daemon-build-shell "bash"
   "Shell interpreter used to invoke `zettel-workspace-daemon-build-script'."
@@ -208,15 +205,21 @@ point — the frame paints before the stack build is even considered."
   :type 'number
   :group 'zettel-workspace)
 
-(defcustom zettel-workspace-daemon-command
-  (list (expand-file-name "daemon/bin/zettel" zettel-workspace--frontend-root))
-  "The BASE argv used to start the daemon: the binary and any overrides.
+(defcustom zettel-workspace-daemon-command nil
+  "The BASE argv used to start the daemon: the binary and any overrides, or nil.
+Nil runs the installed binary, wherever the checkout's installed record says
+it is at each start (`zettel-workspace-daemon--base-command').
 The two account-root flags the daemon requires are appended by
 `zettel-workspace-daemon--argv\='; the state root travels in
 `ZETTEL_STATE_DIR\=' and the daemon picks and publishes its own listen
 address."
-  :type '(repeat string)
+  :type '(choice (const :tag "The installed daemon" nil) (repeat string))
   :group 'zettel-workspace)
+
+(defun zettel-workspace-daemon--base-command ()
+  "Return the base argv to start a daemon with now."
+  (or zettel-workspace-daemon-command
+      (list (zettel-checkout-installed "daemon" zettel-workspace--frontend-root))))
 
 (defcustom zettel-workspace-daemon-default-config-dir
   (expand-file-name (or (getenv "CLAUDE_CONFIG_DIR") "~/.claude"))
@@ -795,7 +798,7 @@ timer wipe the later one's status."
           zettel-workspace-daemon--build-labels nil
           zettel-workspace-daemon--build-target-names nil)
     (zettel-workspace--info '(:zettel-workspace-central "the resident daemon lifecycle spans workspaces") "elisp.daemon.build script={script} targets={targets} exit={exit} output={output}"
-                      :script (prin1-to-string zettel-workspace-daemon-build-script) :targets (prin1-to-string (or targets 'default)) :exit (prin1-to-string exit-code)
+                      :script (prin1-to-string (zettel-workspace-daemon--build-script)) :targets (prin1-to-string (or targets 'default)) :exit (prin1-to-string exit-code)
                       :output (if (string-empty-p output) "<empty>" output))
     (if detail
         (zettel-workspace-daemon--set-build-status nil nil)
@@ -829,10 +832,10 @@ mode-line segment is raised, and the interactive ensure is the retry."
   (let* ((running-label (if targets (string-join targets "/") "the stack"))
          (done-label (if targets (string-join targets "/") "stack")))
     (cond
-     ((not (zettel-workspace--frontend-artifact-exists-p zettel-workspace-daemon-build-script))
-      (let ((detail (format "build script not found: %s" zettel-workspace-daemon-build-script)))
+     ((not (zettel-workspace--frontend-artifact-exists-p (zettel-workspace-daemon--build-script)))
+      (let ((detail (format "build script not found: %s" (zettel-workspace-daemon--build-script))))
         (zettel-workspace--error '(:zettel-workspace-central "the resident daemon lifecycle spans workspaces") "elisp.daemon.build-script-missing script={script}"
-                           :script (prin1-to-string zettel-workspace-daemon-build-script))
+                           :script (prin1-to-string (zettel-workspace-daemon--build-script)))
         (funcall continuation detail)))
      (zettel-workspace-daemon--build-in-flight
       (zettel-workspace--info '(:zettel-workspace-central "the resident daemon lifecycle spans workspaces") "elisp.daemon.build-coalesced targets={targets}"
@@ -862,7 +865,7 @@ callers that were waiting, whose answer is its to give."
          (failure nil)
          (process (condition-case err
                       (zettel-workspace--frontend-run-build-script
-                       (cons zettel-workspace-daemon-build-script args)
+                       (cons (zettel-workspace-daemon--build-script) args)
                        (lambda (exit-code)
                          (setq settled t)
                          (funcall on-exit exit-code)))
@@ -1370,7 +1373,7 @@ forwarding during shutdown finds no address; the claim -- an exclusive
 kernel lock on `daemon.lock\=' -- is released only when the process
 actually ends.  So the address file going away says nothing about
 whether a daemon is still there, and only the claim does."
-  (let* ((binary (car zettel-workspace-daemon-command))
+  (let* ((binary (car (zettel-workspace-daemon--base-command)))
          (state-dir (directory-file-name (zettel-workspace--global-state-dir)))
          (seconds zettel-workspace-daemon--claim-probe-timeout-seconds)
          (settled nil)
@@ -1789,7 +1792,7 @@ resolved workspace paths and a `~\=' the shell never saw would never match.
 No `--holder\=' is passed: the daemon takes the socket holder its own
 requirement declares (daemon/requirements.json), the one source of its
 control socket."
-  (append zettel-workspace-daemon-command
+  (append (zettel-workspace-daemon--base-command)
           (mapcan (lambda (entry)
                     (let ((value (zettel-workspace-daemon--config-value (cdr entry))))
                       (and value (list (car entry) value))))
@@ -1955,11 +1958,11 @@ no daemon could start so."
                     (concat
                      (decode-coding-string
                       (json-serialize
-                       (list :program (car zettel-workspace-daemon-command)
+                       (list :program (car (zettel-workspace-daemon--base-command))
                              :command (vconcat (zettel-workspace-daemon--spawn-argv))
                              :stated (vconcat (zettel-workspace-daemon--stated-environment))
                              :looksFresh (vector zettel-workspace-daemon-build-shell
-                                                 zettel-workspace-daemon-build-script
+                                                 (zettel-workspace-daemon--build-script)
                                                  "--looks-fresh")))
                       'utf-8)
                      "\n"))))
@@ -2026,7 +2029,7 @@ log holds none or cannot be read."
 
 (defun zettel-workspace-daemon--start ()
   "Spawn the daemon and return its process, or nil when the binary is absent."
-  (let ((binary (car zettel-workspace-daemon-command))
+  (let ((binary (car (zettel-workspace-daemon--base-command)))
         (missing (zettel-workspace-daemon--missing-config-flags)))
     (cond
      ((not (zettel-workspace--frontend-artifact-exists-p binary))

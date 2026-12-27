@@ -4360,7 +4360,7 @@ bracket-only paint, which is the blessed treatment."
            (image (get-text-property 0 'display drawn)))
       (should (equal (substring-no-properties drawn) "P0.5"))
       (should (equal (image-property image :file)
-                     (expand-file-name "p05.png" zettel-workspace-status--priority-dir)))
+                     (expand-file-name "p05.png" (zettel-checkout-source "images"))))
       (should (= (image-property image :height) 17)))))
 
 (ert-deftest zettel-workspace-test-status-name-prefix-height-defaults-to-the-text-line ()

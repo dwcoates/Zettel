@@ -18,15 +18,17 @@ import (
 const stagedBuildFile = "../../../proto/vocab/staged-build.json"
 
 type stagedBuild struct {
-	Comment              []string         `json:"_comment"`
-	Artifacts            []stagedArtifact `json:"artifacts"`
-	StampKinds           []string         `json:"stamp_kinds"`
-	OutcomeLine          string           `json:"outcome_line"`
-	Unstaged             []string         `json:"unstaged_targets"`
-	WebappEntry          string           `json:"webapp_entry"`
-	LauncherExecutable   string           `json:"launcher_executable"`
-	WifiHelperCommand    string           `json:"wifi_helper_command"`
-	WifiHelperSourceHash string           `json:"wifi_helper_source_hash"`
+	Comment            []string         `json:"_comment"`
+	Artifacts          []stagedArtifact `json:"artifacts"`
+	StampKinds         []string         `json:"stamp_kinds"`
+	OutcomeLine        string           `json:"outcome_line"`
+	Unstaged           []string         `json:"unstaged_targets"`
+	WebappEntry        string           `json:"webapp_entry"`
+	LauncherExecutable string           `json:"launcher_executable"`
+	WifiHelperCommand  string           `json:"wifi_helper_command"`
+	// WifiHelperRetired are commands a serving daemon has compiled in.
+	WifiHelperRetired    []string `json:"wifi_helper_retired_commands"`
+	WifiHelperSourceHash string   `json:"wifi_helper_source_hash"`
 }
 
 type stagedArtifact struct {
@@ -89,7 +91,7 @@ func TestTheDeployBuildsTheVocabularysTargets(t *testing.T) {
 
 	// Act
 	var got []string
-	for _, step := range b.steps("/staging/1") {
+	for _, step := range buildSteps(t, b, "/staging/1") {
 		got = append(got, step.name)
 		if step.argv[len(step.argv)-1] != step.name {
 			t.Errorf("step %q runs the script's target %q", step.name, step.argv[len(step.argv)-1])
@@ -194,7 +196,7 @@ func TestTheDeployRunsTheVocabularysWifiHelperBuild(t *testing.T) {
 	}
 
 	// Act
-	steps := b.steps("/staging/1")
+	steps := buildSteps(t, b, "/staging/1")
 
 	// Assert
 	i := slices.IndexFunc(steps, func(s buildStep) bool { return s.name == "wifi" })
@@ -255,6 +257,7 @@ var everPromised = []string{
 	`webapp entry src="/assets/index-{hash}.js"`,
 	"launcher executable Contents/MacOS/Zettel",
 	"wifi helper command wifi-helper/build.sh {out} --reuse {installed}",
+	"wifi helper command src/services/wifi/helper/build.sh {out} --reuse {installed}",
 	"wifi helper source hash Contents/Resources/source-sha256",
 }
 
@@ -269,6 +272,9 @@ func (v stagedBuild) promises() []string {
 	}
 	for _, kind := range v.StampKinds {
 		out = append(out, "stamp "+kind)
+	}
+	for _, command := range v.WifiHelperRetired {
+		out = append(out, "wifi helper command "+command)
 	}
 	return append(out, "outcome line "+v.OutcomeLine, "webapp entry "+v.WebappEntry, "launcher executable "+v.LauncherExecutable,
 		"wifi helper command "+v.WifiHelperCommand, "wifi helper source hash "+v.WifiHelperSourceHash)

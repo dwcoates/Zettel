@@ -51,8 +51,9 @@ func (s *server) assets() http.Handler {
 			s.serveEntryPoint(w, r)
 			return
 		}
-		target := filepath.Join(s.deps.WebappDist, filepath.FromSlash(clean))
-		if !within(s.deps.WebappDist, target) {
+		dist := s.deps.WebappDist()
+		target := filepath.Join(dist, filepath.FromSlash(clean))
+		if !within(dist, target) {
 			s.log.Warn(opAssets, "refused an asset path that escapes the dist directory",
 				dlog.Context{"path": r.URL.Path})
 			http.NotFound(w, r)
@@ -109,7 +110,7 @@ func (a *assetAnswer) Write(p []byte) (int, error) {
 // rewritten index.html is served without a restart, and marked no-store so no
 // cache holds the old one.
 func (s *server) serveEntryPoint(w http.ResponseWriter, r *http.Request) {
-	target := filepath.Join(s.deps.WebappDist, entryPoint)
+	target := filepath.Join(s.deps.WebappDist(), entryPoint)
 	info, err := os.Stat(target)
 	if err != nil {
 		s.log.Error(opAssets, "the webapp entry point could not be stat'd",

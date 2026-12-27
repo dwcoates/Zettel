@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zettel/shared/layout/layouttest"
 
 	"zettel/daemon/internal/deployapi"
 	"zettel/daemon/internal/state/filestate"
@@ -2880,5 +2881,138 @@ func TestAnUnreadableHolderDeclarationStopsTheDeployBeforeAnyHolderRestart(t *te
 		Match:   func(r dlog.Record) bool { return r.Context["cause"] == h.holdersErr.Error() },
 	}); !ok {
 		t.Fatalf("records = %+v, want the unreadable holders at ERROR under %s with their cause", h.log.Records(), opDecide)
+	}
+}
+
+// moveLayout is the landing that moves every location the harness's checkout
+// names, built artifacts included.
+func moveLayout(t *testing.T, h *harness) {
+	t.Helper()
+	moved := layouttest.Moved()
+	// The harness's elisp is read where it stands.
+	moved.Sources["elisp"] = "lisp"
+	layouttest.WriteEntries(t, h.live.ModuleRoot, moved)
+}
+
+// Between a landing that moves the artifacts and the deploy that carries it,
+// the daemon goes on running from where they were installed; the deploy
+// installs at the new places, moves there and hands over, though the daemon's
+// build did not change.
+func TestADeployOfMovedArtifactsInstallsAtTheNewPlacesAndHandsOver(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	oldShim, oldWebapp, oldDaemon := h.live.ShimMain(), h.live.WebappDist(), h.live.DaemonBin()
+	moveLayout(t, h)
+	if h.live.ShimMain() != oldShim || h.live.DaemonBin() != oldDaemon {
+		t.Fatalf("the landing alone moved the daemon to %s", h.live.ShimMain())
+	}
+
+	// Act
+	if _, err := h.d.Deploy(context.Background(), false); err != nil {
+		t.Fatalf("Deploy: %v", err)
+	}
+
+	// Assert
+	moved := filepath.Join(h.live.ModuleRoot, "moved")
+	for got, want := range map[string]string{
+		h.live.ShimMain():   filepath.Join(moved, "agent-shim/claude/shim/dist/main.js"),
+		h.live.WebappDist(): filepath.Join(moved, "webapp/dist"),
+		h.live.DaemonBin():  filepath.Join(moved, "daemon/bin/zettel"),
+	} {
+		if got != want {
+			t.Errorf("installed at %s, want %s", got, want)
+		}
+	}
+	if got := readFile(t, h.live.ShimMain()); got != theFresh.shim {
+		t.Errorf("the moved shim = %q, want the fresh build", got)
+	}
+	if got := readFile(t, h.live.DaemonBin()); got != theFresh.daemon {
+		t.Errorf("the moved daemon = %q, want the fresh build", got)
+	}
+	if _, err := os.Stat(filepath.Join(oldWebapp, "index.html")); err != nil {
+		t.Errorf("the old dist is gone: %v", err)
+	}
+	if got := readFile(t, oldShim); got != theOld.shim {
+		t.Errorf("the old shim = %q, want it left for the shims running it", got)
+	}
+	if len(h.rollout.handovers) != 1 {
+		t.Errorf("handovers = %v, want one though the daemon's build did not change", h.rollout.handovers)
+	}
+}
+
+func TestAFailedDeployOfMovedArtifactsStaysOnTheOldPlaces(t *testing.T) {
+	cases := []struct {
+		name    string
+		arrange func(t *testing.T, h *harness)
+	}{
+		{"the build fails", func(_ *testing.T, h *harness) {
+			h.builder.fail = &BuildFailed{Step: "webapp", Detail: "tsc"}
+		}},
+		{"the handover is refused and the deploy rolls back", func(_ *testing.T, h *harness) {
+			h.rollout.handErr = errors.New("a handover is in flight")
+		}},
+		{"a service restart fails and the deploy rolls back", func(t *testing.T, h *harness) {
+			h.report(t, buildreport.ServiceSidecar, 102, hashOf(t, theOld.sidecar))
+			h.services.sidecarErr = errors.New("kickstart refused")
+			h.services.recovers = true
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			oldShim, oldWebapp, oldDaemon := h.live.ShimMain(), h.live.WebappDist(), h.live.DaemonBin()
+			moveLayout(t, h)
+			tc.arrange(t, h)
+
+			// Act
+			_, err := h.d.Deploy(context.Background(), false)
+
+			// Assert
+			if err == nil {
+				t.Fatal("Deploy succeeded, want the failure")
+			}
+			if h.live.ShimMain() != oldShim || h.live.WebappDist() != oldWebapp || h.live.DaemonBin() != oldDaemon {
+				t.Fatalf("runs from %s, %s, %s; want the old places", h.live.ShimMain(), h.live.WebappDist(), h.live.DaemonBin())
+			}
+			if got := readFile(t, oldShim); got != theOld.shim {
+				t.Fatalf("shim = %q, want the old build", got)
+			}
+			if got := readFile(t, oldDaemon); got != theOld.daemon {
+				t.Fatalf("daemon = %q, want the old build", got)
+			}
+		})
+	}
+}
+
+func TestADeployAppliesTheDefinitionOfAnUpToDateServiceThatReadsTheLayout(t *testing.T) {
+	cases := []struct {
+		name    string
+		err     error
+		wantErr bool
+	}{
+		{name: "a changed definition is applied"},
+		{name: "a definition that cannot be applied fails the deploy", err: errors.New("bootstrap refused"), wantErr: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			h.services.redefined = map[Component]bool{ComponentWatcher: true}
+			if tc.err != nil {
+				h.services.standaloneErr = map[Component]error{ComponentWatcher: tc.err}
+			}
+
+			// Act
+			_, err := h.d.Deploy(context.Background(), false)
+
+			// Assert
+			if got := h.services.Calls(); !slices.Contains(got, "apply:"+string(ComponentWatcher)) {
+				t.Fatalf("service calls = %v, want the watcher's definition applied", got)
+			}
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("Deploy = %v, want a failure: %v", err, tc.wantErr)
+			}
+		})
 	}
 }

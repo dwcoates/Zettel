@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"zettel/shared/layout"
 )
 
 // Runner runs one command and reports its combined output with its exit code;
@@ -115,7 +116,11 @@ const workConfigRootEnv = "MULTI_REPO_CONFIG_DIR"
 func (d ScriptRequirements) run(ctx context.Context, verb, arg string) error {
 	script := d.Script
 	if script == "" {
-		script = filepath.Join(d.ModuleRoot, "bin", "requirements.sh")
+		named, err := layout.SourcePath(d.ModuleRoot, layout.RequirementsScript)
+		if err != nil {
+			return fmt.Errorf("deploy: find the requirements script: %w", err)
+		}
+		script = named
 	}
 	return mustTool(ctx, d.Runner, d.ModuleRoot, envBinary, workConfigRootEnv+"="+d.WorkConfigRoot, script, verb, arg)
 }

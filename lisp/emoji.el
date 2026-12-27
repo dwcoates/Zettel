@@ -14,6 +14,7 @@
 
 ;; Every log call is a log-site macro (log-site.el), needed where this
 ;; file is expanded; loader.el loads it first.
+(require 'checkout-layout)
 (require 'log-site)
 
 (require 'cl-lib)
@@ -376,11 +377,9 @@ recent-emojis list through `--random-commit-emoji')."
 
 ;;; Git hook installation
 
-(defconst zettel-workspace--prepare-commit-msg-hook-source
-  (expand-file-name "../hooks/prepare-commit-msg-emoji.sh"
-                    (file-name-directory (or load-file-name buffer-file-name)))
-  "Absolute path to the checked-in prepare-commit-msg hook script.
-`hooks/' sits at the module root; this file lives in `lisp/' below it.")
+(defun zettel-workspace--prepare-commit-msg-hook-source ()
+  "Return the path of the checked-in prepare-commit-msg hook script."
+  (zettel-checkout-source "commit_hook"))
 
 (defun zettel-workspace--git-hooks-dir ()
   "Return the git hooks directory for the current repository.
@@ -411,15 +410,15 @@ If an existing prepare-commit-msg hook is found, backs it up first."
         (hooks-dir (zettel-workspace--git-hooks-dir)))
     (zettel-workspace--log ws
       "install-commit-emoji-hook: entry hooks-dir={hooks_dir} source={source}"
-      :hooks_dir (prin1-to-string hooks-dir) :source (prin1-to-string zettel-workspace--prepare-commit-msg-hook-source))
+      :hooks_dir (prin1-to-string hooks-dir) :source (prin1-to-string (zettel-workspace--prepare-commit-msg-hook-source)))
     (unless hooks-dir
       (zettel-workspace--log ws "install-commit-emoji-hook: abort reason=not-in-git-repository")
       (user-error "Not inside a git repository"))
-    (unless (file-exists-p zettel-workspace--prepare-commit-msg-hook-source)
+    (unless (file-exists-p (zettel-workspace--prepare-commit-msg-hook-source))
       (zettel-workspace--log ws
         "install-commit-emoji-hook: abort reason=missing-hook-source source={source}"
-        :source (prin1-to-string zettel-workspace--prepare-commit-msg-hook-source))
-      (user-error "Hook source not found: %s" zettel-workspace--prepare-commit-msg-hook-source))
+        :source (prin1-to-string (zettel-workspace--prepare-commit-msg-hook-source)))
+      (user-error "Hook source not found: %s" (zettel-workspace--prepare-commit-msg-hook-source)))
     (let ((dest (expand-file-name "prepare-commit-msg" hooks-dir)))
       (zettel-workspace--log ws "install-commit-emoji-hook: destination={destination} exists={exists}"
         :destination (prin1-to-string dest) :exists (file-exists-p dest))
@@ -430,11 +429,11 @@ If an existing prepare-commit-msg hook is found, backs it up first."
             "install-commit-emoji-hook: existing-hook-backed-up source={source} backup={backup}"
             :source (prin1-to-string dest) :backup (prin1-to-string backup))
           (message "Backed up existing hook to %s" backup)))
-      (copy-file zettel-workspace--prepare-commit-msg-hook-source dest t)
+      (copy-file (zettel-workspace--prepare-commit-msg-hook-source) dest t)
       (set-file-modes dest #o755)
       (zettel-workspace--log ws
         "install-commit-emoji-hook: installed source={source} destination={destination} mode={mode}"
-        :source (prin1-to-string zettel-workspace--prepare-commit-msg-hook-source) :destination (prin1-to-string dest) :mode (format "%o" #o755))
+        :source (prin1-to-string (zettel-workspace--prepare-commit-msg-hook-source)) :destination (prin1-to-string dest) :mode (format "%o" #o755))
       (message "Installed prepare-commit-msg hook to %s" dest))))
 
 (provide 'zettel-workspace-emoji)

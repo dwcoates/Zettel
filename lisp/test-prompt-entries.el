@@ -30,6 +30,7 @@ dir is empty, and no build is in flight or waited on."
           (zettel-workspace-prompt-entries--building nil)
           (zettel-workspace-prompt-entries--waiting nil)
           (treesit-extra-load-path nil))
+     (zettel-workspace-test--write-layout root)
      (make-directory (zettel-workspace-prompt-entries--grammar-dir) t)
      (dolist (name zettel-workspace-prompt-entries--sources)
        (with-temp-file (expand-file-name name (zettel-workspace-prompt-entries--grammar-dir))

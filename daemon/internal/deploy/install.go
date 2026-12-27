@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"zettel/daemon/internal/installed"
 	"zettel/shared/dlog"
 	"zettel/shared/recordlock"
 	"zettel/shared/stateroot"
@@ -22,16 +23,14 @@ const opInstall = "daemon.deploy.install"
 
 // Live names the INSTALLED artifacts: where every process is spawned from.
 type Live struct {
+	// Places are where the daemon, the shim bundle and the webapp dist are
+	// installed, and where the layout says a deploy is to put them.
+	Places *installed.Places
 	// ModuleRoot is the Zettel module root the daemon was deployed from.
 	ModuleRoot string
 	// CacheBin is $ZETTEL_HOME/bin, where launchd runs the services
 	// from.
 	CacheBin string
-	// Shim and Webapp, when set, are the bundle every spawn runs and the dist
-	// the daemon serves, when the daemon was pointed elsewhere than the
-	// checkout (--shim-main, --webapp-dist). A deploy installs where the
-	// daemon RUNS from, or its staleness judgement would never converge.
-	Shim, Webapp string
 	// WifiApp is the installed Wi-Fi helper app the failover launches
 	// (wifiapp.In); empty on a platform with no helper, where a
 	// deploy neither builds nor installs one.
@@ -63,23 +62,13 @@ const LauncherExecutable = "Contents/MacOS/Zettel"
 func (l Live) LauncherApp() string { return filepath.Join(l.Applications, LauncherBundle) }
 
 // ShimMain is the installed shim bundle.
-func (l Live) ShimMain() string {
-	if l.Shim != "" {
-		return l.Shim
-	}
-	return filepath.Join(l.ModuleRoot, "agent-shim", "claude", "shim", "dist", "main.js")
-}
+func (l Live) ShimMain() string { return l.Places.Shim() }
 
 // WebappDist is the installed webapp dist the daemon serves.
-func (l Live) WebappDist() string {
-	if l.Webapp != "" {
-		return l.Webapp
-	}
-	return filepath.Join(l.ModuleRoot, "webapp", "dist")
-}
+func (l Live) WebappDist() string { return l.Places.Webapp() }
 
 // DaemonBin is the installed daemon binary a successor is spawned from.
-func (l Live) DaemonBin() string { return filepath.Join(l.ModuleRoot, "daemon", "bin", "zettel") }
+func (l Live) DaemonBin() string { return l.Places.Daemon() }
 
 // CacheBinPath is an installed cache-bin artifact.
 func (l Live) CacheBinPath(name string) string { return filepath.Join(l.CacheBin, name) }

@@ -141,9 +141,9 @@ type WatcherStarter func(ctx context.Context, ws ids.WorkspaceID, client ShimCli
 
 // ShimBundle is the installed shim bundle a spawn runs: buildid.ShimBundle.
 type ShimBundle interface {
-	// Hold answers the bundle's build and holds it installed until release,
-	// which the caller runs once the spawned shim has answered.
-	Hold() (build string, release func(), err error)
+	// Hold answers the bundle's path and build and holds it installed there
+	// until release, which the caller runs once the spawned shim has answered.
+	Hold() (path, build string, release func(), err error)
 }
 
 // FleetDeps are what the session fleet needs to bring a session up.
@@ -219,8 +219,8 @@ type FleetDeps struct {
 	SocketPath func(ws ids.WorkspaceID) string
 	// StoreSocket is passed to every shim explicitly.
 	StoreSocket string
-	// NodeBin and MainJS are the shim's command line.
-	NodeBin, MainJS string
+	// NodeBin runs the shim; the bundle it runs is ShimBundle's.
+	NodeBin string
 	// ShimBundle is the installed shim bundle every spawn runs. A spawn HOLDS
 	// it from the moment it hashes the bundle — the build it stamps the shim
 	// with, and the build the shim reports back — until the shim has answered,
@@ -2721,7 +2721,7 @@ func (f *Fleet) bringUpClient(ctx context.Context, log dlog.Logger, ws ids.Works
 		}
 		// THE BUNDLE IS HELD FROM THE HASH TO THE SHIM'S ANSWER: the build the
 		// spawn states is the bytes node runs.
-		build, release, err := f.deps.ShimBundle.Hold()
+		mainJS, build, release, err := f.deps.ShimBundle.Hold()
 		if err != nil {
 			log.Error(opBringUp, "the installed shim bundle's build is unresolvable; no shim is spawned", dlog.Context{"cause": err.Error()})
 			return nil, pathNone, &bringUpFailure{cause: err, error: refuse(log, "OpenWorkspace", ArmSpawnFailed, err.Error(), false)}
@@ -2735,7 +2735,7 @@ func (f *Fleet) bringUpClient(ctx context.Context, log dlog.Logger, ws ids.Works
 			SessionID:       hostSessionID,
 			ShimBuildSHA:    build,
 			NodeBin:         f.deps.NodeBin,
-			MainJS:          f.deps.MainJS,
+			MainJS:          mainJS,
 			Fake:            f.deps.Fake,
 			LogSink:         sink.File(),
 			LogWarningsSink: sink.WarningsFile(),

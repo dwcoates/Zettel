@@ -5471,7 +5471,7 @@ func newFixture(t *testing.T) *fixture {
 		Headless:   f.headless,
 		Timers:     f.timers,
 		Health:     f.health,
-		PromptsDir: "/prompts", CheckoutRoot: fixtureCheckoutRoot, HomeDir: f.home, LibraryDir: filepath.Join(f.home, "zettel"), MultiRepoRoot: f.multiRepoRoot, Log: f.log,
+		PromptsDir: prompts.Fixed("/prompts"), CheckoutRoot: fixtureCheckoutRoot, HomeDir: f.home, LibraryDir: filepath.Join(f.home, "zettel"), MultiRepoRoot: f.multiRepoRoot, Log: f.log,
 		// The policy probe answers from the SAME brief table the loader
 		// answers from, so a fixture that registers a brief has it in the
 		// repository's policy and one that does not has neither.
@@ -5505,7 +5505,7 @@ func newFixture(t *testing.T) *fixture {
 			f.effortReads = append(f.effortReads, configDir)
 			return f.effortSettings, f.effortErr
 		},
-		LoadPrompt: func(_ string, name string) (prompts.Prompt, error) {
+		LoadPrompt: func(_ prompts.Dir, name string) (prompts.Prompt, error) {
 			if f.briefErr != nil {
 				return prompts.Prompt{}, f.briefErr
 			}

@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"time"
+	"zettel/daemon/internal/installed"
 
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/workspacestate"
@@ -84,9 +85,9 @@ type deployerParams struct {
 	// sessions to (its -multi-repo-config-dir), which the requirements
 	// script renders the sidecar's roots from (deploy.ScriptRequirements).
 	WorkConfigRoot string
-	// ShimMain and WebappDist are where the daemon runs the shim bundle and
-	// serves the webapp from.
-	ShimMain, WebappDist string
+	// Places are where the daemon runs the shim bundle and serves the webapp
+	// from, and where a successor's binary stands.
+	Places *installed.Places
 	// Layout is the state root; staging and build logs live under it.
 	Layout stateroot.Layout
 	// SelfExe is this daemon's binary, whose content hash is its build.
@@ -340,7 +341,7 @@ func buildDeployer(ctx context.Context, p deployerParams) (*deploy.Deployer, *de
 	// banner program posts, and there is no app to build or install.
 	live := deploy.Live{
 		ModuleRoot: p.Checkout, CacheBin: where.cacheBin,
-		Shim: p.ShimMain, Webapp: p.WebappDist, WifiApp: where.wifiApp,
+		Places: p.Places, WifiApp: where.wifiApp,
 	}
 	restarter.Holders = standaloneHolders(holders, map[deploy.Component]string{
 		deploy.ComponentPersistentWifi: p.WifiSocket,

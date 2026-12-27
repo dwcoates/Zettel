@@ -114,7 +114,7 @@ type Deps struct {
 	// Now is the clock a landed revision is stamped with.
 	Now func() time.Time
 	// PromptsDir holds the brief, read at use time.
-	PromptsDir string
+	PromptsDir prompts.Dir
 	// Life bounds every revision: the daemon's lifetime.
 	Life context.Context
 	// Log is the package's canonical logger.
@@ -361,7 +361,7 @@ func (r *Reviser) owe(ws ids.WorkspaceID, response viewapi.RevisableResponse, re
 // compose is the revision's instruction: the brief, spliced with the response
 // and the highlighted words, ahead of every block the user sent.
 func (r *Reviser) compose(markdown string, ask Ask) (*conversationv1.UserSaid, error) {
-	brief, err := prompts.Load(r.deps.PromptsDir, Brief)
+	brief, err := r.deps.PromptsDir.Load(Brief)
 	if err != nil {
 		return nil, fmt.Errorf("the revision brief could not be read: %w", err)
 	}

@@ -4655,7 +4655,7 @@ hand-rolled derivation."
       ;; Act.
       (let ((ref (zettel-workspace-verbs--zettel-repository)))
         ;; Assert.
-        (should (equal asked (list (file-name-directory zettel-workspace-metaprompt-file))))
+        (should (equal asked (list (file-name-directory (zettel-workspace-metaprompt-file)))))
         (should (equal ref (zettel-workspace-test-verbs--repo-ref
                             "zettel-workspace-repo" "/tmp/zettel-workspace-test/doom")))))))
 

@@ -82,7 +82,9 @@ fixture() {
 with_loader() {
   local module=$1 name
   shift
-  cp "$THIS_DIR/../lisp/home.el" "$THIS_DIR/../lisp/elisp-cache.el" "$module/lisp/"
+  cp "$THIS_DIR/../lisp/home.el" "$THIS_DIR/../lisp/checkout-layout.el" "$THIS_DIR/../lisp/elisp-cache.el" "$module/lisp/"
+  mkdir -p "$module/.zettel"
+  cp "$THIS_DIR/../.zettel/layout.json" "$module/.zettel/"
   cp "$THIS_DIR/compiled-modules.el" "$module/bin/"
   {
     printf ';;; loader.el --- a loader -*- lexical-binding: t; -*-\n;;; Code:\n'
@@ -274,7 +276,7 @@ test_the_loaders_modules_compile_through_the_cache_and_load() {
   module="$(fixture "clean.el=$CLEAN")"
   with_loader "$module" clean
   run_gate "$module"
-  if [ "$RC" -eq 0 ] && grep -qF 'byte-compile.sh: 4 files compile with no warning' <<<"$OUT"; then
+  if [ "$RC" -eq 0 ] && grep -qF 'byte-compile.sh: 5 files compile with no warning' <<<"$OUT"; then
     pass "the modules loader.el names compile through the cache, load, and are counted with the rest"
   else
     fail "the modules loader.el names compile through the cache, load, and are counted with the rest" "rc=$RC" "$OUT"

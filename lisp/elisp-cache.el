@@ -55,6 +55,14 @@
 
 (require 'cl-lib)
 (require 'home)
+;; BY ITS SIBLING'S PATH: the compile child loads this file alone, with no load
+;; path, whichever build of Emacs started it.
+(eval-and-compile
+  (unless (featurep 'checkout-layout)
+    (load (expand-file-name "checkout-layout.el"
+                            (file-name-directory (or load-file-name buffer-file-name
+                                                     (bound-and-true-p byte-compile-current-file))))
+          nil 'nomessage t)))
 
 (defvar zettel-workspace--elisp-loaded-artifacts nil
   "The compiled modules this Emacs runs, as ((MODULE . ARTIFACT) ...).
@@ -82,10 +90,10 @@ cross-language vector on its own."
     'utf-8)))
 
 (defun zettel-workspace--elisp-module-file (root module)
-  "Return the absolute path of MODULE's source, `lisp/MODULE.el' under ROOT.
+  "Return the absolute path of MODULE's source, MODULE.el in ROOT's Lisp directory.
 Always the `.el' source, even where a `.elc' exists: the build is the
 content hash of the source, which is what the daemon hashes too."
-  (expand-file-name (concat "lisp/" module ".el") root))
+  (expand-file-name (concat module ".el") (zettel-checkout-source "elisp" root)))
 
 (defun zettel-elisp-cache--file-bytes (file)
   "Return FILE's bytes as a unibyte string, read with no decoding."
@@ -103,7 +111,7 @@ what the daemon's Go side hashes from the checkout."
 
 (defun zettel-workspace-elisp-build-entries (root modules)
   "Return the (MODULE . SHA256) entries of MODULES' sources under ROOT, in order.
-A module whose `lisp/MODULE.el' is absent contributes no entry, as the
+A module whose source is absent contributes no entry, as the
 contract says."
   (delq nil
         (mapcar (lambda (module)
@@ -121,10 +129,8 @@ or nested mention is not a module.  The daemon reads the same lines.")
 
 (defun zettel-workspace--elisp-loader-file (root)
   "Return the file under ROOT that lists the modules, in load order.
-That is `lisp/loader.el', or the root's config.el in a checkout from before
-the list moved there."
-  (let ((loader (expand-file-name "lisp/loader.el" root)))
-    (if (file-exists-p loader) loader (expand-file-name "config.el" root))))
+That is loader.el in ROOT's Lisp directory."
+  (zettel-workspace--elisp-module-file root "loader"))
 
 (defun zettel-workspace--elisp-config-modules (config-file)
   "Return the modules CONFIG-FILE loads, in its `zettel-workspace--load-module'
@@ -191,7 +197,7 @@ module is compiled.  Signals when ROOT has none."
    (concat (zettel-elisp-cache-emacs) "\n"
            (or (zettel-workspace--elisp-file-sha256
                 (zettel-workspace--elisp-module-file root "elisp-cache"))
-               (error "Zettel elisp cache: %s has no lisp/elisp-cache.el, so nothing there says how to compile it"
+               (error "Zettel elisp cache: %s has no elisp-cache.el, so nothing there says how to compile it"
                       root)))))
 
 ;;;; ---- What a module's compile can see ----
@@ -205,7 +211,7 @@ module is compiled.  Signals when ROOT has none."
 Every `lisp/NAME.el' but the test files.  Each is read ONCE: what is hashed
 here is what is compiled, whatever is written to the checkout meanwhile."
   (let ((sources (make-hash-table :test #'equal)))
-    (dolist (file (directory-files (expand-file-name "lisp" root) t "\\`[^.].*\\.el\\'"))
+    (dolist (file (directory-files (zettel-checkout-source "elisp" root) t "\\`[^.].*\\.el\\'"))
       (let ((name (file-name-base file)))
         (unless (string-prefix-p "test-" name)
           (let ((bytes (zettel-elisp-cache--file-bytes file)))
@@ -487,7 +493,7 @@ with it."
           ;; A signal that ends an Emacs runs this hook and unwinds nothing.
           (add-hook 'kill-emacs-hook clean-up)
           (zettel-elisp-cache--write-sources (expand-file-name "compiler" stage)
-                                             '("home" "elisp-cache") sources)
+                                             '("home" "checkout-layout" "elisp-cache") sources)
           (while (or pending running)
             (while (and pending (< (length running) jobs))
               (let* ((item (pop pending))

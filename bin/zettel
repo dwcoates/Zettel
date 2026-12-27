@@ -7,11 +7,20 @@
 # the main checkout, so the call always runs the main checkout's build of the
 # daemon, never a worktree's older one.
 #
+# THE BINARY IS WHERE IT WAS INSTALLED (lib-layout.sh, zettel_installed), which
+# between a landing that moves it and the end of its deploy is not where the
+# checkout's layout names it.
+#
 # ZETTEL_ZETTELD names another binary (the tests' fake).
 set -uo pipefail
 
 MODULE_DIR="$(cd "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/.." && pwd -P)"
-BIN="${ZETTEL_ZETTELD:-$MODULE_DIR/daemon/bin/zettel}"
+BIN="${ZETTEL_ZETTELD:-}"
+if [ -z "$BIN" ]; then
+    # shellcheck source=lib-layout.sh
+    . "$MODULE_DIR/bin/lib-layout.sh"
+    BIN="$(zettel_installed "$MODULE_DIR" daemon)" || exit 2
+fi
 
 if [ ! -x "$BIN" ]; then
     echo "zettel: $BIN is not built; build it with /zettel-runtime build" >&2

@@ -4,6 +4,7 @@
 
 ;; Every log call is a log-site macro (log-site.el), needed where this
 ;; file is expanded; loader.el loads it first.
+(require 'checkout-layout)
 (require 'log-site)
 
 (require 'cl-lib)
@@ -1256,11 +1257,9 @@ A graphic frame displays the image over it
 a text frame, which cannot draw an image, draws the character itself.  Every
 name here has its picture at images/glyphs/<NAME>.svg, which the suite checks.")
 
-(defconst zettel-workspace-status--glyph-dir
-  ;; `images/' sits at the module root; this file lives in `lisp/'.
-  (expand-file-name "../images/glyphs/"
-                    (file-name-directory (or load-file-name buffer-file-name)))
-  "The directory of the glyph pictures, one SVG per glyph NAME.")
+(defun zettel-workspace-status--glyph-dir ()
+  "Return the directory of the glyph pictures, one SVG per glyph NAME."
+  (file-name-as-directory (expand-file-name "glyphs" (zettel-checkout-source "images"))))
 
 (defvar zettel-workspace-status--glyph-image-heights (make-hash-table :test 'equal)
   "Cache: the tab bar\='s text font name -> the pixel height glyph images draw at.
@@ -1288,7 +1287,7 @@ build ships inconsistent, so it fails hard."
 (defun zettel-workspace-status--glyph-file (name)
   "Return the path of glyph NAME\='s picture, images/glyphs/NAME.svg.
 A missing file is a checkout this build ships broken, so it fails hard."
-  (let ((file (expand-file-name (concat name ".svg") zettel-workspace-status--glyph-dir)))
+  (let ((file (expand-file-name (concat name ".svg") (zettel-workspace-status--glyph-dir))))
     (unless (file-exists-p file)
       (zettel-workspace-status--glyph-fail (zettel-workspace--log-msg "elisp.status.glyph-file: glyph {name} has no picture at {file}"
                                      :name (prin1-to-string name) :file file)))
@@ -1415,11 +1414,8 @@ declares one.  On a text frame, the character itself, in that ink."
 ;;
 ;; The two are independent: a name may wear either, both, or neither.
 
-(defconst zettel-workspace-status--priority-dir
-  ;; `images/' sits at the module root; this file lives in `lisp/'.
-  (expand-file-name "../images/"
-                    (file-name-directory (or load-file-name buffer-file-name)))
-  "The directory of the priority pictures, one PNG per level.")
+(defvar zettel-workspace-status--priority-dir nil
+  "A directory of priority pictures, one PNG per level, or nil for the checkout's.")
 
 (defconst zettel-workspace-status--priority-labels
   (let (labels)
@@ -1435,7 +1431,9 @@ picture shows.")
 (defun zettel-workspace-status--priority-file (level)
   "Return the path of priority LEVEL\='s picture, images/LEVEL.png.
 A missing file is a checkout this build ships broken, so it fails hard."
-  (let ((file (expand-file-name (concat level ".png") zettel-workspace-status--priority-dir)))
+  (let ((file (expand-file-name (concat level ".png")
+                                (or zettel-workspace-status--priority-dir
+                                    (zettel-checkout-source "images")))))
     (unless (file-exists-p file)
       (zettel-workspace-status--glyph-fail (zettel-workspace--log-msg "elisp.status.priority-file: priority {level} has no picture at {file}"
                                      :level (prin1-to-string level) :file file)))

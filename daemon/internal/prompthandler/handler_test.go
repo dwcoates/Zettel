@@ -29,7 +29,7 @@ import (
 func TestNewRefusesEachMissingCollaborator(t *testing.T) {
 	full := func() Deps {
 		return Deps{
-			DB: newFakeDB(), Queue: &fakeQueue{}, Feed: &fakeFeed{}, Asks: &fakeAsks{}, Summaries: &fakeOwed{}, Placements: &fakePlacements{}, PromptsDir: "p",
+			DB: newFakeDB(), Queue: &fakeQueue{}, Feed: &fakeFeed{}, Asks: &fakeAsks{}, Summaries: &fakeOwed{}, Placements: &fakePlacements{}, PromptsDir: prompts.Fixed("p"),
 			Panels: func(context.Context, ids.WorkspaceID, conversationv1.SessionCommand) (*zettelv1.SubmitPromptCommandPanel, error) {
 				return nil, nil
 			},
@@ -48,7 +48,7 @@ func TestNewRefusesEachMissingCollaborator(t *testing.T) {
 		{"standing-ask answerer", func(d *Deps) { d.Asks = nil }},
 		{"summaries' keeper", func(d *Deps) { d.Summaries = nil }},
 		{"owed placement notes", func(d *Deps) { d.Placements = nil }},
-		{"briefs' directory", func(d *Deps) { d.PromptsDir = "" }},
+		{"briefs' directory", func(d *Deps) { d.PromptsDir = prompts.Fixed("") }},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1476,7 +1476,7 @@ func TestAContextSummaryThatCannotBeDeliveredFailsTheSubmission(t *testing.T) {
 		},
 		{
 			name:         "the note cannot be composed",
-			arrange:      func(h *harness) { h.h.deps.PromptsDir = t.TempDir() },
+			arrange:      func(h *harness) { h.h.deps.PromptsDir = prompts.Fixed(t.TempDir()) },
 			message:      "could not compose the note carrying the context summary; the prompt was not forwarded",
 			wantRestored: true,
 		},
@@ -1533,7 +1533,7 @@ func TestTheContextSummaryBriefSplicesItsSummary(t *testing.T) {
 	dir := filepath.Join("..", "..", "..", "prompts")
 
 	// Act
-	note, err := contextSummaryNote(dir, "SUMMARY-TEXT")
+	note, err := contextSummaryNote(prompts.Fixed(dir), "SUMMARY-TEXT")
 
 	// Assert
 	if err != nil {
@@ -1700,7 +1700,7 @@ func TestRevisionsThatCannotBeToldFailTheSubmission(t *testing.T) {
 		},
 		{
 			name:    "the note cannot be composed",
-			arrange: func(h *harness) { h.h.deps.PromptsDir = t.TempDir() },
+			arrange: func(h *harness) { h.h.deps.PromptsDir = prompts.Fixed(t.TempDir()) },
 			message: "could not compose the note telling the agent of its revised responses; the prompt was not forwarded",
 		},
 	}
@@ -1756,7 +1756,7 @@ func TestTheRevisionsBriefSplicesItsRevisions(t *testing.T) {
 	dir := filepath.Join("..", "..", "..", "prompts")
 
 	// Act
-	note, err := revisionsNote(dir, []promptstate.OwedRevision{owedRevision})
+	note, err := revisionsNote(prompts.Fixed(dir), []promptstate.OwedRevision{owedRevision})
 
 	// Assert
 	if err != nil {
@@ -1874,7 +1874,7 @@ func TestTheRenameBriefSplicesItsName(t *testing.T) {
 	dir := filepath.Join("..", "..", "..", "prompts")
 
 	// Act
-	note, err := renameNote(dir, "footer-fix")
+	note, err := renameNote(prompts.Fixed(dir), "footer-fix")
 
 	// Assert
 	if err != nil || !strings.HasPrefix(note, prompts.MetaOpen) || !strings.Contains(note, "`footer-fix`") {

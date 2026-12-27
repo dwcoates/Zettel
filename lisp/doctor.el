@@ -37,6 +37,7 @@
 
 ;; Every log call is a log-site macro (log-site.el), needed where this
 ;; file is expanded; loader.el loads it first.
+(require 'checkout-layout)
 (require 'log-site)
 
 (require 'cl-lib)
@@ -217,9 +218,9 @@ is named in `zettel-workspace-spotlight-excluded-roots'."
 
 ;;;; ---- The requirements ----
 
-(defconst zettel-workspace--doctor-requirements-script
-  (expand-file-name "../bin/requirements.sh" (file-name-directory (or load-file-name buffer-file-name)))
-  "The requirements runner the doctor asks, in this checkout.")
+(defun zettel-workspace--doctor-requirements-script ()
+  "Return the requirements runner the doctor asks, in this checkout."
+  (zettel-checkout-source "requirements_script"))
 
 (defun zettel-workspace--doctor-run-requirements ()
   "Run the requirements check and answer (EXIT . OUTPUT).
@@ -227,7 +228,7 @@ OUTPUT is the runner's standard output and standard error together: the
 JSON report, or the reason it could not make one.  THE ONE PROCESS SEAM
 the tests stub."
   (with-temp-buffer
-    (let ((exit (call-process zettel-workspace--doctor-requirements-script nil t nil "check" "--json")))
+    (let ((exit (call-process (zettel-workspace--doctor-requirements-script) nil t nil "check" "--json")))
       (cons exit (buffer-string)))))
 
 (defun zettel-workspace--doctor-requirement-issue (entry)

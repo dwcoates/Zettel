@@ -51,7 +51,7 @@ const RunTimeout = 15 * time.Second
 
 // loaderFunc reads one brief at use time. It is a seam so the judge's tests
 // never touch a prompts directory.
-type loaderFunc func(dir, name string) (prompts.Prompt, error)
+type loaderFunc func(dir prompts.Dir, name string) (prompts.Prompt, error)
 
 // splicerFunc substitutes the routing brief's placeholders. It is a seam for
 // the same reason loaderFunc is.
@@ -68,14 +68,14 @@ type runnerFunc func(ctx context.Context, question string) (string, error)
 type vendorRun struct {
 	guard      envc.VendorGuard
 	headless   headless.Runner
-	promptsDir string
+	promptsDir prompts.Dir
 	load       loaderFunc
 	splice     splicerFunc
 	run        runnerFunc
 }
 
-func newVendorRun(guard envc.VendorGuard, runner headless.Runner, promptsDir string) vendorRun {
-	r := vendorRun{guard: guard, headless: runner, promptsDir: promptsDir, load: prompts.Load, splice: spliceBrief}
+func newVendorRun(guard envc.VendorGuard, runner headless.Runner, promptsDir prompts.Dir) vendorRun {
+	r := vendorRun{guard: guard, headless: runner, promptsDir: promptsDir, load: prompts.Dir.Load, splice: spliceBrief}
 	r.run = func(ctx context.Context, question string) (string, error) { return runHeadless(ctx, runner, question) }
 	return r
 }
@@ -88,7 +88,7 @@ type vendorJudge struct {
 }
 
 // newVendorJudge builds the production judge.
-func newVendorJudge(guard envc.VendorGuard, runner headless.Preparer, promptsDir string, log dlog.Logger, sched clock.Scheduler) *vendorJudge {
+func newVendorJudge(guard envc.VendorGuard, runner headless.Preparer, promptsDir prompts.Dir, log dlog.Logger, sched clock.Scheduler) *vendorJudge {
 	prepare := func() (headless.Prepared, error) {
 		if err := guard.Check(VendorSite); err != nil {
 			return nil, &headless.Error{Cause: headless.CauseGuardRefused, Detail: err.Error()}

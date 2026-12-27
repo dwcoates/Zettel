@@ -842,7 +842,7 @@ type Deps struct {
 	// PromptsDir is where RequestCommandSupport reads its brief at use time.
 	// It is also the daemon's own prompt CORPUS, which is the one-shot policy
 	// of exactly one repository: the one the daemon's checkout lives in.
-	PromptsDir string
+	PromptsDir prompts.Dir
 	// CheckoutRoot is the Zettel module checkout the daemon was deployed
 	// from. It is what decides whether a repository's one-shot policy is the
 	// corpus or the repository's own `.zettel/prompts`.
@@ -1003,7 +1003,7 @@ type StandDowns interface {
 }
 
 // PromptLoader reads one brief by name from a prompts directory at use time.
-type PromptLoader func(dir, name string) (prompts.Prompt, error)
+type PromptLoader func(dir prompts.Dir, name string) (prompts.Prompt, error)
 
 // PromptSplicer substitutes values into a loaded brief's placeholders. A value
 // for an unknown placeholder, or a placeholder with no value, is an error: a
@@ -1386,7 +1386,7 @@ func New(deps Deps) (Verbs, error) {
 		return nil, missing("a state directory")
 	case deps.Cards == nil:
 		return nil, missing("a served-card store")
-	case deps.PromptsDir == "":
+	case deps.PromptsDir == nil:
 		return nil, missing("a prompts directory")
 	case deps.CheckoutRoot == "":
 		return nil, missing("a checkout root")
@@ -1403,7 +1403,7 @@ func New(deps Deps) (Verbs, error) {
 	}
 	load := deps.LoadPrompt
 	if load == nil {
-		load = prompts.Load
+		load = prompts.Dir.Load
 	}
 	splice := deps.SplicePrompt
 	if splice == nil {

@@ -14,6 +14,9 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"zettel/daemon/internal/installed"
+	"zettel/shared/layout"
+	"zettel/shared/prompts"
 
 	"zettel/daemon/internal/deployapi"
 	conversationv1 "zettel/proto/conversation/v1"
@@ -138,7 +141,6 @@ import (
 	"zettel/daemon/internal/wssummary"
 	"zettel/logging/testgovernor"
 	"zettel/logging/zettelhome"
-	"zettel/shared/prompts"
 	"zettel/shared/publish"
 	"zettel/shared/scriptrunner"
 	"zettel/shared/sessionlock"
@@ -369,9 +371,22 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		})
 		return nil, err
 	}
+	if err := paths.Places.Boot(mustExecutable()); err != nil {
+		log.Error(graphOperation, "the record of where the artifacts are installed could not be settled; the boot is refused", dlog.Context{
+			"checkout": paths.Checkout, "cause": err.Error(),
+		})
+		return nil, fmt.Errorf("zettel: %w", err)
+	}
+	promptsAt, err := paths.PromptsDir()
+	if err != nil {
+		log.Error(graphOperation, "the prompts directory could not be found; the boot is refused", dlog.Context{
+			"checkout": paths.Checkout, "cause": err.Error(),
+		})
+		return nil, fmt.Errorf("zettel: %w", err)
+	}
 	log.Debug(graphOperation, "resolved the checkout the binary was deployed from", dlog.Context{
-		"checkout": paths.Checkout, "shim_main": paths.ShimMain,
-		"webapp_dist": paths.WebappDist, "prompts_dir": paths.PromptsDir,
+		"checkout": paths.Checkout, "shim_main": paths.Places.Shim(),
+		"webapp_dist": paths.Places.Webapp(), "prompts_dir": promptsAt,
 	})
 
 	if err := requireManifest(paths.RequirementsManifest, log); err != nil {
@@ -761,7 +776,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 	// stamps the shim with until the shim has answered, and a deploy replaces
 	// it only while no spawn holds it. SHIM_BUILD_SHA answers only while no
 	// bundle is installed (every harness runs a fake shim with no bundle).
-	shimBundle := buildid.NewShimBundle(paths.ShimMain, os.Getenv(buildid.EnvShimBuild))
+	shimBundle := buildid.NewShimBundle(paths.Places.Shim, os.Getenv(buildid.EnvShimBuild))
 
 	// THE ORCHESTRATOR, through the forwarder: it is built below, and is
 	// told each lease change through the queue's lease sink.
@@ -1197,7 +1212,6 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 			SocketPath:   func(ws ids.WorkspaceID) string { return p.Layout.ShimSocket(string(ws)) },
 			StoreSocket:  p.Opts.storeSocket,
 			NodeBin:      p.Opts.node,
-			MainJS:       paths.ShimMain,
 			ShimBundle:   shimBundle,
 			LockDir:      paths.RunDir,
 			Fake:         p.Contracts.Fake(),
@@ -1522,7 +1536,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 			wsm.StateAlone(ctx, p.DB, last, log, operation, fields)
 		},
 		DB:           p.DB,
-		Spawner:      rollout.NewProcessSpawner(selfExe, p.Layout.Dir(), p.Opts.inherited, successorEnviron(p.Layout.EnvFileRecord(), paths.RequirementsManifest, log), log),
+		Spawner:      rollout.NewProcessSpawner(paths.Places.SpawnBinary(selfExe), p.Layout.Dir(), p.Opts.inherited, successorEnviron(p.Layout.EnvFileRecord(), paths.manifestNow, log), log),
 		Announcer:    pushes,
 		Pusher:       pushes,
 		Participants: pushes,
@@ -1650,8 +1664,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		Surfaces:         p.Surfaces,
 		Checkout:         paths.Checkout,
 		WorkConfigRoot:   p.Opts.multiRepoConfigDir,
-		ShimMain:         paths.ShimMain,
-		WebappDist:       paths.WebappDist,
+		Places:           paths.Places,
 		Layout:           p.Layout,
 		SelfExe:          selfExe,
 		Bundle:           shimBundle,
@@ -1800,6 +1813,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		Tests:           testsclient.New(p.Opts.testsSocket),
 		GateEnv:         gateEnv(os.Getenv("PATH"), gateEmacs),
 		HookRunner:      scripts,
+		CheckoutRoot:    paths.Checkout,
 		Builtins:        lifecycleconfig.Builtins{CheckoutRoot: paths.Checkout},
 		SelfAddress:     p.Claim.Address(),
 		Painter:         painter,
@@ -1828,7 +1842,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		ProductionChildren: productionChildren{f: verbsRef},
 		BatchMediators:     batchMediators{f: verbsRef},
 		LogSites:           logSites,
-		ReadLogs:           logsReader(scripts, filepath.Dir(paths.PromptsDir), p.Surfaces.Global()),
+		ReadLogs:           logsReader(scripts, paths.Checkout, p.Surfaces.Global()),
 		Log:                p.Surfaces,
 	})
 	if err != nil {
@@ -1852,7 +1866,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		Log:      p.Surfaces,
 		Instance: p.Instance,
 		PID:      os.Getpid(),
-		BuildSHA: deployStamp(paths.BuiltSHA),
+		BuildSHA: deployStamp(paths.builtSHA),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("zettel: build the health reporter: %w", err)
@@ -1948,7 +1962,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		StandDowns:        drainController,
 		CacheLapses:       cacheKeeper,
 		Cards:             workspace.NewCards(feedResolver, topbarResolver, fleet),
-		LoadPrompt:        prompts.Load,
+		LoadPrompt:        prompts.Dir.Load,
 		SplicePrompt:      func(prompt prompts.Prompt, values map[string]string) (string, error) { return prompt.Splice(values) },
 	})
 	if err != nil {
@@ -1975,7 +1989,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		Production: mergeOrchestrator,
 		Imperative: buildImperativeJudge(p.Contracts, guard, headlessClient, paths.PromptsDir),
 		PromptsDir: paths.PromptsDir,
-		Panels:     server.Panels(topbarResolver, deployStamp(paths.BuiltSHA), log),
+		Panels:     server.Panels(topbarResolver, deployStamp(paths.builtSHA), log),
 		MintTurn:   ids.NewTurnID,
 		MovedOn:    mergeOrchestrator.RetireConcluded,
 		Log:        p.Surfaces,
@@ -2368,7 +2382,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 			RPCs:                 p.Metrics,
 			Reconnects:           p.Reconnects,
 			HotReload:            hotReload,
-			WebappDist:           paths.WebappDist,
+			WebappDist:           paths.Places.Webapp,
 			ImageOrigin:          images.Handler(),
 			ChessBoards:          chessBoards,
 			ChessWidgetBundle:    chessBoards,
@@ -2477,19 +2491,21 @@ const envMultiRepoRoot = "MULTI_REPO_ROOT"
 type paths struct {
 	// Checkout is the Zettel module root the binary was deployed from.
 	Checkout string
-	// ShimMain, WebappDist, PromptsDir and VocabDir are the four locations
-	// beneath it.
-	ShimMain, WebappDist, PromptsDir, VocabDir string
-	// RequirementsManifest is the installer's requirements manifest at its
-	// root, which declares the per-user settings every spawned daemon
-	// refreshes from the env file (successorEnviron). The boot reads it
-	// (requireManifest), so a path that names no manifest refuses the boot
-	// instead of the first spawn from it.
+	// Places are where the daemon, the shim bundle and the webapp dist are
+	// installed, with the two a flag named (--shim-main, --webapp-dist).
+	Places *installed.Places
+	// PromptsDir is the prompt corpus, asked at each use: a landing can move
+	// it under a running daemon.
+	PromptsDir prompts.Dir
+	// VocabDir is the shared render vocabulary, read once at boot.
+	VocabDir string
+	// RequirementsManifest is the installer's requirements manifest as the
+	// layout names it at boot, which declares the per-user settings every
+	// spawned daemon refreshes from the env file (successorEnviron). The boot
+	// reads it (requireManifest), so a path that names no manifest refuses the
+	// boot instead of the first spawn from it. A spawn asks the layout again
+	// (manifestNow).
 	RequirementsManifest string
-	// BuiltSHA is daemon/bin/.built-sha, the source-revision stamp the build
-	// writes beside the daemon binary: the version the health and status
-	// surfaces show.
-	BuiltSHA string
 	// Home is the user's home directory, which a producer's leading `~`
 	// expands to (dirpath.Absolute). A daemon that cannot name it does not
 	// boot.
@@ -2558,19 +2574,44 @@ func resolvePaths(opts options) (paths, error) {
 	if err != nil {
 		return paths{}, fmt.Errorf("zettel: resolve the kernel-lock directory: %w", err)
 	}
-	out := paths{
+	places, err := installed.Open(root, layout.Places{Shim: opts.shim, Webapp: opts.webapp})
+	if err != nil {
+		return paths{}, fmt.Errorf("zettel: %w", err)
+	}
+	vocabDir, err := layout.SourcePath(root, layout.Vocab)
+	if err != nil {
+		return paths{}, fmt.Errorf("zettel: find the render vocabulary: %w", err)
+	}
+	manifest, err := layout.SourcePath(root, layout.RequirementsManifest)
+	if err != nil {
+		return paths{}, fmt.Errorf("zettel: find the requirements manifest: %w", err)
+	}
+	promptsDir := prompts.InCheckout(root)
+	if named := firstNonEmpty(opts.promptsDir, os.Getenv(envPromptsDir)); named != "" {
+		promptsDir = prompts.Fixed(named)
+	}
+	return paths{
 		Checkout:             root,
-		ShimMain:             firstNonEmpty(opts.shim, checkout.ShimMain(root)),
-		WebappDist:           firstNonEmpty(opts.webapp, checkout.WebappDist(root)),
-		PromptsDir:           firstNonEmpty(opts.promptsDir, os.Getenv(envPromptsDir), checkout.PromptsDir(root)),
-		VocabDir:             checkout.VocabDir(root),
-		RequirementsManifest: checkout.RequirementsManifest(root),
-		BuiltSHA:             filepath.Join(root, "daemon", "bin", ".built-sha"),
+		Places:               places,
+		PromptsDir:           promptsDir,
+		VocabDir:             vocabDir,
+		RequirementsManifest: manifest,
 		Home:                 home,
 		Zettel:               zettel,
 		RunDir:               runDir,
-	}
-	return out, nil
+	}, nil
+}
+
+// manifestNow is the requirements manifest where the layout names it now.
+func (p paths) manifestNow() (string, error) {
+	return layout.SourcePath(p.Checkout, layout.RequirementsManifest)
+}
+
+// builtSHA is the source-revision stamp the build writes beside the daemon
+// binary as it stands installed: the version the health and status surfaces
+// show.
+func (p paths) builtSHA() string {
+	return filepath.Join(filepath.Dir(p.Places.Daemon()), ".built-sha")
 }
 
 // mustExecutable answers this process's binary, falling back to argv[0] when
@@ -2641,11 +2682,12 @@ const DeployStampEnv = "ZETTEL_DEPLOY_STAMP"
 // deployStamp reads the daemon's source-revision stamp: the version the health
 // and status surfaces show. It is NOT a staleness authority — a deploy judges
 // every component by content hash (internal/buildid).
-func deployStamp(path string) func() (string, error) {
+func deployStamp(at func() string) func() (string, error) {
 	return func() (string, error) {
 		if fromEnv := os.Getenv(DeployStampEnv); fromEnv != "" {
 			return fromEnv, nil
 		}
+		path := at()
 		raw, err := os.ReadFile(path)
 		if errors.Is(err, os.ErrNotExist) {
 			// NO STAMP AT ALL is an ordinary state, not a failure: this
@@ -2693,7 +2735,7 @@ func turnInFlight(fleet *workspace.Fleet) func(ids.WorkspaceID) (ids.TurnID, boo
 // whole stack's fake mode, the vendor-backed one otherwise. The vendor guard
 // refuses the real one when vendor calls are forbidden, which is why it is
 // handed in rather than checked here.
-func buildJudge(contracts envc.Contracts, guard envc.VendorGuard, runner headless.Preparer, promptsDir string, log dlog.Logger) (classifier.Judge, error) {
+func buildJudge(contracts envc.Contracts, guard envc.VendorGuard, runner headless.Preparer, promptsDir prompts.Dir, log dlog.Logger) (classifier.Judge, error) {
 	if contracts.Fake() {
 		return classifier.NewFake(), nil
 	}
@@ -2710,7 +2752,7 @@ func buildClassifierPrompt(runner headless.Runner, git classifierupdate.Git, pat
 // buildImperativeJudge builds the judge of whether a prompt to a workspace
 // whose merge waits in line is purely imperative: the scripted one under the
 // whole stack's fake mode, the vendor-backed one otherwise.
-func buildImperativeJudge(contracts envc.Contracts, guard envc.VendorGuard, runner headless.Runner, promptsDir string) classifier.ImperativeJudge {
+func buildImperativeJudge(contracts envc.Contracts, guard envc.VendorGuard, runner headless.Runner, promptsDir prompts.Dir) classifier.ImperativeJudge {
 	if contracts.Fake() {
 		return classifier.NewFakeImperative()
 	}
@@ -3012,11 +3054,17 @@ func requireManifest(path string, log dlog.Logger) error {
 // successorEnviron answers a spawned daemon's environment: this process's,
 // every per-user setting refreshed from the env file Emacs recorded at record
 // (userenv.Named, userenv.Successor), the settings the requirements manifest
-// at manifest (paths.RequirementsManifest) declares, and nothing that names an
+// manifestNow names declares, and nothing that names an
 // Emacs's own configuration. Each variable it changes is recorded,
 // and a failure is recorded at ERROR before it fails the spawn.
-func successorEnviron(record, manifest string, log dlog.Logger) func() ([]string, error) {
+func successorEnviron(record string, manifestNow func() (string, error), log dlog.Logger) func() ([]string, error) {
 	return func() ([]string, error) {
+		manifest, err := manifestNow()
+		if err != nil {
+			log.Error(opSuccessorEnv, "could not find the requirements manifest; nothing is spawned",
+				dlog.Context{"cause": err.Error()})
+			return nil, err
+		}
 		file, err := userenv.Named(record)
 		if err != nil {
 			log.Error(opSuccessorEnv, "could not read which env file Emacs uses; nothing is spawned",

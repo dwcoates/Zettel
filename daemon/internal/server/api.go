@@ -320,10 +320,11 @@ type Deps struct {
 	// page's script still running (internal/pagesupersede).
 	Pages SupersededPages
 
-	// WebappDist is the webapp's dist directory, served on the same origin.
-	// Its entry point is re-stat'd per request and answered with
+	// WebappDist names the webapp's dist directory, served on the same origin.
+	// It is asked per request: a deploy installs the dist where the checkout's
+	// layout names it, which a landing can change. Its entry point is re-stat'd per request and answered with
 	// Cache-Control: no-store; nothing else gets that header.
-	WebappDist string
+	WebappDist func() string
 	// ImageOrigin serves the images a drawn feed refers to, mounted on
 	// imageorigin.Route beneath the same origin as the webapp and the Connect
 	// routes -- which is what lets a bubble's `<img src="/feed-images/...">`
@@ -912,7 +913,7 @@ func New(deps Deps) (Server, error) {
 		return nil, missing("the stall beat detector")
 	case deps.Pages == nil:
 		return nil, missing("the superseded-page tracker")
-	case deps.WebappDist == "":
+	case deps.WebappDist == nil:
 		return nil, missing("the webapp dist directory")
 	case deps.ImageOrigin == nil:
 		return nil, missing("an image origin")

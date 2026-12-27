@@ -254,6 +254,8 @@ ROOT="$(cd "$THIS_DIR/.." && pwd -P)"
 . "$THIS_DIR/lib-worktrees.sh"
 # shellcheck source=lib-home.sh
 . "$THIS_DIR/lib-home.sh"
+# shellcheck source=lib-layout.sh
+. "$THIS_DIR/lib-layout.sh"
 ZETTEL_DIR="$(zettel_home)"
 
 SHIM_DIR="$ROOT/agent-shim/claude/shim"
@@ -367,13 +369,17 @@ else
     DAEMON_BIN="$DAEMON_DIR/bin"
     CACHE_BIN="$ZETTEL_DIR/bin"
 fi
-# Where the INSTALLED artifacts stand: a staging run reuses from here. These
-# are the in-place locations whether or not --out is set. The launcher is
-# installed in the Applications directory (ZETTEL_APPLICATIONS_DIR, the
-# seam build-launcher.sh has), with its stamps beside it.
-LIVE_SHIM_DIST="$SHIM_DIR/dist"
-LIVE_WEBAPP_DIST="$WEBAPP_DIR/dist"
-LIVE_DAEMON_BIN="$DAEMON_DIR/bin"
+# Where the INSTALLED artifacts stand: a staging run reuses from here. The
+# daemon, the shim and the webapp are where the checkout's installed record
+# says (lib-layout.sh), which after a landing that moves them is not yet where
+# this tree builds them. The launcher is installed in the Applications
+# directory (ZETTEL_APPLICATIONS_DIR, the seam build-launcher.sh has), with its
+# stamps beside it.
+LIVE_SHIM="$(zettel_installed "$ROOT" shim)"
+LIVE_DAEMON="$(zettel_installed "$ROOT" daemon)"
+LIVE_WEBAPP_DIST="$(zettel_installed "$ROOT" webapp)"
+LIVE_SHIM_DIST="$(dirname "$LIVE_SHIM")"
+LIVE_DAEMON_BIN="$(dirname "$LIVE_DAEMON")"
 LIVE_CACHE_BIN="$ZETTEL_DIR/bin"
 LIVE_APPLICATIONS="${ZETTEL_APPLICATIONS_DIR:-$(zettel_applications)}"
 SHIM_ARTIFACT="$SHIM_DIST/main.js"
@@ -965,7 +971,7 @@ build_deps() {
 
 build_shim() {
     link_node_modules "$SHIM_DIR"
-    if reuse_installed shim "$LIVE_SHIM_DIST/main.js" "$LIVE_SHIM_DIST/.source-tree" "$SHIM_ARTIFACT"; then
+    if reuse_installed shim "$LIVE_SHIM" "$LIVE_SHIM_DIST/.source-tree" "$SHIM_ARTIFACT"; then
         # The bundle embeds no revision, so the copy IS a fresh build's bytes;
         # the stamps say what a fresh build's would.
         write_built_sha_value "$SHIM_SHA_STAMP" "$(source_revision "$ROOT" || true)"
@@ -1120,7 +1126,7 @@ build_daemon() {
     # The daemon embeds this checkout's root, its one per-checkout identity:
     # an installed binary linked for another root is not what a build here
     # makes, and its build ID says so (go_build_unchanged).
-    if reuse_installed daemon "$LIVE_DAEMON_BIN/zettel" "$LIVE_DAEMON_BIN/.source-tree" "$DAEMON_ARTIFACT" \
+    if reuse_installed daemon "$LIVE_DAEMON" "$LIVE_DAEMON_BIN/.source-tree" "$DAEMON_ARTIFACT" \
            go_build_unchanged "$DAEMON_DIR" ./cmd/zettel "$DAEMON_LDFLAGS" ${DAEMON_CONFIG_FLAGS[@]+"${DAEMON_CONFIG_FLAGS[@]}"}; then
         write_built_sha "$DAEMON_SHA_STAMP" "$ROOT"
         stamp_source_tree daemon "$DAEMON_TREE_STAMP"
@@ -1326,6 +1332,28 @@ for target in "${TARGETS[@]}"; do
             ;;
     esac
 done
+
+# A build in place installs what it built where this checkout's layout names
+# it, so that is recorded as installed (lib-layout.sh). A staging run installs
+# nothing: the daemon's deploy records what it installs.
+if [ -z "$OUT_DIR" ]; then
+    built=()
+    for target in "${TARGETS[@]}"; do
+        case "$target" in
+            shim|webapp|daemon)
+                at="$(zettel_layout_path "$ROOT" artifacts "$target")"
+                if [ ! -e "$at" ]; then
+                    echo "build-frontend.sh: built $target, but the layout names $at, where nothing stands" >&2
+                    exit 1
+                fi
+                built+=("$target")
+                ;;
+        esac
+    done
+    if [ "${#built[@]}" -gt 0 ]; then
+        zettel_record_installed "$ROOT" "${built[@]}"
+    fi
+fi
 
 # Sweep on the natural trigger: an explicit `gc`, or a successful run that just
 # minted an entry (the only moment the store can have grown). Reaching here at

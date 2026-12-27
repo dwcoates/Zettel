@@ -38,6 +38,7 @@
 
 ;; Every log call is a log-site macro (log-site.el), needed where this
 ;; file is expanded; loader.el loads it first.
+(require 'checkout-layout)
 (require 'log-site)
 
 ;; `magit-section' objects are EIEIO instances; `eieio-oref' reads their
@@ -542,7 +543,7 @@ echo area shows either way.  A script killed before it printed has none."
       (message "zettel: release push failed: %s" verdict))))
 
 (defun zettel-workspace-push-release (&optional asked)
-  "Push master to origin as a release, with `bin/push-release.sh'.
+  "Push master to origin as a release, with the checkout's release script.
 ASKED is non-nil when the user ran the command themself; a call from Lisp is
 refused."
   (interactive (list t))
@@ -551,7 +552,7 @@ refused."
                       "elisp.commands.push-release-refused reason={reason}" :reason "not-run-by-the-user")
     (user-error "zettel: only the user pushes a release; run it with M-x or its key"))
   (let* ((dir zettel-workspace--checkout-root)
-         (script (expand-file-name "bin/push-release.sh" dir)))
+         (script (zettel-checkout-source "push_release_script" dir)))
     (zettel-workspace--info zettel-workspace--push-release-log-scope
                       "elisp.commands.push-release-start script={script}" :script script)
     (message "zettel: pushing master to origin as a release...")

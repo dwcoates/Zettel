@@ -317,7 +317,9 @@ its process (2026-12-23: this one did)."
 (defmacro zettel-workspace-config-test--with-root (var &rest body)
   "Bind VAR to a fresh temp module root for BODY, deleted afterwards."
   (declare (indent 1))
-  `(zettel-workspace-test--with-temp-dir ,var "zettel-workspace-config-root" ,@body))
+  `(zettel-workspace-test--with-temp-dir ,var "zettel-workspace-config-root"
+     (zettel-workspace-test--write-layout ,var)
+     ,@body))
 
 (ert-deftest zettel-workspace-config-test-record-appends-in-load-order ()
   "Recording appends, so the record stays in load order."

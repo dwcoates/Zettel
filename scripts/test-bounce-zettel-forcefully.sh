@@ -45,7 +45,9 @@ world() {
         "$w/cache/zettel/bin" "$w/state/sock" "$w/pathbin"
     cp "$SCRIPT" "$w/checkout/scripts/"
     mkdir -p "$w/checkout/bin"
-    cp "$HERE/../bin/lib-home.sh" "$HERE/../bin/lib-poll.sh" "$w/checkout/bin/"
+    cp "$HERE/../bin/lib-home.sh" "$HERE/../bin/lib-poll.sh" "$HERE/../bin/lib-layout.sh" "$w/checkout/bin/"
+    mkdir -p "$w/checkout/.zettel"
+    cp "$HERE/../.zettel/layout.json" "$w/checkout/.zettel/"
     # THE SERVICES ARE THE NEXT DAEMON'S TO RESTART, so any launchctl call at
     # all is a failure: this one only records that it happened.
     printf '#!/bin/sh\necho "$*" >>"%s/launchctl-calls"\n' "$w" >"$w/pathbin/launchctl"

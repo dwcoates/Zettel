@@ -445,7 +445,7 @@ guard remains for older callers / wrapper changes)."
 
 (ert-deftest zettel-workspace-test-hook-source-path-set ()
   "prepare-commit-msg hook source path should be set."
-  (should (stringp zettel-workspace--prepare-commit-msg-hook-source)))
+  (should (stringp (zettel-workspace--prepare-commit-msg-hook-source))))
 
 ;;;; ---- Tests: defcustom ----
 

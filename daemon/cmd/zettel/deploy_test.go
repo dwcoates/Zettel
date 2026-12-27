@@ -9,6 +9,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zettel/daemon/internal/installed"
+	locations "zettel/shared/layout"
+	"zettel/shared/layout/layouttest"
 
 	"zettel/daemon/internal/deployapi"
 	"zettel/daemon/internal/state"
@@ -164,7 +167,12 @@ func deployerParamsFor(t *testing.T, selfExe string) deployerParams {
 	// The checkout's requirements declare the holders the deploy brings up
 	// (holderensure.Declared); this one declares none.
 	checkout := t.TempDir()
+	layouttest.Write(t, checkout)
 	if err := os.WriteFile(filepath.Join(checkout, "requirements.json"), []byte(`{"requirements": []}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	places, err := installed.Open(checkout, locations.Places{})
+	if err != nil {
 		t.Fatal(err)
 	}
 	layout, err := stateroot.Root(t.TempDir(), "")
@@ -174,9 +182,10 @@ func deployerParamsFor(t *testing.T, selfExe string) deployerParams {
 	return deployerParams{
 		Surfaces:   dlog.NewTestSurfaces(),
 		Checkout:   checkout,
+		Places:     places,
 		Layout:     layout,
 		SelfExe:    selfExe,
-		Bundle:     buildid.NewShimBundle(filepath.Join(t.TempDir(), "main.js"), "fake-build"),
+		Bundle:     buildid.NewShimBundle(func() string { return filepath.Join(t.TempDir(), "main.js") }, "fake-build"),
 		Rollout:    nil,
 		Clients:    &deployClientsForwarder{},
 		Runner:     nil,

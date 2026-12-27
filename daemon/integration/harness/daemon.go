@@ -22,6 +22,7 @@ import (
 	"zettel/daemon/internal/wssummary"
 	"zettel/logging/childgroup"
 	"zettel/shared/h2cclient"
+	"zettel/shared/prompts"
 	"zettel/testrun/testenv"
 
 	workspacev1 "zettel/proto/workspace/v1"
@@ -419,6 +420,11 @@ type Opts struct {
 	// module). The e2e suite passes the real shim bundle, built from source
 	// with `--fake` support baked in.
 	ShimMain string
+	// InCheckoutArtifacts runs the daemon the way an install does: its binary,
+	// shim bundle, webapp dist and prompts stand in its checkout where the
+	// layout names them (layInCheckout), and no flag says where they are, so
+	// a deploy moves them with the layout. It excludes ShimMain.
+	InCheckoutArtifacts bool
 	// StoreSocket overrides the store socket path threaded through
 	// --store-socket to every shim this daemon spawns (default: a fresh path
 	// nothing listens on, as today). The e2e suite passes the socket of a
@@ -719,8 +725,6 @@ func StartDaemon(t testing.TB, opts Opts) *Daemon {
 		Checkout:           newDaemonCheckout(t, filepath.Join(root, "checkout")),
 		StateDir:           opts.StateDir,
 		ProfileDir:         opts.ProfileDir,
-		PromptsDir:         LinkPrompts(t, filepath.Join(root, "prompts")),
-		WebappDir:          NewFakeWebappDist(t, filepath.Join(root, "dist")),
 		DefaultConfigDir:   NewConfigRoot(t, filepath.Join(root, "config-default"), accountEmail(opts.DefaultAccountEmail, "default@example.invalid")),
 		MultiRepoConfigDir: NewConfigRoot(t, filepath.Join(root, "config-multi"), accountEmail(opts.MultiRepoAccountEmail, "multi@example.invalid")),
 		StoreSocket:        opts.StoreSocket,
@@ -741,6 +745,21 @@ func StartDaemon(t testing.TB, opts Opts) *Daemon {
 		daemonProc:         newDaemonProc(nil),
 	}
 	_, d.suiteOwned = t.(*SuiteTB)
+	mainJS := filepath.Join(root, "main.js")
+	if opts.InCheckoutArtifacts {
+		if opts.ShimMain != "" {
+			t.Fatal("harness: InCheckoutArtifacts lays its own shim bundle; ShimMain cannot name another")
+		}
+		in := layInCheckout(t, d.Checkout, binary)
+		binary, mainJS, d.WebappDir, d.PromptsDir = in.Binary, in.ShimMain, in.WebappDist, in.Prompts
+	} else {
+		d.PromptsDir = LinkPrompts(t, filepath.Join(root, "prompts"))
+		d.WebappDir = NewFakeWebappDist(t, filepath.Join(root, "dist"))
+		writeFile(t, mainJS, "// placeholder shim module\n")
+		if opts.ShimMain != "" {
+			mainJS = opts.ShimMain
+		}
+	}
 	if d.ProfileDir == "" {
 		d.ProfileDir = filepath.Join(root, "shim-profiles")
 	}
@@ -822,11 +841,6 @@ func StartDaemon(t testing.TB, opts Opts) *Daemon {
 	if runtime.GOOS == "darwin" {
 		d.Launcher = StartFakeLauncher(t, sockRoot, d.LockDir)
 	}
-	mainJS := filepath.Join(root, "main.js")
-	writeFile(t, mainJS, "// placeholder shim module\n")
-	if opts.ShimMain != "" {
-		mainJS = opts.ShimMain
-	}
 	fakeBin := filepath.Join(root, "bin")
 	watcher := ""
 	if opts.GitHub != nil {
@@ -899,8 +913,6 @@ func StartDaemon(t testing.TB, opts Opts) *Daemon {
 	args := []string{
 		"--state-dir", d.StateDir,
 		"--node", node,
-		"--shim-main", mainJS,
-		"--webapp-dist", d.WebappDir,
 		"--store-socket", d.StoreSocket,
 		"--tests-socket", d.TestsSocket,
 		"--wifi-socket", d.WifiSocket,
@@ -913,11 +925,13 @@ func StartDaemon(t testing.TB, opts Opts) *Daemon {
 		"--chessboard-socket", d.ChessboardSocket,
 		"--newsdigest-socket", d.NewsDigestSocket,
 		"--resources-socket", d.ResourcesSocket,
-		"--prompts-dir", d.PromptsDir,
 		"--default-config-dir", d.DefaultConfigDir,
 		"--multi-repo-config-dir", d.MultiRepoConfigDir,
 		"--holder", d.Holder.Control,
 		"--fake",
+	}
+	if !opts.InCheckoutArtifacts {
+		args = append(args, "--shim-main", mainJS, "--webapp-dist", d.WebappDir, "--prompts-dir", d.PromptsDir)
 	}
 	if opts.Joining != "" {
 		args = append(args, "--joining", opts.Joining)
@@ -2103,7 +2117,7 @@ func SetSummary(t testing.TB, d *Daemon, ws *workspacev1.WorkspaceRef, long, sho
 // prompt's workspace owes its summary, composed from this daemon's own briefs.
 func (d *Daemon) OwedSummaryNote(t testing.TB) string {
 	t.Helper()
-	note, err := wssummary.Note(d.PromptsDir)
+	note, err := wssummary.Note(prompts.Fixed(d.PromptsDir))
 	if err != nil {
 		t.Fatalf("harness: compose the owed-summary note: %v", err)
 	}

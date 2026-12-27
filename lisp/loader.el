@@ -45,14 +45,14 @@ A reload keeps the first load's instant.")
 (declare-function zettel-workspace-input-save-all-on-shutdown "input" ())
 (declare-function zettel-workspace-schedule-log-retention-sweep "core" ())
 
-;; THREE FILES ARE LOADED HERE, BY HAND, because this file uses them.  Every
+;; FOUR FILES ARE LOADED HERE, BY HAND, because this file uses them.  Every
 ;; log call is a log-site macro (lisp/log-site.el), expanded as its form
-;; loads, and elisp-cache.el, which needs home.el, answers the compiled
-;; modules.  Each is pure definitions (no state, no logging), and each loads
-;; again as a module below, so the elisp build records it like every other
-;; source.
+;; loads, elisp-cache.el, which needs home.el, answers the compiled modules,
+;; and checkout-layout.el says where the checkout keeps them.  Each is pure
+;; definitions (no state, no logging), and each loads again as a module below,
+;; so the elisp build records it like every other source.
 (eval-and-compile
-  (dolist (file '("log-site.el" "home.el" "elisp-cache.el"))
+  (dolist (file '("log-site.el" "home.el" "checkout-layout.el" "elisp-cache.el"))
     ;; The source by its full name, with no suffix search (NOSUFFIX): a
     ;; stray `.elc' beside it is never loaded in its place, as for every
     ;; module below (`zettel-workspace--load-module').
@@ -101,7 +101,7 @@ A log-site macro like `zettel-workspace--warn', delivered through
   "Absolute path to this file, captured at load time for reloading.")
 
 (defconst zettel-workspace--checkout-root
-  (file-name-directory (directory-file-name (file-name-directory (or load-file-name buffer-file-name))))
+  (zettel-checkout-find (file-name-directory (or load-file-name buffer-file-name)))
   "The checkout this Zettel was loaded from, as a directory name.")
 
 (defvar zettel-workspace--load-errors nil
@@ -227,7 +227,7 @@ what loads core.el."
   `(condition-case err
        (progn
          (zettel-workspace--elisp-startup-load
-          (file-name-directory (directory-file-name (file-name-directory (or load-file-name buffer-file-name))))
+          (zettel-checkout-find (file-name-directory (or load-file-name buffer-file-name)))
           ,file)
          (zettel-workspace--module-loaded ,file))
      (error
@@ -339,6 +339,8 @@ returning the SHA string (or the sentinel \"unknown\" when undetermined)."
 (zettel-workspace--load-module "log-site")
 ;; Every module after it asks where Zettel keeps its files.
 (zettel-workspace--load-module "home")
+;; And where its own stand in the checkout.
+(zettel-workspace--load-module "checkout-layout")
 ;; What reads the compiled modules, and what the child compiles them with.
 (zettel-workspace--load-module "elisp-cache")
 (zettel-home-name-server)

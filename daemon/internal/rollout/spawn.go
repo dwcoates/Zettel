@@ -96,8 +96,9 @@ func ReadJoiningAddr(stateDir string) (string, bool, error) {
 // ProcessSpawner is the production SuccessorSpawner: it starts the daemon
 // binary again with --joining and waits for the child to report its address.
 type ProcessSpawner struct {
-	// Exe is the daemon binary to start.
-	Exe string
+	// Exe answers the daemon binary to start, asked at each spawn: a deploy
+	// that moved the installed binary has the next daemon start from there.
+	Exe func() string
 	// StateDir is the shared state root the report travels through.
 	StateDir string
 	// Argv is the incumbent's CONFIGURATION argv: the flags every daemon it
@@ -138,7 +139,7 @@ const (
 
 // NewProcessSpawner builds the production spawner, whose spawned daemons
 // start on environ's answer.
-func NewProcessSpawner(exe, stateDir string, argv []string, environ func() ([]string, error), log dlog.Logger) *ProcessSpawner {
+func NewProcessSpawner(exe func() string, stateDir string, argv []string, environ func() ([]string, error), log dlog.Logger) *ProcessSpawner {
 	return &ProcessSpawner{
 		Exe:       exe,
 		StateDir:  stateDir,
@@ -320,7 +321,8 @@ func (s *ProcessSpawner) prepareSuccessor(incumbentAddress string) (spawnPlan, e
 // and the preflight's alike: the binary named, the environment answered, and
 // the binary executable. ROLE names the daemon being spawned in each failure.
 func (s *ProcessSpawner) prepare(role string, argv []string) (spawnPlan, error) {
-	if strings.TrimSpace(s.Exe) == "" {
+	exe := s.Exe()
+	if strings.TrimSpace(exe) == "" {
 		return spawnPlan{}, fmt.Errorf("rollout: no daemon binary to spawn the %s from", role)
 	}
 	if s.Environ == nil {
@@ -330,14 +332,14 @@ func (s *ProcessSpawner) prepare(role string, argv []string) (spawnPlan, error) 
 	if err != nil {
 		return spawnPlan{}, fmt.Errorf("rollout: the %s's environment: %w", role, err)
 	}
-	info, err := os.Stat(s.Exe)
+	info, err := os.Stat(exe)
 	if err != nil {
 		return spawnPlan{}, fmt.Errorf("rollout: the daemon binary to spawn the %s from: %w", role, err)
 	}
 	if !info.Mode().IsRegular() || info.Mode().Perm()&0o111 == 0 {
-		return spawnPlan{}, fmt.Errorf("rollout: the daemon binary %s to spawn the %s from is not an executable file (mode %s)", s.Exe, role, info.Mode())
+		return spawnPlan{}, fmt.Errorf("rollout: the daemon binary %s to spawn the %s from is not an executable file (mode %s)", exe, role, info.Mode())
 	}
-	return spawnPlan{exe: s.Exe, argv: argv, env: env}, nil
+	return spawnPlan{exe: exe, argv: argv, env: env}, nil
 }
 
 // command is the plan's process, unstarted: its own session (Setsid), so no

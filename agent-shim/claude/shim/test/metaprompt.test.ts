@@ -5,19 +5,21 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { LeadSpace, WorkspaceStanding } from "../src/engine/profile.js";
 import {
-  LANDING_REL_PATHS,
-  LEAD_PRESCRIPTION_REL_PATH,
-  metapromptPath,
+  LANDING_ENTRIES,
+  LEAD_PRESCRIPTION_ENTRY,
+  METAPROMPT_ENTRY,
   metapromptSource,
   readLandingSection,
   readLeadPrescription,
   readMetaprompt,
   readUserRules,
+  rulesPath,
   standingSection,
   systemPromptOption,
   workspaceSection,
   type MetapromptSource,
 } from "../src/metaprompt.js";
+import { RULES_FILES, writeRulesLayout } from "./rules-checkout.js";
 
 const homes: string[] = [];
 afterEach(() => {
@@ -39,20 +41,26 @@ interface Rules {
 function makeSource({ zettel, user }: Rules): MetapromptSource {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "shim-metaprompt-"));
   homes.push(home);
-  const source = { module: path.join(home, "module"), userRules: path.join(home, "config", "metaprompt.md") };
-  fs.mkdirSync(source.module);
+  const source = { root: path.join(home, "checkout"), userRules: path.join(home, "config", "metaprompt.md") };
+  writeRulesLayout(source.root);
   fs.mkdirSync(path.dirname(source.userRules));
   if (user !== undefined) fs.writeFileSync(source.userRules, user, "utf8");
   if (zettel === undefined) return source;
   fs.writeFileSync(metapromptPath(source), zettel, "utf8");
-  for (const rel of Object.values(LANDING_REL_PATHS)) {
-    fs.writeFileSync(path.join(source.module, rel), `landing section ${rel}`, "utf8");
+  for (const entry of Object.values(LANDING_ENTRIES)) {
+    fs.writeFileSync(rulesPath(entry, source), `landing section ${entry}`, "utf8");
   }
   // A shared part, and a section for every kind of space but the one-shots,
   // so a kind with no section is covered too.
   writeLeadPrescription(source, LEAD_PRESCRIPTION);
   return source;
 }
+
+/** Where SOURCE's layout keeps Zettel's own rules. */
+const metapromptPath = (source: MetapromptSource): string => rulesPath(METAPROMPT_ENTRY, source);
+
+/** Where SOURCE's layout keeps the lead prescription. */
+const leadPath = (source: MetapromptSource): string => rulesPath(LEAD_PRESCRIPTION_ENTRY, source);
 
 /** A lead prescription with a shared part and every kind's section but the one-shots'. */
 const LEAD_PRESCRIPTION = [
@@ -68,23 +76,22 @@ const LEAD_PRESCRIPTION = [
 
 /** Write BODY as SOURCE's lead prescription. */
 function writeLeadPrescription(source: MetapromptSource, body: string): void {
-  const file = path.join(source.module, LEAD_PRESCRIPTION_REL_PATH);
-  fs.writeFileSync(file, body, "utf8");
+  fs.writeFileSync(leadPath(source), body, "utf8");
 }
 
 const LINKED: WorkspaceStanding = { kind: "linked_workspace" };
 const leadOf = (space: LeadSpace): WorkspaceStanding => ({ kind: "lead", space });
 
-/** The module this suite belongs to, four levels above `shim/test`. */
-const MODULE = fileURLToPath(new URL("../../../..", import.meta.url));
+/** The checkout this suite belongs to, four levels above `shim/test`. */
+const ROOT = path.resolve(fileURLToPath(new URL("../../../..", import.meta.url)));
 
 describe("metapromptSource", () => {
-  it("reads Zettel's rules from the module the shim was built in", () => {
+  it("reads Zettel's rules from the checkout the shim was built in", () => {
     // Act
-    const { module } = metapromptSource();
-    // Assert — a shim's rules are the ones it shipped with, wherever its
-    // checkout stands and whatever directory the session runs in.
-    expect(module).toBe(MODULE);
+    const { root } = metapromptSource();
+    // Assert — a shim's rules are its own checkout's, found by the layout file,
+    // whatever directory the session runs in.
+    expect(root).toBe(ROOT);
   });
 
   it("reads the user's rules from the configuration directory of Zettel's home", () => {
@@ -131,6 +138,28 @@ describe("readMetaprompt", () => {
   });
 });
 
+describe("a landing that moves the rules files", () => {
+  it("is followed at the next read, since the layout is read anew", () => {
+    // Arrange
+    const source = makeSource({ zettel: "Old place.\n" });
+    const before = readMetaprompt(source);
+    writeRulesLayout(source.root, { ...RULES_FILES, [METAPROMPT_ENTRY]: "moved/core.md" });
+    fs.writeFileSync(path.join(source.root, "moved/core.md"), "New place.\n", "utf8");
+    // Act
+    const after = readMetaprompt(source);
+    // Assert
+    expect([before, after]).toEqual(["Old place.", "New place."]);
+  });
+
+  it("fails loudly when the layout names no rules entry", () => {
+    // Arrange
+    const source = makeSource({ zettel: "Be terse.\n" });
+    writeRulesLayout(source.root, {});
+    // Act + Assert
+    expect(() => readMetaprompt(source)).toThrow(`has no sources entry ${METAPROMPT_ENTRY}`);
+  });
+});
+
 describe("readUserRules", () => {
   it("returns the user's text, trimmed", () => {
     // Arrange
@@ -165,7 +194,7 @@ describe("readUserRules", () => {
 describe("Zettel's committed metaprompt", () => {
   // The real committed files, with no user's rules beside them.
   function committed(): MetapromptSource {
-    return { module: MODULE, userRules: makeSource({}).userRules };
+    return { root: ROOT, userRules: makeSource({}).userRules };
   }
 
   it("names bypass queue mode as the mode a queue-bypass session runs in", () => {
@@ -696,7 +725,7 @@ describe("systemPromptOption", () => {
   it("fails a lead's prompt when the checkout carries the core but no lead prescription", () => {
     // Arrange
     const source = makeSource({ zettel: "Be terse.\n" });
-    fs.rmSync(path.join(source.module, LEAD_PRESCRIPTION_REL_PATH));
+    fs.rmSync(leadPath(source));
     // Act, Assert
     expect(() => systemPromptOption("lead-ws", leadOf("repository"), "lead", source)).toThrow(/reading the lead prescription at/);
   });
@@ -704,7 +733,7 @@ describe("systemPromptOption", () => {
   it("reads no lead prescription for a linked worktree, whose checkout need not carry one", () => {
     // Arrange
     const source = makeSource({ zettel: "Be terse.\n" });
-    fs.rmSync(path.join(source.module, LEAD_PRESCRIPTION_REL_PATH));
+    fs.rmSync(leadPath(source));
     // Act
     const option = systemPromptOption("parser-fix", LINKED, "through_queue", source);
     // Assert
@@ -765,7 +794,7 @@ describe("readLeadPrescription", () => {
   it("throws when the file is missing", () => {
     // Arrange
     const source = makeSource({ zettel: "Be terse.\n" });
-    fs.rmSync(path.join(source.module, LEAD_PRESCRIPTION_REL_PATH));
+    fs.rmSync(leadPath(source));
     // Act, Assert
     expect(() => readLeadPrescription("repository", source)).toThrow(/reading the lead prescription at .* failed: ENOENT/);
   });
@@ -813,7 +842,7 @@ describe("readLeadPrescription", () => {
   it("throws when the file exists but cannot be read", () => {
     // Arrange: a DIRECTORY where the file belongs, so the read fails with EISDIR.
     const source = makeSource({ zettel: "Be terse.\n" });
-    const file = path.join(source.module, LEAD_PRESCRIPTION_REL_PATH);
+    const file = leadPath(source);
     fs.rmSync(file);
     fs.mkdirSync(file);
     // Act, Assert
@@ -898,7 +927,9 @@ describe("readMetaprompt surfaces a non-Error read failure", () => {
       const actual = await importOriginal<typeof import("node:fs")>();
       return {
         ...actual,
-        readFileSync: () => {
+        // The layout is read as it stands; the rules file it names is not.
+        readFileSync: (file: string, encoding: "utf8") => {
+          if (file.endsWith("layout.json")) return actual.readFileSync(file, encoding);
           throw "the volume went away";
         },
       };
@@ -919,7 +950,9 @@ describe("readMetaprompt surfaces a non-Error read failure", () => {
       const actual = await importOriginal<typeof import("node:fs")>();
       return {
         ...actual,
-        readFileSync: () => {
+        // The layout is read as it stands; the rules file it names is not.
+        readFileSync: (file: string, encoding: "utf8") => {
+          if (file.endsWith("layout.json")) return actual.readFileSync(file, encoding);
           throw "the volume went away";
         },
       };
@@ -928,7 +961,7 @@ describe("readMetaprompt surfaces a non-Error read failure", () => {
 
     // Act, Assert — never degraded into some other file's rules.
     expect(() => metaprompt.readLeadPrescription("repository", source)).toThrow(
-      `shim: reading the lead prescription at ${path.join(source.module, LEAD_PRESCRIPTION_REL_PATH)} failed: the volume went away`,
+      `shim: reading the lead prescription at ${leadPath(source)} failed: the volume went away`,
     );
   });
 });

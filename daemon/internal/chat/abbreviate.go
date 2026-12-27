@@ -75,16 +75,16 @@ type Abbreviator interface {
 type HeadlessAbbreviator struct {
 	Headless   headless.Runner
 	ConfigDirs account.WorkspaceConfigDirs
-	PromptsDir string
+	PromptsDir prompts.Dir
 	// Load reads a brief; nil is prompts.Load.
-	Load func(dir, name string) (prompts.Prompt, error)
+	Load func(dir prompts.Dir, name string) (prompts.Prompt, error)
 }
 
 // Abbreviate implements Abbreviator.
 func (a HeadlessAbbreviator) Abbreviate(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, question string) (string, error) {
 	load := a.Load
 	if load == nil {
-		load = prompts.Load
+		load = prompts.Dir.Load
 	}
 	brief, err := load(a.PromptsDir, BriefQuestionAbbreviation)
 	if err != nil {

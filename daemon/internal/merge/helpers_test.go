@@ -15,6 +15,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+	"zettel/shared/layout/layouttest"
+	"zettel/shared/prompts"
 	"zettel/testrun/gatesuites"
 
 	"zettel/daemon/internal/mergeapi"
@@ -5404,7 +5406,7 @@ func (h *harness) deps() Deps {
 		QueueEvents: h.events,
 		Judgments:   h.judged,
 		DB:          h.db, Git: h.git, Queue: h.queue, Feed: h.feed, Footer: h.footer,
-		Sidebar: h.sidebar, Asks: h.asks, Banners: h.banners, PromptsDir: "prompts",
+		Sidebar: h.sidebar, Asks: h.asks, Banners: h.banners, PromptsDir: prompts.Fixed("prompts"), CheckoutRoot: checkoutWithLayout(h.t),
 		DeployConfig: harnessConfig{h: h},
 		Builtins:     lifecycleconfig.Builtins{CheckoutRoot: harnessCheckoutRoot},
 		HookRunner:   h.hooks,
@@ -7096,4 +7098,12 @@ func (f *fakeDB) LiveMergeRecords(context.Context) ([]string, error) {
 	}
 	slices.Sort(out)
 	return out, nil
+}
+
+// checkoutWithLayout is a Zettel checkout holding its layout file alone.
+func checkoutWithLayout(t testing.TB) string {
+	t.Helper()
+	root := t.TempDir()
+	layouttest.Write(t, root)
+	return root
 }

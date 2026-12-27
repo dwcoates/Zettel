@@ -114,7 +114,7 @@ func newHandler(deps Deps) (*handler, error) {
 		return nil, fmt.Errorf("the prompt handler needs the merge queue's step aside")
 	case deps.Imperative == nil:
 		return nil, fmt.Errorf("the prompt handler needs the imperative-prompt judge")
-	case deps.PromptsDir == "":
+	case deps.PromptsDir == nil:
 		return nil, fmt.Errorf("the prompt handler needs the briefs' directory")
 	}
 	if deps.MintTurn == nil {
@@ -552,8 +552,8 @@ func (h *handler) openWithOwedRename(ctx context.Context, ws ids.WorkspaceID, sa
 
 // renameNote composes the meta-wrapped note telling the agent the workspace's
 // new NAME, from the BriefRenameTold brief in PROMPTSDIR.
-func renameNote(promptsDir, name string) (string, error) {
-	brief, err := prompts.Load(promptsDir, BriefRenameTold)
+func renameNote(promptsDir prompts.Dir, name string) (string, error) {
+	brief, err := promptsDir.Load(BriefRenameTold)
 	if err != nil {
 		return "", fmt.Errorf("read the %s brief: %w", BriefRenameTold, err)
 	}
@@ -571,8 +571,8 @@ const revisionHeadRunes = 200
 // revisionsNote composes the meta-wrapped note telling the agent what each of
 // OWED now says, from the BriefRevisionsTold brief in PROMPTSDIR. Each names
 // its response by the words it opened with, and quotes it as revised whole.
-func revisionsNote(promptsDir string, owed []promptstate.OwedRevision) (string, error) {
-	brief, err := prompts.Load(promptsDir, BriefRevisionsTold)
+func revisionsNote(promptsDir prompts.Dir, owed []promptstate.OwedRevision) (string, error) {
+	brief, err := promptsDir.Load(BriefRevisionsTold)
 	if err != nil {
 		return "", fmt.Errorf("read the %s brief: %w", BriefRevisionsTold, err)
 	}
@@ -589,8 +589,8 @@ func revisionsNote(promptsDir string, owed []promptstate.OwedRevision) (string, 
 
 // contextSummaryNote composes the meta-wrapped note carrying SUMMARY from the
 // BriefContextSummary brief in PROMPTSDIR.
-func contextSummaryNote(promptsDir, summary string) (string, error) {
-	brief, err := prompts.Load(promptsDir, BriefContextSummary)
+func contextSummaryNote(promptsDir prompts.Dir, summary string) (string, error) {
+	brief, err := promptsDir.Load(BriefContextSummary)
 	if err != nil {
 		return "", fmt.Errorf("read the %s brief: %w", BriefContextSummary, err)
 	}
@@ -741,8 +741,8 @@ func withBrief(fields dlog.Context, brief string) dlog.Context {
 
 // stepAsideNote composes the meta-wrapped note telling the agent its waiting
 // merge stepped off the queue for the prompt.
-func stepAsideNote(promptsDir string) (string, error) {
-	brief, err := prompts.Load(promptsDir, BriefStepAside)
+func stepAsideNote(promptsDir prompts.Dir) (string, error) {
+	brief, err := promptsDir.Load(BriefStepAside)
 	if err != nil {
 		return "", fmt.Errorf("read the %s brief: %w", BriefStepAside, err)
 	}
@@ -755,8 +755,8 @@ func stepAsideNote(promptsDir string) (string, error) {
 
 // treeWrapNote composes the meta-wrapped note telling the agent its response
 // trees are drawn COLUMNS columns wide.
-func treeWrapNote(promptsDir string, columns uint32) (string, error) {
-	brief, err := prompts.Load(promptsDir, BriefTreeWrapWidth)
+func treeWrapNote(promptsDir prompts.Dir, columns uint32) (string, error) {
+	brief, err := promptsDir.Load(BriefTreeWrapWidth)
 	if err != nil {
 		return "", fmt.Errorf("read the %s brief: %w", BriefTreeWrapWidth, err)
 	}
@@ -769,8 +769,8 @@ func treeWrapNote(promptsDir string, columns uint32) (string, error) {
 
 // productionPausedNote composes the meta-wrapped note saying production
 // deploy check is paused, since SINCE.
-func productionPausedNote(promptsDir string, since time.Time) (string, error) {
-	brief, err := prompts.Load(promptsDir, BriefProductionPaused)
+func productionPausedNote(promptsDir prompts.Dir, since time.Time) (string, error) {
+	brief, err := promptsDir.Load(BriefProductionPaused)
 	if err != nil {
 		return "", fmt.Errorf("read the %s brief: %w", BriefProductionPaused, err)
 	}

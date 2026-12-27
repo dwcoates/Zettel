@@ -14,9 +14,10 @@
  * arming anything, and it never appears in the transcript as something the
  * user said.
  *
- * TWO FILES MAKE IT. Zettel's own rules are read from the module THIS SHIM WAS
- * BUILT IN, so a running shim always has the rules it shipped with, wherever
- * the checkout stands. The user's rules are read from their configuration
+ * TWO FILES MAKE IT. Zettel's own rules are read from the checkout THIS SHIM
+ * WAS BUILT IN, found by its layout file, which names each rules file and is
+ * read anew at each session start, so a landing that moves them is followed by
+ * a shim already running. The user's rules are read from their configuration
  * directory in Zettel's home (`config/metaprompt.md`) and follow Zettel's.
  *
  * The session's cwd plays no part in resolving either. They used to be read out
@@ -31,50 +32,53 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { inZettelHome } from "../../../logging/ts/home.js";
+import { findRoot, layoutPath } from "./layout.js";
 import type { LeadSpace, WorkspaceLanding, WorkspaceStanding } from "./engine/profile.js";
 
 /** Where the metaprompt's files are read from. */
 export interface MetapromptSource {
-  /** The Zettel module's directory, which holds Zettel's own rules. */
-  readonly module: string;
+  /** The root of the Zettel checkout, whose layout names Zettel's own rules. */
+  readonly root: string;
   /** The user's rules, a file that need not exist. */
   readonly userRules: string;
 }
 
-/** The module's directory: this file stands at `agent-shim/claude/shim/{src,dist}` in it. */
-const MODULE = fileURLToPath(new URL("../../../..", import.meta.url));
-
 /** The user's rules' name inside Zettel's home. */
 const USER_RULES_REL_PATH = ["config", "metaprompt.md"] as const;
 
-/** The module this shim was built in, and the user's rules in this process's Zettel home. */
+/** The checkout this shim was built in, and the user's rules in this process's Zettel home. */
 export function metapromptSource(): MetapromptSource {
   return {
-    module: MODULE,
+    root: findRoot(path.dirname(fileURLToPath(import.meta.url))),
     userRules: inZettelHome(...USER_RULES_REL_PATH),
   };
 }
 
-/** Zettel's own rules, relative to the module. */
-export const METAPROMPT_REL_PATH = "metaprompt.md";
+/** The layout's source entry naming Zettel's own rules. */
+export const METAPROMPT_ENTRY = "metaprompt";
 
 /**
- * Each landing's section, relative to the module. The core metaprompt holds everything that is not about how work
+ * Each landing's section, by its layout entry. The core metaprompt holds everything that is not about how work
  * reaches the main branch; each landing file holds the rest for its landing.
  * A lead's landing has no file here: a lead lands nothing, and its rules are
- * the lead prescription (LEAD_PRESCRIPTION_REL_PATH).
+ * the lead prescription (LEAD_PRESCRIPTION_ENTRY).
  */
-export const LANDING_REL_PATHS: Readonly<Record<Exclude<WorkspaceLanding, "lead">, string>> = {
-  through_queue: "metaprompt-merge-queue.md",
-  bypassing_queue: "metaprompt-queue-bypass.md",
+export const LANDING_ENTRIES: Readonly<Record<Exclude<WorkspaceLanding, "lead">, string>> = {
+  through_queue: "metaprompt_merge_queue",
+  bypassing_queue: "metaprompt_queue_bypass",
 };
 
 /**
- * THE ONE LEAD PRESCRIPTION, relative to the module. Everything before its first marker line (LEAD_SECTION_MARKER) is the
+ * THE ONE LEAD PRESCRIPTION, by its layout entry. Everything before its first marker line (LEAD_SECTION_MARKER) is the
  * part every lead shares; each marker starts its kind's section, which runs to
  * the next marker or the end of the file.
  */
-export const LEAD_PRESCRIPTION_REL_PATH = "metaprompt-lead.md";
+export const LEAD_PRESCRIPTION_ENTRY = "metaprompt_lead";
+
+/** Where the layout of SOURCE's checkout says the rules file ENTRY stands now. */
+export function rulesPath(entry: string, source: MetapromptSource = metapromptSource()): string {
+  return layoutPath(source.root, "sources", entry);
+}
 
 /** A lead prescription's section marker line, naming the kind of space the section is for. */
 const LEAD_SECTION_MARKER = /^<!-- lead-section: (.*) -->$/;
@@ -83,11 +87,11 @@ const LEAD_SECTION_MARKER = /^<!-- lead-section: (.*) -->$/;
 const LEAD_SPACES: readonly LeadSpace[] = ["repository", "merge_queue", "subsection", "one_shots"];
 
 /**
- * The text of LANDING's section. A module without it is broken, and that is an
+ * The text of LANDING's section. A checkout without it is broken, and that is an
  * error rather than a session run without its landing rules.
  */
 export function readLandingSection(landing: Exclude<WorkspaceLanding, "lead">, source: MetapromptSource = metapromptSource()): string {
-  const at = path.join(source.module, LANDING_REL_PATHS[landing]);
+  const at = rulesPath(LANDING_ENTRIES[landing], source);
   let raw: string;
   try {
     raw = readFileSync(at, "utf8");
@@ -113,7 +117,7 @@ export function readLandingSection(landing: Exclude<WorkspaceLanding, "lead">, s
  * error, never a session run under some other file's rules.
  */
 export function readLeadPrescription(space: LeadSpace, source: MetapromptSource = metapromptSource()): string {
-  const at = path.join(source.module, LEAD_PRESCRIPTION_REL_PATH);
+  const at = rulesPath(LEAD_PRESCRIPTION_ENTRY, source);
   let raw: string;
   try {
     raw = readFileSync(at, "utf8");
@@ -154,18 +158,13 @@ export function readLeadPrescription(space: LeadSpace, source: MetapromptSource 
   return `${sharedText}\n\n${ownText}`;
 }
 
-/** Absolute path of Zettel's own rules in SOURCE. */
-export function metapromptPath(source: MetapromptSource = metapromptSource()): string {
-  return path.join(source.module, METAPROMPT_REL_PATH);
-}
-
 /**
- * Zettel's own rules. The shim ships in the module that holds them, so a file
+ * Zettel's own rules. The shim ships in the checkout that holds them, so a file
  * that is missing, unreadable or blank is a broken checkout: an error, never a
  * session run without its rules.
  */
 export function readMetaprompt(source: MetapromptSource = metapromptSource()): string {
-  const at = metapromptPath(source);
+  const at = rulesPath(METAPROMPT_ENTRY, source);
   let raw: string;
   try {
     raw = readFileSync(at, "utf8");

@@ -1,0 +1,48 @@
+{
+  "_comment": [
+    "WHERE ZETTEL'S OWN FILES STAND in this checkout, and the marker that",
+    "identifies a checkout. This file never moves. Every running component",
+    "(the daemon, the shim, Emacs and the installed commands) reads the paths",
+    "it names from here, relative to the repository root, so a landing that",
+    "moves a directory rewrites this file and the running version still finds",
+    "it (docs/developer/checkout-layout.md).",
+    "",
+    "sources stand in the tree and are read anew at each use. artifacts are",
+    "built, and exist at a path named here only once a deploy has installed",
+    "them; until then .zettel/installed.json says where the installed ones are.",
+    "",
+    "An entry is never removed or renamed: a version already running asks for",
+    "it by name. A new entry may be added."
+  ],
+  "sources": {
+    "vocab": "proto/vocab",
+    "prompts": "prompts",
+    "metaprompt": "metaprompt.md",
+    "metaprompt_lead": "metaprompt-lead.md",
+    "metaprompt_merge_queue": "metaprompt-merge-queue.md",
+    "metaprompt_queue_bypass": "metaprompt-queue-bypass.md",
+    "elisp": "lisp",
+    "emacs_init": "emacs",
+    "doom": "doom",
+    "images": "images",
+    "tldr_grammar": "tree-sitter-tldr/tldr_prompt/src",
+    "commit_hook": "hooks/prepare-commit-msg-emoji.sh",
+    "build_script": "bin/build-frontend.sh",
+    "requirements_script": "bin/requirements.sh",
+    "requirements_manifest": "requirements.json",
+    "wifi_helper_build": "src/services/wifi/helper/build.sh",
+    "land_direct_script": "bin/land-direct.sh",
+    "logs_script": "bin/logs.sh",
+    "push_release_script": "bin/push-release.sh",
+    "byte_compile_script": "bin/byte-compile.sh",
+    "readiness_script": "bin/readiness-report.sh",
+    "contract_check_script": "bin/daemon-contract-current.sh",
+    "bounce_script": "scripts/bounce-zettel-forcefully.sh",
+    "shim_doctor_script": "scripts/agent-shim-doctor.sh"
+  },
+  "artifacts": {
+    "daemon": "daemon/bin/zettel",
+    "shim": "agent-shim/claude/shim/dist/main.js",
+    "webapp": "webapp/dist"
+  }
+}

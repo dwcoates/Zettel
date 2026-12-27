@@ -70,6 +70,7 @@
 ;; Every log call is a log-site macro (log-site.el), needed where this
 ;; file is expanded; loader.el loads it first.
 (require 'log-site)
+(require 'checkout-layout)
 (require 'elisp-cache)
 
 (require 'cl-lib)
@@ -949,6 +950,62 @@ retired."
                         "elisp.elisp-build.modules-dropped modules={modules}" :modules (prin1-to-string dropped)))
     dropped))
 
+;;;; ---- A Lisp directory that moved ----
+
+(defvar zettel-workspace--elisp-lisp-dir
+  (file-name-directory (or load-file-name buffer-file-name
+                           (bound-and-true-p byte-compile-current-file)
+                           default-directory))
+  "The directory the modules this Emacs runs were loaded from.
+A landing may move it, and the layout names where.  A reload keeps the value,
+so it can tell what stood there before.")
+
+(defun zettel-workspace--elisp-same-dir-p (a b)
+  "Return non-nil when A and B name one directory, either of them gone or not."
+  (string= (file-name-as-directory (expand-file-name a))
+           (file-name-as-directory (expand-file-name b))))
+
+(defun zettel-workspace--elisp-path-lisp-dir (root)
+  "Put ROOT's Lisp directory where the earlier one stood on `load-path'.
+Done before a reload's loads, so a module they require is found where it is."
+  (let ((dir (zettel-checkout-source "elisp" root))
+        (previous zettel-workspace--elisp-lisp-dir))
+    (unless (zettel-workspace--elisp-same-dir-p dir previous)
+      (setq load-path
+            (mapcar (lambda (entry)
+                      (if (and entry (zettel-workspace--elisp-same-dir-p entry previous))
+                          (file-name-as-directory dir)
+                        entry))
+                    load-path))
+      (add-to-list 'load-path (file-name-as-directory dir))
+      (zettel-workspace--info zettel-workspace--elisp-build-log-scope
+                        "elisp.elisp-build.lisp-dir-moved from={from} to={to}"
+                        :from previous :to dir))))
+
+(defun zettel-workspace--elisp-follow-lisp-dir (root)
+  "Move `load-history' off the Lisp directory ROOT's layout no longer names.
+Run after a reload in which every module loaded.  An entry of a file the
+reload loaded from the new directory is dropped, as is one of a file that is
+not there, so what only it defined is retired.  An entry of a file that
+moved and was not loaded again (zettel.el) is renamed, so what it defined
+stays."
+  (let ((dir (file-name-as-directory (zettel-checkout-source "elisp" root)))
+        (previous zettel-workspace--elisp-lisp-dir))
+    (unless (zettel-workspace--elisp-same-dir-p dir previous)
+      (setq load-history
+            (delq nil
+                  (mapcar
+                   (lambda (entry)
+                     (let ((file (car entry)))
+                       (if (not (and file (zettel-workspace--elisp-same-dir-p (file-name-directory file) previous)))
+                           entry
+                         (let ((moved (concat dir (file-name-nondirectory file))))
+                           (and (not (assoc moved load-history))
+                                (file-exists-p moved)
+                                (cons moved (cdr entry)))))))
+                   load-history)))
+      (setq zettel-workspace--elisp-lisp-dir dir))))
+
 (defun zettel-workspace--elisp-cancel-unarmed-timers (before)
   "Cancel each repeating keyed timer of BEFORE that the loads did not arm again.
 BEFORE is a copy of `zettel-workspace--keyed-timers' from before the first
@@ -1010,6 +1067,7 @@ called by name, so it is the code of the build just loaded."
   (let* ((started (zettel-workspace--now))
          (plan (or items (zettel-workspace--elisp-source-plan root))))
     (when plan
+      (zettel-workspace--elisp-path-lisp-dir root)
       ;; FROM HERE TO THE LAST LOAD NOTHING OF ZETTEL'S IS CALLED BY NAME
       ;; (see "Loading a build's files"): what the finish needs from before
       ;; the loads is taken now, and the finish is called by name after
@@ -1079,6 +1137,7 @@ pushed one, nil otherwise; every failure is already recorded at ERROR."
     (zettel-workspace--elisp-defaults-apply (plist-get result :defaults-snapshot))
     (zettel-workspace--elisp-note-dropped-modules zettel-workspace--elisp-module-builds entries)
     (unless failures
+      (zettel-workspace--elisp-follow-lisp-dir root)
       (zettel-workspace--elisp-forget-dropped-modules root)
       (zettel-workspace--elisp-cancel-unarmed-timers (plist-get result :keyed-timers)))
     (setq zettel-workspace--elisp-module-builds entries

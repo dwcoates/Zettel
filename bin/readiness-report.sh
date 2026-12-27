@@ -161,6 +161,13 @@ REL_ROOT="$(deploy_stamp_rel_root "$REPO_ROOT" "$ROOT")"
 
 # shellcheck source=lib-home.sh
 . "$THIS_DIR/lib-home.sh"
+# shellcheck source=lib-layout.sh
+. "$THIS_DIR/lib-layout.sh"
+# Where the built artifacts are installed: what runs, and what carries the
+# stamps.
+INSTALLED_DAEMON="$(zettel_installed "$ROOT" daemon)" || exit 2
+INSTALLED_SHIM="$(zettel_installed "$ROOT" shim)" || exit 2
+INSTALLED_WEBAPP="$(zettel_installed "$ROOT" webapp)" || exit 2
 ZETTEL_DIR="$(zettel_home)"
 CACHE_BIN="$ZETTEL_DIR/bin"
 
@@ -207,9 +214,9 @@ SOURCE_TREE_STAMP=""
 load_system_stamps() {
     local prefix
     case "$1" in
-        daemon)   prefix="$ROOT/daemon/bin/." ;;
-        shim)     prefix="$ROOT/agent-shim/claude/shim/dist/." ;;
-        webapp)   prefix="$ROOT/webapp/dist/." ;;
+        daemon)   prefix="${INSTALLED_DAEMON%/*}/." ;;
+        shim)     prefix="${INSTALLED_SHIM%/*}/." ;;
+        webapp)   prefix="$INSTALLED_WEBAPP/." ;;
         # The launcher's stamps are named for its bundle, Zettel.app.
         launcher) prefix="$CACHE_BIN/.Zettel.app." ;;
         *)        prefix="$CACHE_BIN/.$1." ;;
@@ -231,7 +238,7 @@ load_system_pathspec() { deploy_stamp_load_pathspec "$1" "$REPO_ROOT" "$REL_ROOT
 PROCESS_MATCH=""
 load_system_process_match() {
     case "$1" in
-        daemon)   PROCESS_MATCH="$ROOT/daemon/bin/zettel" ;;
+        daemon)   PROCESS_MATCH="$INSTALLED_DAEMON" ;;
         launcher) PROCESS_MATCH="$APPLICATIONS_DIR/Zettel.app/Contents/MacOS/Zettel" ;;
         shim-store|shim-claude-sidecar|learn|zettel-*)
                   PROCESS_MATCH="$CACHE_BIN/$1" ;;

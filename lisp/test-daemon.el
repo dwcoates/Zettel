@@ -349,19 +349,16 @@ a scenario names which pids are alive rather than depending on the host.")
     (zettel-workspace-daemon-ensure)
     ;; Assert
     (should (equal (car zettel-workspace-test-daemon--build-runs)
-                   (list zettel-workspace-daemon-build-script)))))
+                   (list (zettel-workspace-daemon--build-script))))))
 
-(ert-deftest zettel-workspace-test-daemon-command-defaults-to-the-module-binary ()
-  "The base argv defaults to the module's own `daemon/bin/zettel'.
+(ert-deftest zettel-workspace-test-daemon-command-defaults-to-the-installed-binary ()
+  "The base argv defaults to the installed daemon the checkout names.
 A wrong default path would point cold start at nothing.  The account-root
 flags are NOT part of it: `zettel-workspace-daemon--argv' appends them, so the
 binary stays overridable on its own."
-  ;; Arrange / Act: the default, independent of any buffer-local override.
-  (let ((default (default-value 'zettel-workspace-daemon-command)))
-    ;; Assert
-    (should (equal default
-                   (list (expand-file-name "daemon/bin/zettel"
-                                           zettel-workspace--frontend-root))))))
+  (should-not (default-value 'zettel-workspace-daemon-command))
+  (should (equal (zettel-workspace-daemon--base-command)
+                 (list (zettel-checkout-installed "daemon")))))
 
 (ert-deftest zettel-workspace-test-daemon-argv-carries-the-default-config-dir ()
   "The argv states `--default-config-dir', expanded.
@@ -909,12 +906,12 @@ nothing is left to wait for."
     (zettel-workspace-daemon-record-launch)
     ;; Assert
     (let ((written (funcall recorded)))
-      (should (equal (alist-get 'program written) (car zettel-workspace-daemon-command)))
+      (should (equal (alist-get 'program written) (car (zettel-workspace-daemon--base-command))))
       (should (equal (alist-get 'command written) (zettel-workspace-daemon--spawn-argv)))
       (should (equal (alist-get 'stated written) (zettel-workspace-daemon--stated-environment)))
       (should (member (concat "ZETTEL_STATE_DIR=" (directory-file-name dir)) (alist-get 'stated written)))
       (should (equal (alist-get 'looksFresh written)
-                     (list zettel-workspace-daemon-build-shell zettel-workspace-daemon-build-script "--looks-fresh"))))))
+                     (list zettel-workspace-daemon-build-shell (zettel-workspace-daemon--build-script) "--looks-fresh"))))))
 
 (ert-deftest zettel-workspace-test-daemon-the-launch-record-holds-no-other-variable ()
   "A value of the user's environment, which may be a secret, is never written."
@@ -1360,7 +1357,7 @@ failure reported after a late one is not taken for late."
   (zettel-workspace-test-daemon--with-harness
     ;; Arrange
     (setq zettel-workspace-test-daemon--address nil
-          zettel-workspace-test-daemon--existing-paths (list zettel-workspace-daemon-build-script))
+          zettel-workspace-test-daemon--existing-paths (list (zettel-workspace-daemon--build-script)))
     ;; Act
     (zettel-workspace-daemon-ensure)
     ;; Assert
@@ -3042,7 +3039,7 @@ and a later departure is heard as one this editor did not ask for."
     (zettel-workspace-daemon--build '("store" "sidecar") #'ignore)
     ;; Assert
     (should (equal (car zettel-workspace-test-daemon--build-runs)
-                   (list zettel-workspace-daemon-build-script "store" "sidecar")))))
+                   (list (zettel-workspace-daemon--build-script) "store" "sidecar")))))
 
 (ert-deftest zettel-workspace-test-daemon-build-answers-nil-on-success ()
   "Nil IS success; a detail string IS the failure."
@@ -3088,7 +3085,7 @@ and a later departure is heard as one this editor did not ask for."
     (zettel-workspace-daemon--build '("store" "sidecar") #'ignore)
     ;; Assert
     (should (equal zettel-workspace-test-daemon--fresh-asks
-                   (list (list zettel-workspace-daemon-build-script "--looks-fresh" "store" "sidecar"))))))
+                   (list (list (zettel-workspace-daemon--build-script) "--looks-fresh" "store" "sidecar"))))))
 
 (ert-deftest zettel-workspace-test-daemon-any-other-answer-starts-one-build ()
   "A build that is owed, and a question that failed, each start one build."
@@ -3100,7 +3097,7 @@ and a later departure is heard as one this editor did not ask for."
       (zettel-workspace-daemon--build nil #'ignore)
       ;; Assert
       (should (equal zettel-workspace-test-daemon--build-runs
-                     (list (list zettel-workspace-daemon-build-script)))))))
+                     (list (list (zettel-workspace-daemon--build-script))))))))
 
 (ert-deftest zettel-workspace-test-daemon-a-request-during-the-question-joins-it ()
   "Both callers are answered by the one question they share."

@@ -47,6 +47,7 @@ import (
 	"zettel/shared/gitclient"
 	"zettel/shared/ids"
 	"zettel/shared/inflight"
+	"zettel/shared/layout"
 	"zettel/shared/restarttiming"
 	"zettel/shared/sessionlock"
 )
@@ -101,6 +102,9 @@ type Services interface {
 	RestartStore(ctx context.Context) error
 	RestartSidecar(ctx context.Context) error
 	RestartStandalone(ctx context.Context, s Standalone) error
+	// ApplyDefinition rewrites S's definition and restarts S only when that
+	// changed it, reporting whether it did.
+	ApplyDefinition(ctx context.Context, s Standalone) (bool, error)
 	// RestartLauncher registers the installed launcher with LaunchServices
 	// and restarts its launchd agent onto it.
 	RestartLauncher(ctx context.Context) error
@@ -542,7 +546,7 @@ func (d *Deployer) Deploy(ctx context.Context, force bool) (result Result, err e
 	}
 	d.stepSucceeded(ctx, health.DeployStepRestartServices)
 	deciding := d.deps.Clock.Now()
-	rest, err := d.daemonShimWebapp(ctx, Staged{Dir: staging}, fresh, deployapi.Ask{Force: force, DeployStartedAt: began, Queued: queued})
+	rest, err := d.daemonShimWebapp(ctx, Staged{Dir: staging}, fresh, prev.movedDaemon, deployapi.Ask{Force: force, DeployStartedAt: began, Queued: queued})
 	account(restarttiming.DeployDecide, deciding, err)
 	if err != nil {
 		// THE ELISP IS NOT PUSHED onto a daemon that is not the fresh build:
@@ -920,6 +924,15 @@ func (d *Deployer) hashStaged(s Staged) (builds, error) {
 func (d *Deployer) install(ctx context.Context, s Staged, fresh builds, nonce string, prev *previous) error {
 	live := d.deps.Live
 	in := installer{nonce: nonce, log: d.log}
+	// EVERY ARTIFACT IS INSTALLED WHERE THE LAYOUT NAMES IT NOW, which a
+	// landing may have moved since the running ones were installed. The daemon
+	// keeps serving and spawning from the old places until every artifact
+	// stands at the new ones (moveTo, below).
+	targets, err := live.Places.Targets()
+	if err != nil {
+		d.log.Error(opInstall, "the layout does not say where to install; nothing is installed", dlog.WithCause(dlog.Context{}, err))
+		return &InstallFailed{Component: ComponentDaemon, Detail: err.Error()}
+	}
 	type artifact struct {
 		component Component
 		name      string
@@ -955,32 +968,37 @@ func (d *Deployer) install(ctx context.Context, s Staged, fresh builds, nonce st
 			}, livePaths(live.CacheBinPath(name), stamps),
 			func() error { return in.stamps(stamps) }
 	}
-	shimStamps := stampsBeside(filepath.Dir(s.ShimMain()), filepath.Dir(live.ShimMain()), "")
-	daemonStamps := stampsBeside(filepath.Dir(s.DaemonBin()), filepath.Dir(live.DaemonBin()), "")
+	shimStamps := stampsBeside(filepath.Dir(s.ShimMain()), filepath.Dir(targets.Shim), "")
+	daemonStamps := stampsBeside(filepath.Dir(s.DaemonBin()), filepath.Dir(targets.Daemon), "")
 	// The webapp's stamps stand inside its tree, so an install of the tree
 	// brings them.
-	webappStamps := stampsBeside(s.WebappDist(), live.WebappDist(), "")
+	webappStamps := stampsBeside(s.WebappDist(), targets.Webapp, "")
 	storeInstall, storeWrites, storeRestamp := cacheBin(buildreport.ServiceStore)
 	sidecarInstall, sidecarWrites, sidecarRestamp := cacheBin(buildreport.ServiceSidecar)
 	lockInstall, lockWrites, lockRestamp := cacheBin(sessionlock.HolderBinary)
 	vendorHolderInstall, vendorHolderWrites, vendorHolderRestamp := cacheBin(VendorHolderBinary)
 	holderInstall, holderWrites, holderRestamp := cacheBin(HolderBinary)
 	artifacts := []artifact{
-		{component: ComponentShim, name: "shim", fresh: fresh.shim, installed: d.deps.Bundle.Build, install: func() error {
+		{component: ComponentShim, name: "shim", fresh: fresh.shim, installed: func() (string, error) {
+			if targets.Shim != live.ShimMain() {
+				return buildid.File(targets.Shim)
+			}
+			return d.deps.Bundle.Build()
+		}, install: func() error {
 			// THE BUNDLE IS REPLACED ONLY WHILE NO SPAWN HOLDS IT: a spawn
 			// states the hash it read, and node must run those very bytes.
 			return d.deps.Bundle.Replace(func() error {
-				return in.file(s.ShimMain(), live.ShimMain(), shimStamps)
+				return in.file(s.ShimMain(), targets.Shim, shimStamps)
 			})
-		}, writes: livePaths(live.ShimMain(), shimStamps), bundle: true,
+		}, writes: livePaths(targets.Shim, shimStamps), bundle: true,
 			restamp: func() error { return in.stamps(shimStamps) }},
-		{component: ComponentWebapp, name: "webapp", fresh: fresh.webapp, installed: func() (string, error) { return buildid.Webapp(live.WebappDist()) }, install: func() error {
-			return in.dir(s.WebappDist(), live.WebappDist())
-		}, writes: []string{live.WebappDist()}, tree: true,
+		{component: ComponentWebapp, name: "webapp", fresh: fresh.webapp, installed: func() (string, error) { return buildid.Webapp(targets.Webapp) }, install: func() error {
+			return in.dir(s.WebappDist(), targets.Webapp)
+		}, writes: []string{targets.Webapp}, tree: true,
 			restamp: func() error { return in.stamps(webappStamps) }},
-		{component: ComponentDaemon, name: "daemon", fresh: fresh.daemon, installed: func() (string, error) { return buildid.Binary(live.DaemonBin()) }, install: func() error {
-			return in.file(s.DaemonBin(), live.DaemonBin(), daemonStamps)
-		}, writes: livePaths(live.DaemonBin(), daemonStamps),
+		{component: ComponentDaemon, name: "daemon", fresh: fresh.daemon, installed: func() (string, error) { return buildid.Binary(targets.Daemon) }, install: func() error {
+			return in.file(s.DaemonBin(), targets.Daemon, daemonStamps)
+		}, writes: livePaths(targets.Daemon, daemonStamps),
 			restamp: func() error { return in.stamps(daemonStamps) }},
 		{component: ComponentStore, name: buildreport.ServiceStore, fresh: fresh.store, installed: func() (string, error) {
 			return buildid.Binary(live.CacheBinPath(buildreport.ServiceStore))
@@ -1124,6 +1142,28 @@ func (d *Deployer) install(ctx context.Context, s Staged, fresh builds, nonce st
 		}
 		d.deps.HotReload.ArtifactInstalled(hotReloadService(a.component), !a.rider, previous, true)
 	}
+	return d.moveTo(targets, prev)
+}
+
+// moveTo has the daemon serve and spawn from TARGETS, where the install just
+// put every artifact, keeping the way back for a rollback. The record moves
+// only while no spawn holds the bundle, so a spawn never hashes one bundle and
+// runs another.
+func (d *Deployer) moveTo(targets layout.Places, prev *previous) error {
+	live := d.deps.Live
+	movedDaemon := targets.Daemon != live.DaemonBin()
+	var undo func() error
+	err := d.deps.Bundle.Replace(func() error {
+		var moveErr error
+		undo, moveErr = live.Places.MoveTo(targets)
+		return moveErr
+	})
+	fields := dlog.Context{"daemon": targets.Daemon, "shim": targets.Shim, "webapp": targets.Webapp}
+	if err != nil {
+		d.log.Error(opInstall, "the installed artifacts' new places could not be recorded; the daemon keeps running from the old ones", dlog.WithCause(fields, err))
+		return &InstallFailed{Component: ComponentDaemon, Detail: err.Error()}
+	}
+	prev.undoMove, prev.movedDaemon = undo, movedDaemon
 	return nil
 }
 
@@ -1200,6 +1240,21 @@ func (d *Deployer) services(ctx context.Context, fresh builds, prev *previous) (
 	for i, sv := range d.standalones {
 		build := fresh.standalone[sv.Component]
 		if !d.serviceStale(sv.Component, sv.Service, build) {
+			if sv.ReadsLayout {
+				changed, err := d.deps.Services.ApplyDefinition(ctx, sv)
+				if changed {
+					prev.restartedStandalone(sv.Component)
+				}
+				if err != nil {
+					d.log.Error(opDecide, "the service's definition could not be applied", dlog.WithCause(dlog.Context{"component": string(sv.Component)}, err))
+					return outcomes(), &ServiceRestartFailed{Component: sv.Component, Detail: err.Error()}
+				}
+				if changed {
+					standalone[i].Kind = Restarted
+					d.deps.HotReload.ServiceRestarted(hotReloadService(sv.Component))
+					continue
+				}
+			}
 			d.deps.HotReload.ServiceCurrent(hotReloadService(sv.Component))
 			continue
 		}
@@ -1389,10 +1444,12 @@ func (d *Deployer) elisp(fresh builds) Outcome {
 // stale daemon is HANDED OVER, and its successor takes the shims and the
 // webviews onto the fresh build; otherwise each stale shim goes to the bounce
 // registry and each stale webview is told to reload.
-func (d *Deployer) daemonShimWebapp(ctx context.Context, staged Staged, fresh builds, ask deployapi.Ask) ([]Outcome, error) {
+func (d *Deployer) daemonShimWebapp(ctx context.Context, staged Staged, fresh builds, movedDaemon bool, ask deployapi.Ask) ([]Outcome, error) {
 	force := ask.Force
 	daemon := Outcome{Component: ComponentDaemon, Build: fresh.daemon, Kind: UpToDate}
-	if fresh.daemon != d.deps.DaemonBuild {
+	// A DAEMON BINARY THAT MOVED IS HANDED OVER TOO, even with the same build,
+	// so the daemon serving is the one installed where the layout names it.
+	if fresh.daemon != d.deps.DaemonBuild || movedDaemon {
 		// THE FRESH BINARY IS ASKED WHICH LAYOUT IT WRITES before anything is
 		// decided. A handover's successor may carry the state forward only by
 		// ADDITIVE steps (wsm.OpenJoining); a layout change it cannot make is

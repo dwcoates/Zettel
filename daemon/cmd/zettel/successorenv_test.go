@@ -1,17 +1,20 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
 
-	"zettel/daemon/internal/checkout"
 	"zettel/daemon/internal/userenv"
 	"zettel/shared/dlog"
 )
 
 // hotspotManifest is a requirements manifest (paths.RequirementsManifest)
 // that declares the hotspot setting.
+// at answers a manifest path as a spawn asks for it.
+func at(path string) func() (string, error) { return func() (string, error) { return path, nil } }
+
 func hotspotManifest(t *testing.T) string {
 	t.Helper()
 	manifest := filepath.Join(t.TempDir(), "requirements.json")
@@ -55,7 +58,7 @@ func TestSuccessorEnvironRecordsEachSettingItChanges(t *testing.T) {
 	log := dlog.NewTestLogger()
 
 	// Act
-	env, err := successorEnviron(envFileRecord(t, envFile), hotspotManifest(t), log)()
+	env, err := successorEnviron(envFileRecord(t, envFile), at(hotspotManifest(t)), log)()
 
 	// Assert
 	if err != nil {
@@ -80,7 +83,7 @@ func TestSuccessorEnvironRecordsAnUnreadableEnvFileAtError(t *testing.T) {
 	log := dlog.NewTestLogger()
 
 	// Act
-	env, err := successorEnviron(envFileRecord(t, gone), hotspotManifest(t), log)()
+	env, err := successorEnviron(envFileRecord(t, gone), at(hotspotManifest(t)), log)()
 
 	// Assert
 	if err == nil || env != nil {
@@ -98,7 +101,7 @@ func TestSuccessorEnvironRecordsAnUnusableRecordAtError(t *testing.T) {
 	log := dlog.NewTestLogger()
 
 	// Act
-	env, err := successorEnviron(record, hotspotManifest(t), log)()
+	env, err := successorEnviron(record, at(hotspotManifest(t)), log)()
 
 	// Assert
 	if err == nil || env != nil {
@@ -123,10 +126,26 @@ func TestSuccessorEnvironReadsTheManifestOfTheRealModuleRoot(t *testing.T) {
 	}
 
 	// Act
-	_, err = successorEnviron(envFileRecord(t, envFile), checkout.RequirementsManifest(moduleRoot), dlog.NewTestLogger())()
+	_, err = successorEnviron(envFileRecord(t, envFile), paths{Checkout: moduleRoot}.manifestNow, dlog.NewTestLogger())()
 
 	// Assert
 	if err != nil {
 		t.Fatalf("successorEnviron over the real module root = %v, want the manifest read", err)
+	}
+}
+
+// A spawn finds the manifest through the layout, and one that cannot spawns
+// nothing.
+func TestASpawnWithNoFindableManifestSpawnsNothing(t *testing.T) {
+	// Arrange
+	log := dlog.NewTestLogger()
+	lost := func() (string, error) { return "", errors.New("no layout") }
+
+	// Act
+	env, err := successorEnviron(envFileRecord(t, filepath.Join(t.TempDir(), "env")), lost, log)()
+
+	// Assert
+	if err == nil || env != nil {
+		t.Fatalf("successorEnviron = %v, %v; want the failure and no environment", env, err)
 	}
 }

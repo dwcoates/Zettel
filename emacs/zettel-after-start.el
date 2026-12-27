@@ -30,6 +30,7 @@
 (declare-function native-elisp-load "comp.c" (filename &optional late-load))
 (declare-function zettel-home "home" (&optional path))
 (declare-function zettel-prepared-current "zettel-prepared" ())
+(declare-function zettel-prepared-source "zettel-prepared" (area name))
 
 (defconst zettel-after-start-pause-seconds 0.05
   "Seconds between two libraries, for the editor to take what is typed.")
@@ -145,8 +146,8 @@ Every start would prepare again otherwise, and none would say so."
          :name "zettel-prepare" :buffer buffer
          :command (list "nice" "-n" "10" (expand-file-name invocation-name invocation-directory)
                         "--init-directory" (zettel-home "emacs") "--batch"
-                        "--load" (expand-file-name "emacs/early-init.el" zettel-init-checkout)
-                        "--load" (expand-file-name "emacs/zettel-prepare.el" zettel-init-checkout)
+                        "--load" (zettel-prepared-source "emacs_init" "early-init.el")
+                        "--load" (zettel-prepared-source "emacs_init" "zettel-prepare.el")
                         "--eval" "(zettel-prepare-command)")
          :connection-type 'pipe :noquery t :sentinel #'zettel-after-start--prepared)
       (error

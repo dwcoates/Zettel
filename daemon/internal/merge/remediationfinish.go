@@ -15,6 +15,7 @@ import (
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
+	"zettel/shared/layout"
 	"zettel/shared/stateroot"
 
 	"zettel/daemon/internal/lifecycleconfig"
@@ -92,10 +93,6 @@ const (
 	RemediationGateLanded  = "landed"
 	RemediationGateGivenUp = "given_up"
 )
-
-// landDirectScript is the direct landing's script, relative to Zettel's
-// module root.
-const landDirectScript = "bin/land-direct.sh"
 
 // landDirectUnrecorded is land-direct.sh's exit for a landing the daemon did
 // not record (lib-land-record.sh's LAND_RECORD_UNRECORDED): the branch HAS
@@ -1244,7 +1241,11 @@ func (o *orchestrator) remediationLand(ctx context.Context, r *finishRun, f depl
 	refusal := ""
 	err = r.carry(ctx, actLanding, func() error {
 		var err error
-		script := &repoconfigv1.HookScript{Path: filepath.Join(filepath.Dir(o.deps.PromptsDir), landDirectScript)}
+		landDirect, err := layout.SourcePath(o.deps.CheckoutRoot, layout.LandDirectScript)
+		if err != nil {
+			return err
+		}
+		script := &repoconfigv1.HookScript{Path: landDirect}
 		argv := append(lifecycleconfig.ScriptArgv(target.repoRoot, script), "--gated-at", f.GatedHead)
 		argv = append(append(argv, major...), target.repoRoot, line, record.Branch)
 		refusal, err = o.landBranch(ctx, r, f, record, target.repoRoot, before, lock, argv, logPath, fields)

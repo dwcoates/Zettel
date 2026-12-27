@@ -140,7 +140,7 @@
         "--state-dir",
         "{state}",
         "--prompts-dir",
-        "{module}/prompts",
+        "{layout:prompts}",
         "--metrics-root",
         "{zettel}/metrics"
       ],
@@ -290,7 +290,7 @@
         "--state-dir",
         "{state}",
         "--prompts-dir",
-        "{module}/prompts",
+        "{layout:prompts}",
         "--metrics-root",
         "{zettel}/metrics"
       ],

@@ -194,7 +194,7 @@ func TestResolvePathsTakesTheLockDirectoryFromSessionlock(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange.
-			t.Setenv("ZETTEL_CHECKOUT", "/repo")
+			t.Setenv("ZETTEL_CHECKOUT", layoutCheckout(t))
 			t.Setenv(sessionlock.RunDirEnv, tt.env)
 
 			// Act.
@@ -392,7 +392,7 @@ func TestSlackChannelSubdomain(t *testing.T) {
 
 func TestResolvePathsNamesTheRequirementsManifestAtTheModuleRoot(t *testing.T) {
 	// Arrange
-	root := filepath.FromSlash("/repo")
+	root := layoutCheckout(t)
 	t.Setenv("ZETTEL_CHECKOUT", root)
 	t.Setenv(sessionlock.RunDirEnv, "/tmp/locks")
 
@@ -837,7 +837,7 @@ func TestTheClassifierPromptUpdaterRewritesTheDaemonsOwnPromptsDirectory(t *test
 		}
 	}
 	git := &committingGit{}
-	at := paths{Checkout: t.TempDir(), WebappDist: t.TempDir(), VocabDir: t.TempDir(), PromptsDir: dir}
+	at := paths{Checkout: t.TempDir(), VocabDir: t.TempDir(), PromptsDir: prompts.Fixed(dir)}
 	var held []string
 	hold := func(_ context.Context, dir string) (func(), error) {
 		held = append(held, dir)
@@ -895,7 +895,7 @@ func TestDeployStamp(t *testing.T) {
 			tt.arrange(t, path)
 
 			// Act
-			got, err := deployStamp(path)()
+			got, err := deployStamp(func() string { return path })()
 
 			// Assert
 			if tt.wantErr != "" {

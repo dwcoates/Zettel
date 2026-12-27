@@ -3753,7 +3753,7 @@ func newHarness(t *testing.T, opts ...option) *harness {
 		Withheld:             h.Withheld.of,
 		StallBeat:            h.StallBeat,
 		Pages:                h.Pages,
-		WebappDist:           dist,
+		WebappDist:           func() string { return dist },
 		ImageOrigin:          http.NotFoundHandler(),
 		ChessBoards:          h.ChessBoards,
 		Latencies:            h.Latencies,

@@ -172,8 +172,12 @@ func TestAOneShotCarriesTheDaemonsDirectiveNotItsRepositorys(t *testing.T) {
 	v := f.verbs.(*verbs)
 	repository := prompts.Source{Dir: "/repo/.zettel/prompts", Kind: prompts.SourceRepository, RepositoryRoot: "/repo"}
 	daemons := v.load
-	v.load = func(dir, name string) (prompts.Prompt, error) {
-		if dir == repository.Dir && name == BriefOneShotCompletionDirective {
+	v.load = func(dir prompts.Dir, name string) (prompts.Prompt, error) {
+		at, err := dir()
+		if err != nil {
+			return prompts.Prompt{}, err
+		}
+		if at == repository.Dir && name == BriefOneShotCompletionDirective {
 			return prompts.Prompt{Name: name, Body: "file a report in the ledger."}, nil
 		}
 		return daemons(dir, name)

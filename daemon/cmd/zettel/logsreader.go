@@ -3,8 +3,8 @@ package main
 import (
 	"context"
 	"fmt"
-	"path/filepath"
 	"time"
+	"zettel/shared/layout"
 
 	"zettel/daemon/internal/merge"
 	"zettel/shared/dlog"
@@ -62,8 +62,11 @@ type lineRunner interface {
 // read that fails, times out or prints no records is an error: the intake's
 // facts are never a guess.
 func logsReader(runner lineRunner, moduleRoot string, log dlog.Logger) merge.LogReader {
-	script := filepath.Join(moduleRoot, "bin", "logs.sh")
 	return func(ctx context.Context, repoDir string, since, until time.Time, expected int64) ([]merge.LogRecord, error) {
+		script, err := layout.SourcePath(moduleRoot, layout.LogsScript)
+		if err != nil {
+			return nil, fmt.Errorf("zettel: find the log reader: %w", err)
+		}
 		bound := logsReadBound(expected)
 		argv := []string{script, "--all", "--json", "--level", "warn",
 			"--since", since.UTC().Format(time.RFC3339Nano), "--until", until.UTC().Format(time.RFC3339Nano)}

@@ -35,6 +35,7 @@ the header Emacs looks for.  BODY's loads leave the load history as it stood."
             (zettel-test-prepared-loaded nil))
        (ignore checkout)
        (make-directory (zettel-prepared-directory) t)
+       (zettel-workspace-test--write-layout checkout)
        (pcase-dolist (`(,name . ,text) ,files)
          (let ((file (expand-file-name name dir)))
            (make-directory (file-name-directory file) t)
@@ -130,7 +131,7 @@ CHANGES are properties to give another value."
         (ert-info ((format "the home %s" named))
           (should (equal (zettel-prepared-directory) (concat home "emacs/prepared/")))
           (setq zettel-prepared--index '(:directory "7-x"))
-          (zettel-prepared-load "lisp/zt.el")
+          (zettel-prepared-load "elisp" "zt.el")
           (should (equal zettel-test-prepared-loaded '(prepared)))
           (should (assoc (concat checkout "lisp/zt.el") load-history)))))))
 
@@ -139,9 +140,9 @@ CHANGES are properties to give another value."
   (zettel-test-prepared--with-files
       '(("checkout/lisp/zt.el" . "(push 'source zettel-test-prepared-loaded)")
         ("home/emacs/prepared/7-x/zt.elc" . "(push 'prepared zettel-test-prepared-loaded)"))
-    (zettel-prepared-load "lisp/zt.el")
+    (zettel-prepared-load "elisp" "zt.el")
     (setq zettel-prepared--index '(:directory "7-x"))
-    (zettel-prepared-load "lisp/zt.el")
+    (zettel-prepared-load "elisp" "zt.el")
     (should (equal zettel-test-prepared-loaded '(prepared source)))))
 
 (ert-deftest zettel-test-prepared-load-leaves-a-file-known-by-its-source ()
@@ -152,7 +153,7 @@ CHANGES are properties to give another value."
     (setq zettel-prepared--index '(:directory "7-x"))
     (unwind-protect
         (progn
-          (zettel-prepared-load "lisp/zt.el")
+          (zettel-prepared-load "elisp" "zt.el")
           (should (equal (symbol-file 'zettel-test-prepared-from-zt 'defun) (concat checkout "lisp/zt.el")))
           (should-not (assoc (zettel-prepared-file "zt.elc") load-history)))
       (fmakunbound 'zettel-test-prepared-from-zt))))

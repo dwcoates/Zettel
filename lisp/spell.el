@@ -77,6 +77,7 @@
 
 ;; Every log call is a log-site macro (log-site.el), needed where this
 ;; file is expanded; loader.el loads it first.
+(require 'checkout-layout)
 (require 'log-site)
 (require 'home)
 
@@ -119,10 +120,9 @@ after it."
 (defconst zettel-workspace--spell-requirement-id "spell-dictionary"
   "The id of the manifest entry that installs the composer's dictionary.")
 
-(defconst zettel-workspace--spell-manifest
-  (expand-file-name "requirements.json"
-                    (file-name-directory (or load-file-name buffer-file-name)))
-  "The Emacs layer's requirement manifest, which declares the dictionary.")
+(defun zettel-workspace--spell-manifest ()
+  "Return the Emacs layer's requirement manifest, which declares the dictionary."
+  (expand-file-name "requirements.json" (zettel-checkout-source "elisp")))
 
 ;;;; ---- The dictionary, as the manifest declares it ----------------------
 
@@ -149,7 +149,7 @@ of every file it installs, and NAME the hunspell dictionary name, the one
 `.aff' file's name without its extension.  An entry that installs no
 `.aff', more than one, or no `.dic' of the same name is not a hunspell
 dictionary, which is a broken manifest and is signalled, on WS's log."
-  (let* ((manifest (or manifest zettel-workspace--spell-manifest))
+  (let* ((manifest (or manifest (zettel-workspace--spell-manifest)))
          (entry (zettel-workspace--spell-manifest-entry ws manifest))
          (dir (zettel-home (gethash "dest" entry)))
          (names (mapcar (lambda (f) (gethash "to" f)) (gethash "files" entry)))

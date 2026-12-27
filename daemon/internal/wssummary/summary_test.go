@@ -173,7 +173,7 @@ func newHarness(t *testing.T) *harness {
 	dir := t.TempDir()
 	writeBrief(t, dir, "<!-- used by: test; placeholders: none -->\nset your summary\n")
 	h := &harness{store: newFakeStore(), topbar: &fakeTopbar{}, footer: &fakeFooter{}, log: dlog.NewTestLogger(), dir: dir}
-	h.k = New(Deps{Store: h.store, Topbar: h.topbar, Footer: h.footer, PromptsDir: dir, Log: h.log})
+	h.k = New(Deps{Store: h.store, Topbar: h.topbar, Footer: h.footer, PromptsDir: prompts.Fixed(dir), Log: h.log})
 	return h
 }
 
@@ -631,7 +631,7 @@ func TestNoteIsTheBriefMetaWrappedAsOwedNoteAppendsIt(t *testing.T) {
 	}
 
 	// Act
-	note, err := Note(h.dir)
+	note, err := Note(prompts.Fixed(h.dir))
 
 	// Assert
 	if err != nil || note != prompts.Wrap("\n\nset your summary") {
@@ -647,7 +647,7 @@ func TestNoteWithAMissingBriefIsTheBriefsFailure(t *testing.T) {
 	dir := t.TempDir()
 
 	// Act
-	note, err := Note(dir)
+	note, err := Note(prompts.Fixed(dir))
 
 	// Assert
 	if err == nil || note != "" || !strings.Contains(err.Error(), BriefOwed) {
@@ -682,13 +682,13 @@ func TestNewRefusesAMissingCollaborator(t *testing.T) {
 	}{
 		{name: "store", blank: func(d *Deps) { d.Store = nil }},
 		{name: "topbar", blank: func(d *Deps) { d.Topbar = nil }},
-		{name: "prompts dir", blank: func(d *Deps) { d.PromptsDir = "" }},
+		{name: "prompts dir", blank: func(d *Deps) { d.PromptsDir = prompts.Fixed("") }},
 		{name: "log", blank: func(d *Deps) { d.Log = nil }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			deps := Deps{Store: newFakeStore(), Topbar: &fakeTopbar{}, PromptsDir: "p", Log: dlog.NewTestLogger()}
+			deps := Deps{Store: newFakeStore(), Topbar: &fakeTopbar{}, PromptsDir: prompts.Fixed("p"), Log: dlog.NewTestLogger()}
 			tt.blank(&deps)
 
 			// Act, Assert

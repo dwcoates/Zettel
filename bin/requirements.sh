@@ -164,9 +164,8 @@ THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 # shellcheck source=lib-signing.sh
 . "$THIS_DIR/lib-signing.sh"
 MODULE_DIR="${ZETTEL_REQUIREMENTS_ROOT:-$(cd "$THIS_DIR/.." && pwd -P)}"
-ROOT_MANIFEST="$MODULE_DIR/requirements.json"
 SYSTEM_OPENSSL="${ZETTEL_REQUIREMENTS_OPENSSL:-/usr/bin/openssl}"
-BUILD_FRONTEND="${ZETTEL_REQUIREMENTS_BUILD:-$MODULE_DIR/bin/build-frontend.sh}"
+BUILD_FRONTEND="${ZETTEL_REQUIREMENTS_BUILD:-}"
 # DEFAULT_CONFIG_ROOT is the Claude config root every session runs under unless
 # its workspace is routed to the work account's (claude_config_roots).
 # ZETTEL_DEFAULT_CONFIG_DIR names another, for an install whose sessions run
@@ -361,8 +360,18 @@ packages() {
 . "$THIS_DIR/lib-worktrees.sh"
 # shellcheck source=lib-service.sh
 . "$THIS_DIR/lib-service.sh"
+# shellcheck source=lib-layout.sh
+. "$THIS_DIR/lib-layout.sh"
 # shellcheck source=lib-emacs.sh
 . "$THIS_DIR/lib-emacs.sh"
+
+# build_frontend TARGET...: run the build, where the layout names it now unless
+# the environment names another.
+build_frontend() {
+  local script="$BUILD_FRONTEND"
+  [ -n "$script" ] || script="$(zettel_source "$MODULE_DIR" build_script)" || return 1
+  "$script" "$@"
+}
 SERVICE_PLATFORM="$THIS_PLATFORM"
 
 # The repository's MAIN worktree. A skill link must never point into a linked
@@ -451,6 +460,7 @@ load_manifests() {
     err "load: jq is not installed, and every manifest is read with it; macOS 15 and later ship /usr/bin/jq, else install it (brew install jq) and re-run"
     exit 2
   fi
+  ROOT_MANIFEST="$(zettel_source "$MODULE_DIR" requirements_manifest)" || exit 2
   [ -f "$ROOT_MANIFEST" ] || { err "load: no root manifest at $ROOT_MANIFEST"; exit 2; }
   local rel loaded line
   local files=("$ROOT_MANIFEST")
@@ -1876,7 +1886,7 @@ install_socket_holder() {
   fi
   # launchd and systemd create the held sockets, never the directory they sit in.
   mkdir -p "$ZETTEL_DIR/bin" "$ZETTEL_DIR/log" "$ZETTEL_DIR/sock"
-  "$BUILD_FRONTEND" sockethold
+  build_frontend sockethold
   while IFS=$'\t' read -r path name; do
     mkdir -p "$(dirname "$path")"
     holder_render "$e" "$name" >"$path"
@@ -2318,7 +2328,8 @@ install_env_file() {
 # (claude_config_roots), `{metrics-port}` the port of this install's metrics
 # store (zettel_metrics_port), and `{module}` this Zettel module's directory
 # (MODULE_DIR), for a service that reads a file the checkout ships (the
-# Watcher's prompts).
+# Watcher's prompts); and `{layout:NAME}` where the checkout's layout puts its
+# source NAME, so a service is re-pointed when a landing moves what it reads.
 expand_placeholders() {
   local arg="$1" out="" name
   if [[ "$arg" == *"{claude-config-roots}"* ]]; then
@@ -2336,6 +2347,12 @@ expand_placeholders() {
   arg="${arg//\{state\}/$STATE_DIR}"
   arg="${arg//\{module\}/$MODULE_DIR}"
   arg="${arg//\{metrics-port\}/$METRICS_PORT}"
+  local layout_name layout_at layout_re='[{]layout:([a-z_]+)[}]'
+  while [[ "$arg" =~ $layout_re ]]; do
+    layout_name="${BASH_REMATCH[1]}"
+    layout_at="$(zettel_source "$MODULE_DIR" "$layout_name")" || { err "expand: $arg names {layout:$layout_name}, and the layout does not"; return 1; }
+    arg="${arg//\{layout:$layout_name\}/$layout_at}"
+  done
   while [[ "$arg" == *"{brew"* ]]; do
     out="$out${arg%%\{brew*}"
     arg="${arg#*\{brew}"
@@ -2764,7 +2781,7 @@ cmd_ensure_service() {
       say "ensure-service: $binary is installed; nothing was built"
     else
       mkdir -p "$ZETTEL_DIR/bin"
-      "$BUILD_FRONTEND" "$(field "$e" .build_target)" || { err "ensure-service: $(field "$e" .id): building $(field "$e" .build_target) failed"; return 1; }
+      build_frontend "$(field "$e" .build_target)" || { err "ensure-service: $(field "$e" .id): building $(field "$e" .build_target) failed"; return 1; }
       say "ensure-service: built $(field "$e" .build_target) into $binary"
     fi
   fi
@@ -2816,7 +2833,7 @@ install_service() {
     fi
   else
     mkdir -p "$ZETTEL_DIR/bin"
-    "$BUILD_FRONTEND" "$(field "$e" .build_target)"
+    build_frontend "$(field "$e" .build_target)"
   fi
   write_service_definition "$e"
   # The service manager reads the definition just written, keeps the service

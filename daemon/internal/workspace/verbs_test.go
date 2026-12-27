@@ -52,7 +52,7 @@ func TestNewRefusesEveryMissingCollaborator(t *testing.T) {
 		{name: "no ownership probe", strip: func(d *Deps) { d.Ownership = nil }},
 		{name: "no summary restorer", strip: func(d *Deps) { d.Summaries = nil }},
 		{name: "no served-card store", strip: func(d *Deps) { d.Cards = nil }},
-		{name: "no prompts directory", strip: func(d *Deps) { d.PromptsDir = "" }},
+		{name: "no prompts directory", strip: func(d *Deps) { d.PromptsDir = nil }},
 		{name: "no home directory", strip: func(d *Deps) { d.HomeDir = "" }},
 		{name: "a relative home directory", strip: func(d *Deps) { d.HomeDir = "home/me" }},
 		{name: "no library directory", strip: func(d *Deps) { d.LibraryDir = "" }},

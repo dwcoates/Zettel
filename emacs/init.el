@@ -19,6 +19,7 @@
 (defvar zettel-init-checkout)
 (defvar server-name)
 (defvar zettel-workspace-env-file)
+(declare-function zettel-checkout-source "checkout-layout" (name &optional root))
 (declare-function server-running-p "server" (&optional name))
 (declare-function zettel-env-load "zettel-env" (file))
 (declare-function zettel-home "home" (&optional path))
@@ -27,8 +28,9 @@
 (declare-function zettel-packages-activate "zettel-packages" (manifest dir &optional autoloads))
 (declare-function zettel-prepared-file "zettel-prepared" (name))
 (declare-function zettel-prepared-finish "zettel-prepared" ())
-(declare-function zettel-prepared-load "zettel-prepared" (source))
+(declare-function zettel-prepared-load "zettel-prepared" (area name))
 (declare-function zettel-prepared-open "zettel-prepared" ())
+(declare-function zettel-prepared-source "zettel-prepared" (area name))
 (declare-function zettel-user-config-load "user-config" (name))
 (declare-function zettel-user-config-report "user-config" ())
 (declare-function zettel-user-config-try "user-config" (name read))
@@ -48,14 +50,14 @@ limit is known for this file's own.")
 
 (unwind-protect
     (progn
-      (load (expand-file-name "emacs/zettel-prepared.el" zettel-init-checkout) nil 'nomessage 'nosuffix)
+      (load (expand-file-name "zettel-prepared.el" (zettel-checkout-source "emacs_init" zettel-init-checkout)) nil 'nomessage 'nosuffix)
       (zettel-prepared-open)
       (unwind-protect
           (progn
-            (zettel-prepared-load "lisp/log-site.el")
-            (zettel-prepared-load "lisp/user-config.el")
-            (zettel-prepared-load "emacs/zettel-env.el")
-            (zettel-prepared-load "emacs/zettel-packages.el")
+            (zettel-prepared-load "elisp" "log-site.el")
+            (zettel-prepared-load "elisp" "user-config.el")
+            (zettel-prepared-load "emacs_init" "zettel-env.el")
+            (zettel-prepared-load "emacs_init" "zettel-packages.el")
 
             ;; The environment.  Each new daemon reads the same file, whose default
             ;; place this is (daemon.el).
@@ -64,12 +66,12 @@ limit is known for this file's own.")
 
             ;; The packages.
             (let ((dir (zettel-home "emacs/packages")))
-              (zettel-packages-activate (expand-file-name "emacs/packages.json" zettel-init-checkout) dir
+              (zettel-packages-activate (zettel-prepared-source "emacs_init" "packages.json") dir
                                         (zettel-prepared-file "autoloads.elc"))
               (zettel-user-config-try "packages.json" (lambda (file) (zettel-packages-activate file dir))))
 
             ;; The defaults.
-            (zettel-prepared-load "emacs/zettel-defaults.el")
+            (zettel-prepared-load "emacs_init" "zettel-defaults.el")
 
             ;; `emacsclient' reaches this Emacs by the name of its install.  Started
             ;; before the user's files and Zettel, so an Emacs one of them broke still

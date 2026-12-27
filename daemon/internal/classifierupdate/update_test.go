@@ -139,7 +139,7 @@ func newFixture(t *testing.T, files Files) *fixture {
 	if files == nil {
 		files = OnDisk{}
 	}
-	u, err := New(f.runner, f.git, files, dir, f.holdCheckout, f.log)
+	u, err := New(f.runner, f.git, files, prompts.Fixed(dir), f.holdCheckout, f.log)
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -667,12 +667,12 @@ func TestNewRefusesAMissingDependency(t *testing.T) {
 		name string
 		make func() (*Updater, error)
 	}{
-		{name: "runner", make: func() (*Updater, error) { return New(nil, git, OnDisk{}, "/p", hold, log) }},
-		{name: "git", make: func() (*Updater, error) { return New(runner, nil, OnDisk{}, "/p", hold, log) }},
-		{name: "files", make: func() (*Updater, error) { return New(runner, git, nil, "/p", hold, log) }},
-		{name: "prompts dir", make: func() (*Updater, error) { return New(runner, git, OnDisk{}, "", hold, log) }},
-		{name: "hold", make: func() (*Updater, error) { return New(runner, git, OnDisk{}, "/p", nil, log) }},
-		{name: "log", make: func() (*Updater, error) { return New(runner, git, OnDisk{}, "/p", hold, nil) }},
+		{name: "runner", make: func() (*Updater, error) { return New(nil, git, OnDisk{}, prompts.Fixed("/p"), hold, log) }},
+		{name: "git", make: func() (*Updater, error) { return New(runner, nil, OnDisk{}, prompts.Fixed("/p"), hold, log) }},
+		{name: "files", make: func() (*Updater, error) { return New(runner, git, nil, prompts.Fixed("/p"), hold, log) }},
+		{name: "prompts dir", make: func() (*Updater, error) { return New(runner, git, OnDisk{}, nil, hold, log) }},
+		{name: "hold", make: func() (*Updater, error) { return New(runner, git, OnDisk{}, prompts.Fixed("/p"), nil, log) }},
+		{name: "log", make: func() (*Updater, error) { return New(runner, git, OnDisk{}, prompts.Fixed("/p"), hold, nil) }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

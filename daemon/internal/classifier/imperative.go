@@ -7,6 +7,7 @@ import (
 
 	"zettel/shared/envc"
 	"zettel/shared/headless"
+	"zettel/shared/prompts"
 )
 
 // BriefImperative is the imperative question's brief, read from the prompts
@@ -62,7 +63,7 @@ var interrogativeOpeners = []string{
 
 // NewImperative builds the real judge: a headless vendor run, refused by guard
 // when vendor calls are forbidden.
-func NewImperative(guard envc.VendorGuard, runner headless.Runner, promptsDir string) ImperativeJudge {
+func NewImperative(guard envc.VendorGuard, runner headless.Runner, promptsDir prompts.Dir) ImperativeJudge {
 	return &vendorImperativeJudge{newVendorRun(guard, runner, promptsDir)}
 }
 

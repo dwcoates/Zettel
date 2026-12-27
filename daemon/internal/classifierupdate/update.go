@@ -156,7 +156,7 @@ type Updater struct {
 	headless   headless.Runner
 	git        Git
 	files      Files
-	promptsDir string
+	promptsDir prompts.Dir
 	hold       Hold
 	log        dlog.Logger
 	// running is held for an update's whole length. TryLock, never Lock: a
@@ -166,7 +166,7 @@ type Updater struct {
 
 // New builds an Updater over the brief in promptsDir. Every dependency is
 // required.
-func New(runner headless.Runner, git Git, files Files, promptsDir string, hold Hold, log dlog.Logger) (*Updater, error) {
+func New(runner headless.Runner, git Git, files Files, promptsDir prompts.Dir, hold Hold, log dlog.Logger) (*Updater, error) {
 	switch {
 	case runner == nil:
 		return nil, errors.New("classifierupdate: no headless runner")
@@ -174,7 +174,7 @@ func New(runner headless.Runner, git Git, files Files, promptsDir string, hold H
 		return nil, errors.New("classifierupdate: no git")
 	case files == nil:
 		return nil, errors.New("classifierupdate: no files")
-	case promptsDir == "":
+	case promptsDir == nil:
 		return nil, errors.New("classifierupdate: no prompts directory")
 	case hold == nil:
 		return nil, errors.New("classifierupdate: no hold on the checkout")
@@ -188,14 +188,20 @@ func New(runner headless.Runner, git Git, files Files, promptsDir string, hold H
 // is the contract's answer and is recorded here, once; any other error is a
 // failure outside the contract, recorded by the rpc that surfaces it.
 func (u *Updater) Update(ctx context.Context, req Request) (Result, error) {
-	path := prompts.Path(u.promptsDir, classifier.BriefRouting)
+	// Asked once, so the probe, the write and the commit are of one file even
+	// if a landing moves the corpus while the rewrite runs.
+	dir, err := u.promptsDir()
+	if err != nil {
+		return Result{}, fmt.Errorf("classifierupdate: find the prompts directory: %w", err)
+	}
+	path := prompts.Path(dir, classifier.BriefRouting)
 	log := u.log.With(dlog.Context{"path": path, "route": req.Example.Route.String()})
 	if !u.running.TryLock() {
 		return Result{}, refuse(log, dlog.LevelInfo, ArmInProgress, "another classifier update is already running", nil)
 	}
 	defer u.running.Unlock()
 
-	clean, err := u.git.PathClean(ctx, u.promptsDir, path)
+	clean, err := u.git.PathClean(ctx, dir, path)
 	if err != nil {
 		return Result{}, fmt.Errorf("classifierupdate: probe %s for uncommitted changes: %w", path, err)
 	}
@@ -238,7 +244,7 @@ func (u *Updater) Update(ctx context.Context, req Request) (Result, error) {
 
 	// THE CHECKOUT IS HELD FROM THE LAST READ TO THE COMMIT: a landing may be
 	// writing the same one.
-	release, err := u.hold(ctx, u.promptsDir)
+	release, err := u.hold(ctx, dir)
 	if err != nil {
 		return Result{}, fmt.Errorf("classifierupdate: hold the checkout of %s to write it: %w", path, err)
 	}
@@ -254,7 +260,7 @@ func (u *Updater) Update(ctx context.Context, req Request) (Result, error) {
 	if err := u.files.Write(path, []byte(rewritten)); err != nil {
 		return Result{}, fmt.Errorf("classifierupdate: write %s: %w", path, err)
 	}
-	sha, err := u.git.CommitPath(ctx, u.promptsDir, path, commitMessage(req.Instruction))
+	sha, err := u.git.CommitPath(ctx, dir, path, commitMessage(req.Instruction))
 	if err != nil {
 		if restoreErr := u.files.Write(path, original); restoreErr != nil {
 			return Result{}, fmt.Errorf("classifierupdate: the commit of %s failed (%v) and putting the file back failed too: %w",
@@ -276,7 +282,7 @@ func (u *Updater) compose(body string, req Request) (string, error) {
 		return "", fmt.Errorf("classifierupdate: the routing brief carries %s or %s, which the rewrite reserves for its slots",
 			slotOpen, slotClose)
 	}
-	brief, err := prompts.Load(u.promptsDir, BriefRewrite)
+	brief, err := u.promptsDir.Load(BriefRewrite)
 	if err != nil {
 		return "", fmt.Errorf("classifierupdate: read the %s brief: %w", BriefRewrite, err)
 	}

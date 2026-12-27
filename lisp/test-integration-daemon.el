@@ -442,13 +442,14 @@ ERT body `load-file-name' is already nil, so deriving it there would ask
 the test to know the path the module derives for itself.")
 
 (ert-deftest zettel-workspace-itest-daemon-command-defaults-to-the-module-binary ()
-  "`zettel-workspace-daemon-command' defaults to the module's own binary.
+  "With no command set, the daemon started is the module's own binary.
 A wrong default binary path would silently point cold start at nothing.
 This suite file lives in the same `lisp/' directory as daemon.el, so the
 root is derived here without the module's own notion of it."
-  (should (equal (default-value 'zettel-workspace-daemon-command)
-                 (list (expand-file-name "daemon/bin/zettel"
-                                         zettel-workspace-itest-daemon--module-root)))))
+  (let ((zettel-workspace-daemon-command nil))
+    (should (equal (zettel-workspace-daemon--base-command)
+                   (list (expand-file-name "daemon/bin/zettel"
+                                           zettel-workspace-itest-daemon--module-root))))))
 
 ;;;; ---- A build failure ----
 

@@ -5,6 +5,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"zettel/shared/layout"
+	"zettel/shared/layout/layouttest"
 )
 
 // TestRootEnvironmentOverrideWins verifies that a set ZETTEL_CHECKOUT
@@ -34,16 +37,13 @@ func TestRootEnvironmentOverrideWins(t *testing.T) {
 	}
 }
 
-// mark makes dir a checkout's root: it writes the marker file into it.
+// mark makes dir a checkout's root: it writes the layout file into it.
 func mark(t *testing.T, dir string) {
 	t.Helper()
-	file := filepath.Join(dir, filepath.FromSlash(marker))
-	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatalf("MkdirAll: %v", err)
 	}
-	if err := os.WriteFile(file, []byte("{}"), 0o644); err != nil {
-		t.Fatalf("WriteFile: %v", err)
-	}
+	layouttest.Write(t, dir)
 }
 
 // TestRootIsTheNearestMarkedAncestor verifies that the first directory above
@@ -77,62 +77,6 @@ func TestRootIsTheNearestMarkedAncestor(t *testing.T) {
 				t.Fatalf("Root() = (%q, %v), want %q", got, err, want)
 			}
 		})
-	}
-}
-
-// TestDerivedPaths verifies the three fixed paths joined beneath a root.
-func TestDerivedPaths(t *testing.T) {
-	root := filepath.FromSlash("/checkout")
-
-	tests := []struct {
-		name string
-		got  string
-		want string
-	}{
-		{name: "shim main", got: ShimMain(root), want: filepath.Join(root, "agent-shim", "claude", "shim", "dist", "main.js")},
-		{name: "webapp dist", got: WebappDist(root), want: filepath.Join(root, "webapp", "dist")},
-		{name: "prompts dir", got: PromptsDir(root), want: filepath.Join(root, "prompts")},
-		{name: "requirements manifest", got: RequirementsManifest(root), want: filepath.Join(root, "requirements.json")},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			// Act, Assert.
-			if tc.got != tc.want {
-				t.Fatalf("got %q, want %q", tc.got, tc.want)
-			}
-		})
-	}
-}
-
-// TestVocabDirIsBeneathTheProtoTree covers the one path the daemon cannot be
-// given a flag for: the render vocabulary is shared with every other system
-// and lives with the protos.
-func TestVocabDirIsBeneathTheProtoTree(t *testing.T) {
-	// Arrange
-	root := filepath.Join("/checkout")
-
-	// Act
-	got := VocabDir(root)
-
-	// Assert
-	if want := filepath.Join(root, "proto", "vocab"); got != want {
-		t.Fatalf("VocabDir = %q, want %q", got, want)
-	}
-}
-
-// TestShimBuildStampIsBesideTheCompiledEntryPoint covers the production source
-// of SHIM_BUILD_SHA: the stamp the shim's build chain writes next to its
-// bundle, which the daemon refuses to boot without.
-func TestShimBuildStampIsBesideTheCompiledEntryPoint(t *testing.T) {
-	// Arrange.
-	root := filepath.FromSlash("/checkout")
-
-	// Act.
-	got := ShimBuildStamp(root)
-
-	// Assert.
-	if want := filepath.Join(filepath.Dir(ShimMain(root)), ".built-sha"); got != want {
-		t.Fatalf("ShimBuildStamp() = %q, want %q", got, want)
 	}
 }
 
@@ -215,7 +159,7 @@ func TestResolveRootRefusesWhenNothingNamesACheckout(t *testing.T) {
 			if err == nil {
 				t.Fatalf("resolveRoot() = %q, want a refusal rather than a guessed root", got)
 			}
-			for _, want := range append([]string{exePath, marker, Env}, tt.mentions...) {
+			for _, want := range append([]string{exePath, layout.File, Env}, tt.mentions...) {
 				if !strings.Contains(err.Error(), want) {
 					t.Fatalf("err = %v, want it to name %q", err, want)
 				}

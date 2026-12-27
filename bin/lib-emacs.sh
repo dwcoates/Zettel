@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
-# lib-emacs.sh — running Zettel's Emacs on Zettel's own init directory, emacs/.
-# Needs lib-home.sh.
+# lib-emacs.sh — running Zettel's Emacs on Zettel's own init directory, the
+# layout's emacs_init. Needs lib-home.sh and lib-layout.sh.
 
 # emacs_batch EMACS ARGS...: run EMACS with ARGS and no window, configuration
 # or question, writing whatever it keeps under Zettel's home and never into
@@ -17,19 +17,21 @@ emacs_batch() {
 # does ahead what every start of EMACS on the checkout MODULE repeats. Without
 # -Q, so its load path is the one an editor starts with.
 emacs_start() {
-    local home
+    local home init
     home="$(zettel_home)" || return
-    "$1" --init-directory "$home/emacs" --batch --load "$2/emacs/early-init.el" \
-        --load "$2/emacs/zettel-prepare.el" --eval "($3)" </dev/null
+    init="$(zettel_source "$2" emacs_init)" || return
+    "$1" --init-directory "$home/emacs" --batch --load "$init/early-init.el" \
+        --load "$init/zettel-prepare.el" --eval "($3)" </dev/null
 }
 
 # write_env_file EMACS MODULE: write the environment of the user's login shell
 # to Zettel's state directory, with the Lisp of the checkout MODULE
 # (emacs/zettel-env.el says what is left out). Prints the file's path.
 write_env_file() {
-    local state
+    local state init
     state="$(zettel_state_dir)" || return
-    emacs_batch "$1" --load "$2/emacs/zettel-env.el" --eval '(zettel-env-write-command)' "$state/env" || return
+    init="$(zettel_source "$2" emacs_init)" || return
+    emacs_batch "$1" --load "$init/zettel-env.el" --eval '(zettel-env-write-command)' "$state/env" || return
     printf '%s\n' "$state/env"
 }
 

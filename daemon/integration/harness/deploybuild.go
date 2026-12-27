@@ -68,14 +68,25 @@ const (
 	// DeployStaleWebapp stages a webapp whose entry bundle is not the one the
 	// webviews report, so the deploy pushes them the reload.
 	DeployStaleWebapp DeployBuild = "stale-webapp"
+	// DeployStaleAll stages a newer daemon, shim bundle and webapp together.
+	// Its daemon runs: it notes each start beside its own file
+	// (stagedDaemonRuns) and execs the harness's daemon binary, so a
+	// successor spawned from the installed copy is a real daemon, and the
+	// note says which copy it was spawned from.
+	DeployStaleAll DeployBuild = "stale-all"
 )
+
+// stagedDaemonRuns is the suffix of the file a DeployStaleAll daemon notes its
+// arguments in, one line per start, beside the file it was started from.
+const stagedDaemonRuns = ".ran"
 
 // FakeWebappEntry is the entry bundle hash the harness's served webapp dist
 // names (and so the build every served page runs).
 const FakeWebappEntry = "harness"
 
-// stagedWebappEntry is the entry a DeployStaleWebapp build stages.
-const stagedWebappEntry = "harnessfresh"
+// StagedWebappEntry is the entry a DeployStaleWebapp or DeployStaleAll build
+// stages.
+const StagedWebappEntry = "harnessfresh"
 
 // stagedShimBundle is the shim bundle a DeployStaleDaemonAndShim build stages.
 const stagedShimBundle = "// a newer harness shim build\n"
@@ -195,7 +206,7 @@ func NewFakeDeployBuilder(t testing.TB, dir string, src DeploySources) *DeployBu
   mkdir -p "$out/agent-shim/claude/shim/dist" "$out/webapp/dist" "$out/daemon/bin" "$out/cache-bin"
   cp ` + shellword.Quote(src.ShimMain) + ` "$out/agent-shim/claude/shim/dist/main.js"
   cp -R ` + shellword.Quote(src.WebappDist) + `/. "$out/webapp/dist/"
-  if [ "$mode" = "` + string(DeployStaleDaemonAndShim) + `" ]; then
+  if [ "$mode" = "` + string(DeployStaleDaemonAndShim) + `" ] || [ "$mode" = "` + string(DeployStaleAll) + `" ]; then
     printf ` + shellword.Quote(stagedShimBundle) + ` > "$out/agent-shim/claude/shim/dist/main.js"
   fi
   if [ "$mode" = "` + string(DeployStaleDaemon) + `" ] || [ "$mode" = "` + string(DeployStaleDaemonAndShim) + `" ]; then
@@ -204,12 +215,15 @@ func NewFakeDeployBuilder(t testing.TB, dir string, src DeploySources) *DeployBu
   elif [ "$mode" = "` + string(DeployStaleDaemonNewLayout) + `" ]; then
     printf '#!/bin/sh\n# a harness daemon build on the next layout, by a breaking step\ncase "$1" in -migration-kind-from=*) echo breaking ;; *) echo ` + strconv.Itoa(wsm.LayoutVersion+1) + ` ;; esac\n' > "$out/daemon/bin/zettel"
     chmod +x "$out/daemon/bin/zettel"
+  elif [ "$mode" = "` + string(DeployStaleAll) + `" ]; then
+    printf '%s\n' '#!/bin/sh' ` + shellword.Quote(`echo "$*" >> "$0`+stagedDaemonRuns+`"`) + ` ` + shellword.Quote("exec "+shellword.Quote(daemonBinary)+` "$@"`) + ` > "$out/daemon/bin/zettel"
+    chmod +x "$out/daemon/bin/zettel"
   else
     ln -s ` + shellword.Quote(daemonBinary) + ` "$out/daemon/bin/zettel"
   fi
-  if [ "$mode" = "` + string(DeployStaleWebapp) + `" ]; then
-    printf '<html><script src="/assets/index-` + stagedWebappEntry + `.js"></script></html>' > "$out/webapp/dist/index.html"
-    printf '// fresh\n' > "$out/webapp/dist/assets/index-` + stagedWebappEntry + `.js"
+  if [ "$mode" = "` + string(DeployStaleWebapp) + `" ] || [ "$mode" = "` + string(DeployStaleAll) + `" ]; then
+    printf '<html><script src="/assets/index-` + StagedWebappEntry + `.js"></script></html>' > "$out/webapp/dist/index.html"
+    printf '// fresh\n' > "$out/webapp/dist/assets/index-` + StagedWebappEntry + `.js"
   fi
   for f in built-sha source-tree; do
     printf 'harness\n' > "$out/agent-shim/claude/shim/dist/.$f"

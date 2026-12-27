@@ -613,6 +613,7 @@ A map built inside its `defvar' kept the first load's chords forever, so
            (config (expand-file-name "lisp/loader.el" root)))
       (unwind-protect
           (progn
+            (zettel-workspace-test--write-layout root)
             (make-directory (file-name-directory config) t)
             (with-temp-file config (insert ";; worktree copy"))
             (cl-letf (((symbol-function 'zettel-workspace--ws-current-name) (lambda () "ws1")))
@@ -620,13 +621,16 @@ A map built inside its `defvar' kept the first load's chords forever, so
               (should (equal (zettel-workspace--reload-config-file) config))))
         (delete-directory root t)))))
 
-(ert-deftest zettel-workspace-test-keybindings-reload-falls-back-to-the-load-path ()
-  "A project that does not vendor the module reloads the original copy."
+(ert-deftest zettel-workspace-test-keybindings-reload-falls-back-to-the-running-checkout ()
+  "A project that does not vendor the module reloads the running checkout's
+loader, from where its layout names it now."
   (zettel-workspace-test--with-clean-state
-    (let ((zettel-workspace--config-file "/tmp/original/loader.el"))
-      (cl-letf (((symbol-function 'zettel-workspace--ws-current-name) (lambda () "ws1")))
-        (zettel-workspace--ws-put "ws1" :project-dir "/tmp/no-module-here")
-        (should (equal (zettel-workspace--reload-config-file) "/tmp/original/loader.el"))))))
+    (zettel-workspace-test--with-temp-dir root "zettel-workspace-reload"
+      (zettel-workspace-test--write-layout root '(("elisp" . "moved")))
+      (let ((zettel-workspace--checkout-root root))
+        (cl-letf (((symbol-function 'zettel-workspace--ws-current-name) (lambda () "ws1")))
+          (zettel-workspace--ws-put "ws1" :project-dir "/tmp/no-module-here")
+          (should (equal (zettel-workspace--reload-config-file) (concat root "moved/loader.el"))))))))
 
 (ert-deftest zettel-workspace-test-keybindings-revert-and-eval-reverts-then-evals ()
   "The fast config reload reverts from disk BEFORE evaluating."

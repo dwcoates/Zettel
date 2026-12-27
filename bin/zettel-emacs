@@ -3,7 +3,7 @@
 #
 # Usage: zettel-emacs [EMACS-ARGUMENT...]
 #
-# Its init directory is emacs/ of the checkout this script stands in, and its
+# Its init directory is the one the layout names in the checkout this script stands in, and its
 # packages are the ones bin/requirements.sh installed under Zettel's home, so
 # nothing of another Emacs the user has is read or written.
 #
@@ -20,6 +20,8 @@ set -euo pipefail
 MODULE="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd -P)"
 # shellcheck source=lib-home.sh
 . "$MODULE/bin/lib-home.sh"
+# shellcheck source=lib-layout.sh
+. "$MODULE/bin/lib-layout.sh"
 # shellcheck source=lib-emacs.sh
 . "$MODULE/bin/lib-emacs.sh"
 
@@ -50,8 +52,10 @@ refuse() {
 # EMACS STARTS WHATEVER BECOMES OF IT, and starts a daemon itself when it is
 # told of none.
 start_daemon_beside() {
-  local daemon="$MODULE/daemon/bin/zettel"
-  [ "$1" -eq 0 ] && [ -x "$daemon" ] || return 0
+  local daemon
+  [ "$1" -eq 0 ] || return 0
+  daemon="$(zettel_installed "$MODULE" daemon)" || refuse "the checkout does not say where the daemon is installed; the lines above say why"
+  [ -x "$daemon" ] || return 0
   if ! ZETTEL_EARLY_DAEMON_PID="$(
     set -m
     "$daemon" -start-as-recorded </dev/null >/dev/null 2>&1 &
@@ -86,5 +90,6 @@ STATE="$(zettel_state_dir)"
 [ -d "$ZETTEL_HOME/emacs/packages" ] || refuse "Emacs's packages are not installed in $ZETTEL_HOME/emacs/packages; run $MODULE/bin/requirements.sh install"
 [ -f "$STATE/env" ] || refuse "your shell's environment is not written to $STATE/env; run $MODULE/bin/zettel-emacs-refresh"
 
+INIT="$(zettel_source "$MODULE" emacs_init)" || refuse "the checkout does not say where Zettel's init directory is; the lines above say why"
 start_daemon_beside "$#"
-exec "$EMACS" --init-directory "$MODULE/emacs" "$@"
+exec "$EMACS" --init-directory "$INIT" "$@"

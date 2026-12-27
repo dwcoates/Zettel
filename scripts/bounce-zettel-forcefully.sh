@@ -68,13 +68,16 @@ GRACE="${ZETTEL_BOUNCE_GRACE:-20}"
 KILL_GRACE="${ZETTEL_BOUNCE_KILL_GRACE:-$GRACE}"
 # shellcheck source=../bin/lib-home.sh
 . "$ROOT/bin/lib-home.sh"
+# shellcheck source=../bin/lib-layout.sh
+. "$ROOT/bin/lib-layout.sh"
 # shellcheck source=../bin/lib-poll.sh
 . "$ROOT/bin/lib-poll.sh"
 ZETTEL_DIR="$(zettel_home)"
 CACHE_BIN="$ZETTEL_DIR/bin"
 
-DAEMON_BIN="$ROOT/daemon/bin/zettel"
-SHIM_MAIN="$ROOT/agent-shim/claude/shim/dist/main.js"
+# The processes to stop run the INSTALLED artifacts.
+DAEMON_BIN="$(zettel_installed "$ROOT" daemon)"
+SHIM_MAIN="$(zettel_installed "$ROOT" shim)"
 # The state root whose daemon is stood down: the daemon's own default, which is
 # the one Emacs runs it with.
 STATE_ROOT="$(zettel_state_dir)"
@@ -88,7 +91,8 @@ build() {
         return
     fi
     make -C "$ROOT/proto" all
-    bash "$ROOT/bin/build-frontend.sh" --force shim webapp daemon store sidecar lock vendor-holder
+    BUILD_SCRIPT="$(zettel_source "$ROOT" build_script)"
+    bash "$BUILD_SCRIPT" --force shim webapp daemon store sidecar lock vendor-holder
 }
 
 log "building every component in $ROOT ..."

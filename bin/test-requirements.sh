@@ -65,7 +65,8 @@ build_template() {
   TEMPLATE_Z="$(HOME="$TEMPLATE/home" ZETTEL_HOME="" ZETTEL_SERVICE_PLATFORM=darwin zettel_home)"
   TEMPLATE_ZL="$(HOME="$TEMPLATE/home" ZETTEL_HOME="" ZETTEL_SERVICE_PLATFORM=linux zettel_home)"
   local CASE="$TEMPLATE"
-  mkdir -p "$CASE/module/bin" "$CASE/home" "$CASE/stubs" "$CASE/tmp"
+  mkdir -p "$CASE/module/bin" "$CASE/module/.zettel" "$CASE/home" "$CASE/stubs" "$CASE/tmp"
+  cp "$THIS_DIR/../.zettel/layout.json" "$CASE/module/.zettel/layout.json"
   : >"$CASE/transcript"
   write_stub brew '
 case "$1" in
@@ -1573,6 +1574,19 @@ libgccjit-{gcc-major}-dev|libgccjit-15-dev
 CASES
   unset -f brew gcc
   if [ -z "$bad" ]; then pass "expand_placeholders replaces every placeholder"; else fail "expand_placeholders:$bad"; fi
+}
+
+test_expand_placeholders_reads_a_layout_entry() {
+  local got rc=0
+  # shellcheck source=/dev/null
+  REQUIREMENTS_SH_LIB=1 source "$RUNNER"
+  new_case
+  mkdir -p "$CASE/module/.zettel"
+  printf '{"sources": {"prompts": "moved/prompts"}}' >"$CASE/module/.zettel/layout.json"
+  got="$(MODULE_DIR="$CASE/module" expand_placeholders "--a={layout:prompts}:{layout:prompts}/sub")"
+  if [ "$got" = "--a=$CASE/module/moved/prompts:$CASE/module/moved/prompts/sub" ]; then pass "expand_placeholders reads a layout entry"; else fail "a layout placeholder" "$got"; fi
+  MODULE_DIR="$CASE/module" expand_placeholders "{layout:images}" >/dev/null 2>&1 || rc=$?
+  if [ "$rc" -ne 0 ]; then pass "expand_placeholders refuses an entry the layout has not"; else fail "an unknown layout entry was expanded"; fi
 }
 
 # Bash 5.2 reads an `&` in a replacement as the text it replaces.
@@ -3510,6 +3524,7 @@ group_settings() {
   test_only_refuses_an_id_no_entry_has
   test_only_is_refused_by_every_other_verb
   test_expand_placeholders
+  test_expand_placeholders_reads_a_layout_entry
   test_expand_placeholders_keeps_an_ampersand_in_a_path
   test_expand_placeholders_fails_when_gcc_cannot_say_its_version
   test_claude_config_roots_adds_the_work_accounts_root_only_when_named

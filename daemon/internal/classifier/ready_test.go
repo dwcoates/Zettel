@@ -6,6 +6,7 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"zettel/shared/prompts"
 
 	"zettel/logging/clock/clocktest"
 	"zettel/shared/dlog"
@@ -88,7 +89,7 @@ func (r *scriptedPreparer) Prepare(req headless.Request) (headless.Prepared, err
 func readyJudge(t *testing.T) (*vendorJudge, *scriptedPreparer, *clocktest.Fake, *dlog.TestLogger) {
 	t.Helper()
 	runner, sched, log := &scriptedPreparer{}, clocktest.NewFake(t, time.Unix(0, 0)), dlog.NewTestLogger()
-	return newVendorJudge(permissiveGuard(t), runner, "unused", log, sched), runner, sched, log
+	return newVendorJudge(permissiveGuard(t), runner, prompts.Fixed("unused"), log, sched), runner, sched, log
 }
 
 // TestTypingKeepsOneProcessReady walks one slot through what starts, keeps and
@@ -190,7 +191,7 @@ func TestAProcessThatCannotBePreparedIsRecordedOnceATurn(t *testing.T) {
 				guard = forbiddingGuard(t)
 			}
 			runner, log := &scriptedPreparer{refuse: tt.refuse}, dlog.NewTestLogger()
-			j := newVendorJudge(guard, runner, "unused", log, clocktest.NewFake(t, time.Unix(0, 0)))
+			j := newVendorJudge(guard, runner, prompts.Fixed("unused"), log, clocktest.NewFake(t, time.Unix(0, 0)))
 
 			// Act
 			j.Prepare("a", "t1")
