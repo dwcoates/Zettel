@@ -444,13 +444,8 @@ func TestZettelsOwnConfigIsTodaysPipeline(t *testing.T) {
 	if err != nil || info.Mode()&0o111 == 0 {
 		t.Fatalf("the deploy script %s = %v, %v; want an executable script", hook.GetPath(), info, err)
 	}
-	drained := cfg.GetQueueDrained()
-	if len(drained) != 1 || drained[0].GetPath() != "bin/push-release.sh" || drained[0].GetTimeoutSeconds() != 120 {
-		t.Fatalf("queue_drained = %v, want push-release.sh alone with a 120s timeout", drained)
-	}
-	info, err = os.Stat(filepath.Join(root, drained[0].GetPath()))
-	if err != nil || !info.Mode().IsRegular() || info.Mode()&0o111 == 0 {
-		t.Fatalf("the queue-drained script %s = %v, %v; want an executable file", drained[0].GetPath(), info, err)
+	if drained := cfg.GetQueueDrained(); len(drained) != 0 {
+		t.Fatalf("queue_drained = %v, want none: nothing pushes a release automatically", drained)
 	}
 }
 

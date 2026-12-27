@@ -239,17 +239,28 @@ records, and `said' to the last echo-area text."
 
 (ert-deftest zettel-workspace-test-commands-push-release-runs-the-script-from-the-module ()
   "The command runs the module's own `bin/push-release.sh' from the module
-directory."
+directory, stating that the user asked."
   (zettel-workspace-test-commands--with-release-push
     ;; Act
-    (zettel-workspace-push-release)
+    (call-interactively #'zettel-workspace-push-release)
     ;; Assert
     (should (equal ran (list "push-release" "/repo/"
-                             '("/repo/bin/push-release.sh")
+                             '("/repo/bin/push-release.sh" "--user-asked")
                              #'zettel-workspace--push-release-callback)))
     (should (equal (car logged)
                    (list :info zettel-workspace--push-release-log-scope
                          "elisp.commands.push-release-start script=/repo/bin/push-release.sh")))))
+
+(ert-deftest zettel-workspace-test-commands-push-release-refuses-a-call-from-lisp ()
+  "A call that is not the user's own runs nothing."
+  (zettel-workspace-test-commands--with-release-push
+    ;; Act
+    (should-error (zettel-workspace-push-release) :type 'user-error)
+    ;; Assert
+    (should-not ran)
+    (should (equal (car logged)
+                   (list :info zettel-workspace--push-release-log-scope
+                         "elisp.commands.push-release-refused reason=not-run-by-the-user")))))
 
 (ert-deftest zettel-workspace-test-commands-push-release-success-shows-the-verdict ()
   "A pushed release echoes the script's last line and records its output at info."

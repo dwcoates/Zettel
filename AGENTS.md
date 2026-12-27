@@ -1901,17 +1901,25 @@ lands is `/zettel-merge-queue`'s. This section is the code that holds it.
   `git config zettel.mergeQueueEnforce true` (off, the hook is a silent no-op).
   Until then the hand merges the next section describes still land.
 
-## A release is pushed only when the user asks for it (owner ruling, 2026-12-19)
+## A release is pushed only when the user asks for it (owner rulings, 2026-12-19 and 2026-12-27)
 
-An agent never runs `bin/push-release.sh`, and never pushes master or a
-release tag (`release-<version>`) to origin, unless the user asked for that
-push in the current conversation. A request in an earlier conversation, a
-standing habit, and a landing that finished are none of them that ask.
+"Releases should NOT push automatically, and workspaces should NEVER push
+releases unless the user explicitly REQUESTS it" (owner, 2026-12-27).
 
-- The one automatic push is `.zettel/lifecycle.yaml`'s `queue_drained`
-  hook, which runs `bin/push-release.sh` when the merge queue drains. It is the
-  lifecycle's own step, not an agent's, so this rule does not govern it, and
-  the owner decides separately whether the hook stays.
+- NOTHING PUSHES A RELEASE AUTOMATICALLY: no lifecycle stage, hook, script,
+  daemon or schedule. A repository scan fails when `.zettel/lifecycle.yaml`, or
+  anything it runs, reaches `bin/push-release.sh` or pushes
+  (`daemon/reposcans/checkoutscans/releasepush_test.go`).
+- A workspace never runs `bin/push-release.sh`, and never pushes master or a
+  release tag (`release-<version>`) to origin, unless the user explicitly
+  requests that push in the current conversation. A request in an earlier
+  conversation, a standing habit, and a landing that finished are none of them
+  that ask.
+- Told to, it runs `bin/push-release.sh --user-asked`. The flag states that the
+  user asked. Without it the script and the `pre-push` hook refuse an agent
+  session, and the script refuses any caller with no terminal.
+- The user's own ways need no flag: the script or a push at their terminal, and
+  the Emacs command `zettel-workspace-push-release`.
 - This section is the one home of the rule. The merge-queue skill points here
   and restates nothing.
 

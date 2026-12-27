@@ -303,6 +303,9 @@ origin) is the next repository to be described this way, and is deferred.
   script hook is held to (`zettel.internal.deployconfig.checkScript()`).
   Zettel's config names `bin/push-release.sh` there (see the last bullet), so a fully depleted queue pushes
   master to origin as a release.
+  - Retired 2026-12-27 (owner ruling): Zettel's config names no script, and
+    nothing pushes a release automatically (`AGENTS.md`, "A release is pushed
+    only when the user asks for it").
 - **Scripts only.** A prompt hook is a turn of a deploy's owner, and an empty
   queue has none, so the field is not a `repoconfig.v1.DeployHookEntry` and
   carries no `runs_for`.

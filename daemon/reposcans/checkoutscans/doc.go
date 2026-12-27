@@ -1,7 +1,8 @@
 // Package checkoutscans holds the checks of the whole checkout that a shell
 // harness once walked it for: that every test entry point runs at background
 // priority, that no file but the resolvers spells a default path of Zettel's
-// home, that no file names a person, that every system's manifest and every
+// home, that no file names a person, that nothing the
+// lifecycle runs pushes a release, that every system's manifest and every
 // npm package is accounted for, and that neither the daemon nor the webapp
 // reads the store's own half of a record.
 //

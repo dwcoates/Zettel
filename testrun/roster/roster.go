@@ -1240,7 +1240,7 @@ var daemonUnitInputs = map[string][]string{
 	"internal/emacsapp": {"requirements.json"},
 	// lifecycleconfig pins the repository's own lifecycle config to the
 	// pipeline its queue runs, and to the scripts it names.
-	"internal/lifecycleconfig": {".zettel/", "bin/test-all.sh", "bin/deploy-landing.sh", "bin/push-release.sh", "bin/hooks/"},
+	"internal/lifecycleconfig": {".zettel/", "bin/test-all.sh", "bin/deploy-landing.sh", "bin/hooks/"},
 	// The harness's deploy configuration reads the briefs and the landing
 	// script, and the pinned checkout copies the module's requirements
 	// manifest. Its stand-in requirements script carries the shell's own rule
@@ -1270,7 +1270,7 @@ var daemonUnitInputs = map[string][]string{
 var bootedDaemonInputs = []string{
 	"prompts/", "proto/vocab/", "skills/", "bin/zettel",
 	".githooks/reference-transaction", ".zettel/", "bin/test-all.sh", "bin/deploy-landing.sh", "bin/lib-home.sh",
-	"bin/push-release.sh", "bin/hooks/", "requirements.json",
+	"bin/hooks/", "requirements.json",
 }
 
 // e2eInputs is what the e2e suite's worlds read beyond its build graphs and
@@ -1290,7 +1290,7 @@ var e2eInputs = append([]string{
 	// vocabulary, the manifest and the repository's lifecycle and hooks.
 	"prompts/", "skills/", "requirements.json", "testdata/", ".zettel/", ".githooks/reference-transaction",
 	// The scripts the worlds and the webapp layer run.
-	"bin/zettel", "bin/test-all.sh", "bin/deploy-landing.sh", "bin/push-release.sh", "bin/hooks/",
+	"bin/zettel", "bin/test-all.sh", "bin/deploy-landing.sh", "bin/hooks/",
 	"bin/ensure-e2e-deps.sh", "bin/ensure-deps.sh", "bin/lib-node-store.sh", "bin/lib-home.sh", "bin/lib-bounded.sh", "bin/background.sh",
 	"bin/fake-git.sh", "bin/fake-git.go",
 }, metapromptFiles...)

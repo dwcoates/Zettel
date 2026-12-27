@@ -22,6 +22,8 @@ set -euo pipefail
 # shellcheck source=/dev/null
 . "$(dirname "${BASH_SOURCE[0]}")/../bin/lib-fake-git-fixture.sh"
 clear_live_git_bindings
+# The harness may itself run in an agent session: each case states its own.
+unset ZETTEL_WORKSPACE_DIR ZETTEL_OWNED ZETTEL_PUSH_ASKED_FOR
 
 THIS_DIR="$(cd "$(dirname "$0")" && pwd)"
 FAKE_GIT="$THIS_DIR/../bin/fake-git.sh"
@@ -187,6 +189,98 @@ test_git_push_runs_the_hook_and_a_refusal_sends_nothing() {
   else
     fail "git push runs the hook, and its refusal leaves the remote untouched" "exit=$RUN_RC" "$RUN_OUT"
   fi
+}
+
+# tagged_release — master's tip labelled 0.2.0, pushed with its release tag, as
+# every case below pushes it. AGENT is the environment of an agent session.
+tagged_release() {
+  mkrepo
+  label 0.2.0 "$SECOND"
+}
+readonly AGENT=(env ZETTEL_OWNED=1 ZETTEL_WORKSPACE_DIR=/a/workspace)
+
+# push_as DIR ENV... -- LINE... — run the hook as push does, from DIR, under ENV.
+push_as() {
+  local dir="$1" runner=()
+  shift
+  while [ "$1" != -- ]; do
+    runner+=("$1")
+    shift
+  done
+  shift
+  set +e
+  RUN_OUT="$(cd "$dir" && printf '%s\n' "$@" | "${runner[@]}" "$REPO/.fakegit/hooks/pre-push" origin url 2>&1)"
+  RUN_RC=$?
+  set -e
+}
+
+expect_agent_refused() {
+  local name="$1"
+  if [ "$RUN_RC" -ne 0 ] &&
+    grep_in "$RUN_OUT" -qF "REFUSED push to origin: a Zettel agent session" &&
+    grep_in "$RUN_OUT" -qF "only when the user explicitly requests it in the current conversation" &&
+    grep_in "$RUN_OUT" -qF "bin/push-release.sh --user-asked"; then
+    pass "$name"
+  else
+    fail "$name" "exit=$RUN_RC" "$RUN_OUT"
+  fi
+}
+
+expect_goes() {
+  if [ "$RUN_RC" -eq 0 ]; then
+    pass "$1"
+  else
+    fail "$1" "exit=$RUN_RC" "$RUN_OUT"
+  fi
+}
+
+test_an_agent_session_without_the_statement_is_refused() {
+  tagged_release
+  push_as "$REPO" "${AGENT[@]}" -- "$(master_line "$SECOND")" "$(release_line 0.2.0 "$SECOND")"
+  expect_agent_refused "an agent session pushing a release is refused, quoting the rule"
+  push_as "$REPO" "${AGENT[@]}" -- "$(master_line "$SECOND")"
+  expect_agent_refused "an agent session pushing master alone is refused"
+  push_as "$REPO" "${AGENT[@]}" -- "$(release_line 0.2.0 "$SECOND")"
+  expect_agent_refused "an agent session pushing a release tag alone is refused"
+}
+
+test_an_agent_session_with_the_statement_goes() {
+  tagged_release
+  push_as "$REPO" "${AGENT[@]}" ZETTEL_PUSH_ASKED_FOR="$SECOND" -- "$(master_line "$SECOND")" "$(release_line 0.2.0 "$SECOND")"
+  expect_goes "an agent session stating the user asked for this commit goes"
+}
+
+test_a_statement_for_another_commit_is_refused() {
+  tagged_release
+  push_as "$REPO" "${AGENT[@]}" ZETTEL_PUSH_ASKED_FOR="$FIRST" -- "$(master_line "$SECOND")" "$(release_line 0.2.0 "$SECOND")"
+  expect_agent_refused "a statement left from another release states nothing"
+}
+
+test_an_agent_session_pushes_other_branches() {
+  tagged_release
+  push_as "$REPO" "${AGENT[@]}" -- "refs/heads/feature $SECOND refs/heads/feature $ZERO"
+  expect_goes "an agent session's push of another branch goes"
+}
+
+# The user's terminal, and Emacs run from it, carry no agent marker.
+test_the_users_own_push_goes() {
+  tagged_release
+  push_as "$REPO" env -- "$(master_line "$SECOND")" "$(release_line 0.2.0 "$SECOND")"
+  expect_goes "a push from the user's own terminal needs no statement"
+}
+
+# An agent works in a linked worktree, under the main checkout's hooks.
+test_a_linked_worktree_under_the_checkouts_hooks_is_checked() {
+  tagged_release
+  local linked="$REPO.linked"
+  mkdir -p "$REPO/.githooks"
+  cp "$THIS_DIR/pre-push" "$REPO/.githooks/pre-push"
+  git -C "$REPO" worktree add -b feature "$linked" >/dev/null
+  set +e
+  RUN_OUT="$(cd "$linked" && printf '%s\n' "$(master_line "$SECOND")" | "${AGENT[@]}" "$REPO/.githooks/pre-push" origin url 2>&1)"
+  RUN_RC=$?
+  set -e
+  expect_agent_refused "an agent's push from a linked worktree is checked"
 }
 
 echo "test-pre-push.sh"
