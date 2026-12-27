@@ -433,11 +433,14 @@ but the order within one stream."
              daemon "daemon"
              '((drainScheduled . ((atMs . "1735689600000") (reason . ((deploy . ())))))))
             (zettel-workspace-itest--push daemon "daemon" '((drainCancelled . ())))
-            (zettel-workspace-itest--wait-until (lambda () (>= (length pushes) 2)) nil
-                                          "both daemon pushes")
-            ;; Assert: newest-first accumulation, so the cancel is at the head.
-            (should (assq 'drainCancelled (car pushes)))
-            (should (assq 'drainScheduled (cadr pushes))))
+            ;; The LAST push is waited for by name, never by a count: the
+            ;; stream's own first frame, its elisp verdict, is a push too.
+            (zettel-workspace-itest--wait-until
+             (lambda () (seq-some (lambda (push) (assq 'drainCancelled push)) pushes))
+             nil "the last daemon push")
+            ;; Assert: every push, in the order the daemon sent them.
+            (should (equal (mapcar #'caar (reverse pushes))
+                           '(elispCurrent drainScheduled drainCancelled))))
         (zettel-workspace-connect-close conn)))))
 
 (ert-deftest zettel-workspace-itest-connect-watch-host-workspace-unset-ref-never-opens ()
