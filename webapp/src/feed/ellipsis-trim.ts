@@ -70,7 +70,7 @@ export function isTrimmable(ch: string): boolean {
   return /^[\s.,-]$/u.test(ch);
 }
 
-/** Where one character of a clamp's text is laid out: on its first line, past it, or nowhere (it has no box). */
+/** Where one character of a clamp's text is laid out: on a line it shows ("first"), past them, or nowhere (it has no box). */
 export type CharPlace = { readonly on: "first"; readonly right: number } | { readonly on: "later" } | { readonly on: "none" };
 
 /** A character's place on some line of its clamp. */
@@ -95,8 +95,8 @@ export interface ClampChars {
 
 /** What the trim reads off a laid-out clamp; the DOM's own unless a test says otherwise. */
 export interface ClampGeometry {
-  /** The characters of CLAMP's text, in order, each measured when asked. */
-  chars(clamp: HTMLElement): ClampChars;
+  /** The characters of CLAMP's text, which shows LINES lines, in order, each measured when asked. */
+  chars(clamp: HTMLElement, lines: number): ClampChars;
   /** The right edge of CLAMP's content box, in px. */
   contentRight(clamp: HTMLElement): number;
   /** The width of the `…` the engine writes in CLAMP, in px. */
@@ -199,24 +199,30 @@ export function clearEllipsisTrim(clamp: HTMLElement): void {
 export interface MeasuredLine {
   /** The trim, px, the clamp needs so its `…` follows a word character; 0 for none. */
   readonly trim: number;
-  /** How many of the clamp's characters its first line runs to; 0 when it shows none. */
+  /** How many of the clamp's characters its shown lines run to; 0 when they show none. */
   readonly shown: number;
 }
 
 /**
- * Measure the line of CLAMP: an untrimmed (`clearEllipsisTrim`) collapsed clamp
- * whose text overflows its line. It only reads, so a pass over many clamps
+ * Measure the LINES lines CLAMP shows: an untrimmed (`clearEllipsisTrim`)
+ * collapsed clamp whose text overflows them. ONLY A ONE-LINE CLAMP IS TRIMMED:
+ * the trim narrows the whole box, which on more lines would re-wrap the lines
+ * above the cut and move it, so those keep the engine's own `…`. It only reads, so a pass over many clamps
  * measures them all on one layout (bubble-more.ts).
  */
-export function measureEllipsisTrim(clamp: HTMLElement, geometry: ClampGeometry = domClampGeometry): MeasuredLine {
-  const chars = geometry.chars(clamp);
-  // The last character on the first line, found as the cut is: by doubling and
+export function measureEllipsisTrim(
+  clamp: HTMLElement,
+  lines: number,
+  geometry: ClampGeometry = domClampGeometry,
+): MeasuredLine {
+  const chars = geometry.chars(clamp, lines);
+  // The last character on the shown lines, found as the cut is: by doubling and
   // halving, never by walking the line. A clamp with no laid-out character
   // shows none, and nothing else of it is measured.
   const last = lastFitting(chars, () => true);
   if (last === null) return { trim: 0, shown: 0 };
   return {
-    trim: ellipsisTrim(chars, geometry.contentRight(clamp), geometry.ellipsisWidth(clamp)),
+    trim: lines === 1 ? ellipsisTrim(chars, geometry.contentRight(clamp), geometry.ellipsisWidth(clamp)) : 0,
     shown: chars.end(last.index),
   };
 }
@@ -242,7 +248,7 @@ const measuringContexts = new WeakMap<Document, CanvasRenderingContext2D>();
 
 /** The geometry of a clamp the engine has laid out. */
 export const domClampGeometry: ClampGeometry = {
-  chars(clamp) {
+  chars(clamp, lines) {
     const doc = clamp.ownerDocument;
     const range = doc.createRange();
     const texts = doc.createTreeWalker(clamp, NodeFilter.SHOW_TEXT);
@@ -295,12 +301,53 @@ export const domClampGeometry: ClampGeometry = {
       }
       return char.box;
     };
-    // The first line is the one the clamp's first boxed character is on. Asked
-    // only once some character has a box, so there is one to find.
-    let firstBottom: number | null = null;
+    const below = (rect: DOMRect, bottom: number): boolean => (rect.top + rect.bottom) / 2 >= bottom;
+    /** The first boxed character at or after INDEX, or null past the text's end. */
+    const boxedFrom = (index: number): { index: number; rect: DOMRect } | null => {
+      for (let at = index; charAt(at) !== undefined; at++) {
+        const rect = box(at);
+        if (rect !== null) return { index: at, rect };
+      }
+      return null;
+    };
+    /**
+     * The first boxed character after FROM laid out below BOTTOM, or null when
+     * the text ends first. Found by doubling and halving, as the cut is.
+     */
+    const opensBelow = (from: number, bottom: number): { index: number; rect: DOMRect } | null => {
+      // True from the first index on whose next boxed character is below, or has none.
+      const past = (index: number): boolean => {
+        const next = boxedFrom(index);
+        return next === null || below(next.rect, bottom);
+      };
+      let above = from;
+      let step = 1;
+      while (!past(above + step)) {
+        above += step;
+        step *= 2;
+      }
+      let beyond = above + step;
+      while (above + 1 < beyond) {
+        const middle = (above + beyond) >> 1;
+        if (past(middle)) beyond = middle;
+        else above = middle;
+      }
+      return boxedFrom(beyond);
+    };
+    // The shown lines start at the one the clamp's first boxed character is on.
+    // Asked only once some character has a box, so there is one to find.
+    let shownBottom: number | null = null;
     const lineBottom = (): number => {
-      for (let index = 0; firstBottom === null; index++) firstBottom = box(index)?.bottom ?? null;
-      return firstBottom;
+      if (shownBottom !== null) return shownBottom;
+      let opening = boxedFrom(0);
+      if (opening === null) throw new Error("ellipsis-trim: no character of the clamp has a box");
+      let bottom = opening.rect.bottom;
+      for (let line = 1; line < lines; line++) {
+        opening = opensBelow(opening.index, bottom);
+        if (opening === null) break;
+        bottom = opening.rect.bottom;
+      }
+      return (shownBottom = bottom);
     };
     return {
       ch: (index) => charAt(index)?.ch,
@@ -312,7 +359,7 @@ export const domClampGeometry: ClampGeometry = {
       placeOf(index) {
         const rect = box(index);
         if (rect === null) return { on: "none" };
-        if ((rect.top + rect.bottom) / 2 >= lineBottom()) return { on: "later" };
+        if (below(rect, lineBottom())) return { on: "later" };
         return { on: "first", right: rect.right };
       },
     };

@@ -3479,8 +3479,8 @@ async function mountedOwnClickBubble(rowOfKind: typeof thinkingRow) {
 }
 
 describe.each([
-  ["a thinking bubble", thinkingRow, true],
-  ["an interim response", interimRow, false],
+  ["a thinking bubble", thinkingRow, false],
+  ["an interim response", interimRow, true],
 ] as const)("mountFeed: a click on %s only folds or expands it", (_kind, rowOfKind, openByDefault) => {
   const mounted = () => mountedOwnClickBubble(rowOfKind);
 
@@ -3565,8 +3565,8 @@ describe.each([
   });
 });
 
-describe("mountFeed: an interim response a click opened closes out of view", () => {
-  const mounted = () => mountedOwnClickBubble(interimRow);
+describe("mountFeed: a thinking bubble a click opened closes out of view", () => {
+  const mounted = () => mountedOwnClickBubble(thinkingRow);
 
   it("collapses the bubble once it is scrolled wholly out of view", async () => {
     // Arrange
@@ -3617,10 +3617,10 @@ describe("mountFeed: an interim response a click opened closes out of view", () 
   });
 });
 
-describe("mountFeed: a thinking bubble is never closed by leaving the view", () => {
-  const mounted = () => mountedOwnClickBubble(thinkingRow);
+describe("mountFeed: an interim response is never closed by leaving the view", () => {
+  const mounted = () => mountedOwnClickBubble(interimRow);
 
-  it("watches no thinking bubble a click reopened", async () => {
+  it("watches no interim response a click reopened", async () => {
     // Arrange
     const m = await mounted();
     await m.click();

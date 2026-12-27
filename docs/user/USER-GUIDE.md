@@ -169,11 +169,11 @@ response, and the other way round.
   - Neither can a subagent's prompts, or a prompt folded into a turn that was already running.
 - **A thinking bubble or an interim response is never selected.**
   - An interim response is one the agent wrote mid-turn, before the turn's answer.
-  - A thinking bubble is drawn open at its whole length. Clicking it folds it to one line, and clicking again opens it. It stays as you left it.
-  - Clicking an interim response only opens it to its full text, and clicking it again closes it.
+  - An interim response is drawn open at its whole length. Clicking it folds it to one line, and clicking again opens it. It stays as you left it.
+  - A thinking bubble is drawn folded to at most three lines. Clicking it only opens it to its full text, and clicking it again closes it.
   - An open one has no selection fill or border, and the selection stays where it was.
   - A response you selected while it was the newest row stays selected once the agent moves on, and a reply still quotes it.
-  - An interim response you opened closes again once it scrolls entirely out of view, or when you return to the newest row.
+  - A thinking bubble you opened closes again once it scrolls entirely out of view, or when you return to the newest row.
 
 ## Jumping to an entry
 

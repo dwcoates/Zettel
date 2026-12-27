@@ -3,14 +3,14 @@
  *
  * A response is drawn whole while it is its turn's latest row, and the daemon
  * proves it interim once a later row lands (`isInterimResponse`). At that
- * moment its bubble changes everything at once: it collapses to one line,
- * loses its fill and shadow, and takes the tighter interim padding. The cap
+ * moment its bubble changes everything at once: it takes the one-line cap
+ * (drawn open, `openByDefault`, so it stays at its whole text), loses its fill and shadow, and takes the tighter interim padding. The cap
  * mode changes, so the bubble is a FRESH element (`reusableParts`), and no CSS
  * transition can run across the swap. So the old bubble's look is read before
  * it is replaced, and the new one is animated FROM it: its height, its fill and
  * its shadow ease into the new look over `COLLAPSE_MS` (owner request,
- * 2026-10-13: no snap). The one line of text is the new bubble's from the
- * first frame; the box closes around it.
+ * 2026-10-13: no snap). The text is the new bubble's from the first frame;
+ * the box eases around it.
  *
  * Under `prefers-reduced-motion` the change is instant, as it was.
  */

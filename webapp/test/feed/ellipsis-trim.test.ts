@@ -280,7 +280,7 @@ function geometry(chars: ClampChars, right: number): ClampGeometry {
 
 /** Trim CLAMP as a pass over it alone does, measured, then worn; answers how much of its text its line shows. */
 function applyEllipsisTrim(clamp: HTMLElement, laidOut: ClampGeometry): number {
-  const { trim, shown } = measureEllipsisTrim(clamp, laidOut);
+  const { trim, shown } = measureEllipsisTrim(clamp, 1, laidOut);
   wearEllipsisTrim(clamp, trim);
   return shown;
 }
@@ -291,7 +291,7 @@ describe("a clamp's trim, measured, worn and cleared", () => {
     const clamp = document.createElement("div");
 
     // Act
-    const { trim } = measureEllipsisTrim(clamp, geometry(laid("hello world and"), 130));
+    const { trim } = measureEllipsisTrim(clamp, 1, geometry(laid("hello world and"), 130));
 
     // Assert
     expect([trim, clamp.hasAttribute(ELLIPSIS_TRIMMED_ATTRIBUTE)]).toEqual([10 - ELLIPSIS_TRIM_SLACK, false]);
@@ -401,7 +401,7 @@ function rect(left: number, right: number, line: number): DOMRect {
 
 /** Every character of CLAMP's text and where it is laid out. */
 function places(clamp: HTMLElement): [string, CharPlace][] {
-  const chars = domClampGeometry.chars(clamp);
+  const chars = domClampGeometry.chars(clamp, 1);
   const read: [string, CharPlace][] = [];
   for (let i = 0, ch = chars.ch(0); ch !== undefined; ch = chars.ch(++i)) read.push([ch, chars.placeOf(i)]);
   return read;
@@ -432,7 +432,7 @@ describe("domClampGeometry.chars: where each character is laid out", () => {
       ["c", { on: "first", right: 24 }],
       ["d", { on: "later" }],
     ]);
-    const chars = domClampGeometry.chars(clamp);
+    const chars = domClampGeometry.chars(clamp, 1);
     expect([0, 1, 2].map((i) => chars.end(i))).toEqual([1, 2, 3]);
   });
 
@@ -481,7 +481,7 @@ describe("domClampGeometry.chars: where each character is laid out", () => {
       [" ", "none"],
       ["b", "first"],
     ]);
-    expect(domClampGeometry.chars(clamp).end(3)).toBe(4);
+    expect(domClampGeometry.chars(clamp, 1).end(3)).toBe(4);
   });
 
   it("keeps a surrogate pair whole as one character", () => {
@@ -495,7 +495,53 @@ describe("domClampGeometry.chars: where each character is laid out", () => {
 
     // Assert
     expect(line).toEqual([["😀", { on: "first", right: 14 }]]);
-    expect(domClampGeometry.chars(clamp).end(0)).toBe(2);
+    expect(domClampGeometry.chars(clamp, 1).end(0)).toBe(2);
+  });
+});
+
+describe("domClampGeometry.chars: a clamp of several lines", () => {
+  /** A clamp of five one-word lines, the text of line N being its digit N. */
+  function fiveLines(): HTMLElement {
+    const clamp = document.createElement("div");
+    clamp.textContent = "01234";
+    vi.spyOn(Range.prototype, "getClientRects").mockImplementation(function (this: Range) {
+      return [rect(0, 8, Number(this.toString()))] as unknown as DOMRectList;
+    });
+    return clamp;
+  }
+
+  it.each([
+    [1, ["first", "later", "later", "later", "later"]],
+    [3, ["first", "first", "first", "later", "later"]],
+    [7, ["first", "first", "first", "first", "first"]],
+  ])("counts the characters of the %i shown lines as on them", (lines, want) => {
+    // Arrange
+    const chars = domClampGeometry.chars(fiveLines(), lines);
+    // Act
+    const on = [0, 1, 2, 3, 4].map((i) => chars.placeOf(i).on);
+    // Assert
+    expect(on).toEqual(want);
+  });
+
+  it("finds the third line past lines many characters long", () => {
+    // Arrange -- ten characters a line, five lines.
+    const clamp = document.createElement("div");
+    clamp.textContent = "0000000000111111111122222222223333333333";
+    vi.spyOn(Range.prototype, "getClientRects").mockImplementation(function (this: Range) {
+      return [rect(0, 8, Number(this.toString()))] as unknown as DOMRectList;
+    });
+    const chars = domClampGeometry.chars(clamp, 3);
+    // Act, Assert
+    expect([chars.placeOf(29).on, chars.placeOf(30).on]).toEqual(["first", "later"]);
+  });
+
+  it("measures the shown length to the end of the last shown line, trimming nothing", () => {
+    // Arrange
+    const clamp = fiveLines();
+    // Act
+    const measured = measureEllipsisTrim(clamp, 3);
+    // Assert
+    expect(measured).toEqual({ trim: 0, shown: 3 });
   });
 });
 
@@ -505,7 +551,7 @@ describe("domClampGeometry.chars: what is read, and when", () => {
     const clamp = document.createElement("div");
     clamp.append("ab");
     const rects = vi.spyOn(Range.prototype, "getClientRects").mockReturnValue([rect(0, 8, 0)] as unknown as DOMRectList);
-    const chars = domClampGeometry.chars(clamp);
+    const chars = domClampGeometry.chars(clamp, 1);
 
     // Act
     chars.placeOf(1);
@@ -521,7 +567,7 @@ describe("domClampGeometry.chars: what is read, and when", () => {
     clamp.append("ab", document.createTextNode(""), "😀c");
 
     // Act
-    const chars = domClampGeometry.chars(clamp);
+    const chars = domClampGeometry.chars(clamp, 1);
 
     // Assert
     expect([chars.end(2), chars.end(3)]).toEqual([4, 5]);
@@ -533,7 +579,7 @@ describe("domClampGeometry.chars: what is read, and when", () => {
     clamp.append("ab");
 
     // Act
-    const end = (): number => domClampGeometry.chars(clamp).end(2);
+    const end = (): number => domClampGeometry.chars(clamp, 1).end(2);
 
     // Assert
     expect(end).toThrow(/no character 2/);
@@ -545,7 +591,7 @@ describe("domClampGeometry.chars: what is read, and when", () => {
     clamp.append("ab", document.createElement("img"));
 
     // Act
-    const past = domClampGeometry.chars(clamp).ch(2);
+    const past = domClampGeometry.chars(clamp, 1).ch(2);
 
     // Assert
     expect(past).toBeUndefined();
@@ -557,7 +603,7 @@ describe("domClampGeometry.chars: what is read, and when", () => {
     clamp.append("ab");
 
     // Act
-    const place = (): CharPlace => domClampGeometry.chars(clamp).placeOf(2);
+    const place = (): CharPlace => domClampGeometry.chars(clamp, 1).placeOf(2);
 
     // Assert
     expect(place).toThrow(/no character 2/);

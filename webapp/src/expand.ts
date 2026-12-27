@@ -94,8 +94,8 @@ export const CAPPED_SELECTOR = CAPPED_CLASSES.map((c) => `.${c}`).join(", ");
 export const EXPANDED_CLASS = "expanded";
 
 /**
- * The attribute a section that is OPEN BY DEFAULT wears: a thinking bubble's
- * box (owner request, 2026-12-26), drawn expanded with no height cap. The
+ * The attribute a section that is OPEN BY DEFAULT wears: an interim response
+ * bubble's box (owner request, 2026-12-27), drawn expanded with no height cap. The
  * reader's click still folds and reopens it, but no auto-collapse closes it
  * (the reader did not open it), and it never holds the wheel (it has nothing
  * to scroll).

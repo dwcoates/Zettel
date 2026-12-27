@@ -5,7 +5,7 @@
  * ever drew their collapsed line differently.
  */
 import { installPageLogger } from "./page-log";
-import { ELLIPSIS_CAP_LINES, drawBubble } from "../../src/bubble/draw.js";
+import { ELLIPSIS_CAP_LINES, ELLIPSIS_THREE_CAP_LINES, drawBubble } from "../../src/bubble/draw.js";
 import { markdownSlot, unparsedProse } from "../../src/bubble/body.js";
 import { BUBBLE_MORE_ELLIPSIS, refreshHasMore } from "../../src/feed/bubble-more.js";
 import { takeLineTally } from "../../src/feed/line-stands.js";
@@ -19,6 +19,8 @@ export interface Streamed {
   /** How many changes of a line were measured by the observers of either bubble, and how many left it standing. */
   measured: number;
   stood: number;
+  /** The most lines each text's kept bubble showed after any push. */
+  lines: Record<string, number>;
 }
 
 /** How a set of texts is streamed. */
@@ -38,7 +40,7 @@ function draw(text: string, kind: StreamOptions["kind"], previous: HTMLElement |
       variant: kind === "thinking" ? "thinking" : "response",
       hooks: ["assistant", kind === "thinking" ? "thinking-bubble" : "interim-response"],
       content: [markdownSlot("response-prose", unparsedProse(text))],
-      capLines: ELLIPSIS_CAP_LINES,
+      capLines: kind === "thinking" ? ELLIPSIS_THREE_CAP_LINES : ELLIPSIS_CAP_LINES,
       more: BUBBLE_MORE_ELLIPSIS,
     },
     previous,
@@ -64,6 +66,13 @@ function drawnLine(bubble: HTMLElement): string {
   ]);
 }
 
+/** How many lines of text BUBBLE's collapsed body stands at. */
+function shownLines(bubble: HTMLElement): number {
+  const body = boxOf(bubble).querySelector<HTMLElement>(".bubble-body");
+  if (body === null) throw new Error("a drawn bubble has no body");
+  return Math.round(body.clientHeight / parseFloat(getComputedStyle(body).lineHeight));
+}
+
 /** Let the observers' callbacks of the last push run. */
 async function settled(): Promise<void> {
   for (let i = 0; i < 2; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
@@ -84,7 +93,7 @@ export async function stream(texts: Record<string, string>, { step, kind, narrow
     });
     return { name, text, kept: rows[0], measured: rows[1] };
   });
-  const out: Streamed = { differed: Object.fromEntries(pairs.map(({ name }) => [name, []])), measured: 0, stood: 0 };
+  const out: Streamed = { differed: Object.fromEntries(pairs.map(({ name }) => [name, []])), measured: 0, stood: 0, lines: {} };
   takeLineTally(document);
   const longest = Math.max(...pairs.map(({ text }) => text.length));
   for (let length = step; length < longest + step; length += step) {
@@ -105,6 +114,7 @@ export async function stream(texts: Record<string, string>, { step, kind, narrow
     for (const { name, push, kept, measured } of drawn) {
       const [a, b] = [drawnLine(kept), drawnLine(measured)];
       if (a !== b) out.differed[name].push({ push, kept: a, measured: b });
+      out.lines[name] = Math.max(out.lines[name] ?? 0, shownLines(kept));
     }
   }
   const tally = takeLineTally(document);

@@ -2,8 +2,8 @@
  * line-stands — WHETHER THE LINE A COLLAPSED BOX SHOWS IS THE ONE LAST MEASURED,
  * told from the text alone.
  *
- * A box collapsed to one line (a thinking bubble, an interim response, a tool
- * card's title) ends it in `…`, and placing the `…` and fitting the box to the
+ * A box collapsed to a few lines (a thinking bubble's three, an interim
+ * response's one, a tool card's title) ends the last in `…`, and placing the `…` and fitting the box to the
  * line means laying the box out without them and reading the line back a
  * character at a time (bubble-more.ts, `refreshAllHasMore`). A thinking bubble's
  * line is full after its first few words, and every later push of the text

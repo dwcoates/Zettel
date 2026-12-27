@@ -177,7 +177,7 @@ and are contract on the same terms:
 | `.topbar-account-cell` class | the strip's first cell, wrapping the connectivity glyph and the account chip in that order | — (the pair is one element, and it is the session-line reveal's anchor) | owner ruling 3, 2026-09-13 |
 | `data-reveal="zettel-workspace-session"` + `data-began` / `.topbar-session-duration` | the connectivity glyph's dropdown (src/topbar/session.ts), anchored on the `.topbar-connectivity` glyph itself (`data-reveal-anchor="zettel-workspace-session"`), whose click stops at the glyph so the account cell's options do not also open; its rows are `.topbar-session-row`s (`.topbar-session-label`, `.topbar-session-value`) sharing the token breakdown's row rules | `data-began`: `login` \| `editorStart`; the duration row's value is `formatTickedAge` of the reader's now against `started_at_ms`, ticked by the shared ticker; it is the dropdown's only row (the vendor traffic row was removed, owner ruling 2026-10-06). A connectivity indicator carrying NO session binds nothing: the glyph is unmarked and its click opens the account options, as before | session-traffic, owner ruling 2026-10-06 |
 | `data-reviving` + `.reviving` class | the sidebar `.ws` row (`data-reviving`) and its `.name` (`.reviving`), while the row carries `RosterRowReviving` | `true` — absent once the daemon drops the marker (the revival ended, success or failure). The name wears the subtle `ws-revive-shimmer` ripple, phase-continued across redraws and workspace switches by the rail's wall-clock seek (src/sidebar/wall-phase.ts), and stopped under reduced motion | owner ruling, 2026-09-19 |
-| `data-role` / `data-variant` / `data-cap-lines` | every blue and purple `.bubble` (src/bubble/draw.ts) | role `prompt` \| `response`; variant `response` \| `thinking` \| `agentic` \| `compaction` \| `user` \| `agent` \| `peer` \| `held` (`turn-ended` retired 2026-10-06: a turn's ending is its outcome marker); cap `feed` \| `1` \| `0` \| `none` (`none` is `BUBBLE_UNCAPPED`: the turn's answer and a cut-short `response`, at full height, whose box wears `.bubble-box` alone; `1` with `data-more="ellipsis"` is a held prompt, a thinking bubble and an interim response; `2` retired 2026-09-27) | one-bubble, 2026-09-23; `none` 2026-09-27 |
+| `data-role` / `data-variant` / `data-cap-lines` | every blue and purple `.bubble` (src/bubble/draw.ts) | role `prompt` \| `response`; variant `response` \| `thinking` \| `agentic` \| `compaction` \| `user` \| `agent` \| `peer` \| `held` (`turn-ended` retired 2026-10-06: a turn's ending is its outcome marker); cap `feed` \| `1` \| `0` \| `none` (`none` is `BUBBLE_UNCAPPED`: the turn's answer and a cut-short `response`, at full height, whose box wears `.bubble-box` alone; `3` with `data-more="ellipsis"` is a thinking bubble, `1` a held prompt and an interim response; `2` retired 2026-09-27) | one-bubble, 2026-09-23; `none` 2026-09-27 |
 | `data-more` | every CAPPED `.bubble` (src/bubble/draw.ts; absent on an uncapped one) | `fade` (the shared has-more bottom fade) \| `ellipsis` (a one-line cap only: the collapsed body is clamped to its line, which the engine ends in `…` exactly when anything follows it, and the fade is hidden) | held-prompt-quiet-one-line, 2026-09-27 |
 | `.bubble-strip` class | every header-strip element of a bubble (a click on it toggles the bubble's scroll box) | — | one-bubble, 2026-09-23 |
 | `.async-work-id` class + `data-work-id` | the last element of a detached subagent head (`.subagent-head`) and of every shell head (`.shell-head`), drawn by `src/feed/work-id.ts` | the daemon's detached-work id, verbatim (absent on a synchronous spawn) | footer-rows-and-work-ids, 2026-09-23 |
@@ -602,17 +602,19 @@ hand any more:
   superseding the earlier 5% `--held-prompt-bg` tint mix, now retired); each status badge's color comes from ONE table,
   `HELD_STATUS_BADGES`, and its words are the ones the card already said for
   that arm (the proto carries no status text), a hold's standing sentence
-  included. A THINKING bubble is OPEN BY
-  DEFAULT (owner request, 2026-12-26): drawn expanded at its whole height
+  included. A THINKING bubble is FOLDED BY
+  DEFAULT (owner request, 2026-12-27): arriving or landed it is at most THREE lines under
+  the ellipsis (`THINKING_CAP_LINES`, `responseCap`,
+  src/feed/cards/response.ts), so its own text landing never changes its
+  height. An INTERIM response (owner request, 2026-10-08: `isInterimResponse`,
+  any non-thinking response the daemon has not named the turn's answer and the
+  turn's death did not cut short, arriving or settled into the pear) is OPEN BY
+  DEFAULT (owner request, 2026-12-27): drawn expanded at its whole height
   (`openByDefault`, `data-open-by-default`), with no 50vh ceiling and no wheel
   containment, and closed by no auto-collapse. The reader's click folds it to
-  ONE line under the ellipsis (`THINKING_CAP_LINES`, `responseCap`,
-  src/feed/cards/response.ts), and a redraw or page replace keeps that fold. An
-  INTERIM response (owner request, 2026-10-08: `isInterimResponse`, any
-  non-thinking response the daemon has not named the turn's answer and the
-  turn's death did not cut short, arriving or settled into the pear) is ONE
-  line under the ellipsis too (`INTERIM_CAP_LINES`); the turn's terminal
-  naming it the answer redraws it as a fresh uncapped bubble.
+  ONE line under the ellipsis (`INTERIM_CAP_LINES`), and a redraw or page
+  replace keeps that fold. The turn's terminal naming it the answer redraws it
+  as a fresh uncapped bubble.
   THE TURN'S ANSWER IS NEVER ABBREVIATED (owner request, 2026-09-27): the
   final green response and a response cut short are drawn `BUBBLE_UNCAPPED`
   (`data-cap-lines="none"`), the one bubble's first-class uncapped mode. Its box wears `.bubble-box` (the
@@ -624,7 +626,7 @@ hand any more:
   (`expand.toggle-uncapped`) anything that is not a capped section. Thinking
   bubbles, interim responses, prompts, held prompts, peers, agentic cards and
   compaction summaries stay capped.
-- **ONLY A JUMP'S EXPANSION AND A CLICKED INTERIM RESPONSE
+- **ONLY A JUMP'S EXPANSION AND A CLICKED THINKING BUBBLE
   CLOSE ON LEAVING THE VIEW; THE READER'S OTHER EXPANSIONS CLOSE AT THE TAIL** (owner rulings, 2026-10-01, replacing the wheel-armed close of
   2026-09-30). EVERY JUMP to a feed entry (a footer detached-work row, a
   breadcrumb, a hook's gated-call link: `reveal` in `src/feed/feed.ts`)
@@ -633,9 +635,9 @@ hand any more:
   jump expanded is watched (`src/feed/out-of-view-collapse.ts`) and collapsed once NO
   PART of it is visible; one already open when the jump landed, or one the
   reader toggles by hand afterwards, is the reader's and is never watched. A
-  root-feed INTERIM response a click opens is the one hand-opened entry that is
+  root-feed THINKING bubble a click opens is the one hand-opened entry that is
   watched the same way (cause `ownClick`, owner specification, 2026-10-14). A
-  click on it, or on a thinking bubble, never selects it
+  click on it, or on an interim response, never selects it
   (`src/feed/bubble-selection.ts` `expandsOnOwnClick`), and its open box wears
   no eggshell border. Any
   other entry the READER expanded does NOT close when scrolled out of view: it

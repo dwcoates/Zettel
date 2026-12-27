@@ -16,7 +16,7 @@ installPageLogger("bubble-more");
 
 /** Every character of CLAMP's first line, in order, with its right edge in px. */
 function firstLine(clamp: HTMLElement): { ch: string; right: number }[] {
-  const chars = domClampGeometry.chars(clamp);
+  const chars = domClampGeometry.chars(clamp, 1);
   const line: { ch: string; right: number }[] = [];
   for (let index = 0, ch = chars.ch(0); ch !== undefined; ch = chars.ch(++index)) {
     const place = chars.placeOf(index);
