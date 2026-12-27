@@ -84,7 +84,7 @@ func corpusRoot(t *testing.T) string {
 // projectsRoot locates the real captured transcript tree.
 func projectsRoot(t *testing.T) string {
 	t.Helper()
-	return filepath.Join(repoRoot(t), "agent-shim", "claude", "shim-sidecar", "testdata", "projects")
+	return filepath.Join(repoRoot(t), "src", "sidecar", "claude", "testdata", "projects")
 }
 
 // repoRoot walks up to the repository root, which holds tests/testdata.
