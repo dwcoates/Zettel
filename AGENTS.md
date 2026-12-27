@@ -31,7 +31,8 @@ person's own rules from their configuration directory.
 behave across their code, one file per subsystem. `shim-lifecycle.md` covers
 when a shim runs, and the keep-alives. `remote-control.md` covers making a
 workspace's session reachable from claude.ai. `merge-record.md` covers the one
-record every merge status is drawn from. These files are living documents.
+record every merge status is drawn from. `checkout-layout.md` covers where
+Zettel's own files stand. These files are living documents.
 
 - Read the file for a subsystem before complex work on it, and work from what it
   states.
@@ -107,6 +108,11 @@ Owner rule, 2026-10-14. A table test runs the cases that reach distinct behavior
 - This rule decides only how many cases a table runs. Which tier a test belongs at is the tier rule's question ("A test lives at the cheapest tier that can prove it").
 - Which service process a case runs against is "Integration tests share one canonical process, each case on its own slice".
 - Removing a row from an existing table follows the coverage rule in `skills/zettel-tests/SKILL.md`: the remaining rows must kill every mutant the removed one killed.
+
+## The checkout's own paths are read from its layout file
+
+- `.zettel/layout.json` names every location a running component reads in the checkout, and marks a directory as a checkout of Zettel. No component compiles one in.
+- `docs/developer/checkout-layout.md` says which resolver each runtime uses, how sources and built artifacts differ, and what holds between a landing that moves them and the end of its deploy.
 
 ## Zettel keeps every file it writes in ONE home directory
 

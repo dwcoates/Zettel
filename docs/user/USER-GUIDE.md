@@ -45,6 +45,18 @@ Emacs, so Emacs and the daemon it starts see them.
 | `ZETTEL_SLACK_TEAMS` | Optional. The team ID of each Slack workspace whose links should open in the Slack app, as comma-separated `<subdomain>=<team-id>` pairs, such as `acme=T0123ABCD`, in your shell profile. The subdomain is the part before `.slack.com`. The team ID starts with `T` (or `E` for an Enterprise Grid organization), and is the first ID in the address of Slack open in a browser, `app.slack.com/client/<team-id>/...`. | Every Slack message or channel link Zettel opens. A permalink on a named subdomain opens in the Slack desktop app, and no browser tab is made. When exactly one team is named, each `#<channel-name>` of yours in a prompt or response links to that channel on its subdomain. | Slack links open in Chrome like any other link, and Slack's redirect page leaves its tab behind. A pair that does not parse, or names a subdomain twice, stops the daemon from starting, naming the pair. |
 | `AGENT_WORKSPACE_PREFIX` | Optional. A prefix for new workspace branches, such as your initials, in your shell profile. The older `CLAUDE_WORKSPACE_PREFIX` is still read when this one is unset. | Workspace creation, which names a branch `<prefix>/<name>`. | Branches get no prefix. |
 
+### Updating across the move of Zettel's directories
+
+Zettel's directories are due to move within its repository. The first version
+whose checkout holds `.zettel/layout.json` is the oldest one that can deploy
+those moves itself. From an older install, do one of these:
+
+- Pull to that version and deploy it (`zettel deploy`) before pulling
+  anything newer.
+- Or stop Zettel, pull, run `bash bin/zettel-install`, and start it again.
+
+After a move of `emacs/` or `doom/`, restart Emacs.
+
 ### Zettel Emacs
 
 Zettel runs in an Emacs app of its own, "Zettel Emacs", with packages of its
