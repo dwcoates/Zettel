@@ -1227,6 +1227,24 @@ func TestTheCellStatesNoContextGrowthWithoutAReading(t *testing.T) {
 	}
 }
 
+// TestFileUsageCountsAFrameAsItsUnitsOneCharge: the shared fold of a watched
+// frame and a frame read back.
+func TestFileUsageCountsAFrameAsItsUnitsOneCharge(t *testing.T) {
+	// Arrange
+	tok := newTokenState()
+	agent := usageAgent{id: "agent-main", group: mainGroup, label: mainAgentLabel}
+	frame := responseFrame("unit-1", "success", usage(0, 100, 0, 0, 0))
+
+	// Act
+	tok.fileUsage(agent, frame)
+	tok.fileUsage(agent, frame)
+
+	// Assert
+	if got := tok.sum().misses; got != 100 {
+		t.Fatalf("spend = %d, want the unit's 100 once", got)
+	}
+}
+
 // ---- the panel: per-agent spend and its sum --------------------------------
 
 // arrangeThreeAgents spends on the main agent, an in-turn subagent and a

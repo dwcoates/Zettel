@@ -351,6 +351,17 @@ func (t *tokenState) forgetAgent(agent string) {
 	}
 }
 
+// fileUsage folds one activity frame of AGENT into the turn's accounting, the
+// one way a watched frame and one read back from the conversation are counted.
+// The unit is filed in the response ledger BEFORE its usage is folded in: the
+// ledger needs to know whether THIS frame carried usage to decide which API
+// response the unit belongs to, and folding first would tell it nothing new.
+func (t *tokenState) fileUsage(agent usageAgent, act *conversationv1.AgentActivity) {
+	unit := act.GetActivityId().GetValue()
+	t.responses.Observe(unit, act.GetUsage() != nil)
+	t.observeUsage(unit, agent, act.GetUsage())
+}
+
 // observeUsage records one unit's usage as tokenusage.Reconcile decides —
 // replacing what the unit reported before when the decision takes the new
 // report, keeping it when a late provisional report arrives after a settled

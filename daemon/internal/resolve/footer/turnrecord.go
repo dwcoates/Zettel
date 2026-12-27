@@ -457,7 +457,6 @@ func (r *resolver) applyTurnBooks(ws ids.WorkspaceID, s *wsState, turn ids.TurnI
 	}
 	for _, entry := range entries {
 		unit := entry.act.GetActivityId().GetValue()
-		s.tok.responses.Observe(unit, entry.act.GetUsage() != nil)
 		agent := usageAgent{id: s.mainAgent, group: mainGroup, label: mainAgentLabel}
 		if entry.agent != "" && entry.agent != s.mainAgent {
 			agent = usageAgent{id: entry.agent, group: entry.agent, label: labels[entry.agent]}
@@ -467,7 +466,7 @@ func (r *resolver) applyTurnBooks(ws ids.WorkspaceID, s *wsState, turn ids.TurnI
 				agent.label = g.label
 			}
 		}
-		s.tok.observeUsage(unit, agent, entry.act.GetUsage())
+		s.tok.fileUsage(agent, entry.act)
 		switch entry.act.GetResponse().GetResult().(type) {
 		case *conversationv1.AgentResponse_Success, *conversationv1.AgentResponse_Failure:
 			s.tok.responses.Settle(unit)
