@@ -329,9 +329,10 @@ echo "zettel-runtime: the daemon across the move under src/"
 # installed it until the deploy that carries the move records the new place.
 # Both commands run the installed one at each point.
 MOVE="$TMP/move"
-mkdir -p "$MOVE/bin" "$MOVE/.zettel" "$MOVE/daemon/bin" "$MOVE/src/daemon/bin"
-cp "$THIS_DIR"/{zettel,zettel-runtime,lib-layout.sh,lib-poll.sh} "$MOVE/bin/"
-cp "$THIS_DIR/../.zettel/layout.json" "$MOVE/.zettel/"
+mkdir -p "$MOVE/bin" "$MOVE/tools/lib" "$MOVE/.zettel" "$MOVE/daemon/bin" "$MOVE/src/daemon/bin"
+cp "$MODULE"/bin/{zettel,zettel-runtime} "$MOVE/bin/"
+cp "$MODULE"/tools/lib/{lib-layout.sh,lib-poll.sh} "$MOVE/tools/lib/"
+cp "$MODULE/.zettel/layout.json" "$MOVE/.zettel/"
 for place in daemon src/daemon; do
     printf '#!/usr/bin/env bash\necho "%s $*"\n' "$place" >"$MOVE/$place/bin/zettel"
     chmod +x "$MOVE/$place/bin/zettel"
