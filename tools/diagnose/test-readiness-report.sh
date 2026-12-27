@@ -1222,7 +1222,7 @@ t_the_not_installed_systems_are_the_manifests_gated_services() {
 import json, sys
 m = json.load(open(sys.argv[1]))
 print(sorted("zettel-" + r["label"].removeprefix("com.zettel.").replace("-", "") for r in m["requirements"] if r.get("kind") == "service" and r.get("enabled_by")))
-' "$THIS_DIR/../daemon/requirements.json")"
+' "$THIS_DIR/../../daemon/requirements.json")"
     ZETTEL_CHESSCOM=off run_report "$root"
     if report_says 'sorted(s["name"] for s in d["systems"] if s.get("installed") is False)' "$want"; then
         pass "the systems reported not installed are the manifest's feature-gated services"
