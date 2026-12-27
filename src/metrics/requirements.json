@@ -57,11 +57,11 @@
       "command": "victoria-metrics",
       "files": [
         {
-          "from": "metrics/scrape.yml",
+          "from": "src/metrics/scrape.yml",
           "to": "metrics/scrape.yml"
         },
         {
-          "from": "metrics/store.json",
+          "from": "src/metrics/store.json",
           "to": "metrics/store.json"
         }
       ]

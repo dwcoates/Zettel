@@ -586,7 +586,7 @@ launcher_fixture() {
     write "$root" proto/gen/swift/launcher/v1/click.pb.swift '// binding'
     write "$root" proto/gen/go/proto.go 'package proto'
     write "$root" bin/build-launcher.sh '#!/bin/sh'
-    ln -s ../../proto/gen/swift "$root/src/launcher/Sources/ZettelProto"
+    ln -s ../../../proto/gen/swift "$root/src/launcher/Sources/ZettelProto"
     mkdir -p "$root/stubs"
     cat > "$root/stubs/swift" <<'SWIFT'
 #!/usr/bin/env bash

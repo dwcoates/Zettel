@@ -746,7 +746,7 @@ var Suites = []Suite{
 			// loads, the local modules `go list` resolves for the
 			// service-isolation rule, and the test runner's reader of the
 			// Emacs app, which one rule holds to the shared parse.
-			"daemonrules":         {"testrun/internal/reuse/", "daemon/", "src/", "prompts/", "proto/gen/go/", "proto/helpers/go/", "agent-shim/logging/go/", "tree-sitter-tldr/"},
+			"daemonrules":         {"testrun/internal/reuse/", "daemon/", "src/services/", "src/shared/", "prompts/", "proto/gen/go/", "proto/helpers/go/", "agent-shim/logging/go/", "tree-sitter-tldr/"},
 			"internal/sourcescan": {"daemon/"},
 			// The scans of every file of the checkout that were each a shell
 			// harness's, one of them asking which values are this machine's
@@ -944,7 +944,7 @@ var Suites = []Suite{
 			// package proves each.
 			"scans": {"e2e/", "testdata/scenario-goldens/", "agent-shim/claude/shim/src/fake/",
 				"agent-shim/claude/shim/AGENTS.md", "webapp/test/webapp-layer/",
-				"daemon/cmd/zettel/", "daemon/integration/", "daemon/internal/", "src/",
+				"daemon/cmd/zettel/", "daemon/integration/", "daemon/internal/", "src/services/", "src/shared/",
 				"agent-shim/claude/shim-sidecar/internal/", "agent-shim/claude/shim/test/",
 				"e2e/SCENARIO-MATRIX.md"},
 		}, Markdown: map[string][]string{"stack": {"prompts/"}}}},
@@ -980,7 +980,7 @@ var ShellcheckRoots = []string{
 var GoTrees = []string{
 	"daemon/", "agent-shim/claude/shim-sidecar/", "agent-shim/logging/", "agent-shim/shim-lock/", "agent-shim/shim-store/",
 	"agent-shim/sockethold/", "agent-shim/vendor-holder/", "e2e/", "lisp/testsupport/", "proto/", "testrun/",
-	"testservice/", "tree-sitter-tldr/", "bin/", "src/",
+	"testservice/", "tree-sitter-tldr/", "bin/", "src/services/", "src/shared/",
 }
 
 // harness is a script suite's declaration: its one unit, the whole suite,
@@ -1016,7 +1016,7 @@ var fakeGitScripts = []string{"bin/", "scripts/", ".githooks/", ".claude/"}
 
 // loggingDensityInputs are the trees the logging-density report scans: every
 // system's logging calls.
-var loggingDensityInputs = []string{"daemon/", "src/", "agent-shim/claude/shim-sidecar/", "agent-shim/shim-store/", "agent-shim/logging/go/",
+var loggingDensityInputs = []string{"daemon/", "src/services/", "src/shared/", "agent-shim/claude/shim-sidecar/", "agent-shim/shim-store/", "agent-shim/logging/go/",
 	"agent-shim/claude/shim/src/", "webapp/src/", "lisp/"}
 
 // The reasons shared by several suites that are never reused.
