@@ -2,7 +2,7 @@
 // host service the daemon serves to it alone (watcher.v1.WatcherHost), and
 // the one composer every notice the Watcher tells a workspace goes through.
 //
-// THE WATCHER REACHES A WORKSPACE ONLY HERE (services/AGENTS.md, "An
+// THE WATCHER REACHES A WORKSPACE ONLY HERE (src/services/AGENTS.md, "An
 // auxiliary service is isolated from the daemon"): a notice is composed from
 // its brief by the Watcher and submitted by the daemon, under the Watcher's
 // own request id, which the daemon stores in the transaction that queues it.

@@ -37,7 +37,7 @@ const (
 )
 
 // The cache directories the storage sweep ages, each with the override its
-// WRITER honors (bin/profile-zettel.sh; testrun/internal/reuse), so the
+// WRITER honors (bin/profile-zettel.sh; tools/test/runner/internal/reuse), so the
 // sweep reads the same directory the writer filled.
 const (
 	envProfileRoot = "ZETTEL_PROFILE_ROOT"

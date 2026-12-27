@@ -2,7 +2,7 @@
  * A profiling test run (testrun.v1.TestRunRequest.profile) for the shim's
  * integration harness: every shim a test spawns profiles its whole life into
  * the test's own directory under the unit's (`ZETTEL_TEST_PROFILE_DIR`),
- * named as `testrun/testenv.ProfileName` names it, through the shim's
+ * named as `tools/test/runner/testenv.ProfileName` names it, through the shim's
  * `EXIT_PROFILE_ENV`.
  *
  * The unit itself runs under node's `--cpu-prof` (NODE_OPTIONS), which a

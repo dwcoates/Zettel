@@ -38,7 +38,7 @@ Design ran autonomously (no co-design was asked for).
 - Why one arm and not five: no consumer acts differently on which account
   failure it was; the vendor's words are the notice's face.
 - Consequence: the shim and the sidecar each hold one class→subject table;
-  a shared fixture (`testdata/vendor-notices/subjects.json`) pins that both
+  a shared fixture (`tests/testdata/vendor-notices/subjects.json`) pins that both
   read the observed notice texts the same way.
 
 ### 2. `frontend.v1.FeedResponseNotice.synthesized` (3) and `.sign_in` (4)

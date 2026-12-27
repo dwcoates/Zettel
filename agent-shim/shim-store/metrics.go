@@ -73,7 +73,7 @@ const peerMessagesMeasured = 288 * time.Millisecond
 
 // peerMessagesTimeout bounds one scrape's count of the delivery index's ends:
 // 2.26 times peerMessagesMeasured, and well inside the scraper's 10s
-// scrape_timeout (metrics/scrape.yml), so a slow count never costs the scrape
+// scrape_timeout (src/metrics/scrape.yml), so a slow count never costs the scrape
 // the store's other series. A count over the store's slow-query budget is
 // recorded as store.db.slow-query, which is how a creeping count shows before
 // it reaches this bound.
@@ -136,7 +136,7 @@ func (p *peerMessages) Collect(ch chan<- prometheus.Metric) {
 //
 // ONE SUCH READ IS NO FAILURE, AND THE NEXT IN A ROW IS ONE. A swap stops the reads
 // for a few seconds (db.RewritePolicy.ReadDrain), and scrapes are 15 s apart
-// (metrics/scrape.yml), so a second scrape that waits has met a swap that hangs.
+// (src/metrics/scrape.yml), so a second scrape that waits has met a swap that hangs.
 type swapWait struct{ waited atomic.Bool }
 
 // excuses reports whether err is the first such read in a row, and records it: the

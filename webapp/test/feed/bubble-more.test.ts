@@ -419,6 +419,17 @@ describe("refreshHasMore: a clamp's ellipsis follows a word character", () => {
     expect(body.style.getPropertyValue(ELLIPSIS_TRIM_PROPERTY)).toBe("");
   });
 
+  it("refuses an ellipsis bubble that states no line count", () => {
+    // Arrange
+    layOutClamps();
+    const scroll = clampedBox(BUBBLE_MORE_ELLIPSIS, 3);
+    scroll.parentElement?.removeAttribute("data-cap-lines");
+    ellipsisBody(scroll);
+
+    // Act, Assert
+    expect(() => refreshHasMore(scroll)).toThrow(/has-more unmeasurable/);
+  });
+
   it("clears a stale trim from a title whose fold is open", () => {
     // Arrange
     const title = titleUnder("tool-fold", true);

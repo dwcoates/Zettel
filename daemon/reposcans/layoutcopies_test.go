@@ -60,7 +60,7 @@ func layoutScanned(rel string) bool {
 	if slices.Contains(layoutScripts, rel) {
 		return true
 	}
-	for _, outside := range []string{"proto/gen/", "testrun/", "e2e/", "daemon/integration/", "daemon/reposcans/", "docs/", "lisp/testsupport/"} {
+	for _, outside := range []string{"proto/gen/", "tools/test/", "tests/e2e/", "daemon/integration/", "daemon/reposcans/", "docs/", "lisp/testsupport/"} {
 		if strings.HasPrefix(rel, outside) {
 			return false
 		}

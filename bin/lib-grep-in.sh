@@ -11,7 +11,7 @@
 # nine cases). The same holds for any command piped into an early-exiting
 # grep, so a command's output is captured first: grep_in "$(cmd)" -q PATTERN.
 #
-# testrun/internal/run/grep_pipe_scan_test.go fails any scanned script that
+# tools/test/runner/internal/run/grep_pipe_scan_test.go fails any scanned script that
 # pipes into `grep -q` again.
 grep_in() {
     local text="$1"

@@ -5,7 +5,7 @@
  * assigns this suite the job of failing LOUDLY the moment an upgrade removes
  * or reshapes anything the shim relies on. Until the project lead dispatches
  * the one-time real capture run (`scripts/capture/`), this suite and the
- * `testdata/corpus` fixtures ARE the repository's golden knowledge of the
+ * `tests/testdata/corpus` fixtures ARE the repository's golden knowledge of the
  * vendor — so a silent reshape here is a silent reshape of the contract.
  *
  * HOW IT READS THE SDK: as TEXT. It opens `sdk.d.ts` and `sdk-tools.d.ts` and
@@ -753,7 +753,7 @@ describe("tool input and output types, by their exact exported names", () => {
  * MODELED KINDS WITH NO DECLARED TYPE AT 0.3.220.
  *
  * The shim models all four, but `sdk-tools.d.ts` declares nothing for them —
- * their shapes are known only from `testdata/corpus` fixtures and, once the
+ * their shapes are known only from `tests/testdata/corpus` fixtures and, once the
  * lead dispatches it, the real capture run. Asserting the ABSENCE is the point:
  * an SDK that starts declaring one flips this test red, and whoever sees the
  * failure re-derives our converter from the vendor's own declaration instead of
@@ -766,22 +766,22 @@ const UNDECLARED_AT_PIN = [
   {
     kind: "Skill (skill_use)",
     names: ["SkillInput", "SkillOutput"],
-    known_from: "testdata/corpus/tool-results/skill.jsonl",
+    known_from: "tests/testdata/corpus/tool-results/skill.jsonl",
   },
   {
     kind: "SendMessage",
     names: ["SendMessageInput", "SendMessageOutput"],
-    known_from: "testdata/corpus/tool-results/send_message.jsonl",
+    known_from: "tests/testdata/corpus/tool-results/send_message.jsonl",
   },
   {
     kind: "ToolSearch (an exempt kind, dropped by the fold)",
     names: ["ToolSearchInput", "ToolSearchOutput"],
-    known_from: "testdata/corpus/tool-results/tool_search.jsonl",
+    known_from: "tests/testdata/corpus/tool-results/tool_search.jsonl",
   },
   {
     kind: "TaskOutput (removed from the CLI at 0.3.280; an exempt kind, still read from older transcripts)",
     names: ["TaskOutputInput", "TaskOutputOutput"],
-    known_from: "testdata/corpus/tool-results/task_output.jsonl",
+    known_from: "tests/testdata/corpus/tool-results/task_output.jsonl",
   },
 ] as const;
 

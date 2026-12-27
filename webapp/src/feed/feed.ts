@@ -334,7 +334,7 @@ export function mountFeed(
   //
   // A READER'S TOGGLE MAKES THE ENTRY THEIRS: an entry a jump expanded and the
   // reader then toggled by hand is no longer the jump's to close. The one
-  // exception is a root-feed INTERIM response a click opens: it closes again
+  // exception is a root-feed THINKING bubble a click opens: it closes again
   // once wholly out of view (`watchOwnClick`).
   //
   // A ROOT-FEED PROMPT OR RESPONSE BUBBLE'S BOX IS THE SELECTION'S
@@ -1144,8 +1144,8 @@ export function mountFeed(
   }
 
   /**
-   * A CLICK THAT OPENS A ROOT-FEED THINKING BUBBLE OR INTERIM RESPONSE (owner
-   * specification, 2026-10-14) only expands it, with no selection
+   * A CLICK THAT OPENS A ROOT-FEED THINKING BUBBLE (owner specification,
+   * 2026-10-14) only expands it, with no selection
    * (bubble-selection.ts `expandsOnOwnClick`), so the selection's
    * leaving-the-view end no longer closes it: the out-of-view watch does
    * instead. Any other section a click opens stays the reader's.

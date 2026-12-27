@@ -6,7 +6,7 @@
 //
 // They live here, in reposcans, rather than beside the packages they hold,
 // because the merge gate runs the rule suites first, in a tests round of
-// their own (testrun/roster's Rules suites): a rule test beside its package
+// their own (tools/test/runner/roster's Rules suites): a rule test beside its package
 // would run only with the rest of the gate's suites, after the whole run. Each test runs in the directory of the package it holds
 // (sourcescan.InPackage), so the paths it reads keep their meaning, and
 // TestNoDaemonCodeOutsideReposcansReadsGoSource fails a source-reading test

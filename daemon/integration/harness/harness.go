@@ -203,7 +203,7 @@ func mainIn(m *testing.M, module, root string) int {
 		{&daemonBinary, programBuild{"zettel", "./cmd/zettel", "", true, func() []string { return daemonLinks(gitBinary) }}},
 		// THE TEST SERVICE EVERY DAEMON'S MERGE GATES RUN ON (testservice.go):
 		// a real one, as our own system, never the owner's.
-		{&testsBinary, programBuild{"zettel-tests", ".", filepath.Join(filepath.Dir(module), "testservice"), false, nil}},
+		{&testsBinary, programBuild{"zettel-tests", ".", filepath.Join(filepath.Dir(module), "tools", "test", "service"), false, nil}},
 		// THE PERSISTENT-WIFI SERVICE EVERY DAEMON'S TOPBAR CHANGES THE MODE
 		// THROUGH (wifiservice.go): a real one over the fake host, never the
 		// owner's.

@@ -10,7 +10,7 @@
 // service accepts, and it serves its process and host series on its own
 // metrics listener.
 //
-// IT IS ISOLATED FROM THE DAEMON (services/AGENTS.md, "An auxiliary service is
+// IT IS ISOLATED FROM THE DAEMON (src/services/AGENTS.md, "An auxiliary service is
 // isolated from the daemon"): it reads the daemon's workspace and repository
 // records through a read-only connection of its own (src/services/resources/internal/wsrecord),
 // finds which workspace a process belongs to from the process's own argv, and

@@ -52,7 +52,7 @@ import {
 /**
  * The operations this page's own records carry. THE GO SIDE MATCHES ON THEM
  * VERBATIM (`wlPageMountedOperation`, `wlPlantedOperation` and
- * `wlPageReadyOperation` in `e2e/webapplayer_e2e_test.go`); each is documented
+ * `wlPageReadyOperation` in `tests/e2e/webapplayer_e2e_test.go`); each is documented
  * on its counterpart and moves with it.
  *
  * THEY ARE THE RENDEZVOUS, in place of any timing assumption on either side:

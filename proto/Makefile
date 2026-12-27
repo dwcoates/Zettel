@@ -3,7 +3,7 @@
 # Outputs:
 #   Go    → gen/go/...    (consumed by daemon/, agent-shim/shim-store/, agent-shim/claude/shim-sidecar/)
 #   TS    → gen/ts/...    (consumed by agent-shim/claude/shim/, webapp/)
-#   Swift → gen/swift/... (consumed by launcher/, Zettel.app; SWIFT_PROTOS only)
+#   Swift → gen/swift/... (consumed by src/launcher/, Zettel.app; SWIFT_PROTOS only)
 #
 # Requires: protoc, protoc-gen-go, protoc-gen-connect-go (Connect service
 # handler interfaces — message types alone cannot serve an rpc), and
@@ -99,11 +99,11 @@ go: codegen-gate
 
 # THE SWIFT BINDINGS ARE THE LAUNCHER'S, AND ONLY WHAT IT SPEAKS: launcher.v1,
 # the click it reports on zettel.v1, and their imports, never the whole
-# tree. The launcher (../launcher, Zettel.app) serves one exchange and makes
+# tree. The launcher (../src/launcher, Zettel.app) serves one exchange and makes
 # one call; compiling every surface into it would be thousands of types it
 # never touches. A file those come to import is added here.
 # protoc-gen-swift is BUILT FROM THE LAUNCHER'S OWN PINNED swift-protobuf
-# (../launcher/Package.resolved), never taken from PATH, so the generator and
+# (../src/launcher/Package.resolved), never taken from PATH, so the generator and
 # the runtime library the launcher links are one version by construction.
 #
 # IT IS THE HOST'S ONE COPY (../bin/swift-store.sh), built once for each set of

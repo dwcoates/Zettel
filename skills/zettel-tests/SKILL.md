@@ -86,7 +86,7 @@ Options:
 
 ```text
 -coverage                instrument and report coverage; every selection must be a whole suite (-suite or -every-suite); -every-suite measures every system over every tier and fails on a tier it should have run, while a selection reports each system only as far as the selected suites reached it, every line provisional as a partial measurement; the coverage-only suites (the istanbul honesty probes) run in a coverage run of -every-suite, or when named with -suite
--record                  append the run's timings to test_time.csv; -every-suite alone, on master, only when the user asks
+-record                  append the run's timings to tools/test/test_time.csv; -every-suite alone, on master, only when the user asks
 -runs N                  repeat the run N times, each its own run with its own log (every frame names its run); for a flaky test, repeat just that test
 -stop-at-first-failure   stop repeating at the first failing run
 -profile                 CPU-profile every unit that runs and the production processes its tests start (see "Profiling a run"); refused with -coverage and -record
@@ -168,7 +168,7 @@ test code and in the production code its tests run. Off by default.
     profile too; a daemon that was stopped with SIGSTOP can write none, which
     the test's log says;
   - every ERT chunk, through the elisp CPU profiler, sampling the chunk's
-    loads and tests (`testrun/ert/driver.el`).
+    loads and tests (`tools/test/runner/ert/driver.el`).
 - Where the profiles land: `<run log dir>/profiles/`, beside the run's log and
   its failure artifacts, pruned with them.
   - One directory per unit, named by its unit id (`:`, `/` and `#` become `_`).
@@ -214,7 +214,7 @@ whole host above 50% (`cores.BaseLimits`). On AC power in High Power Mode
 they average 50% and the host reaches 55% (`cores.PoweredLimits`, owner
 rulings 2026-11-17 and 2026-11-20), read at every second, so unplugging returns the base
 limits for the next unit admitted. The governor
-(`testrun/internal/cores`) measures the tests' CPU apart from the host (every
+(`tools/test/runner/internal/cores`) measures the tests' CPU apart from the host (every
 process carrying `cores.NestedEnv`), averages the last 3 one-second reads, and
 admits a unit when tests + its cores fit the target and other + tests + its
 cores fit the ceiling. A unit costs its own history at the size it runs at
@@ -245,7 +245,7 @@ A new or changed test or suite must do the following so the governor, or the
 core budget, can hold it:
 
 1. **Run only as a testrun unit.** A new suite gets a roster entry
-   (`testrun/roster/roster.go`), never a script, hook or helper that runs
+   (`tools/test/runner/roster/roster.go`), never a script, hook or helper that runs
    tests outside `zettel test run`. Work outside a unit holds no cores,
    so nothing counts it or holds it back.
 2. **Use exactly the cores its width says.** Pin it (Go: `GOMAXPROCS`, `-p`,
@@ -274,7 +274,7 @@ for "waiting for CPU" (the run's events carry `waiting_for_cpu` and
 - Every unit-test binary of a Go module pass (its ordinary pass, and its
   tagged integration pass) is built by ONE build unit, `<suite>:build` or
   `<suite>:build[<tags>]`: `testrun build-tests` runs one `go test -exec`
-  over every package (`testrun/internal/gobuild`), held to its width by `-p`
+  over every package (`tools/test/runner/internal/gobuild`), held to its width by `-p`
   and `GOMAXPROCS=2`: half the core budget in force while the governor is off
   (`suites.moduleWidths`), `suites.BuildSlots` while it is on.
 - Never a build unit per package, and never a hand-written `go test -c` in a
@@ -286,12 +286,12 @@ for "waiting for CPU" (the run's events carry `waiting_for_cpu` and
   reuse) ends with `suites.Units.Finish`, so the build names only the packages
   whose units remain.
 - Enforced by `TestEveryRosterGoSuitePlansOneBuildPerPass`
-  (`testrun/internal/suites/modulebuild_test.go`), which fails when a roster
+  (`tools/test/runner/internal/suites/modulebuild_test.go`), which fails when a roster
   suite plans any other build unit.
 
 ## Every suite declares its inputs; reuse is per unit
 
-- Every roster suite (`testrun/roster/roster.go`) declares `Reuse`, what its units read beyond what the runner derives, or `NeverReused`, a written reason it can never be reused.
+- Every roster suite (`tools/test/runner/roster/roster.go`) declares `Reuse`, what its units read beyond what the runner derives, or `NeverReused`, a written reason it can never be reused.
   - `roster.Check` refuses a suite with neither or with both, at the start of every run and in `TestEverySuiteDeclaresItsInputs`, so a new suite lands with its declaration.
   - `NeverReused` is only for a suite no profile can confine (a container's daemon reads the checkout outside it) or whose verdict is not a function of its inputs (a latency measurement).
 - Reuse is per UNIT: a Go package (unit or integration, a tagged pass named `<package>[<tags>]`), a vitest test file, an ERT test file, a suite-wide check (`typecheck`, the e2e suite's `vet`), or a whole script or e2e suite.
@@ -300,10 +300,10 @@ for "waiting for CPU" (the run's events carry `waiting_for_cpu` and
   - A run skips every unit whose inputs an earlier green run on the host passed it on, from any workspace: a unit's key is its inputs' bytes, never a checkout path, branch or workspace.
   - Three inputs are not read by their bytes:
     - What git ignores (session state, build output) is never part of a key.
-    - Generated protobuf code (`proto/gen/`) is read by its symbols: a unit's key holds the fingerprint of every message, enum and service its other inputs name (a string counts, but for prose that says a service's bare name in Go; a comment counts outside Go alone), when the unit reads the generated file declaring it, closed over what each holds, so a comment-only `.proto` edit re-runs nothing and a changed symbol re-runs only the units that name it (`testrun/internal/reuse/bindings.go`). The symbols are read from the generated Go and TypeScript files themselves, never from `proto/src`, so a `.proto` edited and not regenerated changes no key; Swift's generated files are read by their bytes. A generated file a test reads as text (`confine.InputSet.AddText`) is read by its bytes.
+    - Generated protobuf code (`proto/gen/`) is read by its symbols: a unit's key holds the fingerprint of every message, enum and service its other inputs name (a string counts, but for prose that says a service's bare name in Go; a comment counts outside Go alone), when the unit reads the generated file declaring it, closed over what each holds, so a comment-only `.proto` edit re-runs nothing and a changed symbol re-runs only the units that name it (`tools/test/runner/internal/reuse/bindings.go`). The symbols are read from the generated Go and TypeScript files themselves, never from `proto/src`, so a `.proto` edited and not regenerated changes no key; Swift's generated files are read by their bytes. A generated file a test reads as text (`confine.InputSet.AddText`) is read by its bytes.
     - A Markdown document (`.md`) in a directory a suite declares, or that is derived for it, is read by its name and executable bit alone, and the sandbox refuses its contents, so a documentation edit reruns only the tests that check the document.
       - A test that reads one names that file under its own unit in `Reuse.Units`; a file that code embeds or imports is read already.
-      - A unit that reads a directory's Markdown as data (`prompts/`, a skill's runbooks) names the directory in `Reuse.Markdown`, whose comment in `testrun/roster/roster.go` says what stays unkeyed.
+      - A unit that reads a directory's Markdown as data (`prompts/`, a skill's runbooks) names the directory in `Reuse.Markdown`, whose comment in `tools/test/runner/roster/roster.go` says what stays unkeyed.
       - A refused document is `EPERM`, or looks like a missing file to a test that swallows the error: declare it, never drop the check.
   - What a whole-suite unit hands to a node tool it starts itself (the e2e suite's webapp layer) is named as `Reuse.Imports`, files or directories of them, and derived from their import graphs.
   - A scan of the checkout (`repo-scans`, `Reuse.SourcesOnly`) is refused what git ignores, so it lists files through `daemon/reposcans/internal/repofiles`, never `filepath.WalkDir`, `filepath.Glob` or `os.ReadDir`, and reads and parses files through `repofiles.ReadFile` and `sourcescan.ParseFile`, which do each once a process. It goes in the package that already reads its trees (`daemon/reposcans/doc.go`).
@@ -322,7 +322,7 @@ for "waiting for CPU" (the run's events carry `waiting_for_cpu` and
   - A vitest config, a setup file, or a module either imports never names a directory by `new URL(...)` or a glob: every test file of the suite would be keyed on it, so it is refused as the run is planned. Resolve the one path it needs from `import.meta.url`, or name the directory in the test that walks it. A helper module that names one goes in a file of its own, since it is an input of every test that imports the helper.
   - A unit whose reads cannot be enumerated goes in `Reuse.Never` with why: it runs unconfined and is never recorded.
   - A targeted run (`-go DIR=Test`, `-vitest FILE=name`) is confined the same way, so a named test that adds an undeclared read fails in it too, though it proves only the reads of the tests it ran.
-- vitest and ERT files run in BATCHES, one process per batch (`testrun/internal/suites/batch.go`): files of one area (a vitest file's most imported `src/` directory, an ERT file's module family), at most the suite's own `Batch.Max` per batch, areas under its `Batch.Min` pooled (`roster.Suite.Batch`, default 48 and 12). A batch is one process, but reuse is per FILE (`reuse.decideBatch`): a batch runs only its files whose own inputs changed since each last passed, confined to those files' inputs together, and regrouping files or changing a suite's batch size never forces a rerun; so a batch's size trades only process starts.
+- vitest and ERT files run in BATCHES, one process per batch (`tools/test/runner/internal/suites/batch.go`): files of one area (a vitest file's most imported `src/` directory, an ERT file's module family), at most the suite's own `Batch.Max` per batch, areas under its `Batch.Min` pooled (`roster.Suite.Batch`, default 48 and 12). A batch is one process, but reuse is per FILE (`reuse.decideBatch`): a batch runs only its files whose own inputs changed since each last passed, confined to those files' inputs together, and regrouping files or changing a suite's batch size never forces a rerun; so a batch's size trades only process starts.
   - Accepted caveat: a file that passed beside some files is taken to pass beside any others; a cross-file leak that hides is a defect fixed at its source (`AGENTS.md`, "Integration tests share one canonical process, each case on its own slice").
   - A file its suite never reuses (`Reuse.Never`) is a batch of its own, and so is an ERT file that declares inputs of its own (`Reuse.Units`): each such declaration costs one more Emacs start when the file reruns.
   - A suite's batch size is tuned by bisecting toward the best batch count: change its `Batch`, then compare the suite's average CPU seconds per merge-gate run over about 10 real merges before and after (`zettel_test_unit_cpu_seconds` through `/zettel-metrics`). A full run's CPU is the starting estimate (with per-file reuse a size trades only process starts); real merges decide.
@@ -334,16 +334,16 @@ for "waiting for CPU" (the run's events carry `waiting_for_cpu` and
 - A change that makes a suite slower or costlier is a defect, fixed before it lands. Report it in numbers: the suite's wall time and CPU before and after.
 - vitest and ERT stay batched; one process per file came back once and made `webapp` take 15.6 minutes in the gate (pitfall 15).
 - `NeverReused` is the owner's to grant: a new never-reused suite, or a suite becoming one, needs their approval. Today's list is the coverage-only suites and the `e2e-perf` measurements.
-- No test needs Docker; the Emacs e2e layer was removed for it (2026-11-13, reviewed 2026-11-20, `e2e/AGENTS.md`). An e2e step proves a real seam and names it (`Seam:`); what one system can prove goes to that system's tier.
+- No test needs Docker; the Emacs e2e layer was removed for it (2026-11-13, reviewed 2026-11-20, `tests/e2e/AGENTS.md`). An e2e step proves a real seam and names it (`Seam:`); what one system can prove goes to that system's tier.
 - Measuring what the suites cost is done only at the user's explicit request: `-no-reuse -as-user`, fresh then rerun, in High Power Mode (Low Power roughly doubles the times), reported per suite. Reference, 2026-11-13, governed: `webapp`+`shim`+`ert` fresh 4.7 min, rerun 10s.
 
 ## E2E coverage is a step of a scenario
 
-- A new top-level e2e test is only for an entirely new, large feature, and it is itself a scenario (`scenario(t, steps...)` in `e2e/scenarios_test.go`).
+- A new top-level e2e test is only for an entirely new, large feature, and it is itself a scenario (`scenario(t, steps...)` in `tests/e2e/scenarios_test.go`).
 - Any other e2e coverage is a new step inside the existing scenario whose subject it extends: a `testXxx(t *testing.T)` function in the file of its subject, listed in that scenario's `scenario(...)` call.
 - A step takes its world per `AGENTS.md` "Integration tests share one canonical process, each case on its own slice".
 - Why (owner ruling, 2026-10-31): the merge gate runs every e2e test side by side under the host's 35% CPU cap; tests that pass alone failed there waiting on a CPU inside their 5-6s bounds (in the 72h before 2026-10-31, `TestEmacsTabsRehydrateFromTheRosterOnConnect` failed 8 gate runs and `TestEmacsKillCloseLeavesTheTabOrderAlone` 6, across unrelated merges). Scenarios cap the concurrent worlds at the number of scenarios. The owner accepted "god tests" for this.
-- Layout and how a step reruns: `e2e/AGENTS.md`, "Every world-building test is a step of a scenario".
+- Layout and how a step reruns: `tests/e2e/AGENTS.md`, "Every world-building test is a step of a scenario".
 
 ## Synchronization: events, never time
 
@@ -457,9 +457,9 @@ section holds the rest.
 - **ERT integration (`lisp/test-integration-helpers.el`)**: a scenario takes the shared fake daemon through `zettel-workspace-itest--with-fake-daemon`; there is ONE fake daemon per batch Emacs process, started on the first scenario and reaped at exit, and `zettel-workspace-itest--begin-scenario` resets it on the way IN (two `/_fake/reset`s around the subscriber drain, the state root swept, the address re-published), so a case's slice is the whole fake for its own run, since ERT runs one test at a time.
   - Newcomers get wrong: production's process-global tables (workspaces, host names, prompt queue, selection slot, timers, log targets) are let-bound per scenario inside the macro, so a new process-global table a feature adds must join that binding list or it leaks between scenarios; only a case whose subject is a daemon's own lifecycle (a bounce, a second daemon, a cold start) starts another, through `zettel-workspace-itest--with-second-daemon` or `zettel-workspace-itest--with-cold-start`.
   - The rest: `AGENTS.md`, "ONE fake daemon serves a whole suite run".
-- **e2e** (`e2e/`): a scenario step takes `stack.SharedWorld(t)` and registers its own workspace (`w.NewWorkspace(t)`); a step whose subject is the daemon's lifecycle (deploy, stop, cold boot) takes `stack.ScenarioLifecycleWorld(t, daemonOpts)`, a fresh daemon and sidecar on its scenario's shared store; only a step that stops or restarts the store builds `stack.NewWorld`.
+- **e2e** (`tests/e2e/`): a scenario step takes `stack.SharedWorld(t)` and registers its own workspace (`w.NewWorkspace(t)`); a step whose subject is the daemon's lifecycle (deploy, stop, cold boot) takes `stack.ScenarioLifecycleWorld(t, daemonOpts)`, a fresh daemon and sidecar on its scenario's shared store; only a step that stops or restarts the store builds `stack.NewWorld`.
   - A glob of the account root narrows to the step's own `harness.ProjectDir(w.DefaultConfigDir, ws.GetDir())`, and a provoked warning is declared with `w.ExpectWarningsFor(ws, ...)`; a targeted run puts each step in its own process, so sharing only shows when a scenario runs whole.
-  - The rest: `e2e/AGENTS.md`, "Scenario steps share one World per precondition".
+  - The rest: `tests/e2e/AGENTS.md`, "Scenario steps share one World per precondition".
 
 ### Finding and fixing a flake
 
@@ -574,7 +574,7 @@ coverage impact (always none).
 
 12. **Too many e2e worlds at once in the gate.**
     - Evidence: the 8 and 6 gate failures above, each logging up to about 1s "waiting for a CPU" per wait (2026-10-31, merge-queue-retest-rounds' analysis).
-    - Fix: 113 world-building top-level tests became 12 scenarios whose steps run in order (`e2e/scenarios_test.go`); the gate reruns a failed step alone by its path (daemon/internal/merge/failingtests.go `deepest`, testrun gotest.PathsPatterns).
+    - Fix: 113 world-building top-level tests became 12 scenarios whose steps run in order (`tests/e2e/scenarios_test.go`); the gate reruns a failed step alone by its path (daemon/internal/merge/failingtests.go `deepest`, testrun gotest.PathsPatterns).
     - Measured (2026-10-31, solo): the Go e2e chunk 21.3s -> 16.3s wall; the Emacs layer's `go test` 64.2s -> 74.3s, its longest scenario (`TestEmacsWorkspaces`) 40.9s.
     - Coverage impact: none; every former test runs whole as a step, its body unchanged but for its `t.Parallel()`.
 
@@ -619,7 +619,7 @@ coverage impact (always none).
     - Evidence (2026-11-20, one run each, warm, at the build unit's width): linking every daemon test binary cost 88 CPU-s with DWARF and 71 without (`-ldflags=-w`), the daemon program 9.6 and 4.8; `go vet` of all 188 daemon packages cost about 16.3 CPU-s, 94 of them 9.5, 47 of them 4.9; a program build held to one slot used 1.17-1.45 cores in the gates; the webapp's full `tsc --noEmit` cost 19-20 CPU-s, the shim's 16.3-16.9.
     - Fix: every run links without DWARF unless `-debug-info`; each package's vet belongs to its own reuse unit, so a gate vets only the packages it runs; a program build holds `BuildSlots`, pinned as the module build is; webapp and shim typecheck incrementally with declaration emit, each worktree seeded from the host's newest passing typecheck (`testrun typecheck`). Seeded from another worktree, the webapp's typecheck cost 5.8 CPU-s with nothing changed and 4.9 after a body edit to a file sixteen files import.
     - Pitfall inside the fix: incremental `tsc` under `--noEmit` keys a file's signature on its text, so a body edit to that file cost 26.1 CPU-s, more than the full check. Declaration emit makes the signature its declarations.
-    - 2026-12-23: the typecheck alone moved to TypeScript 7, the native compiler (`typescript-native` in each package; `typescript` 5 stays for eslint, knip and our scans, since 7 answers no such API). At `GOMAXPROCS=2` the webapp cost 23.6 CPU-s with no state and 4.0 unchanged under 5, 3.8 and 0.9 under 7; the shim 13.0 and 3.1, then 2.7 and 0.7. A seed is kept per compiler version (`testrun/internal/typecheck`).
+    - 2026-12-23: the typecheck alone moved to TypeScript 7, the native compiler (`typescript-native` in each package; `typescript` 5 stays for eslint, knip and our scans, since 7 answers no such API). At `GOMAXPROCS=2` the webapp cost 23.6 CPU-s with no state and 4.0 unchanged under 5, 3.8 and 0.9 under 7; the shim 13.0 and 3.1, then 2.7 and 0.7. A seed is kept per compiler version (`tools/test/runner/internal/typecheck`).
     - Coverage impact: none; every binary, package and file is still built, vetted and typechecked, and tsc compares every source by the hash of its text.
 
 21. **Every vitest process re-transforming the same modules.**
@@ -630,7 +630,7 @@ coverage impact (always none).
 
 22. **One wait bound spent on a sequence of waits.**
     - Evidence (2026-11-24): `TestSubagents/BashDetachedStartAndComplete` took one `w.WaitCtx()` and spent it on six waits in a row; under the gate's load its settle wait ran the 5s bound out (5.001s granted of 6.731s wall, 2.004s waiting for a CPU), though it passes alone and its gate passes took 0.84-2.62s for the whole step. `TestSubagents/DetachedLostWentSilent` and `TestTurns/InterruptAfterTextDelta` chained their waits the same way.
-    - Fix: a wait helper bounds its own wait (`w.WaitCtx()`, or `grantedclock.WithBound` for a named window) and takes no context from its caller, so a step cannot stretch one bound over several waits (`e2e/detachedbash_e2e_test.go`'s `dbAwait*`). `harness.DefaultTimeout`'s doc already says it bounds ONE wait; a longer chain gets its own named, measured bound, as `harness.HandoverChainTimeout` does.
+    - Fix: a wait helper bounds its own wait (`w.WaitCtx()`, or `grantedclock.WithBound` for a named window) and takes no context from its caller, so a step cannot stretch one bound over several waits (`tests/e2e/detachedbash_e2e_test.go`'s `dbAwait*`). `harness.DefaultTimeout`'s doc already says it bounds ONE wait; a longer chain gets its own named, measured bound, as `harness.HandoverChainTimeout` does.
     - Coverage impact: none; every wait asserts the same event.
 
 23. **A migration fixture rebuilt for every case, one raw connection per statement.**
@@ -640,7 +640,7 @@ coverage impact (always none).
     - Coverage impact: none; every case opens the same file it did, through the same migrations, with every assertion unchanged.
 
 24. **A test binary relinked when nothing it links changed.**
-    - Evidence (2026-11-25, the go command's `-debug-actiongraph` over all 208 daemon test binaries at the build unit's width): warm, compiling took 1.3s and linking 55s, so a warm `daemon:build` is almost all linking; cold, 86s compiling and 53s linking. In the latest gate, 40 of the 44 daemon units that ran did so only because they declare the whole `daemon/` tree (or `daemon/internal/`) for their source scans (`daemonUnitInputs` in `testrun/roster/roster.go`); only 3 binaries linked the package whose test file changed.
+    - Evidence (2026-11-25, the go command's `-debug-actiongraph` over all 208 daemon test binaries at the build unit's width): warm, compiling took 1.3s and linking 55s, so a warm `daemon:build` is almost all linking; cold, 86s compiling and 53s linking. In the latest gate, 40 of the 44 daemon units that ran did so only because they declare the whole `daemon/` tree (or `daemon/internal/`) for their source scans (`daemonUnitInputs` in `tools/test/runner/roster/roster.go`); only 3 binaries linked the package whose test file changed.
     - Fix: a source scan lives in `daemon/reposcans`, never in a package whose binary the scan's tree input would then rerun and relink on every daemon change.
     - Coverage impact: none; a scan moved keeps every check.
 
@@ -654,7 +654,7 @@ coverage impact (always none).
 
 26. **The inherited PATH as part of every reuse key.**
     - Evidence (2026-12-18 to 2026-12-22, about 192 gates): 807 of 3,511 missed `daemon` units differed from their record in `PATH` alone; the daemon's and the tests service's `PATH` differ, and any reorder or unrelated entry changes the string.
-    - Fix: the runner sets its own fixed `PATH` and keys each tool it holds by resolved path and version (`AGENTS.md`, "A run reuses an earlier pass of each unit's exact inputs"). A new tool a suite runs is added to `hostTools` (`testrun/internal/reuse/toolchain.go`).
+    - Fix: the runner sets its own fixed `PATH` and keys each tool it holds by resolved path and version (`AGENTS.md`, "A run reuses an earlier pass of each unit's exact inputs"). A new tool a suite runs is added to `hostTools` (`tools/test/runner/internal/reuse/toolchain.go`).
     - Coverage impact: none; every input a test observes is still keyed.
 
 27. **A fresh database created by replaying its schema's whole history.**
@@ -688,7 +688,7 @@ coverage impact (always none).
 
 32. **A process's CPU taken off its parent before the parent held it.**
     - Evidence (2026-12-24, a day's gates): `internal/merge` read 617 CPU-seconds of `test_binary`, minus 152 of `testrun`, minus 42 of `other` and 255 of `unsampled`, and looked as if it started many short children. It starts none. A large test binary leaves the process scan while it tears its memory down, and the sampler took its use off its wrapper there; when the unit ended before the next read, the use was lost and came back as `unsampled`.
-    - Fix: what a gone process was counted for is a debt of its nearest ancestor still alive, paid out of the growth of that ancestor's children's CPU whenever it comes, so no program reads below zero (`testrun/internal/cores/testcpu.go`). Read a negative program in a sample from before this fix as the same amount of `unsampled` too many.
+    - Fix: what a gone process was counted for is a debt of its nearest ancestor still alive, paid out of the growth of that ancestor's children's CPU whenever it comes, so no program reads below zero (`tools/test/runner/internal/cores/testcpu.go`). Read a negative program in a sample from before this fix as the same amount of `unsampled` too many.
     - Coverage impact: none.
 
 33. **A process and a module graph per vitest file.**
@@ -716,7 +716,7 @@ coverage impact (always none).
 
 37. **Every process of one run loading the same program from source.**
     - Evidence (2026-12-23): after pitfall 35 each of a run's 11 to 21 ERT processes still loaded every module once, 0.7 to 1.2s of CPU each, about 20s a run.
-    - Fix: the run loads them once and dumps that Emacs (`testrun/ert/image.el`), and each chunk starts from the image in 0.01s. Making it costs 2.3s, so a run of fewer than three chunks loads as before (`UsePrepared` in `testrun/internal/suites/suites.go`).
+    - Fix: the run loads them once and dumps that Emacs (`tools/test/runner/ert/image.el`), and each chunk starts from the image in 0.01s. Making it costs 2.3s, so a run of fewer than three chunks loads as before (`UsePrepared` in `tools/test/runner/internal/suites/suites.go`).
     - What the image may carry of the process that made it is `lisp/test-helpers.el`'s, "The preloaded image": every value naming the maker's own directory is put back per process, and one it cannot put back fails the dump.
     - Coverage impact: none; the image is never kept for another run, and its unit reads only what its chunks' keys cover.
 
@@ -747,24 +747,24 @@ coverage impact (always none).
 
 41. **A key holding symbols its unit never loads.**
     - Evidence (2026-12-26): the webapp's lint test, which uses no message, cost 44 CPU-s in each of 3 gates in 4 hours, two of its last four reruns for a change to messages alone. Its key held 4,065 of them: the runner counted a generated name in any input, and the service is called `Zettel`, which comments name; and the setup file every test loads imported the feed's messages.
-    - Fix: a name counts only in a unit that reads the generated file declaring it (`addBindings` in `testrun/internal/reuse/bindings.go`), and `webapp/test/setup.ts` no longer imports the feed's messages. The median webapp unit file's key went from 4,075 symbols to 117.
+    - Fix: a name counts only in a unit that reads the generated file declaring it (`addBindings` in `tools/test/runner/internal/reuse/bindings.go`), and `webapp/test/setup.ts` no longer imports the feed's messages. The median webapp unit file's key went from 4,075 symbols to 117.
     - General form: what a setup file imports is an input of every test file of its package, so it imports nothing it does not use on every test.
     - Coverage impact: none; code cannot use a symbol whose generated file it never loads. An import by a computed path, which no graph sees, is refused as the run is planned (`roster.ComputedImports`).
 
 42. **A tool that lists directories to run the one file it was named.**
     - Evidence (2026-12-26): vitest walks its whole package to find even one named file, so each webapp file's key held the listing of every directory, and 14 of the 43 landings that touched the webapp in three days reran all of it for a file added or removed.
-    - Fix: the runner hands vitest its files (`testrun/vitest/named-files.mjs`), and what else listed a directory to find an import (Vite's default config loader, esbuild) asks for its path instead. A key lists the package's top directory alone.
+    - Fix: the runner hands vitest its files (`tools/test/runner/vitest/named-files.mjs`), and what else listed a directory to find an import (Vite's default config loader, esbuild) asks for its path instead. A key lists the package's top directory alone.
     - Coverage impact: none; the same files run, a file whose test walks a directory still declares it, and one that a confined run refuses a listing fails.
 
 43. **A gate that throws away the cache it was built to fill.**
     - Evidence (2026-12-26): `compiled-modules` compiled all 97 elisp modules into a cache of its own and deleted it, 18 to 21 CPU-s at the start of each gate that touched `lisp/`, where most landings change two modules or fewer.
-    - Fix: the suite names a directory of Zettel's home that outlives the run (`Suite.Keeps` in `testrun/roster/roster.go`, `ZETTEL_UNIT_KEPT` to the script). With one module edited: 1.9 s of wall and 1.8 CPU-s.
+    - Fix: the suite names a directory of Zettel's home that outlives the run (`Suite.Keeps` in `tools/test/runner/roster/roster.go`, `ZETTEL_UNIT_KEPT` to the script). With one module edited: 1.9 s of wall and 1.8 CPU-s.
     - Pitfall inside the fix: a cache made for use keeps what a gate must refuse. The editor's keeps a module that compiled with a warning, so the gate's second run would have passed it. Keep an entry only once its verdict was clean, put every file that decides the verdict in the key, and let a run copy what it uses, so another's pruning cannot fail it.
     - Coverage impact: none; every module is still loaded, and a warning is said at every run until it is fixed.
 
 44. **A config that named its own directory, and so put the package in every key.**
     - Evidence (2026-12-26): each vitest config imports its package's `protobuf-runtime-aliases.ts`, which said `new URL(".", import.meta.url)` only to join a path onto it. The runner takes a directory a file names so for one it walks, so from 2026-12-14 every file of `webapp`, `webapp-webkit` and `shim` was keyed on its whole package, documents included: 1,369, 1,358 and 1,813 files at the median. Pitfalls 41 and 42 and three rows of the scoreboard cut the keys meanwhile, and the whole package hid that they saved less than was computed.
-    - Fix: the helper takes the calling module's own URL, a directory in anything every test file reads is refused at planning (`refuseTrees` in `testrun/internal/reuse/tsimports.go`), and a test reads the keys of one small file per suite off the real tree (`testrun/internal/reuse/rosterinputs_test.go`). The medians are 66, 47 and 120, and an average landing reruns 11.7% of the 788 files, from 23.0% (`docs/optimization/scoreboard/reuse.md`).
+    - Fix: the helper takes the calling module's own URL, a directory in anything every test file reads is refused at planning (`refuseTrees` in `tools/test/runner/internal/reuse/tsimports.go`), and a test reads the keys of one small file per suite off the real tree (`tools/test/runner/internal/reuse/rosterinputs_test.go`). The medians are 66, 47 and 120, and an average landing reruns 11.7% of the 788 files, from 23.0% (`docs/optimization/scoreboard/reuse.md`).
     - General form: check a cut in the keys on the real tree, by what a named small file's key holds, never by what the declarations or a made-up package say.
     - Coverage impact: none; a file that reads what its key lacks is refused the read.
 

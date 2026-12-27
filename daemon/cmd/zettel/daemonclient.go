@@ -22,7 +22,9 @@ import (
 // the daemon's one origin. THE ADDRESS IS THE SHARED ONE every daemon serves
 // (docs/investigations/2026-11-18-stable-sockets-design.md): a call for a
 // workspace another daemon serves is forwarded there by the daemon that
-// accepted it, so the client never follows a handover itself.
+// accepted it, so the client never follows a handover to another address. A
+// run or a watch a handover stops is sent to this address again by its verb
+// (streamTestRun, redundancyFollow).
 func newDaemonClient(address string, options ...connect.ClientOption) zettelv1connect.ZettelClient {
 	return zettelv1connect.NewZettelClient(h2cClient(), "http://"+address, options...)
 }

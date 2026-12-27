@@ -1,8 +1,8 @@
 // faulted.mjs -- runs a snippet of TypeScript as `testrun redundancy vitest`
 // serves it: its types stripped by vite, its faults laid out behind switches.
 import { parseAst, transformWithEsbuild } from "vite";
-import { Faults } from "../../../../../testrun/internal/redundancy/vitestmeasure/js/runtime.mjs";
-import { layOut } from "../../../../../testrun/internal/redundancy/vitestmeasure/js/schema.mjs";
+import { Faults } from "../../../../../tools/test/runner/internal/redundancy/vitestmeasure/js/runtime.mjs";
+import { layOut } from "../../../../../tools/test/runner/internal/redundancy/vitestmeasure/js/schema.mjs";
 
 /** Long enough for any snippet here, which takes microseconds. */
 const BOUND = 50;

@@ -19,7 +19,6 @@
 package buildid
 
 import (
-	"zettel/shared/layout"
 	"bufio"
 	"bytes"
 	"crypto/sha256"
@@ -34,6 +33,7 @@ import (
 	"sync"
 
 	"zettel/logging/buildreport"
+	"zettel/shared/layout"
 )
 
 // File answers a file's content hash.

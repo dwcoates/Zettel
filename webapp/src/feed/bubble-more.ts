@@ -194,12 +194,22 @@ function isEllipsisBox(box: HTMLElement): boolean {
 }
 
 /**
- * Whether BOX is an ellipsis bubble clamped to ONE line, the only clamp whose
- * `…` ellipsis-trim.ts places: its trim reads the clamp's first line, which is
- * the whole of a one-line clamp and not the line a two-line clamp cuts on.
+ * How many lines CLAMP, of an ellipsis bubble's BOX or a title fold, shows:
+ * the bubble's cap, and one for a title fold. Its `…` is trimmed
+ * (ellipsis-trim.ts) on a one-line clamp alone.
  */
-function isOneLineEllipsisBox(box: HTMLElement): boolean {
-  return isEllipsisBox(box) && box.parentElement?.getAttribute("data-cap-lines") === "1";
+function clampLines(box: HTMLElement): number {
+  if (!isEllipsisBox(box)) return 1;
+  const cap = box.parentElement?.getAttribute("data-cap-lines");
+  const lines = Number(cap);
+  if (!Number.isInteger(lines) || lines < 1) {
+    log.error("an ellipsis bubble states no line count: its clamp cannot be measured", {
+      operation: "feed.bubble-more.no-line-count",
+      context: { box: box.className, cap },
+    });
+    throw new Error(`has-more unmeasurable: the ellipsis bubble's cap is ${cap}`);
+  }
+  return lines;
 }
 
 /**
@@ -213,7 +223,8 @@ interface MoreKind {
   isOpen(box: HTMLElement): boolean;
   hidesContent(box: HTMLElement): boolean;
   /**
-   * The element whose one-line clamp writes the box's `…`, whose ellipsis
+   * The element whose line clamp writes the box's `…`, whose shown lines are
+   * remembered (line-stands.ts) and, on one line, whose ellipsis
    * ellipsis-trim.ts places; null for a box that draws no `…` (a fade bubble).
    */
   clamp(box: HTMLElement): HTMLElement | null;
@@ -234,7 +245,7 @@ const MORE_KINDS: readonly MoreKind[] = [
     selector: MORE_BUBBLE_SELECTOR,
     isOpen: (box) => box.classList.contains(EXPANDED_CLASS),
     hidesContent: hidesContentBeyondCap,
-    clamp: (box) => (isOneLineEllipsisBox(box) ? box.querySelector<HTMLElement>(BODY_SELECTOR) : null),
+    clamp: (box) => (isEllipsisBox(box) ? box.querySelector<HTMLElement>(BODY_SELECTOR) : null),
     fitsWidth: true,
   },
   {
@@ -374,6 +385,7 @@ function measureAll(boxes: Iterable<HTMLElement>): unknown[] {
     if (kind === undefined) box.classList.remove(HAS_MORE_CLASS);
     else pass.push({ box, kind, clamp: kind.clamp(box), fitted: collapsedWidthOf(box), more: false, width: null, trim: 0 });
   }
+  reclamp(pass);
   // WRITE: off with what the last pass put on.
   step(({ box, kind, clamp }) => {
     if (clamp !== null) {
@@ -398,7 +410,7 @@ function measureAll(boxes: Iterable<HTMLElement>): unknown[] {
   // decides that line (line-stands.ts).
   step((m) => {
     if (!m.more || m.clamp === null) return;
-    const { trim, shown } = measureEllipsisTrim(m.clamp);
+    const { trim, shown } = measureEllipsisTrim(m.clamp, clampLines(m.box));
     m.trim = trim;
     rememberLine(m.clamp, shown, !m.kind.fitsWidth || m.width !== null);
   });
@@ -409,6 +421,26 @@ function measureAll(boxes: Iterable<HTMLElement>): unknown[] {
   // READ: how each box stands, on the layout the frame draws.
   step(({ box, kind }) => stands.set(box, standOf(box, kind)));
   return failures;
+}
+
+/** Worn by a clamp for the one layout `reclamp` lifts it in (styles.css). */
+const CLAMP_LIFTED_ATTRIBUTE = "data-clamp-lifted";
+
+/**
+ * MAKE THE ENGINE CLAMP AGAIN, for each clamp of PASS holding a hard break.
+ * WebKit keeps its old line count when text after a `<br>` grows in place (a
+ * type-out, a streamed push), so a clamp showed a line past its cap (measured
+ * in WebKit, 2026-12-27). Its clamp is lifted and put back around one layout,
+ * which all of them share; the lift itself is the stylesheet's, keyed on
+ * CLAMP_LIFTED_ATTRIBUTE. The resize observer runs this before the frame
+ * paints (the body grew).
+ */
+function reclamp(pass: readonly Measuring[]): void {
+  const broken = pass.flatMap((m) => (m.clamp !== null && m.clamp.querySelector("br") !== null ? [m.clamp] : []));
+  if (broken.length === 0) return;
+  for (const clamp of broken) clamp.setAttribute(CLAMP_LIFTED_ATTRIBUTE, "");
+  void broken[0].offsetHeight;
+  for (const clamp of broken) clamp.removeAttribute(CLAMP_LIFTED_ATTRIBUTE);
 }
 
 /** `refreshAllHasMore` of one box: a fold's toggle, which draws its own section alone. */

@@ -380,7 +380,7 @@ func TestUnservedLearnEnvNamesTheLearnSocketUnderDir(t *testing.T) {
 // TestTheHarnessDaemonStatesTheUnservedLearn pins the harness's own launcher
 // to UnservedLearnEnv, so no harness daemon can reach the owner's learn. The
 // Emacs e2e world's launcher is pinned by its own package
-// (e2e/emacs_learn_unit_test.go).
+// (tests/e2e/emacs_learn_unit_test.go).
 func TestTheHarnessDaemonStatesTheUnservedLearn(t *testing.T) {
 	// Act
 	source := readOrFail(t, "daemon.go")

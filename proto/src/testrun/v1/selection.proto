@@ -117,7 +117,7 @@ message TestSelection {
 
 // One roster suite, whole.
 message TestSelectionSuite {
-  // REQUIRED. The suite's roster name (testrun/roster), e.g. "daemon".
+  // REQUIRED. The suite's roster name (tools/test/runner/roster), e.g. "daemon".
   string name = 1;
 }
 

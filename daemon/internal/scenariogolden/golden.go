@@ -1,5 +1,5 @@
 // Package scenariogolden is the daemon half of the mocked-vendor scenario
-// goldens (testdata/scenario-goldens): reading each scenario's frames.json and
+// goldens (tests/testdata/scenario-goldens): reading each scenario's frames.json and
 // feed.json, renaming its identities to the driver's, driving its frames
 // through a Driver, and normalizing the root feed the frames drew.
 //

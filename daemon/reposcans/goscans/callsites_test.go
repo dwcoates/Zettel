@@ -21,7 +21,7 @@ func TestRosterwalkIsTheOnlyChildWalk(t *testing.T) {
 		t.Fatalf("%s is not the Zettel root: %v", root, err)
 	}
 	generated := filepath.Join(root, "proto", "gen")
-	e2e := filepath.Join(root, "e2e") + string(filepath.Separator)
+	e2e := filepath.Join(root, "tests", "e2e") + string(filepath.Separator)
 	// rosterwalk itself walks the children, and this suite spells the call
 	// it looks for.
 	self := filepath.Join(root, "proto", "helpers", "go", "rosterwalk")
@@ -118,7 +118,7 @@ func TestTheStoreAndEveryFakeValidateThroughThisPackage(t *testing.T) {
 	}
 }
 
-// TestTestsNameArmsOnlyThroughOneofarm pins the call sites: a test under e2e/
+// TestTestsNameArmsOnlyThroughOneofarm pins the call sites: a test under tests/e2e/
 // or daemon/integration/ that reads WhichOneof by hand is a drifted copy of
 // Name.
 func TestTestsNameArmsOnlyThroughOneofarm(t *testing.T) {
@@ -127,7 +127,7 @@ func TestTestsNameArmsOnlyThroughOneofarm(t *testing.T) {
 	var offenders []string
 
 	// Act.
-	for _, dir := range []string{"e2e", filepath.Join("daemon", "integration")} {
+	for _, dir := range []string{filepath.Join("tests", "e2e"), filepath.Join("daemon", "integration")} {
 		read := 0
 		err := repofiles.WalkDir(filepath.Join(root, dir), func(path string, d os.DirEntry, err error) error {
 			if err != nil {
@@ -173,7 +173,7 @@ func TestNoSuiteSpellsTheServingPredicateItself(t *testing.T) {
 	// Act
 	// The daemon's integration tree and the e2e suite's, from the module root.
 	repo := sourcescan.RepoRoot(t)
-	for _, root := range []string{filepath.Join(repo, "daemon", "integration"), filepath.Join(repo, "e2e")} {
+	for _, root := range []string{filepath.Join(repo, "daemon", "integration"), filepath.Join(repo, "tests", "e2e")} {
 		read := 0
 		err := repofiles.WalkDir(root, func(path string, entry os.DirEntry, walkErr error) error {
 			if walkErr != nil {

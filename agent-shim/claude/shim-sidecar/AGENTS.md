@@ -1579,7 +1579,7 @@ randomly-named sockets, and its own sidecar and store processes, and the only pa
 
 - **The mocked vendor's scenarios are NOT driven here.** The shim's suite
   drives each one in-process and checks its files in at
-  `testdata/scenario-goldens/<scenario>/tree` (`shim/test/fake/goldens.ts`,
+  `tests/testdata/scenario-goldens/<scenario>/tree` (`shim/test/fake/goldens.ts`,
   rewritten by `ZETTEL_SCENARIO_GOLDENS_WRITE=1`). This module's
   `mockgoldens_test.go` materializes each golden into the unit harness's roots
   and runs the real cycle over it, so the scenario table boots no shim and no
@@ -2336,10 +2336,10 @@ classes reaching a warning threshold, and every failure are normal verbosity.
 The packages are `internal/convert` and `internal/handler`.
 
 `internal/handler/golden_test.go` is the contract test: it drives every
-file-plane corpus fixture under `testdata/corpus/` plus the real transcript under
+file-plane corpus fixture under `tests/testdata/corpus/` plus the real transcript under
 `projects/` and asserts zero `unparsed`, zero `unknown`, the declared
 `vendor_specific` set, all four envelope duties on every entry, write-id
-uniqueness, and byte-identical output across two runs. `testdata/corpus/stream/`
+uniqueness, and byte-identical output across two runs. `tests/testdata/corpus/stream/`
 is excluded deliberately: those are SDK probes, the shim's input, and converting
 them here would test a path production never takes. A shape gap found later
 becomes a fixture there FIRST, then a fix.

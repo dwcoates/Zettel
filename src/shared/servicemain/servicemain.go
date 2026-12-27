@@ -1,5 +1,5 @@
 // Package servicemain is what every auxiliary service's command does the same
-// way (services/AGENTS.md, "An auxiliary service is isolated from the
+// way (src/services/AGENTS.md, "An auxiliary service is isolated from the
 // daemon"): take its listener, report its build, record its metrics surface's
 // decisions, serve its Connect server over h2c, and run and stop its loops.
 // It names no proto, so any service's closure may link it.

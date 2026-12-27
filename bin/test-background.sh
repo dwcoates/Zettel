@@ -358,7 +358,7 @@ if [ -n "$QUERY" ]; then
     #
     # bin/cpu-clamp.py reads it off this process's own threads, and says how
     # and why. The answer is the host's, so testrun keys this harness on it
-    # (testrun/roster, HostFacts).
+    # (tools/test/runner/roster, HostFacts).
     out="$(python3 "$THIS_DIR/cpu-clamp.py" --pid "$$" 2>&1)" || true
     if [ "$out" = unclamped ]; then
         pass "$HOST_OS (real): no clamp reaches a test process from outside, every thread's base and max priority above utility's 20"

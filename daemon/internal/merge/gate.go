@@ -420,7 +420,7 @@ func (g *gateRun) unrun(ctx context.Context, err error) error {
 // gateRunnerUnavailable is the exit status of a test run the host failed
 // (bin/test-all.sh RUNNER_UNAVAILABLE): its runner could not be built or
 // started, or it failed while the host's file table was full
-// (testrun/internal/hostfiles). Nothing of the branch was judged. A runner the
+// (tools/test/runner/internal/hostfiles). Nothing of the branch was judged. A runner the
 // compiler rejected at the branch's own source is not one
 // (TestRunnerDoesNotCompile).
 const gateRunnerUnavailable = 75

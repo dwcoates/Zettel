@@ -153,7 +153,7 @@ From `claude-agent-sdk` 0.3.280 `sdk.d.ts` (declared types):
   `worker_restart` maps to `worker_restarted`.
 - Sidecar and shim converter unit: `queued_command` task notifications
   settle the spawn; a unit-less `stopped` settles by task id.
-- E2E (`e2e/subagents_e2e_test.go`
+- E2E (`tests/e2e/subagents_e2e_test.go`
   `TestADetachedSubagentWhoseProcessDiedIsNotLiveAfterAColdBoot`): a detached
   subagent the record shows running, whose shim was killed, is replayed by a
   cold-booted successor as stopped, and the footer counts no live agent.

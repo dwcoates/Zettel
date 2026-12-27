@@ -1172,7 +1172,7 @@
       "name": "model-refusal",
       "covers": "model refusal — both the fallback and the no-fallback arms",
       "prompt": null,
-      "manual": "Refusals are not reliably promptable and must not be provoked by attempting genuinely harmful requests. Capture opportunistically: the two goldens are the `system:model_refusal_fallback` and `system:model_refusal_no_fallback` lines, both of which already exist as real fixtures at testdata/corpus/transcript-lines/. Re-capture only if the vendor reshapes them; the canary guards the two subtypes meanwhile.",
+      "manual": "Refusals are not reliably promptable and must not be provoked by attempting genuinely harmful requests. Capture opportunistically: the two goldens are the `system:model_refusal_fallback` and `system:model_refusal_no_fallback` lines, both of which already exist as real fixtures at tests/testdata/corpus/transcript-lines/. Re-capture only if the vendor reshapes them; the canary guards the two subtypes meanwhile.",
       "expect": [
         "system:model_refusal_fallback",
         "system:model_refusal_no_fallback"
@@ -1280,7 +1280,7 @@
         "result carrying fast_mode_state",
         "session_state_changed with the fast-mode fact"
       ],
-      "manual": "Fast mode is an account/serving-side state. Capture on an account where fast mode engages, or capture the `fast_mode_state` field the result message already carries (see testdata/corpus/stream/result_success.jsonl) and treat that as the golden."
+      "manual": "Fast mode is an account/serving-side state. Capture on an account where fast mode engages, or capture the `fast_mode_state` field the result message already carries (see tests/testdata/corpus/stream/result_success.jsonl) and treat that as the golden."
     },
     {
       "name": "mcp-server-healths",

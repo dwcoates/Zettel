@@ -17,7 +17,7 @@ import (
 )
 
 // reusedLine is the runner's line for a suite an earlier run's pass covers,
-// exactly as testrun prints it (testrun/internal/reuse.Report pins the same
+// exactly as testrun prints it (tools/test/runner/internal/reuse.Report pins the same
 // literal).
 const reusedLine = "[zettel-tests] daemon: reused a green run (inputs 4ad2933f8e55, passed 2026-10-14 23:37 on master 0123456789 with uncommitted changes)"
 
@@ -672,7 +672,7 @@ func stamped(message string) string {
 	return strings.TrimSuffix(runline.Format(time.Date(2026, 12, 26, 7, 55, 39, 7_000_000, time.UTC), message), "\n")
 }
 
-// The runner stamps every line it prints (testrun/runline), so each reader of
+// The runner stamps every line it prints (tools/test/runner/runline), so each reader of
 // its lines reads a stamped one as it reads a bare one.
 func TestEveryLineReaderReadsAStampedLine(t *testing.T) {
 	const reused = "daemon: reused a green run (inputs 4ad2933f8e55, passed 2026-10-14 23:37 on master 0123456789)"

@@ -10,7 +10,7 @@
  * - `tree/`: the FILE plane, every file the mock wrote under its config root and
  *   its spool root, which is what the sidecar reads.
  *
- * They live at `testdata/scenario-goldens/<scenario>/` beside `meta.json`
+ * They live at `tests/testdata/scenario-goldens/<scenario>/` beside `meta.json`
  * (`{scenario, seam, nowMs, planes}`; `seam` is the e2e matrix's to fill, and
  * `nowMs` is the drive's clock origin, which every instant in the golden counts
  * from). Other
@@ -41,7 +41,7 @@ import { HARNESS_NOW_MS } from "./harness.js";
 import { filesUnder } from "../files-under.js";
 
 /** Where the goldens live, under the module's shared testdata. */
-export const GOLDENS_DIR = fileURLToPath(new URL("../../../../../testdata/scenario-goldens", import.meta.url));
+export const GOLDENS_DIR = fileURLToPath(new URL("../../../../../tests/testdata/scenario-goldens", import.meta.url));
 
 /** The environment switch that rewrites every golden from a fresh drive. */
 export const GOLDENS_WRITE_ENV = "ZETTEL_SCENARIO_GOLDENS_WRITE";

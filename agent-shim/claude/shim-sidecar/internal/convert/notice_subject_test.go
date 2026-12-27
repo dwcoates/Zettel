@@ -28,7 +28,7 @@ func subjectArmName(notice *conversationv1.AgentResponseSynthesizedNotice) notic
 }
 
 // sharedNoticeCase is one case of the fixture the stream and the transcript
-// both read (testdata/vendor-notices/subjects.json).
+// both read (tests/testdata/vendor-notices/subjects.json).
 type sharedNoticeCase struct {
 	Name    string  `json:"name"`
 	Class   *string `json:"class"`
@@ -36,7 +36,7 @@ type sharedNoticeCase struct {
 	Subject string  `json:"subject"`
 }
 
-const sharedNoticeFixture = "../../../../../testdata/vendor-notices/subjects.json"
+const sharedNoticeFixture = "../../../../../tests/testdata/vendor-notices/subjects.json"
 
 func TestNoticeSubjectAgreesWithTheStream(t *testing.T) {
 	// Arrange. The shim reads the same fixture (test/convert/notice-subject.test.ts).

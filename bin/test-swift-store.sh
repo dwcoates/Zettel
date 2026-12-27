@@ -26,7 +26,7 @@ trap 'rm -rf "$TMP"' EXIT
 new_case() {
   CASE="$TMP/$1"
   STORE="$CASE/the host's store"
-  mkdir -p "$CASE/stubs" "$CASE/launcher"
+  mkdir -p "$CASE/stubs" "$CASE/src/launcher"
   : >"$CASE/transcript"
   pins v1
   write_stub uname 'echo "${SYSTEM-Darwin}"'
@@ -42,8 +42,8 @@ echo "plugin $pins" >"$scratch/release/protoc-gen-swift"'
 
 # pins TEXT: the case's launcher pins TEXT.
 pins() {
-  echo package >"$CASE/launcher/Package.swift"
-  echo "$1" >"$CASE/launcher/Package.resolved"
+  echo package >"$CASE/src/launcher/Package.swift"
+  echo "$1" >"$CASE/src/launcher/Package.resolved"
 }
 
 # store ARG...: swift-store.sh over the case, its answer in OUT, its stderr in
@@ -52,7 +52,7 @@ pins() {
 store() {
   local errors="${ERRORS:-$CASE/err}"
   OUT="$(STUB_DIR="$CASE/stubs" PATH="$CASE/stubs:$PATH" ZETTEL_SWIFT_STORE="$STORE" \
-    ZETTEL_SWIFT_STORE_PACKAGE="$CASE/launcher" bash "$BIN/swift-store.sh" "$@" 2>"$errors")"
+    ZETTEL_SWIFT_STORE_PACKAGE="$CASE/src/launcher" bash "$BIN/swift-store.sh" "$@" 2>"$errors")"
   RC=$?
   ERR="$(cat "$errors")"
 }
@@ -88,7 +88,7 @@ if [[ $ERR == *"building plugin-"* ]] && [[ $ERR == *"published plugin-"* ]]; th
 else fail "a build is announced on stderr, never in the answer" "$ERR"; fi
 store plugin
 expect "a plugin the store has is not built again" "$RC $OUT $(builds)" = "0 $first 1"
-if ran "swift build --package-path $CASE/launcher --scratch-path $STORE/.scratch." && ran "/build -c release --product protoc-gen-swift"; then
+if ran "swift build --package-path $CASE/src/launcher --scratch-path $STORE/.scratch." && ran "/build -c release --product protoc-gen-swift"; then
   pass "a build is the plugin's alone, for release, in scratch of its own"
 else fail "a build is the plugin's alone, for release, in scratch of its own" "$(cat "$CASE/transcript")"; fi
 expect "an entry is its plugin and what it was built from" "$(ls "${OUT%/*}" | tr '\n' ' ')" = "built-from protoc-gen-swift "
@@ -121,7 +121,7 @@ expect "the build's flags are in no key" "$OUT $(builds)" = "$first 6"
 # --- flags ---
 new_case flags
 SWIFT_BUILD_FLAGS=--disable-sandbox store plugin
-if ran "swift build --disable-sandbox --package-path $CASE/launcher"; then
+if ran "swift build --disable-sandbox --package-path $CASE/src/launcher"; then
   pass "a build is given SWIFT_BUILD_FLAGS"
 else fail "a build is given SWIFT_BUILD_FLAGS" "$(cat "$CASE/transcript")"; fi
 
@@ -150,7 +150,7 @@ expect "two calls at once answer one entry, built once" "$(cat "$CASE/one") $(bu
 # nothing left to do.
 new_case waited
 store plugin
-STUB_DIR="$CASE/stubs" PATH="$CASE/stubs:$PATH" ZETTEL_SWIFT_STORE="$STORE" ZETTEL_SWIFT_STORE_PACKAGE="$CASE/launcher" \
+STUB_DIR="$CASE/stubs" PATH="$CASE/stubs:$PATH" ZETTEL_SWIFT_STORE="$STORE" ZETTEL_SWIFT_STORE_PACKAGE="$CASE/src/launcher" \
   bash "$BIN/swift-store.sh" __build "$(basename "${OUT%/*}" | sed 's/^plugin-//')"
 RC=$?
 expect "a build of an entry that is there builds nothing" "$RC $(builds)" = "0 1"
@@ -178,9 +178,9 @@ store plugin
 expect_refusal "a build that makes no plugin is a refusal" "made no protoc-gen-swift; nothing was published"
 
 new_case no-pins
-rm "$CASE/launcher/Package.resolved"
+rm "$CASE/src/launcher/Package.resolved"
 store plugin
-expect_refusal "a missing pin is a refusal naming it" "cannot read $CASE/launcher/Package.resolved"
+expect_refusal "a missing pin is a refusal naming it" "cannot read $CASE/src/launcher/Package.resolved"
 expect "a missing pin builds nothing" "$(builds)" = 0
 
 new_case no-swift
@@ -201,7 +201,7 @@ ZETTEL_SWIFT_STORE_PROBE_SECS=0.2 VERSION_DOES="read -r _ <'$CASE/never'" store 
 expect_refusal "a toolchain that does not answer is killed and refused, naming the bound" "swift --version ran past its 0.2s bound"
 
 new_case no-home
-OUT="$(STUB_DIR="$CASE/stubs" PATH="$CASE/stubs:$PATH" ZETTEL_HOME=relative ZETTEL_SWIFT_STORE_PACKAGE="$CASE/launcher" \
+OUT="$(STUB_DIR="$CASE/stubs" PATH="$CASE/stubs:$PATH" ZETTEL_HOME=relative ZETTEL_SWIFT_STORE_PACKAGE="$CASE/src/launcher" \
   bash "$BIN/swift-store.sh" plugin 2>"$CASE/err")"
 RC=$? ERR="$(cat "$CASE/err")"
 expect_refusal "a home that is no absolute path is a refusal" "ZETTEL_HOME is 'relative'"
@@ -319,7 +319,7 @@ expect "an old entry that is used again is kept" -d "$kept"
 
 # --- where the store is ---
 new_case home
-OUT="$(STUB_DIR="$CASE/stubs" PATH="$CASE/stubs:$PATH" ZETTEL_HOME="$CASE/a home" ZETTEL_SWIFT_STORE_PACKAGE="$CASE/launcher" \
+OUT="$(STUB_DIR="$CASE/stubs" PATH="$CASE/stubs:$PATH" ZETTEL_HOME="$CASE/a home" ZETTEL_SWIFT_STORE_PACKAGE="$CASE/src/launcher" \
   bash "$BIN/swift-store.sh" plugin 2>"$CASE/err")"
 RC=$?
 expect "the store is under Zettel's home" "${OUT%/plugin-*}" = "$CASE/a home/swift-store"

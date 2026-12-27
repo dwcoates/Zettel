@@ -261,7 +261,7 @@ func eachSourceUnder(t testing.TB, root, tree string, skip []string, visit func(
 			return err
 		}
 		if d.IsDir() {
-			if rel == "integration" || rel == "e2e" || rel == "reposcans" || rel == learnDir || slices.Contains(skip, rel) || (path != tree && strings.HasPrefix(d.Name(), ".")) {
+			if rel == "integration" || rel == filepath.Join("tests", "e2e") || rel == "reposcans" || rel == learnDir || slices.Contains(skip, rel) || (path != tree && strings.HasPrefix(d.Name(), ".")) {
 				return filepath.SkipDir
 			}
 			return nil

@@ -405,7 +405,7 @@ describe("the ambient fields a bookkeeping last line must not erase", () => {
 
   it("writes a boundary carrying every field the vendor's own boundary carries", () => {
     // The observed vendor line is
-    // `testdata/corpus/transcript-lines/system-compact_boundary.jsonl`.
+    // `tests/testdata/corpus/transcript-lines/system-compact_boundary.jsonl`.
     const ambient = readAmbient(transcript([said, lastPrompt]));
 
     const { boundary } = compactionLines({

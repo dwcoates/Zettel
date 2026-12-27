@@ -14,7 +14,7 @@ import (
 var scriptGoBuild = regexp.MustCompile(`(?m)^[^#\n]*\bgo build .*$`)
 
 // sharedCompileFlags are the flags the test runs and the deploy compile every
-// package with (testrun/internal/gobuild NoDWARF).
+// package with (tools/test/runner/internal/gobuild NoDWARF).
 var sharedCompileFlags = []string{"-trimpath", "-gcflags=all=-dwarf=false"}
 
 // unsharedGoBuilds are the lines of a script's go build that lack one of

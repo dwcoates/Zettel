@@ -267,7 +267,7 @@ LOCK_DIR="$ROOT/agent-shim/shim-lock"
 VENDOR_HOLDER_DIR="$ROOT/agent-shim/vendor-holder"
 SOCKETHOLD_DIR="$ROOT/agent-shim/sockethold"
 LEARN_DIR="$ROOT/src/services/learn"
-TESTS_DIR="$ROOT/testservice"
+TESTS_DIR="$ROOT/tools/test/service"
 # The auxiliary services, each a module of its own (src/services).
 WIFI_DIR="$ROOT/src/services/wifi"
 WATCHER_DIR="$ROOT/src/services/watcher"
@@ -1029,7 +1029,7 @@ write_webapp_build_id() {
 # seeded_typecheck DIR SUITE COMMAND... — run COMMAND, a build whose first step
 # is the package's incremental typecheck (its `npm run typecheck`), in DIR
 # under `testrun typecheck`: the one implementation of the test typecheck's
-# seeding (testrun/internal/typecheck). A package with no incremental state of
+# seeding (tools/test/runner/internal/typecheck). A package with no incremental state of
 # its own starts from the host's newest passing typecheck of SUITE, and a build
 # that passes publishes its state as that seed.
 #
@@ -1043,7 +1043,7 @@ seeded_typecheck() {
     (
         tool="$(mktemp -d "${TMPDIR:-/tmp}/build-frontend-testrun.XXXXXX")"
         trap 'rm -rf "$tool"' EXIT
-        go_build "$ROOT/testrun" "$tool/testrun" .
+        go_build "$ROOT/tools/test/runner" "$tool/testrun" .
         cd "$dir" && "$tool/testrun" typecheck -name "$suite" -- "$@"
     )
 }
@@ -1191,7 +1191,7 @@ build_service() {
     report_outcome "$name" built
 }
 
-# build_launcher — Zettel.app, the launcher (launcher/, Swift), which posts every macOS banner,
+# build_launcher — Zettel.app, the launcher (src/launcher/, Swift), which posts every macOS banner,
 # by bin/build-launcher.sh. In place it installs the app too, as every in-place
 # artifact is the live one; staged (--out) it only builds, and the deploy
 # installs it.

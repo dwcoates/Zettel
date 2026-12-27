@@ -12,7 +12,7 @@ import { bundlePage } from "./bundle";
 import { openFeedPage } from "./feed-page";
 import type { StreamOptions, Streamed } from "./line-stands-page";
 
-const MORE = "and the text goes on past the line with plain words to fill a few more of them. ".repeat(3);
+const MORE = "and the text goes on past the line with plain words to fill a few more of them. ".repeat(8);
 
 /** Texts whose line is told to stand by most of their pushes. */
 const STANDING = {
@@ -79,6 +79,14 @@ describe("a collapsed thinking bubble whose text keeps arriving, in WebKit", () 
 
   it.each(Object.keys(STANDING))("draws %s as a fresh measurement would when the column narrows under it", (name) => {
     expect(narrowed.differed[name]).toEqual([]);
+  });
+
+  it.each(Object.keys(STANDING))("stands %s at three lines of thinking and one of interim", (name) => {
+    expect([standing.lines[name], interim.lines[name]]).toEqual([3, 1]);
+  });
+
+  it("never shows a fourth line when text grows after a hard break", () => {
+    expect(moving.lines["a hard break"]).toBe(3);
   });
 
   it("leaves a full line standing for most pushes, of either kind", () => {

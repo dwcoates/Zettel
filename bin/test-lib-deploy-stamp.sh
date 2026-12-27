@@ -577,16 +577,16 @@ test_js_import_that_does_not_resolve_has_no_source_set() {
 launcher_fixture() {
     local root="$1"
     mkdir -p "$root"
-    write "$root" launcher/Package.swift '// package'
-    write "$root" launcher/Package.resolved '{}'
-    write "$root" launcher/Bundle/Info.plist '<plist/>'
-    write "$root" launcher/Sources/Zettel/main.swift 'print("z")'
-    write "$root" launcher/Tests/ZettelTests/ClicksTests.swift '// test'
-    write "$root" launcher/README.md 'readme'
+    write "$root" src/launcher/Package.swift '// package'
+    write "$root" src/launcher/Package.resolved '{}'
+    write "$root" src/launcher/Bundle/Info.plist '<plist/>'
+    write "$root" src/launcher/Sources/Zettel/main.swift 'print("z")'
+    write "$root" src/launcher/Tests/ZettelTests/ClicksTests.swift '// test'
+    write "$root" src/launcher/README.md 'readme'
     write "$root" proto/gen/swift/launcher/v1/click.pb.swift '// binding'
     write "$root" proto/gen/go/proto.go 'package proto'
     write "$root" bin/build-launcher.sh '#!/bin/sh'
-    ln -s ../../proto/gen/swift "$root/launcher/Sources/ZettelProto"
+    ln -s ../../../proto/gen/swift "$root/src/launcher/Sources/ZettelProto"
     mkdir -p "$root/stubs"
     cat > "$root/stubs/swift" <<'SWIFT'
 #!/usr/bin/env bash
@@ -621,9 +621,9 @@ test_launcher_change_outside_the_swiftpm_sources_keeps_the_id() {
     local root; root="$(mktemp -d "$TMP/swift.XXXXXX")"
     launcher_fixture "$root"
     assert_launcher_effect keeps "launcher: a change in the package's tests keeps the id" \
-        "$root" launcher/Tests/ZettelTests/ClicksTests.swift
+        "$root" src/launcher/Tests/ZettelTests/ClicksTests.swift
     assert_launcher_effect keeps "launcher: a change in a file no target compiles keeps the id" \
-        "$root" launcher/README.md
+        "$root" src/launcher/README.md
     assert_launcher_effect keeps "launcher: a change in the generated Go bindings keeps the id" \
         "$root" proto/gen/go/proto.go
 }
@@ -632,13 +632,13 @@ test_launcher_change_inside_the_swiftpm_sources_changes_the_id() {
     local root; root="$(mktemp -d "$TMP/swift.XXXXXX")"
     launcher_fixture "$root"
     assert_launcher_effect changes "launcher: a change in a target's source changes the id" \
-        "$root" launcher/Sources/Zettel/main.swift
+        "$root" src/launcher/Sources/Zettel/main.swift
     assert_launcher_effect changes "launcher: a change in the Swift bindings it links through the symlink changes the id" \
         "$root" proto/gen/swift/launcher/v1/click.pb.swift
     assert_launcher_effect changes "launcher: a change in Package.resolved changes the id" \
-        "$root" launcher/Package.resolved
+        "$root" src/launcher/Package.resolved
     assert_launcher_effect changes "launcher: a change in the bundle's Info.plist changes the id" \
-        "$root" launcher/Bundle/Info.plist
+        "$root" src/launcher/Bundle/Info.plist
     assert_launcher_effect changes "launcher: a change in its build script changes the id" \
         "$root" bin/build-launcher.sh
 }

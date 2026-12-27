@@ -15,9 +15,13 @@ for working on it are in `AGENTS.md`, and each system's own directory has an
 - `src/services/`: the auxiliary services, one directory and Go module each
   (the knowledge graph service is `src/services/learn/`).
 - `src/shared/`: the Go module the daemon and the services share.
-- `launcher/`: the macOS app.
+- `src/launcher/`: the macOS app.
+- `src/metrics/`: the metrics store's manifest and scrape config.
 - `proto/`: the wire contract, and the code generated from it.
-- `testrun/`: the test runner. `e2e/`: the end-to-end suite.
+- `tools/test/`: the test runner (`runner/`), the test service (`service/`) and
+  the timing history.
+- `tests/`: the end-to-end suite (`e2e/`) and the test data several systems
+  share (`testdata/`).
 - `skills/`: the skills Zettel installs.
 - `bin/`: the installer (`bin/zettel-install`) and the scripts.
 - `docs/`: `user/` (the user guide), `developer/` (how each system works),
@@ -26,7 +30,7 @@ for working on it are in `AGENTS.md`, and each system's own directory has an
 
 Where a new file goes is "Where files go" in
 `skills/zettel-update-harness/SKILL.md`. A scan fails an unlisted entry in the
-root or directly in `docs/`.
+root or directly in `docs/`, `src/` or `src/services/`.
 
 ## Testing
 

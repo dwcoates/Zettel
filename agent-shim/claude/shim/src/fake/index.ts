@@ -10,7 +10,7 @@
  *
  * It is NOT a simulator. It decides nothing, retries nothing and infers
  * nothing: each turn's prompt selects a `Scenario`, and the scenario replays a
- * sequence of shapes harvested from `testdata/corpus` and the pinned
+ * sequence of shapes harvested from `tests/testdata/corpus` and the pinned
  * `sdk.d.ts`. That is what makes it usable as an oracle — a simulator's output
  * is an opinion, a replay's output is evidence.
  *

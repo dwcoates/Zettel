@@ -25,7 +25,7 @@ describe("bundleOptions", () => {
   });
 
   // Each script is named as a URL, which is how the test runner learns that
-  // this file reads it (testrun/internal/reuse/tsimports.go).
+  // this file reads it (tools/test/runner/internal/reuse/tsimports.go).
   it.each([
     ["build.mjs", new URL("../build.mjs", import.meta.url)],
     ["scripts/run-smoke.mjs", new URL("../scripts/run-smoke.mjs", import.meta.url)],

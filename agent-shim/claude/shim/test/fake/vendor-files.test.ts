@@ -1,6 +1,6 @@
 /**
  * The mocked vendor's on-disk half. Every assertion here is against a shape
- * copied from `testdata/corpus`, because the REAL sidecar reads these files in
+ * copied from `tests/testdata/corpus`, because the REAL sidecar reads these files in
  * `--fake` runs: a wrong path or a wrong field name is a silent ingestion gap,
  * not a test failure, unless it is pinned here.
  */

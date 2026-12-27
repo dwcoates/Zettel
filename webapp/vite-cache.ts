@@ -15,7 +15,7 @@ import path from "node:path";
  *
  *   * IN THE E2E SANDBOX CONTAINER, `webapp/node_modules` points into
  *     `/sandbox/deps/webapp/node_modules`, an image layer (see
- *     e2e/sandbox/Dockerfile's "BAKE the node dependency trees"). Baking is
+ *     tests/e2e/sandbox/Dockerfile's "BAKE the node dependency trees"). Baking is
  *     deliberate: materializing the shim's and the webapp's trees per run cost
  *     ~730 MiB of tmpfs RAM and OOM-killed concurrent sandboxes, while an
  *     image layer is shared and paid for once. An image layer is also

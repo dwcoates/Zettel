@@ -43,7 +43,7 @@
  *         usage error, so an empty listing never reads as a clean tree.
  *   --host-digest  print the SHA-256 of this machine's own values, the ones
  *         every file is read against, and scan nothing. testrun keys the
- *         repository scan on it (testrun/roster, HostFacts), so a tree that
+ *         repository scan on it (tools/test/runner/roster, HostFacts), so a tree that
  *         passed is read again once another account is signed in.
  *
  * Exit status: 0 when nothing is found, 1 when a personal value is found
@@ -59,7 +59,7 @@ import { envList, personalValuesFromHost } from "../agent-shim/claude/shim/scrip
 
 // Build output, never written by hand: vite's and vitest's caches
 // (webapp/vite-cache.ts) and the incremental typecheck's and lint's state
-// (testrun/internal/typecheck), which record the paths they were built at.
+// (tools/test/runner/internal/typecheck), which record the paths they were built at.
 const SKIPPED_DIRS = new Set(["node_modules", "dist", "coverage", ".vite-cache", ".typecheck-cache", ".lint-cache", ".build"]);
 
 // The made-up people, mail domains and Slack workspaces fixtures use. A new

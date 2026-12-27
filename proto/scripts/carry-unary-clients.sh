@@ -17,7 +17,7 @@
 # A REWRITTEN FILE STATES WHAT REWROTE IT, with a digest of the rewriting, in the
 # form protoc's own plugins state their versions. The test runner's reuse keys
 # read generated code by its schema and those lines alone
-# (testrun/internal/reuse/bindings.go), so without it a changed rewriting would
+# (tools/test/runner/internal/reuse/bindings.go), so without it a changed rewriting would
 # rerun nothing that links the clients.
 set -euo pipefail
 

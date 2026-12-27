@@ -15,7 +15,7 @@
 #
 # THE MANIFESTS ARE THE ONE RECORD. `requirements.json` at the module root
 # names Zettel's own requirements and `includes` each system's manifest
-# (daemon/, webapp/, agent-shim/..., proto/, e2e/), which sits beside the code
+# (daemon/, webapp/, agent-shim/..., proto/, tests/e2e/), which sits beside the code
 # that needs it. Nothing here names a requirement: this script only knows the
 # KINDS an entry may be, and checks and installs each kind one way. A new
 # dependency is a manifest entry, never an edit here. The Requirements section
@@ -2438,7 +2438,7 @@ prune_zettel_emacs_backups() {
 
 # The program the app opens with (its CFBundleExecutable), which starts the
 # app's Emacs on Zettel's init directory.
-EMACS_STARTER_SOURCE="$THIS_DIR/../launcher/EmacsStarter/starter.c"
+EMACS_STARTER_SOURCE="$THIS_DIR/../src/launcher/EmacsStarter/starter.c"
 EMACS_STARTER_NAME="zettel-starter"
 
 # emacs_starter_current APP: 0 when APP opens with the starter built from this

@@ -15,7 +15,7 @@ import (
 )
 
 // goldenDir holds the stored-line cases the shim's TypeScript reader reads too.
-const goldenDir = "../../../../testdata/history-golden"
+const goldenDir = "../../../../tests/testdata/history-golden"
 
 func TestEntryAtRendersEverySharedGoldenCase(t *testing.T) {
 	files, err := filepath.Glob(filepath.Join(goldenDir, "*.json"))

@@ -1,6 +1,6 @@
 # The Resource Manager service (`src/services/resources`)
 
-The daemon reaches this service over its socket and never links its code. Paths are from the repository root. What every auxiliary service keeps is `services/AGENTS.md`, and what the daemon and the services share is `src/shared/`.
+The daemon reaches this service over its socket and never links its code. Paths are from the repository root. What every auxiliary service keeps is `src/services/AGENTS.md`, and what the daemon and the services share is `src/shared/`.
 
 ## The Resource Manager is its own service (`src/services/resources`, `src/services/resources/internal/resourcesrpc`, `daemon/internal/resourcesclient`)
 
@@ -8,7 +8,7 @@ The daemon reaches this service over its socket and never links its code. Paths 
   windows (`src/shared/procmetrics`), the web-content sampler
   (`src/services/resources/internal/webfootprint`), the storage sweep (`src/services/resources/internal/storagesweep`) and the
   landed-worktree reaper (`src/services/resources/internal/worktreereap`) run in the Resource Manager,
-  `com.zettel.resources` (`services/AGENTS.md`), a Go module of its own.
+  `com.zettel.resources` (`src/services/AGENTS.md`), a Go module of its own.
   `docs/design/protobuf-design/resource-manager.md` is the record.
 - ITS CLOSURE REACHES NO CORE PROTO: it reads the workspace and repository
   records through `src/services/resources/internal/wsrecord` (a read-only connection of its own over

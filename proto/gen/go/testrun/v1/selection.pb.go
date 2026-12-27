@@ -366,7 +366,7 @@ func (*TestSelection_EverySuite) isTestSelection_Target() {}
 // One roster suite, whole.
 type TestSelectionSuite struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// REQUIRED. The suite's roster name (testrun/roster), e.g. "daemon".
+	// REQUIRED. The suite's roster name (tools/test/runner/roster), e.g. "daemon".
 	Name          string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

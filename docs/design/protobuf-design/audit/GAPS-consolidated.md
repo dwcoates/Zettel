@@ -41,7 +41,7 @@ counted:
     `~/.claude-chesscom/projects` modified since 2026-07-01, **40,279 lines**.
   - **S2** — 150 subagent sidechain transcripts under
     `~/.claude/projects/*/*/subagents/agent-*.jsonl`, **11,915 lines**.
-  - **S3** — the in-repo golden corpus, `testdata/corpus/` (harvest 2026-07-23,
+  - **S3** — the in-repo golden corpus, `tests/testdata/corpus/` (harvest 2026-07-23,
     real anonymized artifacts, provenance in `MANIFEST.md`). Cited when a shape
     is rare enough that S1/S2 missed it.
   - **S4** — all 57 `wf_*.json`, all 57 `journal.jsonl`, all 1,771
@@ -109,7 +109,7 @@ four arms.
 
 | ID | Source · field | Semantics | Tier | Home today | Minimal modeling |
 |---|---|---|---|---|---|
-| STOP-1 | `sdk.d.ts:6909` `TerminalReason` — 19 literals | Why the **turn** ended, as the CLI rules it: `blocking_limit`, `rapid_refill_breaker`, `prompt_too_long`, `image_error`, `model_error`, `api_error`, `malformed_tool_use_exhausted`, `aborted_streaming`, `aborted_tools`, `stop_hook_prevented`, `hook_stopped`, `tool_deferred`, `max_turns`, `background_requested`, `completed`, `budget_exhausted`, `structured_output_retry_exhausted`, `tool_deferred_unavailable`, `turn_setup_failed` | OBSERVED — `terminal_reason` present on `testdata/corpus/stream/result_success.jsonl` (S3) | None. `AgentSuccess{completed\|interrupted}` and `AgentFailure{api_request_failed}` cover 2 of 19 | Arms on `AgentFailure`; 14 of the 19 have no equivalent under any existing arm |
+| STOP-1 | `sdk.d.ts:6909` `TerminalReason` — 19 literals | Why the **turn** ended, as the CLI rules it: `blocking_limit`, `rapid_refill_breaker`, `prompt_too_long`, `image_error`, `model_error`, `api_error`, `malformed_tool_use_exhausted`, `aborted_streaming`, `aborted_tools`, `stop_hook_prevented`, `hook_stopped`, `tool_deferred`, `max_turns`, `background_requested`, `completed`, `budget_exhausted`, `structured_output_retry_exhausted`, `tool_deferred_unavailable`, `turn_setup_failed` | OBSERVED — `terminal_reason` present on `tests/testdata/corpus/stream/result_success.jsonl` (S3) | None. `AgentSuccess{completed\|interrupted}` and `AgentFailure{api_request_failed}` cover 2 of 19 | Arms on `AgentFailure`; 14 of the 19 have no equivalent under any existing arm |
 | STOP-2 | `sdk.d.ts:4271` `SDKResultError.subtype` | `error_during_execution`, `error_max_turns`, `error_max_budget_usd`, `error_max_structured_output_retries` | DECLARED-ONLY (corpus `COVERAGE.md` records the error variant as not-found-on-machine) | None — `AgentFailure` has one arm | Four arms on `AgentFailure`; budget and turn ceilings are product-visible limits |
 | STOP-3 | `sdk.d.ts:4281` `SDKResultError.errors: string[]` | The accumulated error strings for a failed run | DECLARED-ONLY | None | A repeated string on the failure arm |
 | STOP-4 | `sdk.d.ts:2901` `SDKAssistantMessageError` — 10 literals | Per-response API error class: adds `oauth_org_not_allowed`, `billing_error`, `model_not_found`, `max_output_tokens`, `unknown` beyond what `ApiRequestFailed` names | OBSERVED — `error` on assistant lines, **7 in S1** (`server_error` 2, `rate_limit` 4 with `apiErrorStatus: 429`, …) | Partial. `api.proto:36-55` covers rate-limit/overload/auth/permission/invalid/too-large/not-found/internal; `billing_error`, `model_not_found`, `oauth_org_not_allowed` fall to `ApiUnmodeledError{type}` | Three arms, or an explicit ruling that `ApiUnmodeledError` is their home |

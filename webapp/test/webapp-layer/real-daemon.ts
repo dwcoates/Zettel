@@ -2,7 +2,7 @@
  * THE REAL DAEMON, AS THIS CHILD PROCESS RECEIVES IT.
  *
  * The Go e2e world brings up the quartet and passes five values in the
- * environment (`e2e/WEBAPP-LAYER-SPEC.md` section A). This module is the only
+ * environment (`tests/e2e/WEBAPP-LAYER-SPEC.md` section A). This module is the only
  * place that reads them, so a missing prerequisite is reported once, loudly,
  * naming the invocation that supplies it — never as a mysterious transport
  * failure fifty assertions later, and never as a quiet pass.

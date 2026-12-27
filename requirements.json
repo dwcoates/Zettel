@@ -10,12 +10,12 @@
     "agent-shim/shim-store/requirements.json",
     "agent-shim/claude/shim-sidecar/requirements.json",
     "src/services/learn/requirements.json",
-    "testservice/requirements.json",
+    "tools/test/service/requirements.json",
     "webapp/requirements.json",
-    "e2e/requirements.json",
+    "tests/e2e/requirements.json",
     "lisp/requirements.json",
-    "metrics/requirements.json",
-    "launcher/requirements.json"
+    "src/metrics/requirements.json",
+    "src/launcher/requirements.json"
   ],
   "requirements": [
     {

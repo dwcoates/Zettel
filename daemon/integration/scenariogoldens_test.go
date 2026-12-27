@@ -14,7 +14,7 @@ import (
 )
 
 // scenarioGoldensDir is the scenario goldens, from this package's directory.
-const scenarioGoldensDir = "../../testdata/scenario-goldens"
+const scenarioGoldensDir = "../../tests/testdata/scenario-goldens"
 
 // endToEndScenario is the scenario driven through a real daemon: it opens a
 // subagent's watch and carries session updates. Every scenario's projection is

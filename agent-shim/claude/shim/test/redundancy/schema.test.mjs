@@ -2,8 +2,8 @@
 // written, and under each fault laid out in it.
 import { parseAst } from "vite";
 import { describe, expect, it } from "vitest";
-import { kindOf, layOut, regexVariants } from "../../../../../testrun/internal/redundancy/vitestmeasure/js/schema.mjs";
-import { Faults } from "../../../../../testrun/internal/redundancy/vitestmeasure/js/runtime.mjs";
+import { kindOf, layOut, regexVariants } from "../../../../../tools/test/runner/internal/redundancy/vitestmeasure/js/schema.mjs";
+import { Faults } from "../../../../../tools/test/runner/internal/redundancy/vitestmeasure/js/runtime.mjs";
 import { faulted } from "./faulted.mjs";
 
 const NONE = undefined;

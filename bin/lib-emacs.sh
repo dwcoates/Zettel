@@ -36,7 +36,7 @@ write_env_file() {
 }
 
 # zettel_emacs_program: the Emacs that runs Zettel: ZETTEL_EMACS_PROGRAM when it
-# is set (the macOS app names its own: launcher/EmacsStarter/starter.c), else
+# is set (the macOS app names its own: src/launcher/EmacsStarter/starter.c), else
 # the one Zettel installs. Non-zero, printing what was looked for, when that is
 # no program.
 zettel_emacs_program() {

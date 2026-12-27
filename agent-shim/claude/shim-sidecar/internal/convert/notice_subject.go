@@ -12,7 +12,7 @@ import (
 //
 // ONE READING ON BOTH PLANES. The shim gives the stream's copy of the same
 // notice the same reading (shim/src/convert/notice-subject.ts), and a shared
-// fixture (testdata/vendor-notices/subjects.json) pins that the two agree, so
+// fixture (tests/testdata/vendor-notices/subjects.json) pins that the two agree, so
 // a notice the stream drew and the transcript restates is one subject either
 // way.
 

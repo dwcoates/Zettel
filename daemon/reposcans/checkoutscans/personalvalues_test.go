@@ -12,7 +12,7 @@ const personalValuesBound = 21 * time.Second
 // No file of Zettel names a person: bin/check-personal-values.mjs, whose own
 // cases are bin/test-check-personal-values.sh, says what is looked for and why.
 // Its verdict is this machine's too, since it looks for the values of whoever
-// is signed in here, so the suite keys this package on them (testrun/roster,
+// is signed in here, so the suite keys this package on them (tools/test/runner/roster,
 // HostFacts).
 func TestNoSourceCarriesAPersonalValue(t *testing.T) {
 	// Arrange

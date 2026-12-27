@@ -20,14 +20,14 @@ import (
 )
 
 // This file asks THE TREE UNDER TEST which suites its gate runs (its test
-// script's --select, testrun/gatesuites). The daemon holds no list of its own:
+// script's --select, tools/test/runner/gatesuites). The daemon holds no list of its own:
 // the gate runs the tree's runner, which refuses a suite name its roster lacks,
 // so every name handed to it must come from that same tree. With the running
 // daemon's compiled roster, a branch that removed or renamed a suite could
 // never pass its gate, and one that added a suite did not run it.
 //
 // WHAT A CHANGE SELECTS is owner-ruled (AGENTS.md, "The merge queue's test
-// gate and remediation contract") and lives in testrun/gatesuites.
+// gate and remediation contract") and lives in tools/test/runner/gatesuites.
 
 const opSuiteSelection = "daemon.merge.suite_selection"
 

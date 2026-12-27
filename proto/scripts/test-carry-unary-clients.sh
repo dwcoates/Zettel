@@ -116,7 +116,7 @@ else
     not_ok "$name" "$(cat "$TMP/stderr" "$TMP/diff" 2>/dev/null)"
 fi
 
-# The form testrun/internal/reuse/bindings.go reads a generator's version in.
+# The form tools/test/runner/internal/reuse/bindings.go reads a generator's version in.
 name='a rewritten file states a digest of the rewriting, which a changed one changes'
 sed -e 's/^    next$/    next # changed/' "$SCRIPT" >"$TMP/changed.sh"
 chmod +x "$TMP/changed.sh"

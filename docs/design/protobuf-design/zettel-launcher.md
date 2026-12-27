@@ -60,7 +60,7 @@ No name of the launcher carries `zettel`, because Zettel is being
 renamed zettel; the permanent bundle ID in particular (macOS keys the
 notification permission and every Focus's allowed apps to it) must not name a
 system that is about to stop being called that. The rest follow the one name:
-`launcher/`, `bin/build-launcher.sh`, the `launcher` build-frontend target and
+`src/launcher/`, `bin/build-launcher.sh`, the `launcher` build-frontend target and
 test suite, `ZettelLauncher`, `launcher.log` (runtime `launcher`), the
 requirement ids `service-launcher`, `socket-holder-launcher` and
 `launcher-notification-permission`, `DEPLOY_COMPONENT_LAUNCHER` and

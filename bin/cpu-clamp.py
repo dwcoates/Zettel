@@ -13,7 +13,7 @@ moves with load; a utility clamp pins both at 20 (measured 2026-11-17:
 read 20, 20).
 
 bin/test-background.sh asserts the answer of its own process, and testrun
-keys that harness on it (testrun/roster, HostFacts), so a pass made without a
+keys that harness on it (tools/test/runner/roster, HostFacts), so a pass made without a
 clamp is never reused under one.
 
 No clamp of this kind exists on any other system, where the answer is

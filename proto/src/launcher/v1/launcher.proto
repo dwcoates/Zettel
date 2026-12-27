@@ -1,10 +1,10 @@
 // launcher.proto — launcher.v1: what a daemon says to the launcher
-// (Zettel.app, launcher/), the resident macOS app that posts every desktop
+// (Zettel.app, src/launcher/), the resident macOS app that posts every desktop
 // banner under its own name and icon.
 //
 // THE LAUNCHER IS THE SERVER, AND IT OUTLIVES EVERY DAEMON. It accepts on
 // one unix socket that a socket holder owns for good
-// (app.zettel.sockethold.launcher; launcher/requirements.json), and every
+// (app.zettel.sockethold.launcher; src/launcher/requirements.json), and every
 // daemon dials that socket to post a banner. So a daemon standing down, or
 // both daemons of a handover, post exactly like a daemon that is serving:
 // none of them needs a connection the launcher opened to it, and none can

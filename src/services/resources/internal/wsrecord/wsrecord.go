@@ -2,7 +2,7 @@
 // workspace and repository records (docs/design/protobuf-design/resource-manager.md).
 //
 // THE SERVICE NEVER READS THROUGH internal/wsm, whose closure carries the core
-// protos (services/AGENTS.md, "An auxiliary service is isolated from the
+// protos (src/services/AGENTS.md, "An auxiliary service is isolated from the
 // daemon"). It opens the daemon's database read-only, through a connection of
 // its own, and reads the named columns of two tables: `workspaces` and
 // `repositories`. It writes nothing, so a sweep never waits on the daemon's

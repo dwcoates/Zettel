@@ -740,7 +740,7 @@ it to the local zone before persisting.
 - The sidecar writes only genuinely global service records directly. A
   file-specific diagnostic is forwarded with the Claude session identifier,
   source path, sidecar PID, operation, and structured error context.
-- The launcher (Zettel.app, `launcher/`) writes its own global sink,
+- The launcher (Zettel.app, `src/launcher/`) writes its own global sink,
   `$ZETTEL_HOME/log/launcher.log` (runtime `launcher`), through its one
   logger (`ZettelLauncher.FileLogger`): its own lifecycle (`launcher.app`), each
   banner exchange it accepted, posted or the platform refused

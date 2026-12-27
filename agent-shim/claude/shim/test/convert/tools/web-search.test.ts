@@ -16,7 +16,7 @@ import { conversationv1 } from "../../../src/proto.js";
 /** The one observed WebSearch result's own `toolUseResult`, verbatim. */
 function corpusOutput(): Record<string, unknown> {
   const path = fileURLToPath(
-    new URL("../../../../../../testdata/corpus/tool-results/web_search.jsonl", import.meta.url),
+    new URL("../../../../../../tests/testdata/corpus/tool-results/web_search.jsonl", import.meta.url),
   );
   const line = readFileSync(path, "utf8").trim().split("\n")[0];
   return (JSON.parse(line) as { toolUseResult: Record<string, unknown> }).toolUseResult;
@@ -25,7 +25,7 @@ function corpusOutput(): Record<string, unknown> {
 /** The one observed WebSearch call's own `input`, verbatim. */
 function corpusInput(): Record<string, unknown> {
   const path = fileURLToPath(
-    new URL("../../../../../../testdata/corpus/tool-inputs/web_search.jsonl", import.meta.url),
+    new URL("../../../../../../tests/testdata/corpus/tool-inputs/web_search.jsonl", import.meta.url),
   );
   const line = readFileSync(path, "utf8").trim().split("\n")[0];
   return (JSON.parse(line) as { input: Record<string, unknown> }).input;

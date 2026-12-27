@@ -13,7 +13,7 @@ Designed autonomously (no co-design was asked for).
 
 - Built: two events on the stream `zettel test run` already prints. No frontend
   component is new. The merge bubble's tests tab keeps reading the same wait off
-  the gate's log lines (`testrun/seatwait`).
+  the gate's log lines (`tools/test/runner/seatwait`).
 - Systems: the runner (`testrun`) writes the events, the daemon relays them
   verbatim (`daemon/internal/server/runtests.go`), and the command line prints
   each event as it arrives.
@@ -47,14 +47,14 @@ The event's arms, then the wait's reason, then its holders, then its end.
   or low memory. Each carries only the figures that mean something for it.
 - Why: "in line behind 3 runs" is what a waiting agent can act on. The log line
   folds it into "ceiling", because a daemon that predates a reason refuses the
-  line that names it (`testrun/seatwait.Parse`). The event has no such reader, so
+  line that names it (`tools/test/runner/seatwait.Parse`). The event has no such reader, so
   it names the reason apart.
 - Not embedded from `frontend.v1.FeedMergeTestsRunSeatWait`, which holds the
   same facts: that message is what the merge bubble draws, resolved by the
   daemon, while this one is what the runner states. The runner imports no
   frontend message.
 - Consequence: the number of runs ahead comes from the numbered tickets of a
-  rank's line (`testrun/internal/seats/line.go`), so the wait is stated again
+  rank's line (`tools/test/runner/internal/seats/line.go`), so the wait is stated again
   each time the run at the head of the line is served or leaves. A run in line
   looks at nothing else meanwhile, so the holders it named can be out of date.
 

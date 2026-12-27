@@ -91,7 +91,7 @@ system_source_file() {
         daemon)                      printf 'daemon/cmd/zettel/main.go' ;;
         webapp)                      printf 'webapp/src/main.ts' ;;
         agent-shim/claude/shim)      printf 'agent-shim/claude/shim/src/main.ts' ;;
-        launcher)                    printf 'launcher/Sources/Zettel/main.swift' ;;
+        launcher)                    printf 'src/launcher/Sources/Zettel/main.swift' ;;
         agent-shim/claude/shim-sidecar|agent-shim/shim-store|agent-shim/shim-lock|agent-shim/vendor-holder|src/services/*)
                                      printf '%s/main.go' "$1" ;;
     esac
@@ -121,7 +121,7 @@ make_repo() {
              "$root/agent-shim/shim-store" \
              "$root/agent-shim/claude/shim/dist" \
              "$root/agent-shim/claude/shim-sidecar" \
-             "$root/agent-shim/shim-lock" "$root/agent-shim/vendor-holder" "$root/src/services/learn" "$root/launcher" \
+             "$root/agent-shim/shim-lock" "$root/agent-shim/vendor-holder" "$root/src/services/learn" "$root/src/launcher" \
              "$root/webapp/dist" "$root/home/Zettel Home/bin"
     cp "$SCRIPT_UNDER_TEST" "$root/bin/readiness-report.sh"
     cp "$LIB_UNDER_TEST" "$root/bin/lib-deploy-stamp.sh"
@@ -146,14 +146,14 @@ make_repo() {
         mkdir -p "$(dirname "$root/$f")"
         echo "rev0" > "$root/$f"
         if [ "$d" = launcher ]; then
-            mkdir -p "$root/launcher/Bundle"
-            : > "$root/launcher/Package.swift"; : > "$root/launcher/Package.resolved"; : > "$root/launcher/Bundle/Info.plist"
+            mkdir -p "$root/src/launcher/Bundle"
+            : > "$root/src/launcher/Package.swift"; : > "$root/src/launcher/Package.resolved"; : > "$root/src/launcher/Bundle/Info.plist"
         fi
         case "$d" in
             daemon|agent-shim/shim-store|agent-shim/claude/shim-sidecar|src/services/*)
                 printf 'module m\nreplace zettel/proto => %s\n' "$(relpath_to "$d" proto/gen/go)" > "$root/$(go_module_dir "$d")/go.mod"
                 # Only the daemon compiles the test runner's roster in.
-                [ "$d" != daemon ] || printf 'replace zettel/testrun => %s\n' "$(relpath_to "$d" testrun)" >> "$root/daemon/go.mod" ;;
+                [ "$d" != daemon ] || printf 'replace zettel/testrun => %s\n' "$(relpath_to "$d" tools/test/runner)" >> "$root/daemon/go.mod" ;;
         esac
         git_c "$root" add -A
         n=$((n + 1))
@@ -343,9 +343,9 @@ t_every_artifact_is_read_from_its_listed_stamps() {
     local root want="" name stamp n=0 at; root="$(new_root)"
     # The report compares a system's source tree only when it can list the
     # system's sources, and the shared fixture holds none for the test service.
-    mkdir -p "$root/testservice"; echo rev0 > "$root/testservice/main.go"
+    mkdir -p "$root/tools/test/service"; echo rev0 > "$root/tools/test/service/main.go"
     git_c "$root" add -A
-    git_c "$root" commit -qm "seed testservice"
+    git_c "$root" commit -qm "seed the test service"
     while IFS=$'\t' read -r name stamp; do
         [ "$name" != sockethold ] || continue
         # The launcher is reported on macOS alone.
@@ -487,16 +487,16 @@ t_proto_commit_stales_the_systems_that_compile_from_it() {
 }
 
 # --- 7a. the runner's roster is a daemon build input ------------------------
-# The daemon compiles testrun/roster in (the merge gate's suite selection), so
+# The daemon compiles tools/test/runner/roster in (the merge gate's suite selection), so
 # a roster commit stales the daemon and no other system. That the rest of
-# testrun/ is no system's input is the package-level closure `go list` makes,
+# tools/test/runner/ is no system's input is the package-level closure `go list` makes,
 # pinned against real modules by test-lib-deploy-stamp.sh.
 t_runner_roster_commit_stales_only_the_daemon() {
     local root before; root="$(new_root)"
     before="$(head_sha "$root")"
-    mkdir -p "$root/testrun/roster"
-    echo "package roster" > "$root/testrun/roster/roster.go"
-    git_c "$root" add testrun/roster
+    mkdir -p "$root/tools/test/runner/roster"
+    echo "package roster" > "$root/tools/test/runner/roster/roster.go"
+    git_c "$root" add tools/test/runner/roster
     git_c "$root" commit -qm "roster change"
     local roster; roster="$(head_sha "$root")"
     run_report "$root"

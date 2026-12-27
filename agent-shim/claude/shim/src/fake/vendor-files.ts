@@ -14,7 +14,7 @@
  * produces, every page the two planes merge. `--fake` runs the REAL sidecar
  * against these files, which means they must be written exactly where the real
  * binary writes them, in the real line shapes. Every shape here is copied from
- * `testdata/corpus`; where the corpus is silent the field is OMITTED rather
+ * `tests/testdata/corpus`; where the corpus is silent the field is OMITTED rather
  * than invented (see `docs/archive/overhaul/shim.md`'s mock section for the list).
  *
  * # The three trees
@@ -63,7 +63,7 @@ export function appendVendorFile(path: string, text: string): void {
  *
  * A single pinned string, not the shim's own version: the field states which
  * CLI wrote the record, and the mock is impersonating one. `2.1.215` is the
- * newest version present in `testdata/corpus`, so a consumer written against
+ * newest version present in `tests/testdata/corpus`, so a consumer written against
  * the corpus sees the version it was calibrated on.
  */
 export const FAKE_CLI_VERSION = "2.1.215";

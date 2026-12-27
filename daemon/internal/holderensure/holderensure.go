@@ -10,7 +10,6 @@
 package holderensure
 
 import (
-	"zettel/shared/layout"
 	"context"
 	"errors"
 	"fmt"
@@ -28,6 +27,7 @@ import (
 	"zettel/shared/dirpath"
 	"zettel/shared/dlog"
 	"zettel/shared/features"
+	"zettel/shared/layout"
 )
 
 // op is the operation every record of the ensure is filed under.

@@ -91,9 +91,9 @@ describe("the one-line bubble's more signal", () => {
   const FADE_HIDDEN_ON = selectorOf(/([^{}]*\.bubble-scroll)::after\s*\{\s*display:\s*none;\s*\}/, "hidden fade");
 
   /**
-   * A drawn response (THINKING or not) in ARM, folded to its one line, whose
-   * body renders LINES lines under that cap. Thinking is drawn open, so it is
-   * folded here first.
+   * A drawn response (THINKING or not) in ARM, folded to its cap, whose
+   * body renders LINES lines under that cap. An interim response is drawn open,
+   * so the box is folded here first.
    */
   function mounted(thinking: boolean, arm: "success" | "update", lines: number): { box: HTMLElement; body: HTMLElement } {
     const host = document.createElement("div");
@@ -107,7 +107,7 @@ describe("the one-line bubble's more signal", () => {
     const box = bubble.querySelector(`:scope > .${BUBBLE_SCROLL_CLASS}`) as HTMLElement;
     const body = box.querySelector(":scope > .bubble-body") as HTMLElement;
     box.classList.remove(EXPANDED_CLASS);
-    const shown = Math.min(lines, 1) * LINE_PX;
+    const shown = Math.min(lines, thinking ? 3 : 1) * LINE_PX;
     Object.defineProperty(box, "clientHeight", { configurable: true, value: shown });
     // A clamped body's own box ends at its cap; an unclamped one holds every line.
     const own = body.matches(CLAMPED_BODY) ? shown : lines * LINE_PX;
