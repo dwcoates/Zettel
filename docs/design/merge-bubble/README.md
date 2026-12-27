@@ -28,7 +28,7 @@ third form.
   `MergeRef`. No separate stream was needed: every surface already has one.
 - Detail loads by step id, which is stable. No detail states a merge's status.
 
-## Tabs and steps (model built in piece 1, drawn in piece 2)
+## Tabs and steps (model built in piece 1, drawn in piece 2, built)
 
 Top tabs, strictly chronological: waiting, updating, testing, landing. The last
 tab and its last step are current. A finished tab never starts again: going
@@ -63,7 +63,7 @@ Where each step sits:
   member's row shows its place alone. The queue space header's deploy words are
   the queue's, not a merge's.
 
-## The bubble (piece 2)
+## The bubble (piece 2, built)
 
 - Every workspace of a batch, mediator included, shows the same bubble, whose
   head lists the batch's merges. While a merge's own workspace resolves its
@@ -73,12 +73,13 @@ Where each step sits:
 - The view follows the current step until the reader picks another; old tabs
   fold behind "+N earlier".
 - Steps open to their detail, loaded by (merge, step): each suite's counts are
-  computed from the tests its list shows, and every item has a stable id. Until
-  `testrun.v1` carries a per-test failure message, a test shows its group's
-  output, labeled as the group's.
+  computed from the tests its list shows, and every item has a stable id. A
+  failed test shows its own failure, and its group's output, labeled as the
+  group's, when it printed none.
 - The bubble is always expanded and cannot be folded (`FeedMergeFold`,
   `mergefold.go` and its rpc go), and it sizes and scrolls as the demo does.
-- `frontend.v1.FeedLanding` is retired for this bubble.
+- `frontend.v1.FeedLanding` is retired for this bubble. A deploy that carries no
+  landing of the lead's draws one too, of its one deploying step.
 
 ## Carrying over
 
@@ -91,7 +92,9 @@ Where each step sits:
   serving another webapp build. Until it has, it may draw no status word, since
   the fields it read are gone.
 - Bubbles already stored keep drawing: a stored head gains the record when its
-  merge's record changes, and the old tabs stay until piece 2 replaces them.
+  merge's record changes, and a bubble with none lists its rows and says so.
+- A stored landing of the lead's reads as a merge bubble of the steps it stored.
+  Its gates' output and its reload stay in the store and are not drawn.
 
 ## So it cannot drift
 
@@ -103,6 +106,7 @@ Where each step sits:
   (`internal/mergerecord/project_test.go`).
 - `daemon/integration/merge_record_test.go` drives a batch through a conflict
   and a failing test on the running daemon and compares all three surfaces at
-  each step; piece 2 extends it to the tabs. It sits in the daemon's
+  each step, and the bubble every merge of the batch opens, its current step's
+  detail included. It sits in the daemon's
   integration tier, not `e2e/`, because all three surfaces are one system's
   pushes (`e2e/AGENTS.md`: what one system can prove goes to its tier).

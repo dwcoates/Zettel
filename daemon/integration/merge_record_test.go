@@ -79,11 +79,36 @@ func (s *mergeSurfacesOf) agree(word string) *frontendv1.MergeRecord {
 	awaitRoster(t, s.d, s.roster, "the mediator's row drawing the footer's record at "+word, func(r *frontendv1.RosterPush) bool {
 		return proto.Equal(rosterRow(r, s.mediator.f.ws.GetId()).GetMerge(), record)
 	})
+	bubble := map[string]*frontendv1.FeedId{}
 	for _, m := range views {
 		m.f.awaitRowInFeed(nil, "the bubble head drawing the footer's record at "+word, func(row *frontendv1.FeedRow) bool {
-			return proto.Equal(row.GetActivity().GetMerge().GetHead().GetRecord(), record)
+			head := row.GetActivity().GetMerge().GetHead()
+			if !proto.Equal(head.GetRecord(), record) {
+				return false
+			}
+			// EVERY MERGE OF THE BATCH OPENS ITS MEDIATOR'S BUBBLE.
+			bubble[m.f.ws.GetId()] = row.GetId()
+			if shared := head.GetSharedBubble(); shared != nil {
+				bubble[m.f.ws.GetId()] = shared.GetFeed()
+			}
+			return true
 		})
 	}
+	for ws, feed := range bubble {
+		if !proto.Equal(feed, bubble[s.mediator.f.ws.GetId()]) {
+			t.Errorf("at %q workspace %s opens the bubble %v, want the mediator's %v", word, ws, feed, bubble[s.mediator.f.ws.GetId()])
+		}
+	}
+	// THE TABS ARE THE RECORD'S, AND THE CURRENT ONE OPENS TO ITS DETAIL.
+	tabs := record.GetTabs()
+	steps := tabs[len(tabs)-1].GetSteps()
+	current := steps[len(steps)-1]
+	if current.GetWord().GetText() != word {
+		t.Errorf("the record reads %q on its step %q, want one word", word, current.GetWord().GetText())
+	}
+	s.mediator.f.awaitRowInFeed(bubble[s.mediator.f.ws.GetId()], "the detail of the step "+word, func(row *frontendv1.FeedRow) bool {
+		return row.GetMergeTab().GetStepId() == current.GetId()
+	})
 	// THE SIDEBAR SHOWS A BATCH'S STATUS ON ITS MEDIATOR ALONE.
 	push := awaitRoster(t, s.d, s.d.WatchRoster(), "the roster as it stands", func(*frontendv1.RosterPush) bool { return true })
 	for _, m := range s.members {

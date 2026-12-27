@@ -87,9 +87,6 @@ daemon/
     children/       the children tracker: the ONE reader of each parent's children (fed by the roster's
                    registry, status arms and summaries); draws each as a feed bubble, a footer row
                    (open) or a topbar summary-menu row (not open)
-    leadlanding/    the one bubble of a merge queue lead's landing in its feed: a tab per gate attempt (handed over
-                   by merge/) and one for the deploy's hot reload (handed over by hotreload/), its badge and state
-                   resolved from them
     landingreports/ a merge that did not land, handed back in place; a deploy's cover and end reports
                    to every workspace whose landing it carries
     merge/         merge orchestrator (per-repo queue, two methods, tabs, lease, test gate at the head, the two repair slots, briefs, ledger,
@@ -611,6 +608,19 @@ The bubble's finer detail is read as it is opened, and states no status:
 `zettel.v1.ReadMergeTestsRunTests` answers a run's suites and tests off the
 events the run wrote (`merge/runtests.go`), and `zettel.v1.ReadMergeCommitFiles`
 a replayed commit's files from git (`merge/commitfiles.go`).
+
+Each tab row names the step of the merge's record it is the detail of
+(`FeedMergeTab.step_id`, `merge/stepstamp.go`), and the record alone states the
+tabs, so no row groups others but a rebase, whose commits are parented to it. A
+fixing attempt's row carries the failures it was given and the commits it made.
+
+A MERGE QUEUE LEAD'S LANDING AND A DEPLOY DRAW THE SAME BUBBLE
+(`merge/leadbubble.go`), keyed by the landing's record, or by the deploy when it
+carries none of the lead's landings. The deploy's hot reload
+(`hotreload.Tracker`) is handed to the orchestrator, which draws it as the
+detail of the deploying step in the lead's bubble and in the bubble of the merge
+the deploy carries. The stored bubbles of earlier builds read as merge bubbles
+(`wsm/retiredlandingcards.go`).
 
 SUBSCRIPTIONS (docs/design/protobuf-design/merge-queue-subscriptions.md). Every
 write that changes a queue's LINE reports itself through a second DB wrapper

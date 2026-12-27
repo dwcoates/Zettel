@@ -205,7 +205,7 @@ and are contract on the same terms:
 | `data-paused` on `.footer-status` + `.footer-status-paused` | the footer's status word while its merge record is paused or held (src/footer/strip.ts) | — ; the word is the record's (`FooterStatus.merge`), drawn under `merging` and the statuses a merge outranks | merge record, 2026-12-26 |
 | `data-merge-stale` on the root element | every drawn merge status while the page is disconnected (src/merge-record.ts `markMergeStatusStale`) | — ; its styles append " (out of date)" | merge record, 2026-12-26 |
 | `data-step` + `.footer-activity-merge-step` | the `merge_step` line under `merging` (src/footer/merge-step.ts) | the step's case name: `enqueued` \| `preprocessing` \| `rebasing` \| `conflictResolution` \| `testing` \| `fixing` \| `committing` \| `updatingMain` \| `postprocessing`; a testing line also wears `data-edge` (`started` \| `passed` in `tone-green` \| `failed` in `tone-red`), a rebasing line `data-line` (`running` \| `failed`), an updating-main line `data-update-step` (`fetching` \| `fastForwarding`) | merge queue rework, 2026-09-30 |
-| `data-merge-progress` / `data-merge-attempt` / `data-update-step` | the merge bubble's rebasing tab progress ("3/7"), a fixing sub-subtab's attempt ("attempt 2/3"), and the updating main tab's step (src/feed/merge/step-tabs.ts) | `data-update-step`: `fetching` \| `fastForwarding`; the other two carry no value | merge queue rework, 2026-09-30 |
+| `data-merge-progress` / `data-merge-attempt` / `data-update-step` | the merge bubble's rebasing tab progress ("3/7"), a fixing attempt's place ("attempt 2/3"), and the updating main tab's step (src/feed/merge/step-tabs.ts) | `data-update-step`: `fetching` \| `fastForwarding`; the other two carry no value | merge queue rework, 2026-09-30 |
 | `.merge-queue-header` / `.merge-queue-stage` / `.merge-queue-duration` + `data-queue-place="current"` | the merge bubble's queue tab, a COLUMN TABLE sharing the agents panel's `.footer-columns` subgrid, `.footer-column-header` and duration column (src/columns.ts, src/feed/merge/queue.ts) | the header's `data-column`: `workspace` \| `stage` \| `duration`; each row is exactly three cells (`.merge-queue-label`, `.merge-queue-stage`: the front's active tab label or "waiting", `.merge-queue-duration`: a `.footer-row-clock` ticking from the entry's `stage_entered_at_ms`); "you are here" is gone and this workspace's own row (`data-queue-place="current"`) is subtly highlighted; widths and row heights are measured in test/webkit/merge-queue-columns.webkit.test.ts | merge bubble durations, 2026-10-01 |
 | `data-tab-state` + `.merge-tab-glyph` | every merge tab and subtab (src/feed/merge/merge-body.ts, tab-strip.ts) and a lone tab row | `pending` (no glyph, no clock: a commit the replay has not reached) \| `live` (●) \| `settled` (✓ or ✗ by `data-tab-outcome`) \| `waitingOnUser` (❓, on a commit whose conflict resolution asks, a fixing attempt that asks, and the rebasing or tests tab it is drawn in, while the merge's agent has a permission ask or question open: the footer reads "merging · waiting on user" for exactly as long) | merge waiting on user, 2026-10-08 |
 | `.merge-tab-duration` | every merge tab badge, between `.merge-tab-label` and `.merge-tab-glyph` (src/feed/merge/tab-strip.ts) | — (a live tab ticks from its state's `started_at_ms`, a settled one shows `ended_at_ms - started_at_ms`; muted, never wrapping, measured in test/webkit/merge-tab-duration.webkit.test.ts) | merge bubble durations, 2026-10-01 |
@@ -1027,8 +1027,13 @@ merges or copies.
   each push; an older revision never replaces a newer one. The depth is kept
   per run log token; the suite list is hidden, never rebuilt, so back finds it
   where it was. A run that wrote no results says so and files no chip.
-- A REPLAYED COMMIT OPENS into the files it changed (`commit-files.ts`,
-  `ReadMergeCommitFiles`), read once, when the reader opens it.
+- A REBASE LISTS ITS COMMITS and opens one at a time into its narration and the
+  files it changed (`commit-files.ts`, `ReadMergeCommitFiles`), read once. A
+  fixing attempt's commits open the same way.
+- A DEPLOYING STEP draws its deploy's hot reload (`cards/hot-reload.ts`), a
+  service opening into its steps.
+- WHAT OPENS STANDS UNDER THE ONE PATH (`drill-path.ts`), never a back control
+  of its own, and `openedIn` remembers it for the page's life.
 - WHAT THE DATA LACKS IS SAID: no record, a record begun part-way, a step with
   no detail, a row naming no step. Nothing is invented and no row is dropped.
 - AN ENDED MERGE'S BUBBLE OPENS WHEN IT IS SEEN (`deferOpen`, bubble.ts), so a

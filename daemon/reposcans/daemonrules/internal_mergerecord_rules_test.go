@@ -135,3 +135,34 @@ func TestNoMergeSurfaceCarriesAPieceOfTheRecord(t *testing.T) {
 		walk(root, string(root.Name()))
 	}
 }
+
+// retiredMergeRows are the rows the record's tabs replaced: the ones that only
+// grouped others, and a merge queue lead's landing. Stored ones are still read
+// (internal/wsm), and none is made.
+var retiredMergeRows = []string{"FeedMergeTab_Tests", "FeedMergeTab_ResolvingConflicts", "FeedMergeTab_FixingTests", "FeedLanding"}
+
+// TestNoRowStatesAMergesTabsBesideItsRecord fails a daemon source that makes one of
+// them again, which would be a second statement of a merge's tabs.
+func TestNoRowStatesAMergesTabsBesideItsRecord(t *testing.T) {
+	// Arrange
+	var made []string
+
+	// Act
+	sourcescan.EachDaemonSource(t, sourcescan.DaemonRoot(t), []string{"internal/wsm"}, func(fset *token.FileSet, file *ast.File) {
+		ast.Inspect(file, func(n ast.Node) bool {
+			literal, ok := n.(*ast.CompositeLit)
+			if !ok {
+				return true
+			}
+			if named, ok := literal.Type.(*ast.SelectorExpr); ok && slices.Contains(retiredMergeRows, named.Sel.Name) {
+				made = append(made, fset.Position(literal.Pos()).String())
+			}
+			return true
+		})
+	})
+
+	// Assert
+	if len(made) > 0 {
+		t.Errorf("a merge's tabs are drawn beside its record (frontend.v1.MergeRecord.tabs):\n%s", strings.Join(made, "\n"))
+	}
+}

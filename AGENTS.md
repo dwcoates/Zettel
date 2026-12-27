@@ -750,7 +750,7 @@ memory; under it the merge queue's overlapping runs, 13 slots each on a
   memory every `ramdisk.MemoryRecheck`, and states every wait and grant in the
   run log with the memory reading, the ceiling, the wired total and the
   holders by workspace name (`testrun/seatwait`), which the merge bubble's
-  tests tab draws while the gate waits.
+  test run draws while the gate waits.
 
 Do NOT gate on the load average instead. It is a decaying mean, so it keeps
 climbing for a minute after the work stops, and every waiter reads the same
@@ -2129,7 +2129,7 @@ like an improvement still needs that conversation. Code:
 - **Nothing runs when nothing relevant changed.** An empty selection, an empty
   diff included, passes the gate without starting the runner. It is recorded
   at INFO naming the paths and why they select nothing, and drawn truthfully:
-  the testing step, and a settled tests tab with no suite rows whose log says
+  the testing step, and a settled run with no suite rows whose log says
   no suite was selected.
 - **Remediation runs only the failing tests.** After a failing gate the daemon
   reads every failing test out of the archive and writes them, grouped by

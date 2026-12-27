@@ -190,7 +190,7 @@ These clicks jump to an entry in the feed:
   - The entry is briefly marked so your eye lands on it.
 - **An entry the jump opened closes again once you scroll it out of view.**
   - It closes only when no part of it is visible any more.
-  - A merge bubble is the exception: a jump that opened it leaves it open.
+  - A merge bubble is the exception: it is always open.
   - Scrolling back to it then shows it closed.
   - Each jump's entry is watched on its own. A second jump never closes the first one's entry early.
 - **Opening or closing the bubble at the very end of the feed scrolls the feed to its bottom.**
@@ -204,7 +204,7 @@ These clicks jump to an entry in the feed:
 - **Scrolling back to the bottom of the feed closes every open entry.**
   - This happens when the newest entry comes back into view and the feed starts following new output again.
   - It closes the entries you opened and any a jump opened that are still open.
-  - A merge bubble is the exception: once you open it, it stays open until you close it.
+  - A merge bubble is the exception: it is always open.
   - Switching to another window or application also closes open tool output and bubble text, as before.
 
 ## The merge bubble
@@ -214,24 +214,18 @@ These clicks jump to an entry in the feed:
   - When the merge finishes, the bubble stays where it finished, and everything written afterward lands below it.
   - While it waits for your workspace, the footer reads `merging · waiting for` what is still running (the turn, subagents, shells), and the sidebar dot and the Emacs tab are purple with the waiting glyph.
   - Prompts you send meanwhile are held, as during the merge.
-- **The bubble's head reads `waiting` while the merge waits in line behind other merges, and `merging` once it is worked on.**
-  - Its clock sits at the head's right end, as on every tool card and bubble head.
-- **A merge bubble is open while the merge is queued, runs, waits on you, hits conflicts, fails or is abandoned.**
-  - While it is pinned to the bottom of the feed it cannot be closed.
-  - Once it stays where it finished, click its head to close it; it stays closed until you click the head again.
+- **The bubble's head reads the step the merge stands on, in the same word as the footer and the sidebar.**
+  - For example `waiting`, `resolving conflicts`, `testing`, `fixing tests` or `deploying`. A paused merge keeps its word, with a paused mark.
+  - It reads `deploying` until the deploy ends, then `merged`.
+  - Its clock sits at the head's right end and counts from when the merge joined the queue.
+- **A merge bubble is always open and cannot be closed.**
+  - A finished merge's bubble loads what it holds once you scroll to it.
 - **`C-c C-k` with no turn running, while your workspace's sync merge is queued, asks what to do with the merge.**
   - The question covers the pinned bubble's tabs, and its buttons take keyboard focus.
   - `Evict` takes the merge off the queue; its request stays, off the queue, to be requeued or discarded.
   - `Prioritize` moves it to the front of the merges waiting, so it runs next.
   - `Cancel` leaves the queue as it is.
   - Pressing `C-c C-k` changes nothing on the queue by itself, and offers no rollback.
-- **A merge bubble never closes on its own, with one exception: a merge that succeeds closes its bubble.**
-  - Scrolling back to the bottom of the feed, scrolling it out of view after a jump opened it, switching windows and new merge progress all leave it open.
-  - A merge that lands closes its bubble once, and a landed merge's bubble is drawn closed after a reload or a restart too.
-- **Your open or closed choice always wins, and survives a reload.**
-  - Open a landed merge's bubble and it stays open, across a reload too; close a running merge's bubble and it stays closed, even when the merge later fails.
-  - Reloading the page, restarting Emacs or restarting the daemon draws the bubble the way you left it.
-  - If the daemon cannot record your choice, the failure is logged, and the bubble stays the way you left it on this page.
 - **A merge that lands on Zettel's master shows the version it landed as on the bubble's head.**
   - Zettel decides how the version moves: a merge that changes a `.proto` file moves the minor number, and every other merge moves the patch number.
   - Every merge an agent asks for onto Zettel's master gives a one-line changelog entry. A merge you ask for yourself without one is tagged with its branch's name.
@@ -241,36 +235,37 @@ These clicks jump to an entry in the feed:
   - Nothing pushes a release on its own. To publish one, run `bin/push-release.sh` at your terminal, or press `SPC j C-RET`; it tags master's tip `release-<version>` and pushes master and that tag together.
     - An agent pushes a release only when you ask it to in the conversation, and the script and the `pre-push` hook refuse it otherwise.
     - The `pre-push` hook refuses a master push whose tip has no version, and one that does not carry its `release-<version>` tag.
-- **A landed merge's bubble shows the commit it landed as on its head while the bubble is open.**
-  - The commit sits at the head's right end, in small underlined grey text, and is hidden while the bubble is closed.
+- **A landed merge's bubble shows the commit it landed as on its head.**
+  - The commit sits at the head's right end, in small underlined grey text.
   - Clicking it opens the target branch's magit log (master's, for a merge onto master) in the popup on the right, with point on that commit.
   - A commit older than the log's commit limit opens the log at its top, and the echo area says the commit is not shown.
 - **A merge never opens the expanded footer.**
-- **The bubble has one rebasing tab and one tests tab, each with tabs of its own inside.**
-  - The rebasing tab has a tab for each commit being replayed, named by its short hash and subject; commits the rebase has not reached yet show no clock.
-    - The short hash is drawn smaller and in a darker grey than the subject.
-  - Above the commits' tabs, the rebasing tab reads "replaying N commits of <branch> onto <target> at <commit>".
-    - The branch and the target are drawn in the merge purple.
-    - Clicking the target, underlined, switches to the target's workspace, opening it first if it is closed. A target whose checkout is no workspace is not underlined, and clicking it does nothing.
-    - Clicking the commit, in underlined darker grey, opens the target branch's magit log in the popup on the right, with point on that commit.
-  - A tab's live dot is drawn at 70% of the tab's text size.
-  - A commit whose replay conflicted shows the conflicted files, and below them the agent's conflict resolution as it streams.
-  - The tests tab has a tab for each run of the tests (`run 1`, `run 2`, ...).
-    - One run is all the testing of one stay in testing: the rule suites and then the rest, under one clock, one count, one log and one verdict.
-    - A second run appears only when the tests run again after failing and being fixed. A merge that starts over without a failure goes on in the same run.
-    - Every selected suite is listed from the start; one the run ended without starting, such as the rest after a rule suite failed, reads "not run".
-    - Each run's tab shows its passed/failed/total test counts, summed over its suites, between its clock and its state glyph.
-  - Only the merge at the head of its repository's queue runs its tests.
-  - Each run's tab lists the suites, each with passed/failed/total counts on the right, and the run's log; the fixing of a failed run streams in the fixing tests tab.
-  - A merge that starts over because the target moved replays under the same rebasing tab, its commits marked `(2)`, and its runs keep counting under the same tests tab.
-  - Each strip shows its most relevant tab: the one whose state changed last.
-    - A tab that starts, or starts waiting on you, is shown.
-    - When a tab finishes, the strip goes back to the tab still running, such as the queue tab of a merge that is waiting in line again after rebasing.
-    - With nothing running, the tab that finished last stays shown.
-  - Each strip keeps the tab you clicked until a tab in it starts, waits on you, or finishes.
-  - In the queue tab, dragging a waiting merge to another place in its line moves it there, as in the sidebar's Merge Queue.
+- **The bubble's tabs are what the merge did, in order: `waiting`, `updating`, `testing` and `landing`.**
+  - A finished tab never starts again. When the merge goes back, such as to rebase after its target moved, a new tab opens to the right.
+  - A tab that held several steps has a second row of them, such as `running` and `fixing`.
+  - Each tab shows how long it ran, and a testing tab is marked passed or failed by its last run.
+  - More than seven tabs fold the oldest behind "+N earlier".
+- **The bubble shows the step under way until you pick another.**
+  - It then stays on yours. "Follow the current step", under the tabs, goes back.
+- **Each step opens into its detail.**
+  - `waiting` shows the merges ahead and behind. Drag a waiting merge to move it in its line, as in the sidebar's Merge Queue.
     - The merge running cannot be dragged.
     - A refused move is shown above the table, and the line goes back to the queue's order.
+  - `rebasing` lists the commits. Click one to see what its replay said and the files it changed.
+    - Above them it reads "replaying N commits of <branch> onto <target> at <commit>". Clicking the target switches to its workspace, and clicking the commit opens the target branch's magit log on it.
+  - `resolving conflicts` shows the conflicted files and the agent's work.
+  - A test run lists its suites, failures first, with their counts and times, and links its log. Click a suite for its tests, and a test for its failure.
+    - A suite the run ended without starting reads "not run".
+    - A failed test that printed nothing shows its group's output, and says so.
+  - `fixing` shows the failures the agent was given, its work, and the commits it made.
+  - `deploying` lists the services the deploy builds and restarts. Click one for its steps.
+- **What you open replaces its list, under a path such as `< back  running / webapp / test`.**
+  - Every part of the path is clickable, and a tab you come back to is where you left it.
+- **Every merge of a batch shows the same bubble, and its head lists the batch's merges.**
+  - Click a workspace's name, in the merge purple, to open that workspace.
+  - While one of them resolves a conflict, its step names that workspace, and the agent's work shows in that workspace's own bubble.
+- **A merge queue lead's own landing, and each deploy, draw the same bubble in the lead's feed.**
+- **A bubble from before this layout shows what it has, and says what was not recorded.**
 - **If a subagent's feed cannot be opened, the jump still scrolls to its bubble.**
   - The failure is logged.
 
