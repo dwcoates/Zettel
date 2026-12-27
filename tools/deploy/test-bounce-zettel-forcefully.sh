@@ -41,7 +41,7 @@ world() {
     local w
     w="$(mktemp -d /tmp/bounce-test.XXXXXX)"
     WORLDS+=("$w")
-    mkdir -p "$w/checkout/tools/deploy" "$w/checkout/daemon/bin" "$w/checkout/src/shim/claude/dist" \
+    mkdir -p "$w/checkout/tools/deploy" "$w/checkout/src/daemon/bin" "$w/checkout/src/shim/claude/dist" \
         "$w/cache/zettel/bin" "$w/state/sock" "$w/pathbin"
     cp "$SCRIPT" "$w/checkout/tools/deploy/"
     mkdir -p "$w/checkout/tools/lib"
@@ -135,19 +135,19 @@ asked_to_leave() { [ -e "$1.sigterm" ] && gone "$2"; }
 # ---- a whole bounce --------------------------------------------------------
 
 world; w="$W"
-backend "$w/checkout/daemon/bin/zettel" obeys; daemon="$PID"
+backend "$w/checkout/src/daemon/bin/zettel" obeys; daemon="$PID"
 backend "$w/checkout/src/shim/claude/dist/main.js" obeys; shim="$PID"
 backend "$w/cache/zettel/bin/shim-lock" obeys; lock="$PID"
 run "$w"; status=$?
 [ "$status" -eq 0 ] && pass "a bounce exits 0" || fail "a bounce exited $status: $(cat "$w/out")"
-asked_to_leave "$w/checkout/daemon/bin/zettel" "$daemon" && pass "the daemon is stopped by its SIGTERM" || fail "the daemon got no SIGTERM or outlived it: $(cat "$w/out")"
+asked_to_leave "$w/checkout/src/daemon/bin/zettel" "$daemon" && pass "the daemon is stopped by its SIGTERM" || fail "the daemon got no SIGTERM or outlived it: $(cat "$w/out")"
 asked_to_leave "$w/checkout/src/shim/claude/dist/main.js" "$shim" && pass "the shims are stopped by their SIGTERM" || fail "a shim got no SIGTERM or outlived it: $(cat "$w/out")"
 asked_to_leave "$w/cache/zettel/bin/shim-lock" "$lock" && pass "the shim locks are stopped by their SIGTERM" || fail "a shim lock got no SIGTERM or outlived it: $(cat "$w/out")"
 grep -q "killing" "$w/out" && fail "a backend that leaves within the grace was killed: $(cat "$w/out")" ||
     pass "nothing that leaves within the grace is killed"
 
 world; w="$W"
-backend "$w/checkout/daemon/bin/zettel" obeys; daemon="$PID"
+backend "$w/checkout/src/daemon/bin/zettel" obeys; daemon="$PID"
 backend "$w/checkout/src/shim/claude/dist/main.js" ignores; shim="$PID"
 backend "$w/cache/zettel/bin/shim-lock" obeys; lock="$PID"
 GRACE=0 run "$w"; status=$?
@@ -191,7 +191,7 @@ GRACE=7 KILL_GRACE='' run "$w"; status=$?
 world; w="$W"
 printf '#!/bin/sh\necho "$*" >>"%s/ps-calls"\nexit 1\n' "$w" >"$w/pathbin/ps"
 chmod +x "$w/pathbin/ps"
-backend "$w/checkout/daemon/bin/zettel" obeys; daemon="$PID"
+backend "$w/checkout/src/daemon/bin/zettel" obeys; daemon="$PID"
 backend "$w/cache/zettel/bin/shim-lock" obeys; lock="$PID"
 run "$w"; status=$?
 [ "$status" -eq 0 ] && gone "$daemon" && gone "$lock" &&
@@ -203,7 +203,7 @@ run "$w"; status=$?
 # ---- the services are the next daemon's to restart, never the bounce's -------
 
 world; w="$W"
-backend "$w/checkout/daemon/bin/zettel" obeys; daemon="$PID"
+backend "$w/checkout/src/daemon/bin/zettel" obeys; daemon="$PID"
 backend "$w/cache/zettel/bin/shim-store" ignores; store="$PID"
 backend "$w/cache/zettel/bin/shim-claude-sidecar" ignores; sidecar="$PID"
 run "$w"; status=$?
@@ -235,7 +235,7 @@ line_of() { grep -nE -- "$2" "$1/out" | sed -n 1p | cut -d: -f1; }
 # ---- the daemon stands itself and its shims down first ----------------------
 
 world; w="$W"
-backend "$w/checkout/daemon/bin/zettel" ignores; daemon="$PID"
+backend "$w/checkout/src/daemon/bin/zettel" ignores; daemon="$PID"
 backend "$w/checkout/src/shim/claude/dist/main.js" ignores; shim="$PID"
 backend "$w/cache/zettel/bin/shim-lock" ignores; lock="$PID"
 on_call "$w" "kill_and_await $shim $lock; kill -KILL $daemon"
@@ -250,7 +250,7 @@ grep -qE "(daemon|shims|shim locks): asking pid.* to shut down" "$w/out" &&
     pass "nothing the daemon stood down is signalled"
 
 world; w="$W"
-backend "$w/checkout/daemon/bin/zettel" obeys; daemon="$PID"
+backend "$w/checkout/src/daemon/bin/zettel" obeys; daemon="$PID"
 backend "$w/checkout/src/shim/claude/dist/main.js" ignores; shim="$PID"
 on_call "$w" "kill -KILL $shim; kill -KILL $daemon"
 run "$w"
@@ -264,12 +264,12 @@ $(cat "$w/out")"
 # ---- the fresh runtime Emacs starts meanwhile is left alone ----------------
 
 world; w="$W"
-backend "$w/checkout/daemon/bin/zettel" ignores; daemon="$PID"
+backend "$w/checkout/src/daemon/bin/zettel" ignores; daemon="$PID"
 backend "$w/checkout/src/shim/claude/dist/main.js" ignores; shim="$PID"
 # The stand-down's answer also starts what Emacs's relaunched daemon would:
 # a fresh daemon and a fresh shim on the same paths.
 on_call "$w" "kill -KILL $shim $daemon
-bash -c '\"\$0\" </dev/null >/dev/null 2>&1 & echo \$! >\"\$1\"' $w/checkout/daemon/bin/zettel $w/fresh-daemon
+bash -c '\"\$0\" </dev/null >/dev/null 2>&1 & echo \$! >\"\$1\"' $w/checkout/src/daemon/bin/zettel $w/fresh-daemon
 bash -c '\"\$0\" </dev/null >/dev/null 2>&1 & echo \$! >\"\$1\"' $w/checkout/src/shim/claude/dist/main.js $w/fresh-shim"
 run "$w"; status=$?
 fresh_daemon="$(cat "$w/fresh-daemon" 2>/dev/null)"; STARTED+=("$fresh_daemon")
@@ -282,7 +282,7 @@ fresh_shim="$(cat "$w/fresh-shim" 2>/dev/null)"; STARTED+=("$fresh_shim")
 # ---- a stand-down the daemon refuses falls back to its signal --------------
 
 world; w="$W"
-backend "$w/checkout/daemon/bin/zettel" obeys; daemon="$PID"
+backend "$w/checkout/src/daemon/bin/zettel" obeys; daemon="$PID"
 run "$w"; status=$?
 [ "$status" -eq 0 ] && gone "$daemon" &&
     pass "a daemon that refuses the stand-down is stopped by its SIGTERM" || fail "a refusing daemon survived (exit $status): $(cat "$w/out")"
@@ -292,7 +292,7 @@ grep -q "the stand-down was not accepted" "$w/out" &&
 # ---- a stand-down accepted and never carried out is enforced ---------------
 
 world; w="$W"
-backend "$w/checkout/daemon/bin/zettel" ignores; daemon="$PID"
+backend "$w/checkout/src/daemon/bin/zettel" ignores; daemon="$PID"
 on_call "$w" ":"
 GRACE=0 run "$w"; status=$?
 [ "$status" -eq 0 ] && gone "$daemon" &&
@@ -335,7 +335,7 @@ run "$w"; status=$?
 # ---- every daemon of the state root goes, advertised or not ---------------
 
 world; w="$W"
-backend "$w/checkout/daemon/bin/zettel" ignores; advertised="$PID"
+backend "$w/checkout/src/daemon/bin/zettel" ignores; advertised="$PID"
 printf '127.0.0.1:9\npid=%s\n' "$advertised" >"$w/state/daemon.addr"
 # A second daemon of this state root from another build path, which no
 # advertisement names: a handover's leftover.
@@ -369,7 +369,7 @@ kill -0 "$other" 2>/dev/null && pass "a process that is no daemon keeps running 
 # ---- a failed build stops nothing ------------------------------------------
 
 world; w="$W"
-backend "$w/checkout/daemon/bin/zettel" obeys; daemon="$PID"
+backend "$w/checkout/src/daemon/bin/zettel" obeys; daemon="$PID"
 printf '#!/bin/sh\nexit 3\n' >"$w/failing-builder"; chmod +x "$w/failing-builder"
 BUILDER="$w/failing-builder" run "$w"; status=$?
 [ "$status" -eq 1 ] && pass "a failed build exits 1" || fail "a failed build exited $status"

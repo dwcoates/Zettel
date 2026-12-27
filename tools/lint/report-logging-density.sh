@@ -22,7 +22,7 @@ ROOT="$(cd "$THIS_DIR/../.." && pwd)"
 # the debug count. @remainder assigns normal calls with no explicit level to
 # info, which is the documented default for the store and sidecar APIs.
 COMPONENT_SPECS=(
-    'daemon;go;daemon;\.(Debug|Info|Warn|Error)\(;\.Debug\(;\.Info\(;\.Warn\(;\.Error\(;@zero;required'
+    'daemon;go;src/daemon;\.(Debug|Info|Warn|Error)\(;\.Debug\(;\.Info\(;\.Warn\(;\.Error\(;@zero;required'
     'sidecar;go;src/sidecar/claude;\.(Log|LogVerbose)\(;\.LogVerbose\(;@remainder;Level:[[:space:]]*"warn";Level:[[:space:]]*"error";\.LogVerbose\(;required'
     'store;go;src/store;\.(Log|LogVerbose)\(;\.LogVerbose\(;@remainder;Level:[[:space:]]*"warn";Level:[[:space:]]*"error";\.LogVerbose\(;required'
     'logging;go;src/logging/go;\.(Log|LogVerbose)\(;\.LogVerbose\(;@remainder;Level:[[:space:]]*"warn";Level:[[:space:]]*"error";\.LogVerbose\(;allowed-no-own-calls'

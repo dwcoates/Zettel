@@ -205,7 +205,7 @@ and Accessibility (`src/launcher/requirements.json`: `service-launcher`,
 
 ## The Swift bindings
 
-`make -C proto swift` generates `src/proto/gen/swift` for the DESKTOP BANNERS
+`make -C src/proto swift` generates `src/proto/gen/swift` for the DESKTOP BANNERS
 section of `zettel.v1`, `launcher.v1` and their imports only (`SWIFT_PROTOS`
 in `src/proto/Makefile`), with the `protoc-gen-swift` built from this package's own
 pinned `swift-protobuf`, so the generator and the runtime library are one

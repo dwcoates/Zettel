@@ -47,7 +47,7 @@ func recorded(t *testing.T, root string) bool {
 func TestPlacesStayWhereTheyWereInstalledThroughALayoutMove(t *testing.T) {
 	// Arrange: a boot records, then a landing moves the layout.
 	root := checkoutRoot(t)
-	exe := filepath.Join(root, "daemon", "bin", "zettel")
+	exe := filepath.Join(root, "src", "daemon", "bin", "zettel")
 	put(t, exe, "daemon")
 	p := open(t, root, layout.Places{})
 	if err := p.Boot(exe); err != nil {
@@ -60,7 +60,7 @@ func TestPlacesStayWhereTheyWereInstalledThroughALayoutMove(t *testing.T) {
 	targets, err := restarted.Targets()
 
 	// Assert
-	if err != nil || restarted.Daemon() != exe || targets.Daemon != filepath.Join(root, "moved", "daemon", "bin", "zettel") {
+	if err != nil || restarted.Daemon() != exe || targets.Daemon != filepath.Join(root, "moved", "src", "daemon", "bin", "zettel") {
 		t.Fatalf("installed %s, targets %+v, %v; want the old place installed and the new one targeted", restarted.Daemon(), targets, err)
 	}
 }

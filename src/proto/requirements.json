@@ -44,7 +44,7 @@
     {
       "id": "protoc",
       "kind": "program",
-      "why": "compiles src/proto/src into the generated Go and TypeScript bindings (make -C proto all)",
+      "why": "compiles src/proto/src into the generated Go and TypeScript bindings (make -C src/proto all)",
       "profile": "dev",
       "platforms": [
         "darwin",
