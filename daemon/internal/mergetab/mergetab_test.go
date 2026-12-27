@@ -40,6 +40,7 @@ var classified = map[protoreflect.Name]bool{
 	"updating_main":       false,
 	"hook_prompt":         true,
 	"hook_script":         false,
+	"hot_reload":          false,
 }
 
 func TestAgenticClassifiesEveryArm(t *testing.T) {

@@ -68,7 +68,7 @@ describe("the merge-queue question in the pinned bubble", () => {
 
   it("keeps the pinned bubble open on a head click", async () => {
     await withQuestion();
-    await harness.click('[data-feed-row="merge-q"] [data-expand]');
+    await harness.click('[data-feed-row="merge-q"] .bubble-head');
     expect(harness.row("merge-q")?.dataset.expanded).toBe("true");
   });
 });
