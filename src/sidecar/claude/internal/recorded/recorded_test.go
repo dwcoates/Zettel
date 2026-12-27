@@ -23,7 +23,7 @@ type homeTokenVectors struct {
 
 func TestExpand(t *testing.T) {
 	// Arrange.
-	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "shim", "scripts", "capture", "home-token-vectors.json"))
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "..", "agent-shim", "claude", "shim", "scripts", "capture", "home-token-vectors.json"))
 	if err != nil {
 		t.Fatalf("read the shared home-token vectors: %v", err)
 	}
@@ -49,7 +49,7 @@ func TestExpand(t *testing.T) {
 
 func TestHomeTokenMatchesTheCaptureTooling(t *testing.T) {
 	// Assert: the sidecar expands the very token the capture scrub writes.
-	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "shim", "scripts", "capture", "anonymize.mjs"))
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "..", "agent-shim", "claude", "shim", "scripts", "capture", "anonymize.mjs"))
 	if err != nil {
 		t.Fatalf("read anonymize.mjs: %v", err)
 	}
