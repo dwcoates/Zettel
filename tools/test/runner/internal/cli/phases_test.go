@@ -125,7 +125,7 @@ func newPhased(t *testing.T, exits map[string]int) phased {
 	h := newHarness(t, exits, nil)
 	repo := t.TempDir()
 	files := []string{"a.go", "tools/test/runner/run.go"}
-	if err := os.Mkdir(filepath.Join(repo, "tools", "test", "runner"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(repo, "tools", "test", "runner"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	for _, f := range files {
