@@ -403,7 +403,8 @@ With no key left, the tour ends."
 
 (defun zettel-workspace-profiling-switch-tour-state ()
   "Answers the running tour as \"running LABEL KEYS-LEFT\", or \"idle\".
-What a driver outside Emacs waits on (tools/diagnose/profile-zettel.sh switch-bench)."
+What a driver outside Emacs waits on
+\(tools/diagnose/profile-zettel.sh switch-bench)."
   (if zettel-workspace-profiling--tour
       (format "running %s %d" (plist-get zettel-workspace-profiling--tour :label)
               (length (plist-get zettel-workspace-profiling--tour :keys)))

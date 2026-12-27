@@ -245,8 +245,8 @@ fix the runner gave."
 (defun zettel-workspace--doctor-requirements-issues ()
   "Return every unmet requirement as a (LEVEL . MESSAGE) doctor issue.
 The manifests are the one record of what Zettel needs, and
-tools/install/requirements.sh the one reader of them, so the doctor asks it rather
-than checking anything itself.  A runner that refuses the manifests (exit
+tools/install/requirements.sh the one reader of them, so the doctor asks it
+rather than checking anything itself.  A runner that refuses the manifests (exit
 2) or answers something that is not its report is itself an error."
   (let* ((result (zettel-workspace--doctor-run-requirements))
          (exit (car result))

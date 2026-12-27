@@ -51,9 +51,10 @@ Signals when one of them is not installed."
 
 (defun zettel-packages-state-files (manifest dir)
   "Return the files that tell how each package MANIFEST names stands in DIR.
-They are its autoloads, and the stamp tools/install/requirements.sh writes once it has
-built the package, which holds its commit and the build of Emacs.  A package
-that is not installed has neither, and its files are named all the same."
+They are its autoloads, and the stamp tools/install/requirements.sh writes
+once it has built the package, which holds its commit and the build of Emacs.
+A package that is not installed has neither, and its files are named all the
+same."
   (seq-mapcat (lambda (package)
                 (let ((name (plist-get package :name)))
                   (list (expand-file-name (concat name "/.git/zettel-built") dir)

@@ -401,7 +401,8 @@ native code is made with."
       (zettel-prepare))))
 
 (defun zettel-prepare-check-command ()
-  "Print whether the starts of this Emacs are prepared, for tools/install/requirements.sh."
+  "Print whether the starts of this Emacs are prepared.
+It is for tools/install/requirements.sh."
   (princ (if (zettel-prepare--done-p) "prepared" "not prepared")))
 
 (provide 'zettel-prepare)
