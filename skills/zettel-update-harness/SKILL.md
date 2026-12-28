@@ -93,7 +93,7 @@ unlisted entry to a directory it lists.
 | `docs/archive/` | finished and superseded plans, audits, status files and mockups; archive, never delete |
 | `docs/optimization/` | the optimization program's records |
 | `docs/todo.md` | deficiencies whose fix cannot start yet |
-| the root | `README.md`, `LICENSE`, `AGENTS.md`, `CLAUDE.md`, `requirements.json`, `go.work`, `go.work.sum`, dotfiles, and `config.el`, `packages.el` and `doctor.el`, which a Doom configuration of the user's own loads |
+| the root | `README.md`, `LICENSE`, `AGENTS.md`, `CLAUDE.md`, `requirements.json`, `go.work`, `go.work.sum` and dotfiles |
 
 - A NEW SYSTEM GETS ITS OWN DIRECTORY, never a corner of another system's.
 - A plan moves from `docs/plans/` to `docs/archive/` once the code shows it built.

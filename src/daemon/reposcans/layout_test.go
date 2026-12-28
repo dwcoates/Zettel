@@ -24,8 +24,6 @@ var approvedEntries = map[string][]string{
 		".claude", ".gitattributes", ".githooks", ".github", ".gitignore", ".zettel",
 		"AGENTS.md", "CLAUDE.md", "LICENSE", "README.md", "go.work", "go.work.sum", "requirements.json",
 		"assets", "bin", "docs", "harness", "skills", "src", "tests", "tools",
-		// What a Doom configuration of the user's own loads from the root.
-		"config.el", "doctor.el", "packages.el",
 	},
 	"assets":  {"glyphs", "p05.png", "p1.png", "p2.png", "p3.png"},
 	"bin":     {"logs.sh", "zettel", "zettel-emacs", "zettel-emacs-refresh", "zettel-install", "zettel-runtime"},

@@ -139,14 +139,8 @@ Owner rule, 2026-10-14. A table test runs the cases that reach distinct behavior
 
 ## Elisp layout
 
-Every elisp source and every ERT suite lives in `src/emacs/lisp/`. Exactly three files
-stay at the module root, because Doom's module loader resolves them by exact
-path and would not find them anywhere else:
-
-- `config.el`: a bridge to `src/emacs/doom/app/zettel/`, the Doom module, and the module
-  list as released daemons read it.
-- `packages.el`: a bridge to `src/emacs/doom/app/zettel/packages.el`, read by Doom's package manager.
-- `doctor.el`: a bridge to `src/emacs/doom/app/zettel/doctor.el`, read by `doom doctor`.
+Every elisp source and every ERT suite lives in `src/emacs/lisp/`, and the Doom
+module in `src/emacs/doom/app/zettel/`. No elisp stands at the module root.
 
 `src/emacs/lisp/loader.el` loads every source, in any Emacs. Nothing in `src/emacs/lisp/` may ask
 whether Doom is there. Where Doom has its own version of something Zettel
@@ -5019,8 +5013,6 @@ something and drops it, updates both in the same landing.
    one there.
 2. Register a new file in `src/emacs/lisp/loader.el` with `(zettel-workspace--load-module
    "NAME")`, which loads it as `src/emacs/lisp/NAME`.
-   Add the same line at the same place in the root's `config.el`, whose quoted
-   list lets a daemon of version 0.681.5 or earlier deploy the checkout.
 3. A feature bridging Zettel with another package gets an integration file of
    its own, such as `magit.el`.
 4. A leader key bound to a `zettel-*` symbol belongs in `keybindings.el`.

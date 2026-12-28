@@ -276,35 +276,7 @@ A call of the macro left in it ran a piece unguarded and then signaled."
     (should (string-search "zettel-workspace--deferred-quit-hand-off" (cdr compiled)))
     (should-not (string-search "zettel-workspace--with-deferred-quit" (cdr compiled)))))
 
-;;;; ---- The root's config.el ----
-
-(ert-deftest zettel-workspace-config-test-config-el-lists-the-loader-modules-for-released-daemons ()
-  "The root's config.el lists the loader's modules, in the loader's order.
-A daemon of version 0.681.5 or earlier reads the list there, and cannot deploy
-a checkout whose config.el names none (2026-12-24)."
-  ;; Arrange / Act
-  (let ((listed (zettel-workspace--elisp-config-modules
-                 (expand-file-name "config.el" zettel-workspace-test--module-root)))
-        (loaded (zettel-workspace--elisp-config-modules
-                 (expand-file-name "src/emacs/lisp/loader.el" zettel-workspace-test--module-root))))
-    ;; Assert
-    (should loaded)
-    (should (equal listed loaded))))
-
-(ert-deftest zettel-workspace-config-test-config-el-module-list-is-never-evaluated ()
-  "The root's config.el holds the module list as quoted data alone.
-Evaluated, it would load every module a second time."
-  ;; Arrange
-  (let (forms)
-    (with-temp-buffer
-      (insert-file-contents (expand-file-name "config.el" zettel-workspace-test--module-root))
-      ;; Act
-      (condition-case nil
-          (while t (push (read (current-buffer)) forms))
-        (end-of-file nil)))
-    ;; Assert
-    (should-not (assq 'zettel-workspace--load-module forms))
-    (should (eq 'quote (car (nth 2 (assq 'defconst forms)))))))
+;;;; ---- doctor.el's providers ----
 
 (ert-deftest zettel-workspace-config-test-doctor-aggregates-the-requirements-provider ()
   "The aggregation names the requirements provider, so the doctor runs it."

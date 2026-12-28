@@ -292,5 +292,6 @@ Every move traced above has landed, and the forwarders and temporary blocks they
 needed are removed. The layout file the moves read arrived in `0.739.2`. The
 harness, the backends under `src/`, the Emacs directories, the webapp and shim,
 the scripts, and the daemon and protocol moved in the landings from `0.739.2` to
-`0.744.0`. `config.el`, `packages.el` and `doctor.el` stay at the root until the
-owner rules on them.
+`0.744.0`. The root's `config.el`, `packages.el` and `doctor.el` were removed
+last, once the owner's own Doom configuration loaded
+`src/emacs/doom/app/zettel/adapter.el` instead.
