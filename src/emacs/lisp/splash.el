@@ -77,18 +77,20 @@ names that one's buffer here, before Zettel loads.")
     "      // . -//      || . . . . . .||         ||. ._||            ||. ._||       || . . . . . .||    || . .||"
     "     // ._-'//      ||. . .========'         || ._-||            || ._-||       ||. . .========'    ||. ._||"
     "    // .-' //       || ._-||                 ||.-' ||            ||.-' ||       || ._-||            || ._-||"
-    " .=// -'  //=====.  ||.-' `=========.        ||-'  ||            ||-'  ||       ||.-' `=========.   ||.-' `=========."
-    "|| -'           ||  ||-'            ||       ||    ||            ||    ||       ||-'            ||  ||-'            ||"
-    "||-'            ||  ||              ||       ||    ||            ||    ||       ||              ||  ||              ||"
-    "||         .=='        `==.    .=='        `==.    .=='        `==.    .=='        `==.    .=='        `==.         ||"
-    "||      .=='              `==.='              `==.='              `==.='              `==.='              `==.      ||"
-    "||   .=='                  `='                 `='                 `='                 `='                   `==.   ||"
-    "||.=='                                                                                                          `==.||"
-    "||                                                                                                                  ||"
-    "=='                                                   E M A C S                                                    `=="
-    "\\   _-'                                                                                                        `-_   /"
-    " `''                                                                                                              ``'")
-  "LEARN as standing letters over a receding floor, one string per line.")
+    " .=// -'  //=====.  ||.-' `=========.        ||-'  ||            ||-'  ||       ||.-' `=========.   ||.-' `===."
+    "|| -'           ||  ||-'            ||       ||    ||            ||    ||       ||-'            ||  ||-'      ||"
+    "||-'            ||  ||              ||       ||    ||            ||    ||       ||              ||  ||        ||"
+    "||         .=='        `==.    .=='        `==.    .=='        `==.    .=='        `==.    .=='        `=.    ||"
+    "||      .=='              `==.='              `==.='              `==.='              `==.='             `=.  ||"
+    "||   .=='                  `='                 `='                 `='                 `='                 `=.||"
+    "||.=='                                                                                                        ||"
+    "||                                                                                                            ||"
+    "=='                                                 E M A C S                                                `=="
+    "\\   _-'                                                                                                  `-_   /"
+    " `''                                                                                                        ``'")
+  "LEARN as standing letters over a receding floor, one string per line.
+The last letter's foot is narrow on purpose: nothing stands above it, so a
+wide one centers the block while the letters themselves lean left.")
 
 (defun zettel-workspace-splash-banner-width ()
   "Return the banner's width: its longest line."

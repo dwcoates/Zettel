@@ -15,6 +15,7 @@
 
 (declare-function +doom-dashboard--center "ext:doom-dashboard" (len s))
 (declare-function +doom-dashboard-reload "ext:doom-dashboard" (&optional force))
+(declare-function doom-dashboard-widget-shortmenu "ext:doom-dashboard" ())
 (declare-function doom-run-hook "ext:doom-lib" (hook))
 (declare-function zettel-workspace-splash-banner-lines "splash" ())
 (declare-function zettel-workspace-splash-banner-width "splash" ())
@@ -67,7 +68,9 @@
 ;;     banner and the menu on one column.
 ;;   - `+doom-dashboard-functions' gains `+zettel-dashboard-widget-settings'
 ;;     right under the banner: one Settings button, centered over the menu,
-;;     since it opens a page rather than running a key's command.
+;;     since it opens a page rather than running a key's command.  There
+;;     `+zettel-dashboard-widget-menu' also stands in for Doom's own menu
+;;     widget, which it calls, to center what a row shows.
 ;;
 ;; THE MODE LINE READS "DOOM vX LEARN vY".  The dashboard's `mode-name' is
 ;; Doom's "DOOM vX"; `+zettel-dashboard-install-mode-name' makes it an
@@ -97,6 +100,23 @@
   (insert (+doom-dashboard--center +doom-dashboard--width
                                    (zettel-workspace-splash-settings-button))
           "\n"))
+
+(defun +zettel-dashboard-widget-menu ()
+  "Insert Doom's menu, centered by what its rows show.
+Doom centers each row with the two blank columns it puts before the icon,
+which leaves the menu right of center, so they come off the width."
+  (let ((+doom-dashboard--width (- +doom-dashboard--width 2)))
+    (doom-dashboard-widget-shortmenu)))
+
+(defun +zettel-dashboard--widgets (functions)
+  "Return Doom's dashboard widget FUNCTIONS as Zettel draws them.
+Settings follows the banner, and Zettel's menu widget replaces Doom's."
+  (+zettel-dashboard--with-settings
+   (mapcar (lambda (function)
+             (if (eq function 'doom-dashboard-widget-shortmenu)
+                 #'+zettel-dashboard-widget-menu
+               function))
+           functions)))
 
 (defun +zettel-dashboard--with-settings (functions)
   "Return Doom's dashboard widget FUNCTIONS with Settings after the banner."
@@ -135,7 +155,7 @@ An `:eval', so the release appears once the roster brings it."
   (setq +doom-dashboard-ascii-banner-fn #'+zettel-dashboard-draw-banner
         +doom-dashboard-menu-sections (+zettel-dashboard-menu-sections)
         +doom-dashboard--width (zettel-workspace-splash-banner-width)
-        +doom-dashboard-functions (+zettel-dashboard--with-settings +doom-dashboard-functions))
+        +doom-dashboard-functions (+zettel-dashboard--widgets +doom-dashboard-functions))
   (add-hook '+doom-dashboard-mode-hook #'+zettel-dashboard-install-mode-name)
   (add-hook 'zettel-workspace-roster-update-functions #'+zettel-dashboard--roster-updated)
   (let ((dashboard (+zettel-dashboard--buffer)))

@@ -44,6 +44,16 @@
   "The banner has an E M A C S line under the letters."
   (should (seq-some (lambda (line) (string-search "E M A C S" line)) zettel-workspace-splash-banner)))
 
+(ert-deftest zettel-workspace-test-splash-banner-letters-stand-on-its-center ()
+  "Every row's ink is within three columns of the banner's center.
+Centering the block then centers the letters, not only their widest row."
+  (let ((width (zettel-workspace-splash-banner-width)))
+    (dolist (line zettel-workspace-splash-banner)
+      (let ((left (string-match "[^ ]" line))
+            (right (- width (length (string-trim-right line)))))
+        (ert-info (line :prefix "row: ")
+          (should (<= (abs (- left right)) 6)))))))
+
 (ert-deftest zettel-workspace-test-splash-banner-lines-are-one-width ()
   "Every line is padded to the banner's width, so they center as one block."
   (let ((lines (zettel-workspace-splash-banner-lines)))

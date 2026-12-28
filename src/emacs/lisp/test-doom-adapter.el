@@ -175,6 +175,27 @@ and centering pads to the width as Doom's does."
                             doom-dashboard-widget-footer)))
       (should (equal (+zettel-dashboard--with-settings once) once)))))
 
+(ert-deftest zettel-doom-test-dashboard-install-draws-the-menu-through-zettel-s-widget ()
+  "Installing puts Zettel's menu widget in Doom's place, once, keeping the order."
+  (zettel-doom-test--with-doom '(doom-dashboard)
+    (zettel-doom-test--load)
+    (let ((widgets '(doom-dashboard-widget-banner +zettel-dashboard-widget-settings
+                     +zettel-dashboard-widget-menu
+                     doom-dashboard-widget-loaded doom-dashboard-widget-footer)))
+      (should (equal +doom-dashboard-functions widgets))
+      (should (equal (+zettel-dashboard--widgets widgets) widgets)))))
+
+(ert-deftest zettel-doom-test-dashboard-menu-leaves-out-the-blank-before-its-icons ()
+  "Doom's menu is drawn two columns narrower, and the width is put back after."
+  (zettel-doom-test--with-doom '(doom-dashboard)
+    (zettel-doom-test--load)
+    (let ((+doom-dashboard--width 80) widths)
+      (cl-letf (((symbol-function 'doom-dashboard-widget-shortmenu)
+                 (lambda () (push +doom-dashboard--width widths))))
+        (+zettel-dashboard-widget-menu))
+      (should (equal widths '(78)))
+      (should (= +doom-dashboard--width 80)))))
+
 (ert-deftest zettel-doom-test-dashboard-widgets-without-a-banner-are-fatal ()
   "Doom's widgets with no banner to follow signal, naming the list."
   (let (fatals)
