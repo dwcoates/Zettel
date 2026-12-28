@@ -4260,9 +4260,12 @@ describe("the dark theme's iMessage fills (owner ruling, 2026-09-27)", () => {
   });
 
   it("gives a merge bubble no fill of its own, so it wears the tool card's (owner request, 2026-10-24)", () => {
-    // Arrange / Act
+    // Arrange / Act — a selector ending in `ar-button` paints a control inside
+    // the bubble, never the bubble itself.
     const painting = rulesOf(stylesheet).filter(
-      (r) => r.selectors.some((sel) => sel.includes("[data-merge-bubble]")) && /(^|;)\s*background:/.test(r.declarations),
+      (r) =>
+        r.selectors.some((sel) => sel.includes("[data-merge-bubble]") && !/\bar-button\)?$/.test(sel)) &&
+        /(^|;)\s*background:/.test(r.declarations),
     );
 
     // Assert
