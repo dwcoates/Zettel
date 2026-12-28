@@ -14,6 +14,7 @@ import {
   type TailLanding,
   tailGap,
   atTail as viewAtTail,
+  restingTop,
   armedWheelAction,
   bubbleNodeRevealed,
   collapseClicked,
@@ -5658,9 +5659,13 @@ function passFrames(queue: FrameQueue, count: number): void {
   for (let i = 0; i < count; i++) queue.run();
 }
 
-/** A following feed over a clamping box and a floor, whose gesture frames run by hand. */
-function gestured() {
-  const { state, box, floor } = flooredBox(700, 1000, { clampOnRead: true });
+/**
+ * A following feed over a clamping box and a floor, whose gesture frames run by
+ * hand. With `clampOnRead` false the box reports a position past its end, as an
+ * elastic edge does while it is stretched.
+ */
+function gestured(opts: { clampOnRead: boolean } = { clampOnRead: true }) {
+  const { state, box, floor } = flooredBox(700, 1000, opts);
   const queue = frameQueue();
   const tail = new TailFollow(box, () => ({ boxTop: 0, boxHeight: 300, nodeTop: 0, nodeHeight: 300 }), null, floor, queue.frame);
   const triggers = tailTriggers(tail);
@@ -5780,6 +5785,88 @@ describe("TailFollow: the floor keeps the view through any redraw", () => {
     f.resize();
     // Assert -- latching would let the next render pull them up to the new end.
     expect([f.tail.isFollowing(), f.box.scrollTop, f.state.floorTop]).toEqual([false, 500, 500]);
+  });
+});
+
+describe("restingTop", () => {
+  it.each([
+    ["within the range", 400, 1000, 400],
+    ["at the end", 700, 1000, 700],
+    ["stretched past the end", 764, 1000, 700],
+    ["stretched past the top", -40, 1000, 0],
+    ["stretched on content shorter than the box", 25, 200, 0],
+  ])("%s", (_name, scrollTop, scrollHeight, want) => {
+    expect(restingTop({ scrollTop, scrollHeight, clientHeight: 300 })).toBe(want);
+  });
+});
+
+/**
+ * THE ELASTIC EDGE (2026-12-27). WebKit's rubber band reports positions past
+ * the end while a trackpad swipe stretches it. A floor raised to one made it
+ * real room, which the swipe then stretched past again: the feed came to rest
+ * hundreds of px into blank below its last row. No headless browser makes the
+ * stretch, so the box here is handed the positions a real one reported.
+ */
+describe("TailFollow: a stretched elastic edge gives the box no room", () => {
+  /** The box stretched PAST px beyond its end, its scroll event delivered. */
+  const stretch = (f: Gestured, past: number): void => {
+    f.state.top = f.box.scrollHeight - f.box.clientHeight + past;
+    f.scroll();
+  };
+
+  it("keeps the scrollable end where it was, however long the swipe stretches it", () => {
+    // Arrange
+    const f = gestured({ clampOnRead: false });
+    // Act
+    f.input("wheel", "down");
+    for (const past of [4, 14, 40, 64]) stretch(f, past);
+    // Assert
+    expect([f.box.scrollHeight, f.state.floorTop]).toEqual([1000, 700]);
+  });
+
+  it("keeps the follow standing at the end once the edge springs back", () => {
+    // Arrange
+    const f = gestured({ clampOnRead: false });
+    f.input("wheel", "down");
+    // Act
+    for (const past of [40, 64, 25, 3, 0]) stretch(f, past);
+    // Assert
+    expect([f.tail.isFollowing(), f.box.scrollTop]).toEqual([true, 700]);
+  });
+
+  it("keeps the end where it was when a resize lands mid-stretch, off the tail", () => {
+    // Arrange -- the content below a reader off the tail went, leaving blank they stand at the end of.
+    const f = gestured({ clampOnRead: false });
+    f.input("wheel", "up");
+    f.move(500);
+    f.state.content = 600;
+    f.resize();
+    // Act
+    f.input("wheel", "down");
+    f.state.top = 540;
+    f.resize();
+    // Assert
+    expect([f.box.scrollHeight, f.state.floorTop]).toEqual([800, 500]);
+  });
+
+  it("holds a click made mid-stretch where the edge springs back to", () => {
+    // Arrange
+    const f = gestured({ clampOnRead: false });
+    f.state.top = 740;
+    // Act
+    f.tail.selectionClicked(null, true);
+    // Assert
+    expect([f.box.scrollHeight, f.state.floorTop]).toEqual([1000, 700]);
+  });
+
+  it("keeps a click hold's position while the edge stretches under it", () => {
+    // Arrange
+    const f = gestured({ clampOnRead: false });
+    f.tail.selectionClicked(null, true);
+    // Act
+    stretch(f, 40);
+    // Assert
+    expect([f.box.scrollHeight, f.state.floorTop]).toEqual([1000, 700]);
   });
 });
 
