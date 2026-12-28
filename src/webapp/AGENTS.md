@@ -859,7 +859,10 @@ hand any more:
   `scrollFloor`) stands at the view's position at ALL times
   (`TailFollow.standFloor`), so the scrollable height never falls below the
   view's bottom, however a redraw takes content's height away and gives it
-  back, and whatever reads the layout in between. A real shrink is taken up on
+  back, and whatever reads the layout in between. The floor stands where the box
+  RESTS (`restingTop`), never at a stretched elastic edge: WebKit reads
+  `scrollTop` past the end while it rubber-bands, and a floor raised there turns
+  the stretch into real room under the last row. A real shrink is taken up on
   the final layout: the resize pass parks a following reader on the new end,
   and a reader off the tail keeps what they are reading still, over blank they
   scroll out of. The at-tail latch measures the content, never the floor's

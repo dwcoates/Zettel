@@ -74,6 +74,15 @@ export function tailGap(box: ScrollPosition): number {
 }
 
 /**
+ * Where BOX rests: its position, kept within what its layout can reach. While
+ * the elastic edge is stretched (WebKit's rubber band), `scrollTop` reads past
+ * both ends, and the box springs back to this position on its own.
+ */
+export function restingTop(box: ScrollPosition): number {
+  return Math.max(0, Math.min(box.scrollTop, box.scrollHeight - box.clientHeight));
+}
+
+/**
  * THE ONE DEFINITION OF "THE VIEW STANDS AT THE TAIL": the view's bottom is
  * within `PIN_PX` of the content's end (`tailGap`).
  */
@@ -966,7 +975,7 @@ export class TailFollow {
     this.gesture.end();
     this.clickedRow = target === null ? null : this.rootRowOf(target);
     this.clickedEntry = target === null || this.clickedRow === null ? null : entryOf(target, this.clickedRow);
-    this.heldTop = this.box.scrollTop;
+    this.heldTop = restingTop(this.box);
     this.setFloor(this.heldTop);
     this.takeAnchor();
     log.info("the reader clicked; the view holds until the reader's next input", {
@@ -1124,7 +1133,7 @@ export class TailFollow {
    */
   private holdFloor(): void {
     if (!this.clickHeld) return;
-    const top = this.box.scrollTop;
+    const top = restingTop(this.box);
     if (top === this.heldTop) return;
     log.info("the view moved under the reader's click hold, and the hold takes the new position", {
       operation: "scroll.click-hold-moved",
@@ -1156,9 +1165,14 @@ export class TailFollow {
    * reading still, over the blank they scroll out of. A scroll of the reader's
    * brings the floor with it. Under a click hold the floor stays at the held
    * position (`holdFloor`).
+   *
+   * THE FLOOR NEVER GIVES THE BOX ROOM IT DID NOT HAVE (`restingTop`): a floor
+   * raised to a stretched elastic edge would make the stretch real room, which
+   * the same swipe then stretches past again, far into blank below the last
+   * row (2026-12-27: 3147 was the end, and the feed came to rest at 4096).
    */
   private standFloor(): void {
-    if (!this.clickHeld) this.setFloor(this.box.scrollTop);
+    if (!this.clickHeld) this.setFloor(restingTop(this.box));
   }
 
   /**
