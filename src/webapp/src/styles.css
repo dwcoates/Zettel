@@ -6089,8 +6089,21 @@ html[data-feed-text-live] :is(.mp-tree, .mp-prefix, .mp-content) {
 .merge-workspace-name:hover { text-decoration: underline; }
 .merge-note { color: var(--muted); font-size: 0.85em; }
 .merge-record-notes:empty, .merge-follow:empty, .merge-unplaced:empty { display: none; }
-.merge-follow { display: flex; gap: 0.5rem; padding: 0.2rem 0; }
-.merge-follow-again { font-size: 0.85em; text-decoration: underline; cursor: pointer; }
+/* EVERY CONTROL OF THE MERGE BUBBLE STARTS BARE (owner request, 2026-12-27:
+   sleek and subtle): a control no rule dressed would wear the base control's
+   grey bevel (`:where(ar-button)`). At zero specificity, like that base and
+   after it, so each control's own rule still wins. The drill path is named on
+   its own because a deploy card draws it outside the bubble. */
+:where([data-merge-bubble] ar-button, .merge-path > ar-button) {
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.merge-follow { display: flex; align-items: center; gap: 0.5rem; padding: 0.2rem 0; }
 .merge-members { display: inline-flex; flex-wrap: wrap; gap: 0.4rem; }
 
 /* A merge bubble cannot be folded, so its head offers no toggle. */
@@ -6595,7 +6608,8 @@ bubble-body.bubble-body { display: block; }
    dot did. */
 .work-dot-live { animation: pulse 1s infinite; }
 .subagent-stop-button,
-.merge-tab-stop-button {
+.merge-tab-stop-button,
+.merge-follow-again {
   font-size: 0.7rem;
   padding: 0 0.5rem;
   border-radius: 99px;
@@ -9528,17 +9542,20 @@ bubble-body.bubble-body { display: block; }
 .merge-suite-head { cursor: pointer; }
 .merge-suite-time { color: var(--muted); font-size: 0.85em; font-variant-numeric: tabular-nums; margin-left: 0.4rem; }
 .merge-path { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-bottom: 0.3rem; }
-.merge-path-back, .merge-path-part { cursor: pointer; text-decoration: underline; }
-.merge-test-row { display: flex; justify-content: space-between; cursor: pointer; }
+.merge-path-back, .merge-path-part { color: var(--muted); }
+.merge-path-back:hover, .merge-path-part:hover { color: var(--fg); text-decoration: underline; }
+.merge-test-row { display: flex; justify-content: space-between; padding: 0.1rem 0.35rem; border-radius: 6px; }
+.merge-test-row:hover { background: var(--menu-hover-bg); }
 .merge-test-row[data-outcome="failed"] { color: var(--err); }
 .merge-test-row[data-outcome="skipped"] { color: var(--muted); }
 .merge-test-output { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--mono, monospace); }
 
-.merge-commit-row { display: flex; align-items: baseline; gap: 0.4rem; cursor: pointer; padding: 0.1rem 0; }
+.merge-commit-row { display: flex; align-items: baseline; gap: 0.4rem; padding: 0.1rem 0.35rem; border-radius: 6px; }
 .merge-commit-row:hover { background: var(--menu-hover-bg); }
 .merge-commit-row > .merge-tab-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .merge-fix-failure { font-family: var(--mono, monospace); font-size: 0.85em; color: var(--err); overflow-wrap: anywhere; }
-.merge-commit-files-toggle { cursor: pointer; text-decoration: underline; color: var(--muted); font-size: 0.85em; }
+.merge-commit-files-toggle { color: var(--muted); font-size: 0.85em; }
+.merge-commit-files-toggle:hover { color: var(--fg); text-decoration: underline; }
 .merge-commit-file { font-family: var(--mono, monospace); font-size: 0.85em; overflow-wrap: anywhere; }
 
 /* A conflict resolution's heading: the files that conflicted, above the
