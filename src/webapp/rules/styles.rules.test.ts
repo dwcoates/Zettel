@@ -4260,9 +4260,12 @@ describe("the dark theme's iMessage fills (owner ruling, 2026-09-27)", () => {
   });
 
   it("gives a merge bubble no fill of its own, so it wears the tool card's (owner request, 2026-10-24)", () => {
-    // Arrange / Act
+    // Arrange / Act — a selector ending in `ar-button` paints a control inside
+    // the bubble, never the bubble itself.
     const painting = rulesOf(stylesheet).filter(
-      (r) => r.selectors.some((sel) => sel.includes("[data-merge-bubble]")) && /(^|;)\s*background:/.test(r.declarations),
+      (r) =>
+        r.selectors.some((sel) => sel.includes("[data-merge-bubble]") && !/\bar-button\)?$/.test(sel)) &&
+        /(^|;)\s*background:/.test(r.declarations),
     );
 
     // Assert
@@ -7458,5 +7461,37 @@ describe("the one-shots ring (owner ruling B22)", () => {
 
   it("gives the ringed space no margin or padding, so no row moves", () => {
     expect(declarationsOf("#ws-sidebar .sb-subsection.sb-space-ring")).not.toMatch(/margin|padding/);
+  });
+});
+
+describe("the merge bubble's controls (owner request, 2026-12-27: sleek and subtle)", () => {
+  const BARE = ":where([data-merge-bubble] ar-button, .merge-path > ar-button)";
+  const bare = (): string =>
+    rulesOf(stylesheet)
+      .filter((r) => r.selectors.join(", ") === BARE)
+      .map((r) => r.declarations)
+      .join("\n");
+
+  it.each([
+    ["padding", "0"],
+    ["border", "none"],
+    ["background", "none"],
+    ["font", "inherit"],
+    ["color", "inherit"],
+    ["text-align", "left"],
+  ])("starts every control of the bubble with %s: %s, never the grey bevel", (property, value) => {
+    expect(bare()).toMatch(new RegExp(`(?:^|;|\\n)\\s*${property}:\\s*${value};`));
+  });
+
+  it("states the bare start after the base control, which it ties on specificity", () => {
+    const selectors = rulesOf(stylesheet).map((r) => r.selectors.join(", "));
+
+    expect(selectors.indexOf(BARE)).toBeGreaterThan(selectors.indexOf(":where(ar-button)"));
+  });
+
+  it("draws the follow control as the small pill a stop control is", () => {
+    const pill = rulesOf(stylesheet).find((r) => r.selectors.includes(".merge-follow-again"));
+
+    expect(pill?.selectors).toContain(".merge-tab-stop-button");
   });
 });
