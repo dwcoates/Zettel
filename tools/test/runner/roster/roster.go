@@ -581,7 +581,7 @@ var Suites = []Suite{
 	// else. They read every elisp source and suite in src/emacs/lisp/, and the Doom
 	// module files at the root, as data.
 	{Name: "ert-rules", Kind: ERT, Path: "src/emacs/lisp", ERTFiles: "test-rules-*.el", Rules: true,
-		Reuse: &Reuse{Inputs: append([]string{"src/emacs/lisp/", "config.el", "doctor.el", "packages.el", "src/emacs/init/", "src/emacs/doom/", "skills/", "src/emacs/prepare-commit-msg-emoji.sh"}, ertInputs...)}},
+		Reuse: &Reuse{Inputs: append([]string{"src/emacs/lisp/", "src/emacs/init/", "src/emacs/doom/", "skills/", "src/emacs/prepare-commit-msg-emoji.sh"}, ertInputs...)}},
 	{Name: "testrun", Kind: GoModule, Path: "tools/test/runner", Reuse: &Reuse{
 		// The canonical timing history, which the runner's own test parses.
 		// Its tests find the module's root by listing it, and its scans walk
@@ -1355,7 +1355,7 @@ var AlwaysRunRegions = append([]string{
 	// The Doom module files and the init directory the ERT suite loads, the
 	// metaprompts the shim suite reads, and the requirement manifest and timing
 	// history the harnesses read.
-	"config.el", "doctor.el", "packages.el", "src/emacs/init/", "src/emacs/doom/",
+	"src/emacs/init/", "src/emacs/doom/",
 	"requirements.json", "tools/test/test_time.csv",
 	// The hooks and the .claude scripts each have their harness.
 	".githooks/", ".claude/",

@@ -32,9 +32,6 @@ var layoutCopies = map[string]struct {
 }{
 	"src/daemon/internal/server/assets.go": {[]string{"images"}, "the page bundle's own assets/ directory, not the checkout's images"},
 	"src/emacs/lisp/spell.el":              {[]string{"requirements_manifest"}, "the Emacs layer's own manifest, beside its modules"},
-	"config.el":                            {[]string{"doom"}, "a Doom configuration's entry, read only as Emacs starts"},
-	"doctor.el":                            {[]string{"doom"}, "doom doctor's entry, run from the checkout as it stands"},
-	"packages.el":                          {[]string{"doom"}, "doom sync's entry, run from the checkout as it stands"},
 }
 
 // layoutScripts are the shell entries that run while a landing changes the

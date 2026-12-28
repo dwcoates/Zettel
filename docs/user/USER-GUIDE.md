@@ -143,6 +143,14 @@ your machine.
     then run `doom sync`. That directory was `doom` at the checkout's root: if
     your configuration names the old path, change it to `src/emacs/doom`, run
     `doom sync` and restart Emacs.
+  - A Doom configuration that loaded the `config.el` at the checkout's root
+    itself loads the Doom module's adapter instead, at the same place, since
+    that file is gone:
+
+    ```elisp
+    (load! "adapter" "<checkout>/src/emacs/doom/app/zettel")
+    (+zettel-load)
+    ```
   - In any other configuration, add the checkout's `src/emacs/lisp` directory
     (it was `lisp`) to
     `load-path` and end with `(require 'zettel)`. It needs the packages

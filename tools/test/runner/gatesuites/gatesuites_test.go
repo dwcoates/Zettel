@@ -54,11 +54,6 @@ func TestSelectNarrowsByBlastRadius(t *testing.T) {
 			want:  append(append([]string(nil), scriptHarnessSuites...), "testrun", "shellcheck", "repo-scans"),
 		},
 		{
-			name:  "module-root elisp selects ert",
-			paths: []string{"config.el"},
-			want:  []string{"ert", "ert-rules"},
-		},
-		{
 			name:  "src/emacs/lisp/ selects ert, both suites of the byte-compile gate and the repo scans, which read its wire decoders",
 			paths: []string{"src/emacs/lisp/core.el"},
 			want:  []string{"ert", "ert-rules", "byte-compile", "compiled-modules", "repo-scans", "requirements-manifests-harness"},
